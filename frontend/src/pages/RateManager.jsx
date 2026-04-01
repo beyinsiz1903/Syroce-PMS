@@ -247,10 +247,10 @@ const RateManager = ({ user, tenant, onLogout }) => {
         <div className="flex justify-between items-center">
           <div>
             <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold" style={{ fontFamily: 'Space Grotesk' }}>
-              Toplu Guncellemeler
+              Exely - Fiyat ve Musaitlik
             </h1>
             <p className="text-sm text-gray-500 mt-1">
-              Tum oda tiplerini ayni anda goruntuleyin ve tek seferde guncelleyin
+              Exely oda tiplerini goruntuleyin ve tek seferde guncelleyin
             </p>
           </div>
           <div className="flex items-center gap-2" data-testid="push-provider-badges">
