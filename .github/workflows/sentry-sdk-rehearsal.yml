@@ -1,0 +1,60 @@
+name: Isolated Sentry SDK Rehearsal
+on:
+  pull_request:
+    paths:
+      - backend/infra/cloud_observability.py
+      - backend/infra/provider_test_connection.py
+      - .github/workflows/sentry-sdk-rehearsal.yml
+permissions:
+  contents: read
+  packages: read
+jobs:
+  sdk-rehearse:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Initialize deployed SDK without any network or real credentials
+        env:
+          IMAGE: ghcr.io/${{ github.repository_owner }}/syroce-backend:8426f362ee1302d4d57169c3072e0d130d4785b1
+        run: |
+          docker pull "$IMAGE"
+          docker run --rm --network none --entrypoint python -i "$IMAGE" - <<'PY'
+          import asyncio
+          import importlib.metadata
+          import json
+          import os
+          import traceback
+          import sentry_sdk
+          from sentry_sdk.transport import Transport
+          class MemoryTransport(Transport):
+              def capture_envelope(self, envelope):
+                  pass
+          original_init = sentry_sdk.init
+          def isolated_init(**kwargs):
+              kwargs['transport'] = MemoryTransport
+              return original_init(**kwargs)
+          sentry_sdk.init = isolated_init
+          os.environ['SENTRY_DSN'] = 'https://synthetic-key@example.com/1'
+          from infra.cloud_observability import SentryIntegration
+          manager = SentryIntegration()
+          asyncio.run(manager.initialize())
+          print(json.dumps({'packages': {p: importlib.metadata.version(p) for p in ['sentry-sdk', 'fastapi', 'starlette']}, 'status': manager.get_status()}))
+          if not manager.get_status()['active']:
+              # All inputs here are synthetic and container networking is off.
+              # Re-raise the init exception to identify its package and frame.
+              def diagnose(**kwargs):
+                  try:
+                      return isolated_init(**kwargs)
+                  except Exception:
+                      traceback.print_exc()
+                      raise
+              sentry_sdk.init = diagnose
+              asyncio.run(manager.initialize())
+              raise SystemExit(1)
+          PY
