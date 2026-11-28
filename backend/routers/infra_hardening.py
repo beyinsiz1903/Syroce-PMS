@@ -274,3 +274,40 @@ def _get_container_info() -> dict:
             "BACKUP_ENABLED": os.environ.get("BACKUP_ENABLED", "false"),
         },
     }
+
+
+@router.post("/backup/verify-evidence")
+async def refresh_backup_evidence(
+    current_user: User = Depends(get_current_user),
+):
+    """Refresh only Atlas snapshot metadata; never create/restore a backup."""
+    import asyncio
+    import os
+    from pathlib import Path
+
+    from fastapi import HTTPException
+
+    # Global provider credentials must not be exercised by ordinary hotel roles.
+    if getattr(current_user.role, "value", current_user.role) != "super_admin":
+        raise HTTPException(403, detail="Yedek kanıtını yalnız platform yöneticisi yenileyebilir.")
+
+    from infra.atlas_backup_check import get_atlas_backup_status
+    from infra.backup_manager import backup_manager
+    from scripts import verify_atlas_backup
+
+    if not get_atlas_backup_status()["atlas_managed"]:
+        return {"status": "not_applicable", "attempt_verified": False,
+                "message": "Bu bağlantı Atlas tarafından yönetilmiyor; yerel yedek kanıtını inceleyin."}
+    if not verify_atlas_backup._has_atlas_keys():
+        raise HTTPException(409, detail="Atlas snapshot doğrulama anahtarları sunucuda tanımlı değil.")
+    destination = Path(os.environ.get("ATLAS_BACKUP_SIDECAR") or ".local/atlas_backup_verified.json")
+    if destination.name != "atlas_backup_verified.json" or destination.is_symlink() or (destination.exists() and not destination.is_file()):
+        raise HTTPException(409, detail="Yedek kanıt dosyasının güvenli hedefi doğrulanamadı.")
+    # Existing verifier uses GET-only Atlas Admin API calls and logs no keys.
+    code = await asyncio.to_thread(verify_atlas_backup.main,
+        ["--require-keys", "--quiet", "--sidecar", str(destination)])
+    known = backup_manager.get_status().get("verification", {})
+    verified = code == 0 and known.get("verified") is True
+    return {"status": "verified" if verified else "unverified", "attempt_verified": verified,
+            "verifier_exit_code": code, "last_known_verification": known,
+            "message": "Güncel snapshot kanıtı doğrulandı." if verified else "Yeni doğrulama güncel yedek kanıtını onaylamadı."}
