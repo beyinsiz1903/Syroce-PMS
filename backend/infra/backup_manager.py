@@ -97,6 +97,7 @@ class BackupManager:
         self._metrics = {
             "total_backups": 0,
             "successful_backups": 0,
+            "simulated_backups": 0,
             "failed_backups": 0,
             "total_restores_tested": 0,
             "last_backup_duration_sec": 0,
@@ -167,8 +168,7 @@ class BackupManager:
                 self._metrics["failed_backups"] += 1
                 logger.error("mongodump not found — production backup failed")
             else:
-                self._metrics["successful_backups"] += 1
-                self._last_successful = metadata.to_dict()
+                self._metrics["simulated_backups"] += 1
                 logger.warning("mongodump not found — backup simulated for dev mode")
 
         except Exception as e:
@@ -231,7 +231,7 @@ class BackupManager:
         return {"removed": removed, "errors": errors, "remaining": len(self._history)}
 
     def get_status(self) -> dict[str, Any]:
-        return {
+        status = {
             "enabled": self._enabled,
             "retention_days": self._retention_days,
             "backup_path": self._backup_path,
@@ -241,7 +241,26 @@ class BackupManager:
             "critical_collections": CRITICAL_COLLECTIONS,
             "rpo_target": "24 hours",
             "rto_target": "4 hours",
+            "targets_are_measured": False,
         }
+        # Use the SAME evidence policy as release readiness. A flag (or a
+        # process-local counter reset after deploy) is not backup proof.
+        try:
+            from infra.atlas_backup_check import resolve_backup_check
+
+            check, _ = resolve_backup_check(status)
+            atlas = check.get("atlas") or {}
+            status["verification"] = {
+                "status": check["status"],
+                "verified": check["status"] in {"atlas_managed", "atlas_snapshots_only", "enabled_verified"},
+                "source": "atlas" if atlas.get("atlas_managed") else "local",
+                "verified_at": atlas.get("verified_at") if atlas.get("atlas_managed") else (self._last_successful or {}).get("completed_at"),
+                "backup_age_hours": atlas.get("effective_snapshot_age_hours") if atlas.get("atlas_managed") else check.get("last_backup_age_hours"),
+            }
+        except (ValueError, TypeError, OSError) as error:
+            status["verification"] = {"status": "verification_error", "verified": False,
+                                      "source": "unknown", "error_type": type(error).__name__}
+        return status
 
     def get_history(self, limit: int = 20) -> list[dict[str, Any]]:
         return self._history[-limit:]
