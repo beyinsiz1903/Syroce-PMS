@@ -182,3 +182,11 @@ def test_health_probe_lag_waits_without_accepting_the_wrong_image(monkeypatch):
     monkeypatch.setattr(rollback, 'public_health', lambda *a: checks.append(a))
     rollback.execute(proposed, before, {}, health_url='fixture')
     assert waits == [5] and checks == [('fixture', sha(5))]
+
+
+def test_failed_candidate_need_not_be_certified_to_return_to_verified_target():
+    data = fixture()
+    next(c for c in data['containers'] if c['service'] == 'backend')['health'] = 'unhealthy'
+    result = rollback.plan(data, PREFIX, [sha(4), sha(5)], sha(6), sha(5))
+    assert result['target'] == sha(5)
+    assert result['current_was_verified'] is False

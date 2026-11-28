@@ -30,7 +30,9 @@ def plan(snapshot, prefix, history, current, target):
     policy.require(isinstance(history, list) and 1 <= len(history) <= policy.KEEP
                    and all(isinstance(s, str) and policy.SHA.fullmatch(s) for s in history)
                    and len(set(history)) == len(history), 'Invalid verified release history')
-    policy.require(current in history and target in history, 'Both revisions must be in verified release history')
+    # A failed candidate may never have reached verified history. Only the
+    # rollback TARGET must be certified; current identity is checked below.
+    policy.require(target in history, 'Target must be in verified release history')
     refs = {}
     for image in snapshot['images']:
         for tag in image['tags'] or []:
@@ -51,7 +53,7 @@ def plan(snapshot, prefix, history, current, target):
         expected = f'{prefix}-{service}:{current}'
         policy.require(c['reference'] == expected and refs.get(expected) == c['image'],
                        'Current revision is mixed, missing or retagged')
-    return {'current': current, 'target': target, 'prefix': prefix,
+    return {'current': current, 'target': target, 'prefix': prefix, 'current_was_verified': current in history,
             'target_images': {s: {'reference': ref, 'id': refs[ref]} for s, ref in sorted(target_refs.items())},
             'proxy': next(c for c in managed if c['service'] == 'nginx'),
             'volumes': sorted(snapshot['volumes'])}
