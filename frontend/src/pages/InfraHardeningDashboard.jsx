@@ -110,6 +110,8 @@ export default function InfraHardeningDashboard({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [backupTriggered, setBackupTriggered] = useState(false);
+  const [verifyingEvidence, setVerifyingEvidence] = useState(false);
+  const [verificationMessage, setVerificationMessage] = useState("");
   const fetchData = useCallback(async () => {
     try {
       const res = await fetch(`/api/infra/summary`, {
@@ -131,6 +133,24 @@ export default function InfraHardeningDashboard({
     const interval = setInterval(fetchData, 30000);
     return () => clearInterval(interval);
   }, [fetchData]);
+  const verifyEvidence = async () => {
+    setVerifyingEvidence(true);
+    setVerificationMessage("");
+    try {
+      const response = await fetch("/api/infra/backup/verify-evidence", { credentials: "include", method: "POST", headers: {} });
+      const result = await response.json();
+      if (!response.ok) throw new Error(typeof result.detail === "string" ? result.detail : `HTTP ${response.status}`);
+      setVerificationMessage(result.message);
+      if (result.attempt_verified) toast.success(result.message);
+      else toast.warning(result.message);
+      await fetchData();
+    } catch (error) {
+      setVerificationMessage(error.message);
+      toast.error(error.message);
+    } finally {
+      setVerifyingEvidence(false);
+    }
+  };
   const triggerBackup = async () => {
     if (!await confirmDialog({
       message: "Yeni bir sistem yedeği başlatmak istediğinize emin misiniz?",
@@ -279,6 +299,13 @@ export default function InfraHardeningDashboard({
               <p className="text-xs text-slate-500">Kaynak: {backup.verification?.source === "atlas" ? "Atlas" : "Yerel işleyici"}. Yerel sayaçlar bu süreçteki işlemleri gösterir. RPO/RTO hedefleri ölçülmüş kurtarma süresi değildir.</p>
               {!backup.verification?.verified && <p className="text-xs text-amber-700">Güncel ve kalıcı yedek kanıtı doğrulanmadı; yalnız etkinleştirilmiş olması yeterli değildir.</p>}
               {backup.verification?.verified_at && <p className="text-xs text-slate-500">Kanıt zamanı: {backup.verification.verified_at}</p>}
+              {backup.verification?.source === "atlas" && <div className="space-y-2">
+                <button data-testid="verify-backup-evidence-btn" onClick={verifyEvidence} disabled={verifyingEvidence} className="px-3 py-1.5 bg-sky-50 border border-sky-200 text-sky-700 rounded text-xs disabled:opacity-50">
+                  {verifyingEvidence ? "Kanıt okunuyor..." : "Atlas yedek kanıtını yenile"}
+                </button>
+                <p className="text-xs text-slate-500">Mevcut snapshot bilgisini okur; yedek veya geri yükleme başlatmaz. Platform yöneticisi yetkisi gerekir.</p>
+                {verificationMessage && <p role="status" className="text-xs text-slate-700">{verificationMessage}</p>}
+              </div>}
               <button data-testid="trigger-backup-btn" onClick={triggerBackup} disabled={backupTriggered} className="px-3 py-1.5 bg-emerald-600/20 border border-emerald-600/40 text-emerald-600 rounded text-xs hover:bg-emerald-600/30 transition disabled:opacity-50">
                 {backupTriggered ? "Başlatıldı..." : "Yedekleme Başlat"}
               </button>

@@ -1,6 +1,6 @@
 import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import InfraHardeningDashboard from "../InfraHardeningDashboard";
 
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: key => key }) }));
@@ -12,6 +12,25 @@ function setup(backup, sentry = {}) {
   return fetch;
 }
 describe("Infrastructure recovery evidence", () => {
+  it("refreshes metadata only and surfaces missing provider keys", async () => {
+    const fetch = setup({ enabled: true, verification: { source: "atlas", verified: false } });
+    const button = await screen.findByTestId("verify-backup-evidence-btn");
+    fetch.mockResolvedValueOnce({ ok: false, json: async () => ({ detail: "Atlas snapshot doğrulama anahtarları sunucuda tanımlı değil." }) });
+    fireEvent.click(button);
+    expect(await screen.findByRole("status")).toHaveTextContent("anahtarları sunucuda tanımlı değil");
+    expect(fetch.mock.calls[1][0]).toBe("/api/infra/backup/verify-evidence");
+    expect(fetch.mock.calls[1][1].method).toBe("POST");
+    expect(fetch.mock.calls.some(([url]) => url.includes("/trigger"))).toBe(false);
+  });
+  it("updates evidence only after the current provider verification succeeds", async () => {
+    const fetch = setup({ enabled: true, verification: { source: "atlas", verified: false } });
+    const button = await screen.findByTestId("verify-backup-evidence-btn");
+    fetch.mockResolvedValueOnce({ ok: true, json: async () => ({ attempt_verified: true, message: "Güncel snapshot kanıtı doğrulandı." }) });
+    fetch.mockResolvedValueOnce({ ok: true, json: async () => ({ backup: { enabled: true, verification: { source: "atlas", verified: true } } }) });
+    fireEvent.click(button);
+    expect(await screen.findByRole("status")).toHaveTextContent("Güncel snapshot kanıtı doğrulandı");
+    expect(await screen.findByTestId("metric-backup")).toHaveTextContent("Doğrulandı");
+  });
   it("does not present an enabled flag as verified backup or measured RPO", async () => {
     const fetch = setup({ enabled: true, rpo_target: "24 hours", rto_target: "4 hours",
       verification: { status: "enabled_unverified", verified: false, source: "local" } });
