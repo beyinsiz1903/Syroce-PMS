@@ -47,3 +47,8 @@ Workflow artifacts: rehearsal-results/acceptance.json, rollback receipts and
 isolated fixture logs. A run without acceptance.json status=passed is NOT an
 accepted real-container rehearsal. Unit tests using fake Docker calls are
 reported separately.
+
+The isolated Docker network publishes no host ports. Rehearsal HTTP requests
+run inside the proxy container. --proxy-health-only explicitly labels the
+receipt as proxy-container scope; it is never public-route/TLS proof. Normal
+production helper execution defaults to the real public health URL.

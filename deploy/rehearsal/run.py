@@ -12,7 +12,6 @@ import subprocess
 import sys
 import time
 from pathlib import Path
-from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[2]
 RESULTS = ROOT / 'rehearsal-results'
@@ -36,25 +35,31 @@ def compose(*args):
 
 
 def request(path, *, body=None, token=None):
-    data = json.dumps(body).encode() if body else None
-    headers = {'Content-Type': 'application/json'}
+    # Internal networks intentionally have no externally reachable gateway.
+    # Exercise the proxy from its own network namespace rather than weakening
+    # isolation to expose a host port. No production URL is requested.
+    args = ['exec', '-T', 'nginx', 'curl', '--fail', '--silent', '--show-error', '--max-time', '30',
+            '-H', 'Content-Type: application/json']
     if token:
-        headers['Authorization'] = 'Bearer ' + token
-    with urlopen(Request('http://127.0.0.1:18780' + path, data=data, headers=headers), timeout=30) as response:
-        assert response.status == 200
-        return json.load(response)
+        args += ['-H', 'Authorization: Bearer ' + token]
+    if body:
+        args += ['--data-binary', json.dumps(body)]
+    args += ['http://127.0.0.1' + path]
+    return json.loads(compose(*args))
 
 
 def health(revision):
+    last = {}
     for _ in range(45):
         try:
             row = request('/api/health')
+            last = {'status': row.get('status'), 'commit': row.get('commit')}
             if row.get('status') == 'healthy' and row.get('commit') == revision:
                 return
-        except Exception:
-            pass
+        except Exception as error:
+            last = {'error_type': type(error).__name__}
         time.sleep(2)
-    raise RuntimeError('Exact rehearsal revision failed health readiness')
+    raise RuntimeError('Exact rehearsal revision failed health readiness: ' + json.dumps(last))
 
 
 def fixture(mode):
@@ -170,12 +175,12 @@ def main():
     command([sys.executable, 'deploy/rollback-registry.py', '--image-prefix', os.environ['DEPLOY_IMAGE_PREFIX'],
         '--current-sha', current, '--target-sha', target, '--state', str(state), '--report-dir', str(RESULTS / 'rollback'),
         '--compose-base', str(BASE), '--compose-overlay', str(OVERLAY), '--health-url', HEALTH,
-        '--schema-compatible', '--apply'])
+        '--schema-compatible', '--proxy-health-only', '--apply'])
     health(target)
     isolation()
     financial_http_read()
     assert fixture('snapshot') == before, 'Rollback changed financial business records'
-    result = {'status': 'passed', 'source': current, 'rollback_target': target, 'network': 'internal-only',
+    result = {'status': 'passed', 'source': current, 'rollback_target': target, 'network': 'internal-only', 'health_scope': 'proxy-container; not public TLS',
         'synthetic_fixture_only': True, 'schema_pair': 'application/schema-identical deployed pair',
         'fixture_recovery_seconds': round(recovery_seconds, 3), 'rollback_seconds': round(time.time() - rollback_start, 3),
         'backup_to_disaster_seconds': round(disaster_at - backup_at, 3), 'post_backup_synthetic_events_not_recovered': 1,
