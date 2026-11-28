@@ -24,7 +24,9 @@ prometheus_client==0.24.1
 python-engineio==4.13.2
 python-multipart==0.0.31
 python-socketio==5.16.2
-sentry-sdk[fastapi]>=2.0
+# The integration uses the SDK 2.x profiling and PII APIs. SDK 3 rejects
+# profiles_sample_rate at startup; upgrade only with an explicit API migration.
+sentry-sdk[fastapi]==2.71.0
 simple-websocket==1.1.0
 starlette==1.3.1
 strawberry-graphql==0.327.2

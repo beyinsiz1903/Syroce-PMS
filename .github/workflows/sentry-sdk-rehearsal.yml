@@ -4,6 +4,7 @@ on:
     paths:
       - backend/infra/cloud_observability.py
       - backend/infra/provider_test_connection.py
+      - backend/requirements/api.txt
       - .github/workflows/sentry-sdk-rehearsal.yml
 permissions:
   contents: read
@@ -14,6 +15,14 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - name: Resolve the exact candidate SDK from repository requirements
+        run: |
+          SDK_REQUIREMENT=$(python -c "from pathlib import Path; print(next(s for s in Path('backend/requirements/api.txt').read_text().splitlines() if s.startswith('sentry-sdk[')))")
+          python -m pip install --no-deps --target sdk-candidate "$SDK_REQUIREMENT"
       - uses: docker/login-action@v4
         with:
           registry: ghcr.io
@@ -24,7 +33,7 @@ jobs:
           IMAGE: ghcr.io/${{ github.repository_owner }}/syroce-backend:8426f362ee1302d4d57169c3072e0d130d4785b1
         run: |
           docker pull "$IMAGE"
-          docker run --rm --network none --entrypoint python -i "$IMAGE" - <<'PY'
+          docker run --rm --network none -v "$PWD/sdk-candidate:/sdk-candidate:ro" -e PYTHONPATH=/sdk-candidate:/app --entrypoint python -i "$IMAGE" - <<'PY'
           import asyncio
           import importlib.metadata
           import json
