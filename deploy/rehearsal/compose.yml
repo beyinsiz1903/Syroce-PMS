@@ -9,6 +9,7 @@ x-env: &env
   CORS_ORIGINS: http://127.0.0.1:18780
   WEB_CONCURRENCY: "1"
   TESTING: "1"
+  NILVERA_ENABLED: "false"
   MESSAGING_MODE: sandbox
   EVENT_BUS_MODE: redis
   ENVIRONMENT: development
