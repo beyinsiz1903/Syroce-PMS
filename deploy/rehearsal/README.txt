@@ -60,3 +60,10 @@ It reports measured HTTP latency and sampled Uvicorn RSS, with no invented
 latency/memory SLO. This is a bounded isolated baseline, not a multi-day
 production stress certification or a native-device acceptance. Separate
 recovery-acceptance.json and soak-acceptance.json preserve stage evidence.
+
+A failed candidate is not required to be in successful release history: its
+exact revision/image identity is independently checked before recovery. The
+target MUST remain a verified complete cached release. Mixed/ambiguous
+current revisions still require manual reconciliation and are refused.
+Superseded PR rehearsals may be cancelled; only the current head's complete
+accepted run counts. Cancelled/incomplete receipts never count as success.
