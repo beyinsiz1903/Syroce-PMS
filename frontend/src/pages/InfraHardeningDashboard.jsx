@@ -272,8 +272,8 @@ export default function InfraHardeningDashboard({
             </div>
             <div className="flex items-center justify-between mt-3">
               <div className="text-xs text-slate-500">
-                RPO hedefi: <span className="text-slate-700">{backup.rpo_target}</span> | 
-                RTO hedefi: <span className="text-slate-700">{backup.rto_target}</span> | 
+                RPO hedefi: <span className="text-slate-700">{backup.rpo_target}</span> |
+                RTO hedefi: <span className="text-slate-700">{backup.rto_target}</span> |
                 Saklama: <span className="text-slate-700">{backup.retention_days} gün</span>
               </div>
               <p className="text-xs text-slate-500">Kaynak: {backup.verification?.source === "atlas" ? "Atlas" : "Yerel işleyici"}. Yerel sayaçlar bu süreçteki işlemleri gösterir. RPO/RTO hedefleri ölçülmüş kurtarma süresi değildir.</p>
