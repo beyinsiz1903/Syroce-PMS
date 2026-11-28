@@ -56,10 +56,10 @@ def inventory():
     cids = run(["docker", "container", "ls", "-aq", "--no-trunc"]).splitlines()
     if cids:
         fmt = ('{"id":{{json .Id}},"image":{{json .Image}},"reference":{{json .Config.Image}},'
-               '"project":{{json (index .Config.Labels "com.docker.compose.project")}},'
-               '"service":{{json (index .Config.Labels "com.docker.compose.service")}},'
+               '"project":{{with .Config.Labels}}{{json (index . "com.docker.compose.project")}}{{else}}null{{end}},'
+               '"service":{{with .Config.Labels}}{{json (index . "com.docker.compose.service")}}{{else}}null{{end}},'
                '"running":{{json .State.Running}},'
-               '"health":{{if .State.Health}}{{json .State.Health.Status}}{{else}}null{{end}}}')
+               '"health":{{with index .State "Health"}}{{json .Status}}{{else}}null{{end}}}')
         containers = [json.loads(line) for line in run(["docker", "container", "inspect", "--format", fmt, *cids]).splitlines()]
     return {"images": images, "containers": containers, "volumes": sorted(run(["docker", "volume", "ls", "-q"]).splitlines())}
 
