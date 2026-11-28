@@ -21,8 +21,8 @@ HEALTH = 'http://127.0.0.1:18780/api/health'
 LABEL = 'syroce.rehearsal=true'
 
 
-def command(args, *, stdin=None, check=True):
-    result = subprocess.run(args, input=stdin, capture_output=True, text=True, timeout=600, cwd=ROOT)
+def command(args, *, stdin=None, check=True, timeout=600):
+    result = subprocess.run(args, input=stdin, capture_output=True, text=True, timeout=timeout, cwd=ROOT)
     if check and result.returncode:
         # These containers contain only declared synthetic fixture values.
         # Never dump host environment, Docker auth or registry credentials.
@@ -186,6 +186,17 @@ def main():
         'backup_to_disaster_seconds': round(disaster_at - backup_at, 3), 'post_backup_synthetic_events_not_recovered': 1,
         'financial_snapshot': before, 'HTTP_folio_balance': 120,
         'production_backup_RPO_RTO_verified': False, 'production_rollback_performed': False}
+    (RESULTS / 'recovery-acceptance.json').write_text(json.dumps(result, indent=2))
+    print(json.dumps({'stage': 'recovery_and_rollback_passed; starting_bounded_soak'}), flush=True)
+    backend = compose('ps', '-q', 'backend').strip()
+    soak_seconds = 1800
+    output = command(['docker', 'exec', '-i', '-e', f'REHEARSAL_SOAK_SECONDS={soak_seconds}', backend, 'python', '-'],
+                     stdin=(ROOT / 'deploy/rehearsal/soak.py').read_text(), timeout=soak_seconds + 180)
+    soak = next(json.loads(line) for line in reversed(output.splitlines()) if line.startswith('{'))
+    assert soak['status'] == 'passed'
+    assert fixture('snapshot') == before, 'Read soak changed financial business records'
+    (RESULTS / 'soak-acceptance.json').write_text(json.dumps(soak, indent=2))
+    result['bounded_soak'] = soak
     (RESULTS / 'acceptance.json').write_text(json.dumps(result, indent=2))
     print(json.dumps(result))
 
