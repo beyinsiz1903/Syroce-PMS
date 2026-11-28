@@ -52,3 +52,11 @@ The isolated Docker network publishes no host ports. Rehearsal HTTP requests
 run inside the proxy container. --proxy-health-only explicitly labels the
 receipt as proxy-container scope; it is never public-route/TLS proof. Normal
 production helper execution defaults to the real public health URL.
+
+After successful restore/rollback, the fixture runs a 30-minute, four-client
+read-only backend soak (target maximum four requests/second), checking the
+folio balance/charge count/tenant on EVERY read. Errors stop the test early.
+It reports measured HTTP latency and sampled Uvicorn RSS, with no invented
+latency/memory SLO. This is a bounded isolated baseline, not a multi-day
+production stress certification or a native-device acceptance. Separate
+recovery-acceptance.json and soak-acceptance.json preserve stage evidence.

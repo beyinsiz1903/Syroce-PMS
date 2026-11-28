@@ -60,7 +60,7 @@ async def main(mode):
                           {'account_code': '391', 'debit': 0, 'credit': 20}]}
             journal['entry_hash'] = compute_journal_entry_hash(journal)
             await database.gl_journal_entries.insert_one(journal)
-            await database.gl_journal_entries.create_index([('tenant_id', 1), ('entry_no', 1)], unique=True)
+            await database.gl_journal_entries.create_index([('tenant_id', 1), ('entry_no', 1)], unique=True, name='ux_gl_journal_entry_no')
             await audit_chain.append_audit_log(database, {'id': 'fixture-recovery-audit', 'tenant_id': TENANT,
                 'action': 'synthetic_fixture_seeded', 'timestamp': now.isoformat()}, require_chain=True)
         elif mode == 'snapshot':
