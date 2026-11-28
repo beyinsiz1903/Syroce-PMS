@@ -15,7 +15,10 @@ const STATUS_LABELS = {
   disabled: "Devre dışı",
   development: "Geliştirme",
   single: "Tek sunucu",
-  simulated: "Simülasyon"
+  simulated: "Simülasyon",
+  verified: "Doğrulandı",
+  unverified: "Kanıt yok",
+  failed: "Başlatılamadı"
 };
 
 const QUEUE_LABELS = {
@@ -42,7 +45,10 @@ const StatusBadge = ({
     disabled: "bg-slate-50 text-slate-700 border-slate-200",
     development: "bg-sky-50 text-sky-700 border-sky-200",
     single: "bg-sky-50 text-sky-700 border-sky-200",
-    simulated: "bg-violet-50 text-violet-700 border-violet-200"
+    simulated: "bg-violet-50 text-violet-700 border-violet-200",
+    verified: "bg-emerald-50 text-emerald-700 border-emerald-200",
+    unverified: "bg-amber-50 text-amber-700 border-amber-200",
+    failed: "bg-rose-50 text-rose-700 border-rose-200"
   };
   const c = colors[status] || colors.disabled;
   return <span data-testid={`status-badge-${status}`} className={`px-2.5 py-0.5 rounded-full text-xs font-medium border ${c}`}>
@@ -172,6 +178,11 @@ export default function InfraHardeningDashboard({
   const scaling = data?.scaling || {};
   const container = data?.container || {};
   const locks = data?.distributed_locks || {};
+  const backupStatus = backup.verification?.verified ? "verified" :
+    backup.enabled || backup.verification?.source === "atlas" ? "unverified" : "disabled";
+  const sentryFailed = ["failed", "sdk_unavailable"].includes(obs.sentry?.initialization_status);
+  const sentryStatus = obs.sentry?.active ? "active" :
+    obs.sentry?.dsn_configured ? sentryFailed ? "failed" : "unverified" : "disabled";
   const dashboardContent = <div data-testid="infra-hardening-dashboard" className="space-y-6 p-4">
       {/* Header */}
       {!embedded && <div className="flex items-center justify-between">
@@ -194,7 +205,7 @@ export default function InfraHardeningDashboard({
           <MetricCard testId="metric-redis-mode" label="Redis Çalışma Biçimi" value={redis.mode || "—"} sub={redis.connected ? "Bağlı" : "Yedek yöntem"} />
           <MetricCard testId="metric-queues" label="Görev Kuyrukları" value={workers.queues?.length || 0} sub={`${workers.total_pending || 0} bekleyen`} />
           <MetricCard testId="metric-secrets" label="Gizli Bilgi Sağlayıcısı" value={secrets.provider || "env"} sub={STATUS_LABELS[secrets.status] || secrets.status || "—"} />
-          <MetricCard testId="metric-backup" label="Yedekleme" value={backup.enabled ? "Aktif" : "Pasif"} sub={`Kurtarma noktası: ${backup.rpo_target || "—"}`} />
+          <MetricCard testId="metric-backup" label="Yedekleme" value={STATUS_LABELS[backupStatus]} sub={`RPO hedefi: ${backup.rpo_target || "—"}`} />
           <MetricCard testId="metric-instances" label="Sunucular" value={scaling.total_instances || 1} sub={`${scaling.active_instances || 1} aktif`} />
           <MetricCard testId="metric-container" label="Çalışma Ortamı" value={container.is_containerized ? "Docker" : "Yerel"} sub={container.hostname || "—"} />
         </div>
@@ -253,18 +264,21 @@ export default function InfraHardeningDashboard({
           </Section>
 
           {/* Backup & DR */}
-          <Section testId="section-backup" title="Yedekleme ve Felaket Kurtarma" status={backup.enabled ? "active" : "disabled"}>
+          <Section testId="section-backup" title="Yedekleme ve Felaket Kurtarma" status={backupStatus}>
             <div className="grid grid-cols-3 gap-3">
-              <MetricCard testId="backup-total" label="Toplam Yedek" value={backup.metrics?.total_backups || 0} />
-              <MetricCard testId="backup-successful" label="Başarılı" value={backup.metrics?.successful_backups || 0} />
+              <MetricCard testId="backup-total" label="Yerel işleyici toplamı" value={backup.metrics?.total_backups || 0} />
+              <MetricCard testId="backup-successful" label="Gerçek başarılı yedek" value={backup.metrics?.successful_backups || 0} />
               <MetricCard testId="backup-last-duration" label="Son Süre" value={backup.metrics?.last_backup_duration_sec ? `${backup.metrics.last_backup_duration_sec}s` : "—"} />
             </div>
             <div className="flex items-center justify-between mt-3">
               <div className="text-xs text-slate-500">
-                RPO: <span className="text-slate-700">{backup.rpo_target}</span> | 
-                RTO: <span className="text-slate-700">{backup.rto_target}</span> | 
+                RPO hedefi: <span className="text-slate-700">{backup.rpo_target}</span> | 
+                RTO hedefi: <span className="text-slate-700">{backup.rto_target}</span> | 
                 Saklama: <span className="text-slate-700">{backup.retention_days} gün</span>
               </div>
+              <p className="text-xs text-slate-500">Kaynak: {backup.verification?.source === "atlas" ? "Atlas" : "Yerel işleyici"}. Yerel sayaçlar bu süreçteki işlemleri gösterir. RPO/RTO hedefleri ölçülmüş kurtarma süresi değildir.</p>
+              {!backup.verification?.verified && <p className="text-xs text-amber-700">Güncel ve kalıcı yedek kanıtı doğrulanmadı; yalnız etkinleştirilmiş olması yeterli değildir.</p>}
+              {backup.verification?.verified_at && <p className="text-xs text-slate-500">Kanıt zamanı: {backup.verification.verified_at}</p>}
               <button data-testid="trigger-backup-btn" onClick={triggerBackup} disabled={backupTriggered} className="px-3 py-1.5 bg-emerald-600/20 border border-emerald-600/40 text-emerald-600 rounded text-xs hover:bg-emerald-600/30 transition disabled:opacity-50">
                 {backupTriggered ? "Başlatıldı..." : "Yedekleme Başlat"}
               </button>
@@ -272,7 +286,7 @@ export default function InfraHardeningDashboard({
           </Section>
 
           {/* Cloud Observability */}
-          <Section testId="section-observability" title="Bulut Gözlemlenebilirliği" status={obs.otel?.active || obs.sentry?.active ? "active" : "disabled"}>
+          <Section testId="section-observability" title="Bulut Gözlemlenebilirliği" status={["failed", "unverified"].includes(sentryStatus) ? sentryStatus : obs.otel?.active || obs.sentry?.active ? "active" : "disabled"}>
             <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-sm text-slate-500">OpenTelemetry</span>
@@ -280,8 +294,11 @@ export default function InfraHardeningDashboard({
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-sm text-slate-500">Sentry</span>
-                <StatusBadge status={obs.sentry?.active ? "active" : "disabled"} />
+                <StatusBadge status={sentryStatus} />
               </div>
+              {sentryFailed && !obs.sentry?.active && <p className="text-xs text-rose-700">Sentry başlatılamadı{obs.sentry.initialization_error_type ? ` (${obs.sentry.initialization_error_type})` : ""}. Durum: {obs.sentry.initialization_status || "bilinmiyor"}.</p>}
+              {sentryStatus === "unverified" && <p className="text-xs text-amber-700">Sentry yapılandırılmış; SDK başlangıcı doğrulanmadı.</p>}
+              {obs.sentry?.active && <p className="text-xs text-slate-500">SDK başlatıldı. Uçtan uca alarm teslimi henüz doğrulanmadı.</p>}
               {obs.otel?.active && <div className="text-xs text-slate-500">
                   Oluşturulan iz: {obs.otel.spans_created}, hedef servis: {obs.otel.endpoint}
                 </div>}
