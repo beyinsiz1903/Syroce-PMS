@@ -1,0 +1,48 @@
+name: Isolated Recovery Rehearsal
+on:
+  pull_request:
+    paths:
+      - deploy/rollback-registry.py
+      - deploy/rollback.sh
+      - deploy/rehearsal/**
+      - .github/workflows/recovery-rehearsal.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: read
+concurrency:
+  group: recovery-rehearsal-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  rehearse:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      DEPLOY_IMAGE_PREFIX: ghcr.io/${{ github.repository_owner }}/syroce
+      # Known deployed pair: no application/schema change between these SHAs.
+      # This proves recovery mechanics, not arbitrary-version compatibility.
+      REHEARSAL_CURRENT: a9beed29c4d456e4b7e678ba39e4dfbcfeb23fcb
+      REHEARSAL_TARGET: 1409fad4aa7d085c32aaab10d52552dca21b03d7
+      REHEARSAL_NETWORK: syroce-recovery-${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Execute isolated real-image recovery and rollback
+        run: python deploy/rehearsal/run.py
+      - name: Collect only isolated fixture diagnostics and clean up
+        if: always()
+        run: python deploy/rehearsal/run.py --cleanup
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: recovery-rehearsal-evidence
+          path: rehearsal-results/
+          retention-days: 14
