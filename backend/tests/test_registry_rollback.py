@@ -151,3 +151,34 @@ def test_public_health_must_confirm_target_revision_not_merely_http200(monkeypat
     else:
         with pytest.raises(rollback.policy.PolicyError, match='revision'):
             rollback.public_health('http://127.0.0.1/health', sha(5))
+
+
+def test_isolated_proxy_check_is_not_reported_as_public_delivery(monkeypatch):
+    before = fixture()
+    proposed = planned(before)
+    after = after_snapshot(before, proposed)
+    commands = []
+    monkeypatch.setattr(rollback.policy, 'inventory', lambda: after)
+    def run(args, env):
+        commands.append(args)
+        return json.dumps({'status': 'healthy', 'commit': sha(5)}) if 'curl' in args else ''
+    monkeypatch.setattr(rollback, 'run', run)
+    monkeypatch.setattr(rollback, 'public_health', lambda *a: pytest.fail('Unexpected public HTTP request'))
+    rollback.execute(proposed, before, {}, health_url='unused', proxy_health_only=True)
+    assert any('curl' in cmd for cmd in commands)
+
+
+def test_health_probe_lag_waits_without_accepting_the_wrong_image(monkeypatch):
+    before = fixture()
+    proposed = planned(before)
+    after = after_snapshot(before, proposed)
+    pending = deepcopy(after)
+    next(c for c in pending['containers'] if c['service'] == 'worker')['health'] = 'starting'
+    snapshots = iter([pending, after])
+    waits, checks = [], []
+    monkeypatch.setattr(rollback.policy, 'inventory', lambda: next(snapshots))
+    monkeypatch.setattr(rollback, 'run', lambda *a: '')
+    monkeypatch.setattr(rollback.time, 'sleep', waits.append)
+    monkeypatch.setattr(rollback, 'public_health', lambda *a: checks.append(a))
+    rollback.execute(proposed, before, {}, health_url='fixture')
+    assert waits == [5] and checks == [('fixture', sha(5))]

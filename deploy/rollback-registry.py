@@ -102,15 +102,19 @@ def verify_after(before, after, proposed, *, require_healthy=True):
     policy.require(foreign_before == foreign_after, 'Unrelated container inventory changed')
 
 
-def public_health(url, target):
-    with urlopen(url, timeout=15) as response:
-        policy.require(response.status == 200, 'Public health check failed')
-        health = json.load(response)
+def validate_health(health, target):
     policy.require(health.get('status') == 'healthy' and health.get('commit') == target,
                    'Public health/revision does not match the rollback target')
 
 
-def execute(proposed, before, env, *, health_url, compose_files=None):
+def public_health(url, target):
+    with urlopen(url, timeout=15) as response:
+        policy.require(response.status == 200, 'Public health check failed')
+        health = json.load(response)
+    validate_health(health, target)
+
+
+def execute(proposed, before, env, *, health_url, compose_files=None, proxy_health_only=False):
     command = compose(env, compose_files)
     run(command + ['up', '-d', '--no-build', '--pull', 'never', '--no-deps', '--wait',
                    '--wait-timeout', '180', 'backend', 'frontend', 'worker', 'beat'], env)
@@ -125,7 +129,12 @@ def execute(proposed, before, env, *, health_url, compose_files=None):
         managed = [c for c in after['containers'] if c['project'] == 'syroce-pms']
         if all(c['running'] and c['health'] == 'healthy' for c in managed):
             verify_after(before, after, proposed)
-            public_health(health_url, proposed['target'])
+            if proxy_health_only:
+                payload = run(command + ['exec', '-T', 'nginx', 'curl', '--fail', '--silent',
+                                          'http://127.0.0.1/api/health'], env)
+                validate_health(json.loads(payload), proposed['target'])
+            else:
+                public_health(health_url, proposed['target'])
             return
         if attempt < 18:
             time.sleep(5)
@@ -142,12 +151,14 @@ def main(argv=None):
     parser.add_argument('--health-url', default='https://pms.syroce.com/api/health')
     parser.add_argument('--schema-compatible', action='store_true', help='Operator reviewed this exact release pair and database compatibility')
     parser.add_argument('--apply', action='store_true')
+    parser.add_argument('--proxy-health-only', action='store_true', help='Isolated rehearsal: validates proxy-container route, NOT public route')
     parser.add_argument('--compose-base', type=Path, default=ROOT / 'docker-compose.prod.yml')
     parser.add_argument('--compose-overlay', type=Path, default=ROOT / 'deploy/docker-compose.registry.yml')
     args = parser.parse_args(argv)
     started = time.monotonic()
     report = {'at_utc': datetime.now(UTC).isoformat(), 'apply': args.apply,
-              'schema_compatibility_acknowledged': args.schema_compatible, 'status': 'preflight'}
+              'schema_compatibility_acknowledged': args.schema_compatible, 'status': 'preflight',
+              'health_scope': 'proxy-container' if args.proxy_health_only else 'public'}
     # Exclusive creation preserves every prior receipt. Never overwrite proof.
     args.report_dir.mkdir(parents=True, exist_ok=True)
     receipt = args.report_dir / f'rollback-{uuid.uuid4().hex}.json'
@@ -171,7 +182,7 @@ def main(argv=None):
                 # Persist intent BEFORE service replacement, including pinned IDs.
                 report['status'] = 'applying'
                 receipt.write_text(json.dumps(report, indent=2))
-                execute(proposed, before, env, health_url=args.health_url, compose_files=files)
+                execute(proposed, before, env, health_url=args.health_url, compose_files=files, proxy_health_only=args.proxy_health_only)
                 report['status'] = 'success'
             else:
                 report['status'] = 'dry_run'
