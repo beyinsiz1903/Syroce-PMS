@@ -69,6 +69,14 @@ for arg in "$@"; do
     esac
 done
 
+# A registry release must not fall back to git checkout + host rebuild.
+# The durable release state exists on registry-managed hosts. Fail even for
+# dry-run rather than presenting legacy commands as the production procedure.
+if [ "$LIST_ONLY" = "0" ] && { [ -e "${SYROCE_RELEASE_STATE:-/var/lib/syroce-pms/image-retention.json}" ] || [ -L "${SYROCE_RELEASE_STATE:-/var/lib/syroce-pms/image-retention.json}" ]; }; then
+    err "Registry deployment detected. Use deploy/rollback-registry.py; legacy rebuild rollback refused."
+    exit 2
+fi
+
 cd "$REPO_ROOT"
 
 echo "════════════════════════════════════════════════════════════"

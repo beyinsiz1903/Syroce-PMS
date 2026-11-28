@@ -1,0 +1,77 @@
+# Isolated CI rehearsal only. Every service joins one external INTERNAL network.
+# Mongo/Redis are separately labelled disposable containers, not managed services.
+x-env: &env
+  MONGO_URL: mongodb://rehearsal-mongo:27017/rollback_rehearsal?replicaSet=rs0
+  DB_NAME: rollback_rehearsal
+  REDIS_URL: redis://rehearsal-redis:6379/0
+  REDIS_MODE: standalone
+  JWT_SECRET: synthetic-recovery-fixture-signing-key-not-a-live-credential
+  CORS_ORIGINS: http://127.0.0.1:18780
+  WEB_CONCURRENCY: "1"
+  TESTING: "1"
+  MESSAGING_MODE: sandbox
+  EVENT_BUS_MODE: redis
+  ENVIRONMENT: development
+  SENTRY_DSN: ""
+services:
+  backend:
+    image: ${DEPLOY_IMAGE_PREFIX}-backend:${DEPLOY_SHA}
+    environment: *env
+    networks: [isolated]
+    healthcheck:
+      test: [CMD, curl, -f, http://localhost:8001/api/health/liveness]
+      interval: 5s
+      timeout: 4s
+      retries: 6
+      start_period: 90s
+  frontend:
+    image: ${DEPLOY_IMAGE_PREFIX}-frontend:${DEPLOY_SHA}
+    networks: [isolated]
+    depends_on:
+      backend: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, curl, -f, http://localhost:3000/]
+      interval: 5s
+      timeout: 4s
+      retries: 6
+  worker:
+    image: ${DEPLOY_IMAGE_PREFIX}-worker:${DEPLOY_SHA}
+    environment: *env
+    networks: [isolated]
+    command: [celery, -A, celery_app, worker, --loglevel=warning, --concurrency=1, -Q, default]
+    healthcheck:
+      test: [CMD, celery, -A, celery_app, inspect, ping, --timeout, "5"]
+      interval: 10s
+      timeout: 10s
+      retries: 6
+      start_period: 90s
+  beat:
+    image: ${DEPLOY_IMAGE_PREFIX}-worker:${DEPLOY_SHA}
+    environment:
+      <<: *env
+      CELERY_PROCESS_ROLE: beat
+    networks: [isolated]
+    command: [celery, -A, celery_app, beat, --loglevel=warning, --pidfile=/tmp/celerybeat.pid]
+    healthcheck:
+      test: [CMD-SHELL, 'test -s /tmp/celerybeat.pid && kill -0 $$(cat /tmp/celerybeat.pid)']
+      interval: 5s
+      timeout: 3s
+      retries: 6
+      start_period: 30s
+  nginx:
+    image: nginx:1.30.7-alpine@sha256:caf4e1e032a20f9c3c5e28fc7f25ffd768ad8677b4975c54193075997b3a97e3
+    networks: [isolated]
+    ports: ["127.0.0.1:18780:80"]
+    volumes: ["./nginx.conf:/etc/nginx/conf.d/default.conf:ro"]
+    depends_on:
+      backend: {condition: service_healthy}
+      frontend: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, curl, -f, http://localhost/api/health/liveness]
+      interval: 5s
+      timeout: 4s
+      retries: 6
+networks:
+  isolated:
+    external: true
+    name: ${REHEARSAL_NETWORK:?Isolated rehearsal network required}
