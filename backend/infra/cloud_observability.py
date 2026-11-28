@@ -736,9 +736,14 @@ class SentryIntegration:
         self._active = False
         self._events_sent = 0
         self._errors_captured = 0
+        self._initialization_status = "not_initialized"
+        self._initialization_error_type = None
 
     async def initialize(self):
+        self._active = False
+        self._initialization_error_type = None
         if not self._dsn:
+            self._initialization_status = "not_configured"
             logger.info("SENTRY_DSN not set — Sentry disabled")
             return
 
@@ -765,11 +770,16 @@ class SentryIntegration:
                 before_send=_sentry_before_send,
             )
             self._active = True
+            self._initialization_status = "initialized"
             logger.info(f"Sentry initialized: env={self._environment} (PII scrub active)")
         except ImportError:
+            self._initialization_status = "sdk_unavailable"
+            self._initialization_error_type = "ImportError"
             logger.warning("sentry-sdk not installed — error tracking unavailable")
         except Exception as e:
-            logger.error(f"Sentry init failed: {e}")
+            self._initialization_status = "failed"
+            self._initialization_error_type = type(e).__name__
+            logger.error("Sentry init failed: %s", type(e).__name__)
 
     def capture_error(self, error: Exception, tags: dict | None = None):
         self._errors_captured += 1
@@ -806,6 +816,9 @@ class SentryIntegration:
         return {
             "active": self._active,
             "dsn_configured": bool(self._dsn),
+            "initialization_status": self._initialization_status,
+            "initialization_error_type": self._initialization_error_type,
+            "delivery_verified": False,
             "environment": self._environment,
             "events_sent": self._events_sent,
             "errors_captured": self._errors_captured,
