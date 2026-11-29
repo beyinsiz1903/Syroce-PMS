@@ -351,11 +351,18 @@ class ProviderTestConnectionService:
         from infra.cloud_observability import sentry_integration
 
         sentry_status = sentry_integration.get_status()
-        result.credential_valid = sentry_status.get("active", False) or bool(dsn)
-        result.network_reachable = True
-        result.status = "success" if sentry_status.get("active") else "degraded"
+        # SDK initialization validates local configuration only. No request or
+        # acknowledged delivery occurs here, so neither credentials nor network
+        # reachability have been verified (even if capture calls were queued).
+        result.credential_valid = False
+        result.network_reachable = False
+        result.status = "degraded"
         result.details = {
+            "verification_scope": "local_sdk_configuration",
+            "delivery_verified": False,
             "sdk_active": sentry_status.get("active", False),
+            "initialization_status": sentry_status.get("initialization_status", "unknown"),
+            "initialization_error_type": sentry_status.get("initialization_error_type"),
             "events_sent": sentry_status.get("events_sent", 0),
             "environment": sentry_status.get("environment", "unknown"),
         }
