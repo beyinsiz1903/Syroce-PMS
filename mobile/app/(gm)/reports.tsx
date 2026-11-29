@@ -183,6 +183,7 @@ export default function ReportsScreen() {
       >
         <OfflineBanner visible={offline} />
         <H1>{tr.manager.reportsTitle}</H1>
+        <Button title="Rapor Merkezi" variant="secondary" onPress={() => router.push(ROUTES.controlReports)} />
         <Button title="Rapor özetini paylaş" variant="secondary" onPress={shareReport} disabled={!fin || finance.isError || finance.isFetching} fullWidth />
         <Button title="Finansal rapor detayını aç" variant="outline" onPress={() => router.push(ROUTES.reportDetail)} fullWidth />
 

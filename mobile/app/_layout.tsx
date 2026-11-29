@@ -36,6 +36,12 @@ queryClient.getQueryCache().subscribe((event) => {
   }
 });
 
+const FOREGROUND_REPORT_QUERIES = new Set([
+  'gm-snapshot', 'hub-today', 'acc-financial-summary', 'mobile-daily-flash',
+  'report-finance-snapshot', 'report-company-aging', 'report-market-segment',
+  'report-control-catalogue', 'report-control',
+]);
+
 function AuthGate({ children }: { children: React.ReactNode }) {
   const segments = useSegments();
   const router = useRouter();
@@ -64,7 +70,16 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       const resumed = state === 'active' && previous !== 'active';
       previous = state;
       const auth = useAuthStore.getState();
-      if (resumed && auth.user && !auth.loading) void auth.hydrate();
+      if (resumed && auth.user && !auth.loading) {
+        void auth.hydrate().then(() => {
+          const current = useAuthStore.getState();
+          if (!current.user || current.loading || AppState.currentState !== 'active') return;
+          return queryClient.invalidateQueries({
+            predicate: query => typeof query.queryKey[0] === 'string' && FOREGROUND_REPORT_QUERIES.has(query.queryKey[0]),
+            refetchType: 'active',
+          });
+        }).catch(() => { /* The auth and report queries own their error states. */ });
+      }
     });
     return () => sub.remove();
   }, []);

@@ -22,7 +22,7 @@ import re as _re
 import traceback
 import uuid
 from datetime import UTC, date, datetime, timedelta
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -34,7 +34,8 @@ from core.database import db
 from core.security import _is_super_admin, get_current_user
 from models.enums import UserRole
 from models.schemas import User
-from modules.pms_core.role_permission_service import require_op  # v98 DW
+from modules.pms_core.role_permission_service import RolePermissionService, require_op  # v98 DW
+from routers.reports_pkg.control_reports import REPORTS as CONTROL_REPORTS
 
 
 def _invalidate_scheduler_cache(tenant_id: str) -> None:
@@ -102,6 +103,9 @@ REPORT_TYPES = [
     {"key": "housekeeping", "label": "Housekeeping Raporu", "description": "Aktif odaların anlık temizlik durumları; geçmiş dönem performansı değildir"},
     {"key": "financial", "label": "Finansal Satış Özeti", "description": "İşlenmiş satış/iade geliri; tahsilat veya genel muhasebe mizanı değildir"},
     {"key": "flash_report", "label": "Flash Report", "description": "Anlık operasyon durum raporu"},
+] + [
+    {"key": key, "label": report[0], "description": report[3], "formats": ["link"]}
+    for key, report in CONTROL_REPORTS.items()
 ]
 
 FREQUENCY_OPTIONS = ["daily", "weekly", "monthly"]
@@ -220,6 +224,8 @@ def _validate_schedule_fields(data: dict):
         raise HTTPException(status_code=400, detail=f"Geçersiz frekans: {data['frequency']}")
     if "format" in data and data["format"] not in FORMAT_OPTIONS:
         raise HTTPException(status_code=400, detail=f"Geçersiz format: {data['format']}")
+    if data.get("report_type") in CONTROL_REPORTS and data.get("format") != "link":
+        raise HTTPException(400, "Kontrol raporları yetkili hesaba bağlantı olarak zamanlanır.")
     if "date_range" in data and data["date_range"] not in DATE_RANGE_OPTIONS:
         raise HTTPException(status_code=400, detail="Geçersiz rapor dönemi")
     if "send_time" in data and not _TIME_RE.fullmatch(data["send_time"]):
@@ -243,6 +249,21 @@ def _validate_schedule_fields(data: dict):
         raise HTTPException(status_code=400, detail="Haftalık frekans için 'gönderim günü' zorunludur")
     if freq == "monthly" and "frequency" in data and data.get("day_of_month") is None:
         raise HTTPException(status_code=400, detail="Aylık frekans için 'ayın günü' zorunludur")
+
+
+async def _require_control_recipients(tenant_id, schedule, user=None):
+    if schedule.get("report_type") not in CONTROL_REPORTS:
+        return
+    service = RolePermissionService()
+    if user is not None and not _is_super_admin(user):
+        service.enforce_user_permission(user, "view_finance_reports")
+    addresses = schedule.get("recipients") or []
+    rows = await db.users.find({"tenant_id": tenant_id, "email": {"$in": addresses}, "is_active": {"$ne": False}},
+        {"_id": 0, "email": 1, "role": 1, "granted_permissions": 1}).to_list(None)
+    permitted = {row["email"] for row in rows if service.check_permission(
+        row.get("role") or "", "view_finance_reports", row.get("granted_permissions"))}
+    if set(addresses) - permitted:
+        raise HTTPException(422, "Rapor bağlantısı için aynı tesiste etkin ve finans raporu yetkisi olan alıcıları seçin.")
 
 
 async def _get_tenant_timezone(tenant_id: str) -> str:
@@ -322,6 +343,7 @@ async def create_schedule(
     data = body.model_dump()
     _validate_schedule_fields(data)
     tenant_id = _get_tenant_id(current_user)
+    await _require_control_recipients(tenant_id, data, current_user)
     timezone_name = await _get_tenant_timezone(tenant_id)
 
     schedule = {
@@ -397,6 +419,7 @@ async def update_schedule(
     updates = {k: v for k, v in body.model_dump().items() if v is not None}
     merged = {**schedule, **updates}
     _validate_schedule_fields(merged)
+    await _require_control_recipients(_get_tenant_id(current_user), merged, current_user)
     updates = {key: merged[key] for key in updates}
 
     if any(k in updates for k in ("frequency", "send_time", "day_of_week", "day_of_month")):
@@ -473,6 +496,7 @@ async def send_now(
 
     schedule = await _get_schedule_for_tenant(schedule_id, current_user)
 
+    await _require_control_recipients(_get_tenant_id(current_user), schedule, current_user)
     result = await _execute_schedule(schedule, triggered_by=current_user.email)
     _invalidate_scheduler_cache(_get_tenant_id(current_user))
     return result
@@ -587,7 +611,13 @@ async def _build_report_payload(schedule: dict, now: datetime) -> dict:
     rtype = schedule.get("report_type", "")
     state = await ensure_business_date_initialized(raw_db, tenant_id)
     business_day = date.fromisoformat(str(state["business_date"])[:10])
+    if rtype in {"closing_packet", "closing_ledger", "subledger_history"}:
+        business_day -= timedelta(days=1)
     first, last = _report_period(schedule, business_day)
+    if rtype in CONTROL_REPORTS:
+        if rtype == "booking_pace":
+            first, last = business_day, business_day + timedelta(days=29)
+        return {"generated_at": now.isoformat(), "start_date": str(first), "end_date": str(last), "rows": []}
     booking_period = {"tenant_id": tenant_id, **date_period_match("check_in", first, last)}
     period = first.isoformat() if first == last else f"{first.isoformat()} – {last.isoformat()}"
     rows = []
@@ -717,7 +747,7 @@ def _payload_to_pdf(report_label: str, payload: dict, html: str) -> bytes | None
         return None
 
 
-def _resolve_app_url(history_id: str) -> str:
+def _resolve_app_url(history_id: str, report_type=None, payload=None) -> str:
     base = (os.environ.get("PUBLIC_APP_URL") or "").rstrip("/")
     try:
         parsed = urlsplit(base)
@@ -725,6 +755,9 @@ def _resolve_app_url(history_id: str) -> str:
         return ""
     if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
         return ""
+    if report_type in CONTROL_REPORTS and payload:
+        query = urlencode({"section": report_type, "start": payload["start_date"], "end": payload["end_date"]})
+        return f"{base}/app/raporlar?{query}"
     return f"{base}/report-scheduler?history_id={history_id}"
 
 
@@ -756,6 +789,7 @@ async def _execute_schedule(schedule: dict, triggered_by: str = "system", histor
         from modules.messaging.email_service import email_service
 
         _validate_schedule_fields(schedule)
+        await _require_control_recipients(tenant_id, schedule)
         if not states:
             raise ValueError("Rapor gönderimi için en az bir alıcı gereklidir")
         if any(item["status"] == "sending" for item in states):
@@ -765,7 +799,8 @@ async def _execute_schedule(schedule: dict, triggered_by: str = "system", histor
             payload = await _build_report_payload(schedule, now)
         generated_at = datetime.fromisoformat(payload.get("generated_at") or now.isoformat())
         report_date = payload.get("start_date") or str(payload.get("range") or now.date().isoformat())[:10]
-        app_url = _resolve_app_url(hid)
+        app_url = (_resolve_app_url(hid, schedule["report_type"], payload)
+            if schedule["report_type"] in CONTROL_REPORTS else _resolve_app_url(hid))
         if fmt == "link" and not app_url:
             raise ValueError("Bağlantılı rapor için PUBLIC_APP_URL geçerli bir HTTPS adresi olmalıdır")
         await db.report_schedule_history.update_one(history_filter, {"$set": {
@@ -903,6 +938,7 @@ def _build_report_email_html(
     summary_block = (
         f'<h3 style="margin-top:24px;color:#1e293b">Özet</h3><table class="meta-table">{summary_rows_html}</table>'
         if summary_rows_html
+        else "" if schedule["report_type"] in CONTROL_REPORTS
         else '<p style="color:#64748b"><em>Bu rapor için detay özet henüz hazır değil; lütfen ekteki dosyayı inceleyiniz.</em></p>'
     )
 
