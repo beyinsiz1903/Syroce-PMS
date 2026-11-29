@@ -8,7 +8,6 @@ import ProductState from '@/components/shared/ProductState';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { BarChart3, DollarSign, BedDouble, Users, Globe, Hotel, CreditCard, Shield, FileText, Building2, Utensils, TrendingUp, AlertTriangle, ArrowLeftRight, Loader2, RefreshCw, ChevronRight, LayoutDashboard, Calendar, CheckCircle2, Activity, ListChecks, ClipboardCheck, Download, Printer, Search, Scale, FileSpreadsheet } from 'lucide-react';
-import ForecastReportsPage from './ForecastReportsPage';
 import FlashReportContent from '@/components/pms/FlashReportContent';
 import TrialBalancePage from './TrialBalancePage';
 import { ROOM_STATUS_COLORS, ROOM_STATUS_LABELS, formatCurrency, formatPercent } from './reports/ReportHelpers';
@@ -23,16 +22,16 @@ import FrontOfficeSection from './reports/FrontOfficeSection';
 import { NoShowSection, RoomStatusSection, HousekeepingSection, PaymentsSection, DepartmentsSection, FnBSection } from './reports/OperationsSection';
 import { ChannelsSection, SourcesSection } from './reports/ChannelsSection';
 import { OfficialSection, PoliceSection } from './reports/OfficialSection';
-import ManagerDailyReports from './reports/ManagerDailyReports';
-import AccountingStatementsSection from './reports/AccountingStatementsSection';
 import ReportFrame from './reports/ReportFrame';
 import GuestPrivacyNotice from './reports/GuestPrivacyNotice';
 import { getReportContract } from '@/lib/reportContracts';
 import { fetchJsonWithRetry } from '@/lib/fetchRetry';
 import { useBusinessDate } from '@/hooks/useBusinessDate';
 import { validateReportDate } from '@/utils/reportExports';
-// The matrix is a self-contained report. Keep it out of the main reports
-// chunk so unrelated reports do not pay its download/parse cost.
+const ForecastReportsPage = lazy(() => import("./ForecastReportsPage"));
+const ControlReportSection = lazy(() => import("./reports/ControlReportSection"));
+const ManagerDailyReports = lazy(() => import("./reports/ManagerDailyReports"));
+const AccountingStatementsSection = lazy(() => import("./reports/AccountingStatementsSection"));
 const BACKEND_URL = "";
 const CSV_FORMULA_PREFIX = /^[=+\-@\t\r]/;
 const csvCell = value => {
@@ -40,6 +39,21 @@ const csvCell = value => {
   if (CSV_FORMULA_PREFIX.test(text)) text = `'${text}`;
   return `"${text.replace(/"/g, '""').replace(/\r?\n/g, ' ')}"`;
 };
+const CONTROL_REPORTS = [
+  { id: 'closing_ledger', label: 'Tarihsel Muhasebe Kontrol Defteri', icon: Scale, desc: 'Açılış, borç, alacak ve kapanış' },
+  { id: 'fund_movements', label: 'Avans ve Güvence Hareketleri', icon: CreditCard, desc: 'Alınan, iade ve mahsup edilen fonlar' },
+  { id: 'control_exceptions', label: 'İkram, İndirim, İptal ve İade', icon: AlertTriangle, desc: 'Kaynak, gerekçe ve finansal etki' },
+  { id: 'tax_detail', label: 'Vergi ve Matrah Mutabakatı', icon: ClipboardCheck, desc: 'İşlenen matrah ve vergi kaynakları' },
+  { id: 'subledger_history', label: 'Tarihsel Folyo, Cari ve Fon Bakiyeleri', icon: Scale, desc: 'İki kapanış arasındaki kaynak bakiyeleri' },
+  { id: 'booking_pace', label: 'Rezervasyon Durumu, Pickup ve Pace', icon: ClipboardCheck, desc: 'Kapanış arşivlerindeki rezervasyon ve blok değişimi' },
+  { id: 'channel_margin', label: 'Kanal ve Acente Net Geliri', icon: CreditCard, desc: 'İşlenmiş gelir, tahmini komisyon ve onaylı ekstre' },
+  { id: 'management_results', label: 'Yönetim Gelir ve Bütçe Karşılaştırması', icon: Scale, desc: 'Gün, ay ve yıl bazında gerçekleşen gelir' },
+  { id: 'group_events', label: 'Grup Blok ve MICE Gerçekleşenleri', icon: ClipboardCheck, desc: 'Blok kullanımı, teklif, gelir ve maliyet' },
+  { id: 'operations_productivity', label: 'Operasyon Verimliliği ve Satışa Kapalı Odalar', icon: ClipboardCheck, desc: 'Tamamlanan işler, ölçülen süre ve kapasite' },
+  { id: 'closing_packet', label: 'Gün Sonu Kanıt Paketi', icon: Scale, desc: 'Kapanış, muhasebe fişi ve rapor arşivleri' },
+];
+const CONTROL_REPORT_IDS = new Set(CONTROL_REPORTS.map(report => report.id));
+
 export const REPORT_MENU = [{
   type: 'header',
   label: 'GENEL'
@@ -201,6 +215,9 @@ export const REPORT_MENU = [{
   desc: 'Onaylanmış muhasebe fişleri'
 }, {
   type: 'header',
+  label: 'MUTABAKAT VE DENETİM'
+}, ...CONTROL_REPORTS, {
+  type: 'header',
   label: 'RESMİ RAPORLAR'
 }, {
   id: 'official',
@@ -229,7 +246,7 @@ export const REPORT_MENU = [{
   icon: Utensils,
   desc: 'Yiyecek & içecek'
 }];
-const SELF_CONTAINED_SECTIONS = new Set(['revenue', 'occupancy', 'flash_report', 'expenses', 'official', 'forecast_reports', 'trial_balance', 'gl_trial_balance', 'income_statement', 'balance_sheet', 'journal']);
+const SELF_CONTAINED_SECTIONS = new Set([...CONTROL_REPORT_IDS, 'revenue', 'occupancy', 'flash_report', 'expenses', 'official', 'forecast_reports', 'trial_balance', 'gl_trial_balance', 'income_statement', 'balance_sheet', 'journal']);
 const ACCOUNTING_STATEMENT_SECTIONS = new Set(['gl_trial_balance', 'income_statement', 'balance_sheet', 'journal']);
 const POINT_IN_TIME_SECTIONS = new Set(['gl_trial_balance', 'balance_sheet']);
 const REPORT_SECTION_IDS = new Set(REPORT_MENU.filter(item => item.id).map(item => item.id));
@@ -267,6 +284,9 @@ const BasicReports = ({
   const setActiveSection = useCallback(section => {
     setActiveSectionState(section);
     const next = new URLSearchParams(searchParams);
+    next.delete('start');
+    next.delete('end');
+    next.delete('workspace');
     if (section === 'overview') next.delete('section');else next.set('section', section);
     setSearchParams(next, {
       replace: true
@@ -556,6 +576,10 @@ const BasicReports = ({
     if ((loading || isInitialDashboardLoad) && needsDashboard) return <ProductState state="loading" moduleName="Raporlar" showDashboardLink={false} />;
     if (error && needsDashboard) return <ProductState state="error" moduleName="Raporlar" description={error} onRetry={() => fetchData(true)} showDashboardLink={false} />;
 
+    if (CONTROL_REPORT_IDS.has(activeSection)) return <ControlReportSection
+      key={`${activeSection}:${searchParams.get('start')}:${searchParams.get('end')}:${searchParams.get('workspace')}`} reportKey={activeSection}
+      businessDate={businessDate} initialStart={searchParams.get('start')} initialEnd={searchParams.get('end')}
+      workspace={searchParams.get('workspace')} />;
     switch (activeSection) {
       case 'flash_report':
         return <FlashReportContent showDatePicker={false} isEmbedded={true} targetDate={reportDate} />;
@@ -727,7 +751,7 @@ const BasicReports = ({
                     data-testid="report-date-input"
                   />
                 </label>}
-                {!['occupancy', 'official'].includes(activeSection) && <Button onClick={handleGenericPrint} disabled={needsDashboard && (loading || !!error || !data)} variant="outline" size="sm" className="hidden print:hidden sm:flex">
+                {!CONTROL_REPORT_IDS.has(activeSection) && !['occupancy', 'official'].includes(activeSection) && <Button onClick={handleGenericPrint} disabled={needsDashboard && (loading || !!error || !data)} variant="outline" size="sm" className="hidden print:hidden sm:flex">
                   <Printer className="w-3.5 h-3.5 mr-1.5" />Yazdır
                 </Button>}
                 {TABLE_EXPORT_SECTIONS.has(activeSection) && activeSection !== 'official' && <Button onClick={handleGenericExportCsv} disabled={loading || !!error || !data} variant="outline" size="sm" className="hidden print:hidden sm:flex" data-testid="report-csv">
@@ -738,8 +762,10 @@ const BasicReports = ({
                 </Button>}
               </div>
             </div>
-            <ReportFrame reportName={currentMenuItem?.labelKey ? t(currentMenuItem.labelKey, currentMenuItem.label) : currentMenuItem?.label || t('pms.reportLabels.overview', 'Genel Bakış')} reportDate={activeSection === 'official' ? officialDate : ['revenue', 'occupancy', 'expenses', 'forecast_reports'].includes(activeSection) ? null : selectedDate} periodLabel={periodLabel} tenant={tenant} user={user} contract={getReportContract(activeSection)} refreshedAt={needsDashboard ? reportRefreshedAt : null}>
-              <div data-testid="report-active-content" data-report-section={activeSection}>{renderContent()}</div>
+            <ReportFrame reportName={currentMenuItem?.labelKey ? t(currentMenuItem.labelKey, currentMenuItem.label) : currentMenuItem?.label || t('pms.reportLabels.overview', 'Genel Bakış')} reportDate={activeSection === 'official' ? officialDate : ['revenue', 'occupancy', 'expenses', 'forecast_reports'].includes(activeSection) || CONTROL_REPORT_IDS.has(activeSection) ? null : selectedDate} periodLabel={periodLabel} tenant={tenant} user={user} contract={getReportContract(activeSection)} refreshedAt={needsDashboard ? reportRefreshedAt : null}>
+              <div data-testid="report-active-content" data-report-section={activeSection}>
+                <Suspense fallback={<p role="status">Rapor yükleniyor…</p>}>{renderContent()}</Suspense>
+              </div>
             </ReportFrame>
           </div>
         </main>

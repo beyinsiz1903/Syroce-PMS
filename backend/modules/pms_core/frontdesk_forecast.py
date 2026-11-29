@@ -44,7 +44,7 @@ def _group_units(block, room_type):
     return total if block.get("room_type") == room_type else 0 if block.get("room_type") else None
 
 
-def frontdesk_forecast(rooms, bookings, closed_blocks, groups, daily_rates, first, last, business_day, *, room_type=None, fallback_currency="TRY"):
+def frontdesk_forecast(rooms, bookings, closed_blocks, groups, daily_rates, first, last, business_day, *, room_type=None, fallback_currency="TRY", include_pace_refs=False):
     bookings = list({str(row["id"]): {**row, "check_in": row.get("check_in") or row.get("check_in_date"),
         "check_out": row.get("check_out") or row.get("check_out_date")} for row in bookings if row.get("id")}.values())
     active = {str(row["id"]): row for row in rooms if row.get("id") and is_physical_room(row)}
@@ -201,7 +201,8 @@ def frontdesk_forecast(rooms, bookings, closed_blocks, groups, daily_rates, firs
             "adr_by_currency": None if revenue_incomplete else {code: rounded(money(amount) / paid_counts[code]) if paid_counts.get(code) else 0 for code, amount in revenue.items()},
             "revenue_incomplete": revenue_incomplete,
             "paid_rooms_by_currency": paid_counts, "price_sources": sorted(price_sources), "missing_prices": missing_prices,
-            "unallocated_group_blocks": unallocated_groups})
+            "unallocated_group_blocks": unallocated_groups,
+            **({"booking_ids": sorted(str(booking["id"]) for booking in nightly)} if include_pace_refs else {})})
     physical = sum(row["physical_rooms"] for row in rows)
     sellable = sum(row["available_rooms"] for row in rows)
     sold = sum(row["known_occupied_rooms"] for row in rows)

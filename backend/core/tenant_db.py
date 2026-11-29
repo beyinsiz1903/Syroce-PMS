@@ -59,6 +59,7 @@ TENANT_SCOPED_COLLECTIONS: set[str] = {
     "demo_source_remediations",
     "demo_source_preimages",
     "reports",
+    "report_close_snapshots",
     "rate_plans",
     "invoices",
     "payments",

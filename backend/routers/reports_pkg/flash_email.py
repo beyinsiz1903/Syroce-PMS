@@ -167,6 +167,15 @@ async def get_flash_report(
         for payment in deduplicate_report_payments(payments):
             cash.add("collected", effective_collection(payment), payment)
         collected = {property_rates.currency: cash.total("collected")}
+    from modules.pms_core.report_funds import advance_receipts, advance_received_in_property_currency
+
+    if revenue.get("currency"):
+        advances = {property_rates.currency: advance_received_in_property_currency(payments, property_rates)}
+    else:
+        advances = dict.fromkeys(set(collected) | set(revenue["total_revenue_by_currency"]), 0)
+        for payment in advance_receipts(payments):
+            _add_currency(advances, _currency(payment), effective_collection(payment))
+        advances = _rounded_currency(advances)
     categories = revenue.get("category_revenue_by_currency", {})
     total = revenue["total_revenue_by_currency"]
     outstanding = {code: None if amount is None or collected.get(code) is None else amount - collected.get(code, 0) for code, amount in total.items()}
@@ -174,7 +183,7 @@ async def get_flash_report(
         outstanding[code] = None if collected[code] is None else -collected[code]
     fields = {"total": total, "room": revenue["room_revenue_by_currency"], "fb": revenue["fb_revenue_by_currency"],
         "spa": categories.get("spa", {}), "minibar": categories.get("minibar", {}), "laundry": categories.get("laundry", {}),
-        "collected": collected, "outstanding": _rounded_currency(outstanding)}
+        "collected": collected, "advance_received": advances, "outstanding": _rounded_currency(outstanding)}
     ancillary = ("room", "fb", "spa", "minibar", "laundry")
     fields["other"] = _rounded_currency({code: None if amount is None or any(fields[field].get(code) is None for field in ancillary if code in fields[field]) else amount - sum(fields[field].get(code, 0) for field in ancillary) for code, amount in total.items()})
     room_ids = [b["room_id"] for b in active if b.get("room_id") and not b.get("room_number")]

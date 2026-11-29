@@ -164,3 +164,20 @@ export function last30DaysRange(): { start: string; end: string } {
   start.setDate(start.getDate() - 29);
   return { start: fmtISO(start), end: fmtISO(now) };
 }
+
+type ControlColumn = { key: string; label: string; detail?: boolean; money?: boolean };
+export type ControlValue = string | number | boolean | null;
+export type ControlData = {
+  key: string; title: string; description: string; currency: string;
+  rows: Record<string, ControlValue>[]; totals: Record<string, ControlValue>[];
+  columns: ControlColumn[]; totals_columns: ControlColumn[];
+  issues: string[]; departments: string[]; snapshot: string;
+};
+
+export function getControlCatalogue() {
+  return api.get<{ business_date: string | null; reports: { key: string; title: string }[] }>('/api/reports/control');
+}
+
+export function getControlReport(key: string, start: string, end: string, department?: string) {
+  return api.get<ControlData>(`/api/reports/control/${encodeURIComponent(key)}`, { start, end, department });
+}

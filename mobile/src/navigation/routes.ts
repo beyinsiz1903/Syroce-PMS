@@ -59,6 +59,7 @@ export const ROUTES = {
   hkDamage: '/(housekeeping)/damage',
   gm: '/(gm)',
   reportDetail: '/(gm)/report-detail',
+  controlReports: '/(gm)/control-reports',
   guest: '/(guest)',
   departments: '/(departments)',
   spa: '/(departments)/spa',

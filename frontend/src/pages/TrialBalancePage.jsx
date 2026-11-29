@@ -54,6 +54,22 @@ const CATEGORY_LABELS = {
 const money = (n, currency, breakdown) => n == null && !Object.keys(breakdown || {}).length
   ? '—' : formatCurrencyBreakdown(breakdown, n, currency || cachedTenantCurrency());
 
+function dailyDisplay(raw) {
+  const view = raw.property_reporting;
+  if (!view) return raw;
+  return {
+    ...raw, currency: view.currency, missingRates: view.missing_rate_count,
+    revenue: {
+      ...view.revenue, currency: view.currency, posting_pending: raw.revenue.posting_pending,
+      room_revenue_source: raw.revenue.room_revenue_source,
+    },
+    payments: { ...view.payments, currency: view.currency },
+    ledger: { ...view.ledger, currency: view.currency, security_fund_balance_by_currency: {} },
+    balance_check: view.balance_check,
+    originalRevenue: raw.revenue.total_by_currency,
+  };
+}
+
 function MetricCard({ icon: Icon, label, value, sub, color = "text-foreground" }) {
   const { t } = useTranslation();
   return (
@@ -97,7 +113,7 @@ export default function TrialBalancePage({ reportDate, onReportDateChange }) {
     setLoading(true);
     try {
       const r = await api.get("/trial-balance", { params: { date } });
-      if (request === requestId.current) setData(r.data);
+      if (request === requestId.current) setData(dailyDisplay(r.data));
     } catch (e) {
       if (request === requestId.current) setError(e?.response?.data?.detail || e.message || 'Mutabakat yüklenemedi');
     } finally { if (request === requestId.current) setLoading(false); }
@@ -149,6 +165,7 @@ export default function TrialBalancePage({ reportDate, onReportDateChange }) {
             </div>
           )}
 
+          {data.missingRates > 0 && <p className="text-sm text-amber-800">{data.missingRates} hareketin kayıtlı işlem kuru doğrulanamadı. Etkilenen tutarlar boş gösterilir.</p>}
           {/* Günlük gelir / tahsilat karşılaştırması */}
           <Card className={data.balance_check.in_balance ? "border-emerald-500" : "border-amber-500"}>
             <CardContent className="pt-6 flex flex-col items-start gap-3 sm:flex-row sm:items-center">
@@ -159,7 +176,7 @@ export default function TrialBalancePage({ reportDate, onReportDateChange }) {
               )}
               <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
                 <div className="font-medium">
-                  {data.balance_check.in_balance
+                  {data.balance_check.in_balance === null ? "Gelir ve tahsilat farkı doğrulanamadı" : data.balance_check.in_balance
                     ? "Günlük gelir ve tahsilat eşit"
                     : "Günlük gelir ve tahsilat farklı"}
                 </div>
@@ -195,8 +212,8 @@ export default function TrialBalancePage({ reportDate, onReportDateChange }) {
             <MetricCard
               icon={Wallet}
               label="Net günlük gelir"
-              value={money(data.revenue.net_total ?? data.revenue.total, data.revenue.currency || data.currency, data.revenue.net_total_by_currency || data.revenue.total_by_currency)}
-              sub={`Brüt ${money(data.revenue.total, data.revenue.currency || data.currency, data.revenue.total_by_currency)} · Fiyat düzeltmesi ${money(data.revenue.adjustments ?? 0, data.currency, data.revenue.adjustments_by_currency)}`}
+              value={money(data.revenue.net_total === undefined ? data.revenue.total : data.revenue.net_total, data.revenue.currency || data.currency, data.revenue.net_total_by_currency || data.revenue.total_by_currency)}
+              sub={`Brüt ${money(data.revenue.total, data.revenue.currency || data.currency, data.revenue.total_by_currency)} · Fiyat düzeltmesi ${money(data.revenue.adjustments === undefined ? 0 : data.revenue.adjustments, data.currency, data.revenue.adjustments_by_currency)}`}
               color="text-emerald-600"
             />
             <MetricCard
@@ -277,8 +294,8 @@ export default function TrialBalancePage({ reportDate, onReportDateChange }) {
                         {money(data.revenue.total, data.revenue.currency || data.currency, data.revenue.total_by_currency)}
                       </TableCell>
                     </TableRow>
-                    <TableRow><TableCell>Fiyat düzeltmesi (tahsilat değildir)</TableCell><TableCell className="text-right">{money(data.revenue.adjustments ?? 0, data.currency, data.revenue.adjustments_by_currency)}</TableCell></TableRow>
-                    <TableRow><TableCell className="font-semibold">Net günlük gelir</TableCell><TableCell className="text-right font-semibold">{money(data.revenue.net_total ?? data.revenue.total, data.currency, data.revenue.net_total_by_currency || data.revenue.total_by_currency)}</TableCell></TableRow>
+                    <TableRow><TableCell>Fiyat düzeltmesi (tahsilat değildir)</TableCell><TableCell className="text-right">{money(data.revenue.adjustments === undefined ? 0 : data.revenue.adjustments, data.currency, data.revenue.adjustments_by_currency)}</TableCell></TableRow>
+                    <TableRow><TableCell className="font-semibold">Net günlük gelir</TableCell><TableCell className="text-right font-semibold">{money(data.revenue.net_total === undefined ? data.revenue.total : data.revenue.net_total, data.currency, data.revenue.net_total_by_currency || data.revenue.total_by_currency)}</TableCell></TableRow>
                   </TableBody>
                 </Table>
               </CardContent>
@@ -335,7 +352,10 @@ export default function TrialBalancePage({ reportDate, onReportDateChange }) {
               <CardDescription>Açık folyo alacakları ve kullanılmamış depozito bakiyeleri.</CardDescription>
             </CardHeader>
             <CardContent>
-              {data.ledger.snapshot_scope === 'current' && <p className="mb-3 text-xs text-muted-foreground" data-testid="current-ledger-scope">Defter bakiyeleri güncel durumu gösterir; seçili rapor gününün tarihsel kapanış bakiyesi değildir. Farklı dövizlerdeki borç ve avans birbirinden düşülmez.</p>}
+              {data.ledger.snapshot_scope === 'current' && <p className="mb-3 text-xs text-muted-foreground" data-testid="current-ledger-scope">{data.originalRevenue ? 'Defter bakiyeleri açık iş gününün güncel durumunu gösterir.' :
+                'Defter bakiyeleri güncel durumu gösterir. Seçili rapor gününün tarihsel kapanış bakiyesi değildir.'}</p>}
+              {data.ledger.snapshot_scope === 'closed' && <p className="mb-3 text-xs text-muted-foreground">Seçili iş gününün kapanış arşivi.</p>}
+              {data.ledger.snapshot_scope === 'unavailable' && <p className="mb-3 text-sm text-amber-800">Seçili iş gününe ait kapanış bakiyesi arşivde yok.</p>}
               <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
                 <MetricCard
                   icon={Wallet}
@@ -366,6 +386,12 @@ export default function TrialBalancePage({ reportDate, onReportDateChange }) {
               </div>
             </CardContent>
           </Card>
+
+          {data.originalRevenue && Object.keys(data.originalRevenue).some(code => code !== data.currency) &&
+            <details className="rounded border p-3 text-sm">
+              <summary>Gelirin özgün para birimi dökümü</summary>
+              <p>{formatCurrencyBreakdown(data.originalRevenue, null, data.currency)}</p>
+            </details>}
 
           <div className="text-xs text-muted-foreground text-right">
             {t('cm.pages_TrialBalancePage.uretildi')} {data.generated_at?.slice(0, 19).replace("T", " ")}

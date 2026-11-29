@@ -27,7 +27,15 @@ const open = (section = 'overview') => render(<MemoryRouter initialEntries={[`/?
 
 beforeEach(() => {
   fetchJson.mockReset().mockImplementation(async url => url.includes('basic-dashboard') ? payload(new URL(url, 'https://example.test').searchParams.get('date')) : { rates: {} });
-  get.mockReset().mockImplementation(async url => ({ data: url === '/trial-balance' ? daily : { rows: [], totals: {}, revenue: [], expenses: [], assets: [], liabilities: [], equity: [], entries: [], daily: [] } }));
+  get.mockReset().mockImplementation(async (url, options) => {
+    if (url.startsWith('/reports/control/')) {
+      return { data: { key: url.split('/').at(-1), start: options.params.start, end: options.params.end,
+        department: options.params.department, snapshot: 'a'.repeat(64), currency: 'EUR', issues: [],
+        columns: [], totals_columns: [], departments: [], rows: [], totals: [] } };
+    }
+    return { data: url === '/trial-balance' ? daily : { rows: [], totals: {}, revenue: [], expenses: [],
+      assets: [], liabilities: [], equity: [], entries: [], daily: [] } };
+  });
 });
 
 describe('Complete active report workspace', () => {
@@ -76,6 +84,14 @@ describe('Complete active report workspace', () => {
     expect(document.querySelector('[data-testid="reports-mobile-content"]')).toBeNull();
     expect(REPORT_CONTRACTS[section]).toBeDefined();
     await waitFor(() => expect(get.mock.calls.filter(([url]) => url === '/trial-balance').length).toBeLessThanOrEqual(1));
+  });
+
+  it('keeps report downloads disabled when returned period differs from the selected one', async () => {
+    get.mockResolvedValueOnce({ data: { key: 'tax_detail', start: '2026-10-06', end: '2026-10-06' } });
+    open('tax_detail');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Rapor yanıtı seçilen rapor, tarih veya departmanla eşleşmiyor.');
+    expect(screen.getByRole('button', { name: 'Excel indir' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'PDF indir' })).toBeDisabled();
   });
 
   it('mounts self-contained financial readers once, not once for each viewport', async () => {

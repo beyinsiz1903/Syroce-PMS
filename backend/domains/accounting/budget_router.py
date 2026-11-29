@@ -23,6 +23,7 @@ from pydantic import BaseModel, Field
 
 from core.database import db
 from core.security import get_current_user
+from core.tenant_currency import get_tenant_currency
 from models.schemas import User
 
 logger = logging.getLogger("domains.accounting.budget")
@@ -112,6 +113,7 @@ async def upsert_budget(payload: BudgetIn, current_user: User = Depends(get_curr
         raise HTTPException(status_code=400, detail="Geçersiz kind (expense|revenue)")
     _period_range(payload.period)  # validate format
 
+    currency, _ = await get_tenant_currency(tenant_id)
     category = payload.category.strip()
     now = _now_iso()
     key = {
@@ -126,6 +128,7 @@ async def upsert_budget(payload: BudgetIn, current_user: User = Depends(get_curr
             "$set": {
                 **key,
                 "budget_amount": round(float(payload.budget_amount), 2),
+                "currency": currency,
                 "notes": (payload.notes or "").strip() or None,
                 "updated_at": now,
                 "updated_by": _actor_id(current_user),
