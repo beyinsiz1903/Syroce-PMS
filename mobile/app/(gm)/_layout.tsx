@@ -63,6 +63,7 @@ function GMLayoutContent() {
           tabBarIcon: tabIcon('bar-chart', 'bar-chart-outline'),
         }}
       />
+      <Tabs.Screen name="control-reports" options={{ href: null, title: 'Rapor Merkezi', headerLeft: () => <HeaderBackButton fallback={ROUTES.homeProfile} /> }} />
       <Tabs.Screen name="report-detail" options={{ href: null, title: 'Rapor detayı', headerLeft: () => <HeaderBackButton fallback={ROUTES.homeProfile} /> }} />
       <Tabs.Screen
         name="more"

@@ -218,6 +218,7 @@ jobs:
             tests/test_company_aging_cari_sources.py \
             tests/test_daily_stay_performance.py \
             tests/test_report_room_label_enrichment.py \
+            tests/test_control_report_acceptance.py \
             tests/test_housekeeping_room_inventory.py \
             tests/test_outbox_pattern.py \
             tests/test_import_bridge.py \

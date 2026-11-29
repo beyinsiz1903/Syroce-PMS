@@ -358,6 +358,7 @@ async def create_rate_override_with_panel(
         "user_name": current_user.name,
         "original_rate": original_rate,
         "new_rate": new_rate,
+        "currency": booking.get("currency"),
         "override_reason": override_reason,
         "authorized_by": current_user.name,
         "timestamp": datetime.now(UTC).isoformat(),

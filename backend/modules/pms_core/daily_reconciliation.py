@@ -2,7 +2,7 @@
 
 Daily activity follows the selected PMS day. Open-folio and deposit positions
 are explicitly current snapshots: their mutable status cannot reconstruct a
-historical closing balance. No live FX or cross-currency netting is performed.
+historical closing balance. The property view uses stored rates and close archives.
 """
 
 import asyncio
@@ -10,7 +10,9 @@ from datetime import UTC, date, datetime
 
 from fastapi import HTTPException
 
+from modules.pms_core.property_reporting_currency import PropertyAccumulator, load_historical_rates
 from modules.pms_core.receivable_reporting import folio_snapshots
+from modules.pms_core.report_close_snapshots import closed_snapshot, subledger_positions
 from modules.pms_core.report_money import add_amount, currency_code, money, resolve_ledger_currencies, rounded, rounded_totals, single_amount
 from modules.pms_core.reporting_financials import NON_CASH_PAYMENT_METHODS, deduplicate_report_payments, effective_collection, effective_revenue_adjustment, is_valid_payment, report_payment_day_match
 from modules.pms_core.reporting_ledger import charge_amount, charge_category, posted_revenue_rows
@@ -157,11 +159,14 @@ async def build_daily_reconciliation(database, tenant_id: str, day: date):
     metric = metrics[0] if metrics else {}
     capacity = int(metric.get("total_rooms") or 0)
     occupied = int(metric.get("occupied_rooms") or 0)
+    property_view = await _property_daily_view(database, tenant_id, day, native, postings, payments, revenue,
+        by_method, int(metric.get("sold_rooms") or 0), capacity, len(folios))
     actual = [row for row in bookings if str(row.get("status") or "").strip().lower() in ACTUAL_OCCUPANCY_STATUSES]
     return {
         "date": key,
         "currency": native,
         "generated_at": datetime.now(UTC).isoformat(),
+        "property_reporting": property_view,
         "occupancy": {
             "total_rooms": capacity,
             "physical_rooms": physical_rooms,
@@ -199,6 +204,57 @@ async def build_daily_reconciliation(database, tenant_id: str, day: date):
             "basis": "net_operating_revenue_minus_collections",
         },
         "last_night_audit": audit,
+    }
+
+
+async def _property_daily_view(database, tenant_id, day, native, postings, payments, revenue, methods, sold, capacity, open_folios):
+    rates = await load_historical_rates(database, tenant_id, day, day, base_currency=native,
+        currencies={row.get("currency") for row in postings + payments} | revenue["accrued_rooms_by_currency"].keys())
+    totals = PropertyAccumulator(rates)
+    for row in postings:
+        category = charge_category(row, preserve_unknown=True)
+        amount = charge_amount(row)
+        totals.add("rooms" if category in ROOM_CATEGORIES else "category:"+category, amount, row)
+        totals.add("gross", amount, row)
+    for code, basis in revenue["room_revenue_source_by_currency"].items():
+        if basis == "accrued":
+            source = {"business_date": str(day), "currency": code}
+            for metric in ("rooms", "gross"):
+                totals.add(metric, revenue["accrued_rooms_by_currency"].get(code, 0), source)
+    for row in payments:
+        totals.add("adjustments", effective_revenue_adjustment(row), row)
+        method = str(row.get("payment_method") or row.get("method") or "other").strip().lower() or "other"
+        if is_valid_payment(row) and method not in NON_CASH_PAYMENT_METHODS:
+            collection = effective_collection(row)
+            totals.add("collections", collection, row)
+            totals.add("payment:"+method, collection, row)
+    gross, adjustments, collected = (totals.total(key) for key in ("gross", "adjustments", "collections"))
+    net = None if gross is None or adjustments is None else rounded(money(gross) - money(adjustments))
+    diff = None if net is None or collected is None else rounded(money(net) - money(collected))
+    settings = await database.tenant_settings.find_one({"tenant_id": tenant_id}, {"_id": 0, "business_date": 1})
+    current = str((settings or {}).get("business_date") or "") == str(day)
+    if current:
+        positions = await subledger_positions(database, tenant_id, day, native)
+    else:
+        archive = await closed_snapshot(database, tenant_id, day)
+        positions = archive.get("positions") if archive and archive.get("currency") == native else None
+    balances = {}
+    for field, kind in (("ar_balance", "Misafir folyosu"), ("deposit_balance", "Rezervasyon avansı"),
+        ("security_fund_balance", "İade edilebilir güvence"), ("company_ar_balance", "Cari hesap")):
+        matching = [row for row in (positions or {}).get("rows", []) if row["fund_type"] == kind and
+            (kind not in {"Misafir folyosu", "Cari hesap"} or money(row.get("original_amount")) > 0)]
+        balances[field] = (rounded(sum(money(row["amount"]) for row in matching))
+            if positions and positions.get("complete") and all(row["amount"] is not None for row in matching) else None)
+    return {
+        "currency": native, "missing_rate_count": len(totals.issues),
+        "revenue": {"rooms": totals.total("rooms"), "total": gross, "net_total": net, "adjustments": adjustments,
+            "adr": totals.average("rooms", sold), "revpar": totals.average("rooms", capacity),
+            "by_category": {key: totals.total("category:"+key) for key in revenue["by_category"]}},
+        "payments": {"total": collected, "by_method": {key: {"count": row["count"], "total": totals.total("payment:"+key)}
+            for key, row in methods.items()}},
+        "balance_check": {"revenue_minus_payments": diff, "in_balance": None if diff is None else diff == 0},
+        "ledger": {**balances, "open_folios": open_folios if current else (positions or {}).get("open_folios"),
+            "snapshot_scope": "current" if current else "closed" if positions else "unavailable"},
     }
 
 

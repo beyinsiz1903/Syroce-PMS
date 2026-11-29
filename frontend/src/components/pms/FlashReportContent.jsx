@@ -17,7 +17,7 @@ export const selectFlashCurrency = (report, currency) => {
   if (!report) return null;
   const aware = Boolean(report.revenue?.total_by_currency);
   const revenue = { ...report.revenue };
-  for (const field of ['total', 'room', 'fb', 'spa', 'minibar', 'laundry', 'other', 'collected', 'outstanding']) {
+  for (const field of ['total', 'room', 'fb', 'spa', 'minibar', 'laundry', 'other', 'collected', 'outstanding', 'advance_received']) {
     revenue[field] = aware ? revenue[`${field}_by_currency`]?.[currency] ?? null : revenue[field];
   }
   revenue.room_revenue_breakdown = (revenue.room_revenue_breakdown || []).filter(row => !row.currency || row.currency === currency);
@@ -84,8 +84,8 @@ const FlashReportContent = ({
     const d = displayReport;
     const totalRev = d.revenue?.total;
     const collected = d.revenue?.collected;
-    const openBalance = totalRev == null || collected == null ? null : Math.max(0, totalRev - collected);
-    const advance = totalRev == null || collected == null ? null : Math.max(0, collected - totalRev);
+    const movementDifference = d.revenue?.outstanding;
+    const advance = d.revenue?.advance_received;
     printWindow.document.write(`
       <html><head><title>Günlük Flash Rapor - ${d.date}</title>
       <style>body{font-family:Arial,sans-serif;padding:20px;font-size:12px}
@@ -121,9 +121,9 @@ const FlashReportContent = ({
       <h3>Tahsilat Durumu</h3>
       <table><tr><td>Toplam Gelir</td><td style="text-align:right">${fmtMoney(totalRev)}</td></tr>
       <tr><td>Tahsil Edilen</td><td style="text-align:right">${fmtMoney(collected)}</td></tr>
-      ${openBalance > 0 ? `<tr style="color:red"><td>Açık Bakiye</td><td style="text-align:right">${fmtMoney(openBalance)}</td></tr>` : ''}
-      ${advance > 0 ? `<tr style="color:#1d4ed8"><td>Avans / Önceki Dönem Tahsilatı</td><td style="text-align:right">+${fmtMoney(advance)}</td></tr>` : ''}</table>
-      <p style="font-size:10px;color:#666">Gelir ve tahsilat seçili iş gününün farklı hareketleridir. Tahsilat; avans veya önceki dönem borç ödemesi içerdiğinde geliri aşabilir.</p>
+      <tr><td>Gelir − tahsilat farkı</td><td style="text-align:right">${fmtMoney(movementDifference)}</td></tr>
+      <tr><td>Avans tahsilatı</td><td style="text-align:right">${fmtMoney(advance)}</td></tr></table>
+      <p style="font-size:10px;color:#666">Gelir ve tahsilat seçili iş gününün farklı hareketleridir. Avans, avans olarak kaydedilmiş tahsilatlardan hesaplanır.</p>
       <p style="margin-top:20px;font-size:10px;color:#999">Bu rapor ${new Date().toLocaleString('tr-TR')} tarihinde otomatik oluşturulmuştur.</p>
       </body></html>
     `);
@@ -157,8 +157,8 @@ const FlashReportContent = ({
   const d = displayReport;
   const totalRev = d.revenue?.total;
   const collected = d.revenue?.collected;
-  const outstandingDue = totalRev == null || collected == null ? null : Math.max(0, totalRev - collected);
-  const advanceCollected = totalRev == null || collected == null ? null : Math.max(0, collected - totalRev);
+  const movementDifference = d.revenue?.outstanding;
+  const advanceCollected = d.revenue?.advance_received;
   const trevpar = totalRev == null ? null : d.occupancy?.total > 0 ? totalRev / d.occupancy.total : 0;
   const collectionPct = totalRev > 0 ? collected / totalRev * 100 : 0;
   const attentionItems = [
@@ -377,14 +377,14 @@ const FlashReportContent = ({
               <span className="text-sm text-emerald-700 font-medium">Tahsil Edilen</span>
               <span className="text-lg font-bold text-emerald-700">{fmtMoney(collected)}</span>
             </div>
-            {outstandingDue > 0 && <div className="flex items-center justify-between bg-red-50 px-3 py-2 rounded">
-                <span className="text-sm text-red-700 font-medium">{t('cm.components_pms_FlashReportContent.acik_bakiye')}</span>
-                <span className="text-lg font-bold text-red-700">{fmtMoney(outstandingDue)}</span>
-              </div>}
-            {advanceCollected > 0 && <div className="flex items-center justify-between bg-blue-50 px-3 py-2 rounded" data-testid="flash-advance-collected">
-                <span className="text-sm text-blue-700 font-medium">Avans / Önceki Dönem Tahsilatı</span>
-                <span className="text-lg font-bold text-blue-700">+{fmtMoney(advanceCollected)}</span>
-              </div>}
+            <div className="flex items-center justify-between bg-slate-50 px-3 py-2 rounded">
+              <span className="text-sm font-medium">Gelir − tahsilat farkı</span>
+              <span className="text-lg font-bold">{fmtMoney(movementDifference)}</span>
+            </div>
+            <div className="flex items-center justify-between bg-blue-50 px-3 py-2 rounded" data-testid="flash-advance-collected">
+              <span className="text-sm text-blue-700 font-medium">Avans tahsilatı</span>
+              <span className="text-lg font-bold text-blue-700">{fmtMoney(advanceCollected)}</span>
+            </div>
             <div className="pt-2">
               <div className="flex items-center justify-between text-xs text-gray-500 mb-1">
                 <span>{t('cm.components_pms_FlashReportContent.tahsilat_orani')}</span>

@@ -328,7 +328,8 @@ export default function ReportScheduler() {
     return rt ? rt.label : key;
   };
   const recipientList = [...new Set(form.recipients.split(",").map(value => value.trim()).filter(Boolean))];
-  const formInvalid = !form.name.trim() || !form.report_type || !form.send_time || recipientList.length === 0 || recipientList.length > 100 || recipientList.some(value => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value)) || form.frequency === "weekly" && !form.day_of_week || form.frequency === "monthly" && (!form.day_of_month || form.day_of_month < 1 || form.day_of_month > 28);
+  const formats = reportTypes.find(report => report.key === form.report_type)?.formats || ['pdf', 'csv', 'link'];
+  const formInvalid = !formats.includes(form.format) || !form.name.trim() || !form.report_type || !form.send_time || recipientList.length === 0 || recipientList.length > 100 || recipientList.some(value => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value)) || form.frequency === "weekly" && !form.day_of_week || form.frequency === "monthly" && (!form.day_of_month || form.day_of_month < 1 || form.day_of_month > 28);
   if (loading) {
     return <div className="flex items-center justify-center h-64">
         <Loader2 className="h-6 w-6 animate-spin text-slate-500" />
@@ -557,7 +558,8 @@ export default function ReportScheduler() {
                 <label className="text-sm font-medium text-slate-700">Rapor Tipi *</label>
                 <Select value={form.report_type} onValueChange={v => setForm(f => ({
                   ...f,
-                  report_type: v
+                  report_type: v,
+                  format: reportTypes.find(report => report.key === v)?.formats?.[0] || f.format
                 }))}>
                   <SelectTrigger className="mt-1"><SelectValue placeholder={t('cm.pages_ReportScheduler.rapor_secin')} /></SelectTrigger>
                   <SelectContent>
@@ -573,9 +575,9 @@ export default function ReportScheduler() {
                 }))}>
                   <SelectTrigger className="mt-1"><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="pdf">PDF (e-posta eki)</SelectItem>
-                    <SelectItem value="csv">CSV (e-posta eki)</SelectItem>
-                    <SelectItem value="link">{t('cm.pages_ReportScheduler.link_sadece_baglanti')}</SelectItem>
+                    {formats.includes('pdf') && <SelectItem value="pdf">PDF (e-posta eki)</SelectItem>}
+                    {formats.includes('csv') && <SelectItem value="csv">CSV (e-posta eki)</SelectItem>}
+                    {formats.includes('link') && <SelectItem value="link">{t('cm.pages_ReportScheduler.link_sadece_baglanti')}</SelectItem>}
                   </SelectContent>
                 </Select>
               </div>

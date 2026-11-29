@@ -2455,37 +2455,11 @@ async def get_event_actuals(event_id: str, current_user: User = Depends(get_curr
     event = await get_system_db().mice_events.find_one({"id": event_id, "tenant_id": current_user.tenant_id}, {"_id": 0})
     if not event:
         raise HTTPException(404, "Etkinlik bulunamadı")
-    actuals = event.get("actuals")
-    total_cost = rounded(sum((money(rounded(money(line["quantity"]) * money(line["unit_cost"]))) for line in [*((actuals or {}).get("costs") or []), *(event.get("generated_costs") or [])]), Decimal(0)))
-    totals = event.get("totals") or {}
-    quoted_net = rounded(money(totals.get("grand_total", 0)) - money(totals.get("tax_total", 0)))
-    db = get_system_db()
-    posted_net = None
-    revenue_source = None
-    charges = await db.folio_charges.find({"tenant_id": current_user.tenant_id, "mice_event_id": event_id, "voided": {"$ne": True}}, {"_id": 0}).to_list(None)
-    if charges and all(row.get("currency") == event.get("currency") for row in charges):
-        from modules.pms_core.revenue_report import charge_breakdown
-        components = [charge_breakdown({**row, "report_source": "folio"}) for row in charges]
-        if all(row["net"] is not None and not row["issues"] for row in components):
-            posted_net = rounded(sum((row["net"] for row in components), Decimal(0)))
-            revenue_source = "folio_charges"
-        else:
-            revenue_source = "folio_charges_missing_or_conflicting_tax_evidence"
-    if event.get("gl_journal_entry_id"):
-        if charges:
-            posted_net, revenue_source = None, "duplicate_source_conflict"
-        journal = await db.gl_journal_entries.find_one({"tenant_id": current_user.tenant_id, "id": event["gl_journal_entry_id"], "source": "mice", "source_ref": event_id, "status": "posted", "reversal_status": {"$ne": "reversed"}}, {"_id": 0})
-        if journal and not charges:
-            lines = [line for line in journal.get("lines") or [] if line.get("account_code") == "600"]
-            if lines and (event.get("currency") == "TRY" or all(line.get("currency") == event.get("currency") and line.get("foreign_amount") is not None for line in lines)):
-                posted_net = round(sum((float(line.get("credit", 0)) - float(line.get("debit", 0))) if event.get("currency") == "TRY" else float(line["foreign_amount"]) * (1 if line.get("credit", 0) else -1) for line in lines), 2)
-                revenue_source = "gl_journal"
-    return {"actuals": actuals, "generated_costs": event.get("generated_costs") or [], "currency": event.get("currency"), "expected_revision": _revision(event),
-            "report": {"quoted_net_revenue": quoted_net, "actual_cost": total_cost if actuals is not None else None,
-                       "posted_net_revenue": posted_net, "revenue_source": revenue_source,
-                       "posted_revenue_less_recorded_cost": round(posted_net - total_cost, 2) if posted_net is not None and (actuals or {}).get("costs_complete") else None,
-                       "budget_cost": (actuals or {}).get("budget_cost"),
-                       "quote_based_contribution": round(quoted_net - total_cost, 2) if (actuals or {}).get("costs_complete") else None},
+    from modules.pms_core.mice_actuals_reporting import event_financial_actuals
+
+    return {"actuals": event.get("actuals"), "generated_costs": event.get("generated_costs") or [],
+            "currency": event.get("currency"), "expected_revision": _revision(event),
+            "report": await event_financial_actuals(get_system_db(), current_user.tenant_id, event),
             "notice": "Teklif ve kaydedilmiş gelir ayrı gösterilir. Kaydedilmiş gelir eksi maliyet operasyon katkısıdır, maliyetlerin muhasebeleştiği anlamına gelmez. Maliyetler etkinlik para biriminde, vergi hariçtir; tahsilat gelir sayılmaz."}
 
 
