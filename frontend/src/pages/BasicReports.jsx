@@ -760,7 +760,7 @@ const BasicReports = ({
                 </Button>}
               </div>
             </div>
-            <ReportFrame reportName={currentMenuItem?.labelKey ? t(currentMenuItem.labelKey, currentMenuItem.label) : currentMenuItem?.label || t('pms.reportLabels.overview', 'Genel Bakış')} reportDate={activeSection === 'official' ? officialDate : ['revenue', 'occupancy', 'expenses', 'forecast_reports'].includes(activeSection) || CONTROL_REPORT_IDS.has(activeSection) ? null : selectedDate} periodLabel={periodLabel} tenant={tenant} user={user} contract={CONTROL_REPORT_IDS.has(activeSection) ? undefined : getReportContract(activeSection)} refreshedAt={needsDashboard ? reportRefreshedAt : null}>
+            <ReportFrame reportName={currentMenuItem?.labelKey ? t(currentMenuItem.labelKey, currentMenuItem.label) : currentMenuItem?.label || t('pms.reportLabels.overview', 'Genel Bakış')} reportDate={activeSection === 'official' ? officialDate : ['revenue', 'occupancy', 'expenses', 'forecast_reports'].includes(activeSection) || CONTROL_REPORT_IDS.has(activeSection) ? null : selectedDate} periodLabel={periodLabel} tenant={tenant} user={user} contract={getReportContract(activeSection)} refreshedAt={needsDashboard ? reportRefreshedAt : null}>
               <div data-testid="report-active-content" data-report-section={activeSection}>
                 <Suspense fallback={<p role="status">Rapor yükleniyor…</p>}>{renderContent()}</Suspense>
               </div>

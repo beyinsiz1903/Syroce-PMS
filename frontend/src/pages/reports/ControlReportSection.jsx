@@ -65,14 +65,21 @@ export default function ControlReportSection({ reportKey, businessDate, initialS
     if (!valid) return;
     const controller = new AbortController();
     axios.get(endpoint, { params: { start, end, department: department || undefined }, signal: controller.signal })
-      .then(response => {
-        if (!controller.signal.aborted) setResult({ requestKey, data: response.data });
+      .then(({ data }) => {
+        if (controller.signal.aborted) return;
+        if (data?.key !== reportKey || data.start !== start || data.end !== end ||
+            (data.department || '') !== department || !/^[a-f0-9]{64}$/.test(data.snapshot || '') ||
+            !['rows', 'totals', 'columns', 'totals_columns', 'issues', 'departments'].every(key => Array.isArray(data[key]))) {
+          setError({ requestKey, message: 'Rapor yanıtı seçilen rapor, tarih veya departmanla eşleşmiyor.' });
+          return;
+        }
+        setResult({ requestKey, data });
       })
       .catch(error => {
         if (!controller.signal.aborted) setError({ requestKey, message: error.response?.data?.detail });
       });
     return () => controller.abort();
-  }, [endpoint, start, end, department, valid, requestKey]);
+  }, [endpoint, reportKey, start, end, department, valid, requestKey]);
 
   const download = async output => {
     setDownloadError(null);
