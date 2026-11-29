@@ -40,7 +40,7 @@ function ReportTable({ rows, columns, currency }) {
   </div>;
 }
 
-export default function ControlReportSection({ reportKey, businessDate, initialStart, initialEnd }) {
+export default function ControlReportSection({ reportKey, businessDate, initialStart, initialEnd, workspace }) {
   const [range, setRange] = useState(() => ({
     start: /^\d{4}-\d{2}-\d{2}$/.test(initialStart || '') ? initialStart : '',
     end: /^\d{4}-\d{2}-\d{2}$/.test(initialEnd || '') ? initialEnd : '',
@@ -57,14 +57,14 @@ export default function ControlReportSection({ reportKey, businessDate, initialS
   const start = range.start || defaultStart;
   const end = range.end || (reportKey === 'booking_pace' ? offsetDate(businessDate, 29) : defaultStart);
   const valid = !!start && !!end && start <= end;
-  const requestKey = [reportKey, start, end, department, run].join(':');
+  const requestKey = [reportKey, start, end, department, workspace, run].join(':');
   const data = result?.requestKey === requestKey ? result.data : null;
   const endpoint = `/reports/control/${reportKey}`;
 
   useEffect(() => {
     if (!valid) return;
     const controller = new AbortController();
-    axios.get(endpoint, { params: { start, end, department: department || undefined }, signal: controller.signal })
+    axios.get(endpoint, { params: { start, end, department: department || undefined, workspace: workspace || undefined }, signal: controller.signal })
       .then(({ data }) => {
         if (controller.signal.aborted) return;
         if (data?.key !== reportKey || data.start !== start || data.end !== end ||
@@ -79,14 +79,14 @@ export default function ControlReportSection({ reportKey, businessDate, initialS
         if (!controller.signal.aborted) setError({ requestKey, message: error.response?.data?.detail });
       });
     return () => controller.abort();
-  }, [endpoint, reportKey, start, end, department, valid, requestKey]);
+  }, [endpoint, reportKey, start, end, department, workspace, valid, requestKey]);
 
   const download = async output => {
     setDownloadError(null);
     setDownloading(true);
     try {
       const response = await axios.get(endpoint, {
-        params: { start, end, department: department || undefined, output, snapshot: data.snapshot }, responseType: 'blob',
+        params: { start, end, department: department || undefined, workspace: workspace || undefined, output, snapshot: data.snapshot }, responseType: 'blob',
       });
       saveReportFile(response.data, `${reportKey}-${start}-${end}.${output}`);
     } catch (error) {

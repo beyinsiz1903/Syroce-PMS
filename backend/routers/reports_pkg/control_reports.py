@@ -222,8 +222,11 @@ async def get_control_report(
     key: str, start: date, end: date, output: Literal["json", "xlsx", "pdf"] = "json",
     snapshot: str | None = Query(None, max_length=64),
     department: str | None = Query(None, max_length=50),
+    workspace: str | None = Query(None, max_length=200),
     user: User = Depends(get_current_user), _perm=Depends(require_op("view_finance_reports")),
 ):
+    if workspace and workspace != user.tenant_id:
+        raise HTTPException(409, "Bu bağlantı başka bir tesise ait. Raporu ilgili tesisin çalışma alanında açın.")
     if key not in REPORTS:
         raise HTTPException(404, "Rapor bulunamadı.")
     if start > end or (end - start).days > 365 or start.year < 1900 or end.year > 2199:
