@@ -106,6 +106,8 @@ async def test_archived_booking_pace_and_subledger_are_immutable(ledger_db):
         "check_in": "2026-11-15", "check_out": "2026-11-16", "status": "confirmed", "total_amount": 100, "currency": "TRY"})
     await db.deposits.insert_one({"tenant_id": "A", "id": "deposit", "status": "received",
         "amount": 30, "applied_amount": 10, "currency": "TRY", "business_date": str(DAY)})
+    await db.folios.insert_one({"tenant_id": "A", "id": "unvalued", "status": "open",
+        "currency": "USD", "opening_balance": 10, "opening_balance_date": str(DAY)})
     await archive.capture_close_reports(db, "A", str(DAY), "current")
     await db.bookings.update_one({"id": "bk"}, {"$set": {"status": "cancelled"}})
     await db.deposits.update_one({"id": "deposit"}, {"$set": {"status": "refunded"}})
@@ -114,10 +116,13 @@ async def test_archived_booking_pace_and_subledger_are_immutable(ledger_db):
     row, = result["rows"]
     assert (row["otb"], row["pickup_1"], row["pickup_7"]) == (1, 1, None)
     result = await report("subledger_history")
-    row, = result["rows"]
-    assert (row["source_id"], row["opening"], row["amount"], row["closing"]) == ("deposit", 0, 20, 20)
+    deposit = next(row for row in result["rows"] if row["source_id"] == "deposit")
+    assert (deposit["opening"], deposit["amount"], deposit["closing"]) == (0, 20, 20)
+    totals = {row["label"]: row for row in result["totals"]}
+    assert totals["Misafir folyosu"]["closing"] is None
+    assert totals["Rezervasyon avansı"]["closing"] == 20
     packet = await report("closing_packet")
-    assert packet["rows"][0]["archive"] and packet["rows"][0]["pace_archive"]
+    assert not packet["rows"][0]["archive"] and packet["rows"][0]["pace_archive"]
 
 
 async def test_ledger_includes_close_bridge_but_excludes_later_corrections(ledger_db):
@@ -151,6 +156,12 @@ async def test_management_channel_mice_and_workload_report_source_acceptance(led
     await db.bookings.insert_one({"tenant_id": "A", "id": "bk", "source": "Direct", "room_id": "r1", "room_type": "Std",
         "status": "checked_out", "check_in": str(DAY), "check_out": "2026-11-15", "created_at": "2026-10-27",
         "commission_pct": 10, "group_block_id": "block"})
+    await db.bookings.insert_many([
+        {"tenant_id": "A", "id": "imported", "channel": "exely", "booking_source": "ota_import",
+         "source": {"provider": "exely", "external_reservation_id": "EXT-1"}, "status": "cancelled", "cancelled_at": str(DAY)},
+        {"tenant_id": "A", "id": "legacy-import", "source": {"provider": "exely", "external_reservation_id": "EXT-2"},
+         "status": "cancelled", "cancelled_at": str(DAY)},
+    ])
     await db.group_blocks.insert_one({"tenant_id": "A", "id": "block", "status": "confirmed",
         "check_in": str(DAY), "check_out": "2026-11-15", "total_rooms": 2})
     await db.folio_charges.insert_many([
@@ -181,6 +192,9 @@ async def test_management_channel_mice_and_workload_report_source_acceptance(led
     agreed = next(row for row in channel["rows"] if row["action"] == "İki taraf onaylı ekstre")
     assert (posted["amount"], posted["estimated_fee"], posted["lead_days"]) == (100, 10, 18)
     assert (agreed["fee"], agreed["platform_fee"], agreed["net"]) == (15, 2, 95)
+    cancelled = [row for row in channel["rows"] if row["action"] == "Rezervasyon iptali"]
+    assert len(cancelled) == 2 and all(row["channel"] == "exely" for row in cancelled)
+    assert next(row for row in channel["totals"] if row["label"] == "exely")["cancelled_count"] == 2
     management = await report("management_results", date(2026, 11, 1), date(2026, 11, 30))
     month = next(row for row in management["totals"] if row["label"] == "Ay başından")
     assert (month["amount"], month["budget"], month["variance"], month["gl_amount"]) == (600, 500, 100, None)
