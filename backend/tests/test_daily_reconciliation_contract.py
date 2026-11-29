@@ -228,3 +228,18 @@ async def test_daily_and_standard_revenue_share_signed_pos_ledger_and_transfer_d
     assert data["revenue"]["total_by_currency"] == {"EUR": 150, "TRY": 24}  # unchanged posting source
     assert canonical["total_revenue_by_currency"] == {"TRY": 7524}
     assert canonical["original_currency_breakdown"]["EUR"]["total"] == 150
+
+
+async def test_unverified_folio_does_not_hide_verified_advance_or_security(ledger_db):
+    await ledger_db.folios.insert_one({"tenant_id": "A", "id": "usd-folio", "status": "open",
+        "currency": "USD", "opening_balance": 35, "opening_balance_date": "2026-10-07"})
+    await ledger_db.deposits.insert_one({"tenant_id": "A", "id": "eur-deposit", "status": "received", "currency": "EUR",
+        "amount": 10, "business_date": "2026-10-07"})
+    await ledger_db.security_funds.insert_one({"tenant_id": "A", "id": "eur-guarantee", "currency": "EUR",
+        "business_date": "2026-10-07", "status": "held", "received_minor": 500, "remaining_minor": 500,
+        "refunded_minor": 0, "applied_minor": 0})
+    ledger = (await result())["property_reporting"]["ledger"]
+    assert ledger["ar_balance"] is None
+    assert ledger["deposit_balance"] == 10
+    assert ledger["security_fund_balance"] == 5
+    assert ledger["unverified_balances"] == ["Misafir folyosu"]

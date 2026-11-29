@@ -356,6 +356,9 @@ export default function TrialBalancePage({ reportDate, onReportDateChange }) {
                 'Defter bakiyeleri güncel durumu gösterir. Seçili rapor gününün tarihsel kapanış bakiyesi değildir.'}</p>}
               {data.ledger.snapshot_scope === 'closed' && <p className="mb-3 text-xs text-muted-foreground">Seçili iş gününün kapanış arşivi.</p>}
               {data.ledger.snapshot_scope === 'unavailable' && <p className="mb-3 text-sm text-amber-800">Seçili iş gününe ait kapanış bakiyesi arşivde yok.</p>}
+              {data.ledger.unverified_balances?.length > 0 && <p className="mb-3 text-sm text-amber-800">
+                Kaynağı veya kuru doğrulanamayan bakiyeler boş gösterilir ({data.ledger.unverified_balances.join(', ')}).
+              </p>}
               <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
                 <MetricCard
                   icon={Wallet}
