@@ -744,6 +744,15 @@ async def _posting_and_close(run_id: str, tenant_id: str, bd: str) -> dict:
         await _fail_run(run_id, ST_RECONCILING, f"Reconciliation error: {e}")
         return {"success": False, "error": str(e), "code": "RECONCILIATION_ERROR", "run_id": run_id}
 
+    # Archives are evidence for reports. A reporting outage must not strand
+    # a reconciled close; the report explicitly exposes absent evidence.
+    try:
+        from modules.pms_core.report_close_snapshots import capture_close_reports
+
+        await asyncio.wait_for(capture_close_reports(db, tenant_id, bd, run_id), timeout=15)
+    except Exception:
+        logger.warning("Closing report archive unavailable for run %s", run_id, exc_info=True)
+
     # ── Stage: Roll business date ──
     try:
         await _set_stage(run_id, ST_ROLLING)
