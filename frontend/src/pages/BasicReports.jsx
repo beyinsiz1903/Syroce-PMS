@@ -22,8 +22,6 @@ import FrontOfficeSection from './reports/FrontOfficeSection';
 import { NoShowSection, RoomStatusSection, HousekeepingSection, PaymentsSection, DepartmentsSection, FnBSection } from './reports/OperationsSection';
 import { ChannelsSection, SourcesSection } from './reports/ChannelsSection';
 import { OfficialSection, PoliceSection } from './reports/OfficialSection';
-import ManagerDailyReports from './reports/ManagerDailyReports';
-import AccountingStatementsSection from './reports/AccountingStatementsSection';
 import ReportFrame from './reports/ReportFrame';
 import GuestPrivacyNotice from './reports/GuestPrivacyNotice';
 import { getReportContract } from '@/lib/reportContracts';
@@ -32,6 +30,8 @@ import { useBusinessDate } from '@/hooks/useBusinessDate';
 import { validateReportDate } from '@/utils/reportExports';
 const ForecastReportsPage = lazy(() => import("./ForecastReportsPage"));
 const ControlReportSection = lazy(() => import("./reports/ControlReportSection"));
+const ManagerDailyReports = lazy(() => import("./reports/ManagerDailyReports"));
+const AccountingStatementsSection = lazy(() => import("./reports/AccountingStatementsSection"));
 const BACKEND_URL = "";
 const CSV_FORMULA_PREFIX = /^[=+\-@\t\r]/;
 const csvCell = value => {
@@ -575,13 +575,9 @@ const BasicReports = ({
     if ((loading || isInitialDashboardLoad) && needsDashboard) return <ProductState state="loading" moduleName="Raporlar" showDashboardLink={false} />;
     if (error && needsDashboard) return <ProductState state="error" moduleName="Raporlar" description={error} onRetry={() => fetchData(true)} showDashboardLink={false} />;
 
-    if (CONTROL_REPORT_IDS.has(activeSection)) return (
-      <Suspense fallback={<p role="status">Rapor yükleniyor…</p>}>
-        <ControlReportSection
-          key={`${activeSection}:${searchParams.get('start')}:${searchParams.get('end')}`} reportKey={activeSection}
-          businessDate={businessDate} initialStart={searchParams.get('start')} initialEnd={searchParams.get('end')} />
-      </Suspense>
-    );
+    if (CONTROL_REPORT_IDS.has(activeSection)) return <ControlReportSection
+      key={`${activeSection}:${searchParams.get('start')}:${searchParams.get('end')}`} reportKey={activeSection}
+      businessDate={businessDate} initialStart={searchParams.get('start')} initialEnd={searchParams.get('end')} />;
     switch (activeSection) {
       case 'flash_report':
         return <FlashReportContent showDatePicker={false} isEmbedded={true} targetDate={reportDate} />;
@@ -592,11 +588,7 @@ const BasicReports = ({
       case 'adr_revpar':
         return <AdrRevparSection data={data} s={s} pc={pc} periodMetrics={periodMetrics} reportPeriod={reportPeriod} />;
       case 'forecast_reports':
-        return <div data-testid="section-forecast-reports">
-          <Suspense fallback={<p role="status">Rapor yükleniyor…</p>}>
-            <ForecastReportsPage />
-          </Suspense>
-        </div>;
+        return <div data-testid="section-forecast-reports"><ForecastReportsPage /></div>;
       case 'period':
         return <PeriodSection data={data} pc={pc} reportPeriod={reportPeriod} />;
       case 'room_types':
@@ -769,7 +761,9 @@ const BasicReports = ({
               </div>
             </div>
             <ReportFrame reportName={currentMenuItem?.labelKey ? t(currentMenuItem.labelKey, currentMenuItem.label) : currentMenuItem?.label || t('pms.reportLabels.overview', 'Genel Bakış')} reportDate={activeSection === 'official' ? officialDate : ['revenue', 'occupancy', 'expenses', 'forecast_reports'].includes(activeSection) || CONTROL_REPORT_IDS.has(activeSection) ? null : selectedDate} periodLabel={periodLabel} tenant={tenant} user={user} contract={CONTROL_REPORT_IDS.has(activeSection) ? undefined : getReportContract(activeSection)} refreshedAt={needsDashboard ? reportRefreshedAt : null}>
-              <div data-testid="report-active-content" data-report-section={activeSection}>{renderContent()}</div>
+              <div data-testid="report-active-content" data-report-section={activeSection}>
+                <Suspense fallback={<p role="status">Rapor yükleniyor…</p>}>{renderContent()}</Suspense>
+              </div>
             </ReportFrame>
           </div>
         </main>
