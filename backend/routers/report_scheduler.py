@@ -747,7 +747,7 @@ def _payload_to_pdf(report_label: str, payload: dict, html: str) -> bytes | None
         return None
 
 
-def _resolve_app_url(history_id: str, report_type=None, payload=None) -> str:
+def _resolve_app_url(history_id: str, report_type=None, payload=None, tenant_id=None) -> str:
     base = (os.environ.get("PUBLIC_APP_URL") or "").rstrip("/")
     try:
         parsed = urlsplit(base)
@@ -756,7 +756,9 @@ def _resolve_app_url(history_id: str, report_type=None, payload=None) -> str:
     if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
         return ""
     if report_type in CONTROL_REPORTS and payload:
-        query = urlencode({"section": report_type, "start": payload["start_date"], "end": payload["end_date"]})
+        if not tenant_id:
+            return ""
+        query = urlencode({"section": report_type, "start": payload["start_date"], "end": payload["end_date"], "workspace": tenant_id})
         return f"{base}/app/raporlar?{query}"
     return f"{base}/report-scheduler?history_id={history_id}"
 
@@ -799,7 +801,7 @@ async def _execute_schedule(schedule: dict, triggered_by: str = "system", histor
             payload = await _build_report_payload(schedule, now)
         generated_at = datetime.fromisoformat(payload.get("generated_at") or now.isoformat())
         report_date = payload.get("start_date") or str(payload.get("range") or now.date().isoformat())[:10]
-        app_url = (_resolve_app_url(hid, schedule["report_type"], payload)
+        app_url = (_resolve_app_url(hid, schedule["report_type"], payload, tenant_id)
             if schedule["report_type"] in CONTROL_REPORTS else _resolve_app_url(hid))
         if fmt == "link" and not app_url:
             raise ValueError("Bağlantılı rapor için PUBLIC_APP_URL geçerli bir HTTPS adresi olmalıdır")

@@ -286,6 +286,7 @@ const BasicReports = ({
     const next = new URLSearchParams(searchParams);
     next.delete('start');
     next.delete('end');
+    next.delete('workspace');
     if (section === 'overview') next.delete('section');else next.set('section', section);
     setSearchParams(next, {
       replace: true
@@ -576,8 +577,9 @@ const BasicReports = ({
     if (error && needsDashboard) return <ProductState state="error" moduleName="Raporlar" description={error} onRetry={() => fetchData(true)} showDashboardLink={false} />;
 
     if (CONTROL_REPORT_IDS.has(activeSection)) return <ControlReportSection
-      key={`${activeSection}:${searchParams.get('start')}:${searchParams.get('end')}`} reportKey={activeSection}
-      businessDate={businessDate} initialStart={searchParams.get('start')} initialEnd={searchParams.get('end')} />;
+      key={`${activeSection}:${searchParams.get('start')}:${searchParams.get('end')}:${searchParams.get('workspace')}`} reportKey={activeSection}
+      businessDate={businessDate} initialStart={searchParams.get('start')} initialEnd={searchParams.get('end')}
+      workspace={searchParams.get('workspace')} />;
     switch (activeSection) {
       case 'flash_report':
         return <FlashReportContent showDatePicker={false} isEmbedded={true} targetDate={reportDate} />;

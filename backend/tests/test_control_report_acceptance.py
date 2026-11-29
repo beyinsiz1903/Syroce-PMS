@@ -26,7 +26,7 @@ def report_context(ledger_db, monkeypatch):
 
 
 async def report(key, first=DAY, last=DAY, **kwargs):
-    args = {"output": "json", "snapshot": None, "department": None, **kwargs}
+    args = {"output": "json", "snapshot": None, "department": None, "workspace": None, **kwargs}
     return await api.get_control_report(key, first, last, user=USER, _perm=None, **args)
 
 
@@ -215,5 +215,8 @@ async def test_scheduled_control_link_checks_recipient_role_and_full_scope(ledge
         assert exc.value.status_code == 422
     with pytest.raises(HTTPException):
         scheduler._validate_schedule_fields({**schedule, "format": "pdf"})
-    assert scheduler._resolve_app_url("id", "closing_packet", {"start_date": str(PREVIOUS), "end_date": str(DAY)}) == (
-        "https://hotel.example.com/app/raporlar?section=closing_packet&start=2026-11-13&end=2026-11-14")
+    assert scheduler._resolve_app_url("id", "closing_packet", {"start_date": str(PREVIOUS), "end_date": str(DAY)}, "A") == (
+        "https://hotel.example.com/app/raporlar?section=closing_packet&start=2026-11-13&end=2026-11-14&workspace=A")
+    with pytest.raises(HTTPException) as exc:
+        await report("closing_packet", workspace="B")
+    assert exc.value.status_code == 409
