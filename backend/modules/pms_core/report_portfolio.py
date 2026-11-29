@@ -5,6 +5,7 @@ from collections import defaultdict
 from datetime import timedelta
 from decimal import Decimal
 
+from common.legacy_data_normalization import normalize_dimension_label
 from modules.pms_core.frontdesk_forecast import _group_units
 from modules.pms_core.frontdesk_forecast_source import load_frontdesk_forecast
 from modules.pms_core.mice_actuals_reporting import event_financial_actuals
@@ -53,6 +54,14 @@ async def revenue_details(database, tenant_id, first, last, native):
     return rows
 
 
+def report_channel(booking):
+    for key in ("ota_channel", "source_channel", "channel", "source", "booking_source"):
+        label = normalize_dimension_label(booking.get(key), default="")
+        if label:
+            return label
+    return "Kaynağı belirsiz"
+
+
 async def channel_margin(database, tenant_id, first, last, native):
     revenue, statements = await asyncio.gather(
         revenue_details(database, tenant_id, first, last, native),
@@ -62,31 +71,30 @@ async def channel_margin(database, tenant_id, first, last, native):
     rooms = [row for row in revenue if row["category"] == "room"]
     ids = {row["booking_id"] for row in rooms if row["booking_id"]}
     bookings = await database.bookings.find({"tenant_id": tenant_id, "id": {"$in": sorted(ids)}},
-        {"_id": 0, "id": 1, "source": 1, "channel": 1, "booking_source": 1,
+        {"_id": 0, "id": 1, "source": 1, "ota_channel": 1, "source_channel": 1, "channel": 1, "booking_source": 1,
             "agency_id": 1, "commission_pct": 1, "created_at": 1, "check_in": 1, "status": 1}).to_list(None)
     by_id = {row["id"]: row for row in bookings}
     rows, issues = [], set()
     for row in rooms:
         booking = by_id.get(row["booking_id"], {})
-        channel = booking.get("source") or booking.get("channel") or booking.get("booking_source") or "Kaynağı belirsiz"
         rate = booking.get("commission_pct")
         estimate = None
         if type(rate) in (int, float) and 0 <= rate <= 100 and row["amount"] is not None:
             estimate = rounded(money(max(row["amount"], 0)) * money(rate) / 100)
         created, arrival = as_date(booking.get("created_at")), as_date(booking.get("check_in"))
         lead = (arrival - created).days if created and arrival and arrival >= created else None
-        rows.append({**row, "lead_days": lead, "status": booking.get("status"), "channel": str(channel), "agency": booking.get("agency_id"), "action": "İşlenen oda geliri",
+        rows.append({**row, "lead_days": lead, "status": booking.get("status"), "channel": report_channel(booking), "agency": booking.get("agency_id"), "action": "İşlenen oda geliri",
             "estimated_fee": estimate, "net_estimate": rounded(money(row["amount"]) - money(estimate)) if estimate is not None else None})
         if row["amount"] is None:
             issues.add("Matrahı veya kuru doğrulanamayan oda hareketi var.")
 
     # Cancellations follow their event date and never reduce posted revenue here.
     cancellations = await database.bookings.find({"tenant_id": tenant_id, "status": {"$in": ["cancelled", "canceled"]},
-        **date_period_match("cancelled_at", first, last)}, {"_id": 0, "id": 1, "source": 1, "channel": 1,
+        **date_period_match("cancelled_at", first, last)}, {"_id": 0, "id": 1, "source": 1, "ota_channel": 1, "source_channel": 1, "channel": 1,
         "booking_source": 1, "cancelled_at": 1, "agency_id": 1}).to_list(None)
     for booking in cancellations:
         rows.append({"day": str(booking["cancelled_at"])[:10], "booking_id": booking.get("id"), "source_id": booking.get("id"),
-            "channel": booking.get("source") or booking.get("channel") or booking.get("booking_source") or "Kaynağı belirsiz",
+            "channel": report_channel(booking),
             "agency": booking.get("agency_id"), "source": "booking", "action": "Rezervasyon iptali"})
     # An agreed statement reconciles its own amounts. Report the entire booked
     # amount on its statement line's stay/check-in basis, apart from posted revenue.

@@ -12,7 +12,7 @@ from fastapi import HTTPException
 
 from modules.pms_core.property_reporting_currency import PropertyAccumulator, load_historical_rates
 from modules.pms_core.receivable_reporting import folio_snapshots
-from modules.pms_core.report_close_snapshots import closed_snapshot, subledger_positions
+from modules.pms_core.report_close_snapshots import closed_snapshot, position_type_complete, subledger_positions
 from modules.pms_core.report_money import add_amount, currency_code, money, resolve_ledger_currencies, rounded, rounded_totals, single_amount
 from modules.pms_core.reporting_financials import NON_CASH_PAYMENT_METHODS, deduplicate_report_payments, effective_collection, effective_revenue_adjustment, is_valid_payment, report_payment_day_match
 from modules.pms_core.reporting_ledger import charge_amount, charge_category, posted_revenue_rows
@@ -239,12 +239,17 @@ async def _property_daily_view(database, tenant_id, day, native, postings, payme
         archive = await closed_snapshot(database, tenant_id, day)
         positions = archive.get("positions") if archive and archive.get("currency") == native else None
     balances = {}
+    unavailable_balances = []
     for field, kind in (("ar_balance", "Misafir folyosu"), ("deposit_balance", "Rezervasyon avansı"),
         ("security_fund_balance", "İade edilebilir güvence"), ("company_ar_balance", "Cari hesap")):
         matching = [row for row in (positions or {}).get("rows", []) if row["fund_type"] == kind and
             (kind not in {"Misafir folyosu", "Cari hesap"} or money(row.get("original_amount")) > 0)]
-        balances[field] = (rounded(sum(money(row["amount"]) for row in matching))
-            if positions and positions.get("complete") and all(row["amount"] is not None for row in matching) else None)
+        if position_type_complete(positions, kind) and all(row["amount"] is not None for row in matching):
+            balances[field] = rounded(sum(money(row["amount"]) for row in matching))
+        else:
+            balances[field] = None
+            if positions:
+                unavailable_balances.append(kind)
     return {
         "currency": native, "missing_rate_count": len(totals.issues),
         "revenue": {"rooms": totals.total("rooms"), "total": gross, "net_total": net, "adjustments": adjustments,
@@ -253,7 +258,8 @@ async def _property_daily_view(database, tenant_id, day, native, postings, payme
         "payments": {"total": collected, "by_method": {key: {"count": row["count"], "total": totals.total("payment:"+key)}
             for key, row in methods.items()}},
         "balance_check": {"revenue_minus_payments": diff, "in_balance": None if diff is None else diff == 0},
-        "ledger": {**balances, "open_folios": open_folios if current else (positions or {}).get("open_folios"),
+        "ledger": {**balances, "unverified_balances": unavailable_balances,
+            "open_folios": open_folios if current else (positions or {}).get("open_folios"),
             "snapshot_scope": "current" if current else "closed" if positions else "unavailable"},
     }
 

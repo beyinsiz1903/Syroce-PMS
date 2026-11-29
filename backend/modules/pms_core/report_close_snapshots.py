@@ -66,8 +66,19 @@ async def subledger_positions(database, tenant_id, day, currency):
         positions.append({"source_id": row["account_key"], "fund_type": "Cari hesap",
             "amount": None if row["account_key"] in invalid else property_position_value(row, rates, carrying, []),
             "original_amount": row["balance"], "original_currency": row["currency"]})
-    complete = not invalid and all(row["amount"] is not None and row["source_id"] for row in positions)
-    return {"rows": positions, "complete": complete, "open_folios": len(folios)}
+    incomplete = {row["fund_type"] for row in positions if row["amount"] is None or not row["source_id"]}
+    if invalid:
+        incomplete.add("Cari hesap")
+    return {"rows": positions, "complete": not incomplete, "incomplete_types": sorted(incomplete), "open_folios": len(folios)}
+
+
+def position_type_complete(snapshot, kind):
+    if not snapshot:
+        return False
+    if "incomplete_types" in snapshot:
+        return kind not in snapshot["incomplete_types"]
+    # Older archives do not identify the affected balance independently.
+    return bool(snapshot.get("complete"))
 
 
 async def capture_close_reports(database, tenant_id, business_day, run_id):
@@ -137,13 +148,26 @@ async def subledger_history(database, tenant_id, first, last, native):
             "opening": amounts[0], "closing": amounts[1], "amount": None if None in amounts else rounded(money(amounts[1]) - money(amounts[0])),
             "original_currency": code})
     issues = [] if before["positions"]["complete"] and after["positions"]["complete"] else [
-        "Kaynak veya kur doğrulaması eksik. Dönemin defter toplamı hesaplanmadı."
+        "Kaynak veya kur doğrulaması eksik. Etkilenen bakiye toplamları boş gösterilir."
     ]
+    kinds = {row["fund_type"] for row in rows}
+    for snapshot in (before, after):
+        kinds.update(snapshot["positions"].get("incomplete_types", ()))
     totals = []
-    for kind in sorted({row["fund_type"] for row in rows}):
+    for kind in sorted(kinds):
         selected = [row for row in rows if row["fund_type"] == kind]
-        totals.append({"label": kind, **{key: None if issues else rounded(sum(money(row[key]) for row in selected))
-            for key in ("opening", "amount", "closing")}})
+        opening_complete = position_type_complete(before["positions"], kind)
+        closing_complete = position_type_complete(after["positions"], kind)
+        if not opening_complete or not closing_complete:
+            for row in selected:
+                if not opening_complete:
+                    row["opening"] = None
+                if not closing_complete:
+                    row["closing"] = None
+                row["amount"] = None
+        validity = {"opening": opening_complete, "closing": closing_complete, "amount": opening_complete and closing_complete}
+        totals.append({"label": kind, **{key: rounded(sum(money(row[key]) for row in selected)) if complete else None
+            for key, complete in validity.items()}})
     return rows, totals, issues
 
 
