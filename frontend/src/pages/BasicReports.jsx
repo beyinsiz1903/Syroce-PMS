@@ -8,7 +8,6 @@ import ProductState from '@/components/shared/ProductState';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { BarChart3, DollarSign, BedDouble, Users, Globe, Hotel, CreditCard, Shield, FileText, Building2, Utensils, TrendingUp, AlertTriangle, ArrowLeftRight, Loader2, RefreshCw, ChevronRight, LayoutDashboard, Calendar, CheckCircle2, Activity, ListChecks, ClipboardCheck, Download, Printer, Search, Scale, FileSpreadsheet } from 'lucide-react';
-import ForecastReportsPage from './ForecastReportsPage';
 import FlashReportContent from '@/components/pms/FlashReportContent';
 import TrialBalancePage from './TrialBalancePage';
 import { ROOM_STATUS_COLORS, ROOM_STATUS_LABELS, formatCurrency, formatPercent } from './reports/ReportHelpers';
@@ -25,15 +24,14 @@ import { ChannelsSection, SourcesSection } from './reports/ChannelsSection';
 import { OfficialSection, PoliceSection } from './reports/OfficialSection';
 import ManagerDailyReports from './reports/ManagerDailyReports';
 import AccountingStatementsSection from './reports/AccountingStatementsSection';
-import ControlReportSection from './reports/ControlReportSection';
 import ReportFrame from './reports/ReportFrame';
 import GuestPrivacyNotice from './reports/GuestPrivacyNotice';
 import { getReportContract } from '@/lib/reportContracts';
 import { fetchJsonWithRetry } from '@/lib/fetchRetry';
 import { useBusinessDate } from '@/hooks/useBusinessDate';
 import { validateReportDate } from '@/utils/reportExports';
-// The matrix is a self-contained report. Keep it out of the main reports
-// chunk so unrelated reports do not pay its download/parse cost.
+const ForecastReportsPage = lazy(() => import("./ForecastReportsPage"));
+const ControlReportSection = lazy(() => import("./reports/ControlReportSection"));
 const BACKEND_URL = "";
 const CSV_FORMULA_PREFIX = /^[=+\-@\t\r]/;
 const csvCell = value => {
@@ -577,9 +575,13 @@ const BasicReports = ({
     if ((loading || isInitialDashboardLoad) && needsDashboard) return <ProductState state="loading" moduleName="Raporlar" showDashboardLink={false} />;
     if (error && needsDashboard) return <ProductState state="error" moduleName="Raporlar" description={error} onRetry={() => fetchData(true)} showDashboardLink={false} />;
 
-    if (CONTROL_REPORT_IDS.has(activeSection)) return <ControlReportSection
-      key={`${activeSection}:${searchParams.get('start')}:${searchParams.get('end')}`} reportKey={activeSection}
-      businessDate={businessDate} initialStart={searchParams.get('start')} initialEnd={searchParams.get('end')} />;
+    if (CONTROL_REPORT_IDS.has(activeSection)) return (
+      <Suspense fallback={<p role="status">Rapor yükleniyor…</p>}>
+        <ControlReportSection
+          key={`${activeSection}:${searchParams.get('start')}:${searchParams.get('end')}`} reportKey={activeSection}
+          businessDate={businessDate} initialStart={searchParams.get('start')} initialEnd={searchParams.get('end')} />
+      </Suspense>
+    );
     switch (activeSection) {
       case 'flash_report':
         return <FlashReportContent showDatePicker={false} isEmbedded={true} targetDate={reportDate} />;
@@ -590,7 +592,11 @@ const BasicReports = ({
       case 'adr_revpar':
         return <AdrRevparSection data={data} s={s} pc={pc} periodMetrics={periodMetrics} reportPeriod={reportPeriod} />;
       case 'forecast_reports':
-        return <div data-testid="section-forecast-reports"><ForecastReportsPage /></div>;
+        return <div data-testid="section-forecast-reports">
+          <Suspense fallback={<p role="status">Rapor yükleniyor…</p>}>
+            <ForecastReportsPage />
+          </Suspense>
+        </div>;
       case 'period':
         return <PeriodSection data={data} pc={pc} reportPeriod={reportPeriod} />;
       case 'room_types':
