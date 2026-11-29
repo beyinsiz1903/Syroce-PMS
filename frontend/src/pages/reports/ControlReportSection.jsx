@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import axios from 'axios';
+import axios from '@/api/axios';
 import { Button } from '@/components/ui/button';
 import { reportDownloadError, saveReportFile } from '@/utils/reportExports';
 
