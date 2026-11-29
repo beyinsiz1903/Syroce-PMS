@@ -14,7 +14,24 @@ const FINANCIAL_CONTRACT = {
 const COLLECTION_CURRENCY_RULE = 'TRY raporlama toplamı işlemde saklanan tarihsel kurla hesaplanır; kuru eksik hareketler uyarıyla ayrılır. Fiziken alınan döviz ayrıca gösterilir.';
 const GL_CURRENCY_RULE = 'Genel muhasebe TRY baz defteridir. Yabancı para bilgisi ayrı tutulur; tesis döviziyle yeniden etiketlenmez.';
 
+const CONTROL_CONTRACT = {
+  ...DEFAULT_CONTRACT,
+  dateScope: 'Raporun kendi başlangıç ve bitiş tarihleri dahildir.',
+  currencyRule: 'Tesis para birimi ve kayıtlı işlem kuru kullanılır. Eksik kur boş gösterilir.',
+};
+
 export const REPORT_CONTRACTS = {
+  closing_ledger: { ...CONTROL_CONTRACT, dataSource: 'Mühürlü genel muhasebe fişleri ve tamamlanan gün sonları', financialScope: 'Alacak ve güvence kontrol hesaplarının açılışı, hareketi ve kapanışı', currencyRule: GL_CURRENCY_RULE },
+  subledger_history: { ...CONTROL_CONTRACT, dataSource: 'Gün sonu folyo, cari ve fon arşivleri', financialScope: 'Önceki gün kapanışı açılış bakiyesidir. Kaynak bazında değişim hesaplanır.' },
+  fund_movements: { ...CONTROL_CONTRACT, dataSource: 'Ödeme defteri ve güvence hareketi kaynakları', financialScope: 'Tahsilat, iade ve mahsup ayrı işlemlerdir.' },
+  control_exceptions: { ...CONTROL_CONTRACT, dataSource: 'İşlenmiş ücret, ödeme, fiyat değişikliği ve iptal kayıtları', financialScope: 'İşlenmiş finansal etkiler ve rezervasyon fiyat kayıtları gösterilir.' },
+  tax_detail: { ...CONTROL_CONTRACT, dataSource: 'Folyo, ekstra ve POS vergi dayanakları', financialScope: 'Matrah, KDV, konaklama vergisi ve brüt toplam.' },
+  booking_pace: { ...CONTROL_CONTRACT, dataSource: 'Gece bazında rezervasyon ve blok arşivleri', dateScope: 'Seçili konaklama geceleri ve arşivin gözlem günü', financialScope: 'Oda sayısı ve iki arşiv arasındaki fark.', currencyRule: 'Finansal tutar içermez.' },
+  channel_margin: { ...CONTROL_CONTRACT, dataSource: 'İşlenmiş oda gelirleri ve onaylı acente ekstreleri', financialScope: 'İşlenen gelir, tahmini komisyon ve onaylı ekstre kendi dayanağını korur.' },
+  management_results: { ...CONTROL_CONTRACT, dataSource: 'İşlenmiş gelir, mühürlü fiş, bütçe ve oda tahmini kayıtları', financialScope: 'Vergi hariç gerçekleşen, bütçe ve ileri tarihli tahmin.' },
+  group_events: { ...CONTROL_CONTRACT, dataSource: 'Grup blokları, rezervasyonlar ve MICE gerçekleşenleri', financialScope: 'Grup gece geliri ve etkinlik gelir/maliyeti kendi satırlarında gösterilir.' },
+  operations_productivity: { ...CONTROL_CONTRACT, dataSource: 'Görev tamamlama kayıtları ve oda envanteri', financialScope: 'İş adedi, ölçülen süre ve oda kapasitesi.', currencyRule: 'Finansal tutar içermez.' },
+  closing_packet: { ...CONTROL_CONTRACT, dataSource: 'Tamamlanan gün sonları, muhasebe fişi ve rapor arşivleri', financialScope: 'Kapanış ve kaynak kanıtı.', currencyRule: 'Finansal tutar içermez.' },
   flash_report: { ...FINANCIAL_CONTRACT, dateScope: 'Seçili PMS iş günü; oda durumu güncel operasyon anıdır.' },
   overview: { ...FINANCIAL_CONTRACT, dateScope: 'Seçilen gün veya son 30 gün' },
   revenue: { ...FINANCIAL_CONTRACT, dataSource: 'Ortak işlenmiş folyo, ek harcama ve tamamlanmış POS defteri; odaya aktarımlar tek, iadeler kendi iş gününde.', dateScope: 'Rapor içindeki tek başlangıç/bitiş aralığı; kart, grafik, kategori ve Excel aynı kapsamdır.', financialScope: 'Toplam kayıttaki vergiler dahil, bahşiş hariçtir. Net/vergi kırılımı eksikse doğrulanamadı gösterilir. Kaynak farkları gizlenmez; tahsilat veya rezervasyon bedeli değildir.' },
@@ -39,7 +56,7 @@ export const REPORT_CONTRACTS = {
   front_cashier: { ...FINANCIAL_CONTRACT, dateScope: 'Seçili iş günü', financialScope: 'Folyo hareketleri ve geçerli tahsilatlar ayrı hesaplanır.', currencyRule: COLLECTION_CURRENCY_RULE },
   cash_movements: { ...FINANCIAL_CONTRACT, dateScope: 'Hareketin fiilen işlendiği seçili takvim günü; PMS iş gününden farklı olabilir.', financialScope: 'Yalnızca geçerli tahsilat ve iade hareketleri.', currencyRule: COLLECTION_CURRENCY_RULE },
   rate_control: { ...DEFAULT_CONTRACT, dataSource: 'Rezervasyon gece fiyatları ve folyo oda tahakkukları', financialScope: 'Fiyat farkı tahsilat değildir; yalnızca mutabakat farkı olarak gösterilir.' },
-  trial_balance: { ...FINANCIAL_CONTRACT, dataSource: 'Ortak gelir, ödeme, konaklama gecesi ve açık folyo defteri', dateScope: 'Gelir ve tahsilat seçili güne; açık folyo ve depozitolar güncel bakiyeye aittir.', financialScope: 'Operasyonel karşılaştırmadır; gelir-tahsilat farkı muhasebe fişi dengesizliği değildir.' },
+  trial_balance: { ...FINANCIAL_CONTRACT, dataSource: 'Ortak gelir, ödeme, konaklama gecesi ve açık folyo defteri', dateScope: 'Gelir ve tahsilat seçili iş gününe aittir. Arşiv bulunan kapalı günler kapanış bakiyelerini gösterir.', financialScope: 'Operasyonel karşılaştırmadır; gelir-tahsilat farkı muhasebe fişi dengesizliği değildir.' },
   daily_analysis: { ...FINANCIAL_CONTRACT, dateScope: 'Seçili PMS iş günü', financialScope: 'İşlenmiş oda geliri esas alınır; yalnız eksik gün/döviz için tahakkuk kullanılır.' },
   expenses: { ...DEFAULT_CONTRACT, dataSource: 'Muhasebe gider kayıtları', dateScope: 'Bu ekranın içindeki başlangıç/bitiş ve para birimi seçimi', financialScope: 'Giderler seçili dövizde gösterilir; ödeme veya GL gideriyle aynı kapsam olduğu varsayılmaz.' },
   departments: { ...DEFAULT_CONTRACT, dataSource: 'Kat hizmetleri, teknik servis ve geçerli fatura durumları', dateScope: 'Açık kayıtlar günceldir. Tamamlanan işler seçili döneme; ödenmiş faturalar düzenlenme tarihine göre döneme aittir.', financialScope: 'Fatura/görev adetleridir; parasal toplam veya dönem tahsilatı değildir.' },
