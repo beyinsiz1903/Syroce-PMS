@@ -280,7 +280,7 @@ def _get_container_info() -> dict:
 async def refresh_backup_evidence(
     current_user: User = Depends(get_current_user),
 ):
-    """Refresh only Atlas snapshot metadata; never create/restore a backup."""
+    """Refresh managed snapshot metadata without creating or restoring a backup."""
     import asyncio
     import os
     from pathlib import Path
@@ -291,9 +291,24 @@ async def refresh_backup_evidence(
     if getattr(current_user.role, "value", current_user.role) != "super_admin":
         raise HTTPException(403, detail="Yedek kanıtını yalnız platform yöneticisi yenileyebilir.")
 
-    from infra.atlas_backup_check import get_atlas_backup_status
+    from infra.atlas_backup_check import _get_mongo_uri, get_atlas_backup_status
     from infra.backup_manager import backup_manager
+    from infra.digitalocean_backup_check import is_digitalocean_uri, verify_digitalocean_backup
     from scripts import verify_atlas_backup
+
+    uri = _get_mongo_uri()
+    if is_digitalocean_uri(uri):
+        evidence = await asyncio.to_thread(verify_digitalocean_backup, uri, refresh=True)
+        if evidence["reason"] == "configuration_incomplete":
+            raise HTTPException(409, detail="DigitalOcean yedek doğrulama ayarları sunucuda eksik.")
+        verified = evidence["verified"]
+        return {
+            "status": "verified" if verified else "unverified",
+            "attempt_verified": verified,
+            "last_known_verification": {**evidence, "source": "digitalocean"},
+            "message": "Aktarım sonrası DigitalOcean yedeği doğrulandı." if verified
+            else "Aktarım sonrası güncel DigitalOcean yedeği doğrulanamadı.",
+        }
 
     if not get_atlas_backup_status()["atlas_managed"]:
         return {"status": "not_applicable", "attempt_verified": False,
