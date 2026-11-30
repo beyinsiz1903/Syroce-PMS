@@ -93,6 +93,9 @@ jobs:
             # expected containers from Compose service identities. This avoids
             # stale hard-coded backend-2/worker-2 alarms after capacity changes.
             install -m 0755 deploy/syroce-healthwatch.sh /usr/local/sbin/syroce-healthwatch
+            install -d -m 0755 infra/nginx/ssl/acme-webroot
+            install -d -m 0755 /etc/letsencrypt/renewal-hooks/deploy
+            install -m 0755 deploy/syroce-pms-tls-deploy.sh /etc/letsencrypt/renewal-hooks/deploy/syroce-pms
 
             # Fail before disrupting the running stack when the production
             # Exely webhook trust boundary is invalid.  The compose service
