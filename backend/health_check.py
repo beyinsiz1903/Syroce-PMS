@@ -5,7 +5,7 @@ Kubernetes/Docker ready health endpoints
 
 import logging
 import os
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import psutil
@@ -381,72 +381,35 @@ async def deep_health_check(request: Request):
         }
         overall_ok = False
 
-    # ── Outbox queue depth (OTA-002 enhanced) ──
+    # This public probe reports only status. Detailed queue metrics are admin-only.
+    from core.tenant_db import get_system_db
+
+    overdue_at = datetime.now(UTC) - timedelta(minutes=10)
+    overdue = {"$or": [
+        {"created_at": {"$lt": overdue_at}},
+        {"created_at": {"$lt": overdue_at.isoformat()}},
+    ]}
     try:
-        db_inst = request.app.state.db
-        pending = await db_inst.outbox_events.count_documents({"status": "pending"})
-        processing = await db_inst.outbox_events.count_documents({"status": "processing"})
-        retry = await db_inst.outbox_events.count_documents({"status": "retry"})
-        failed = await db_inst.outbox_events.count_documents({"status": "failed"})
-
-        cutoff_24h = (datetime.utcnow() - __import__("datetime").timedelta(hours=24)).isoformat()
-        processed_24h = await db_inst.outbox_events.count_documents(
-            {
-                "status": "processed",
-                "processed_at": {"$gte": cutoff_24h},
-            }
+        outbox = get_system_db().outbox_events
+        active_schema = {"max_attempts": {"$exists": True}}
+        failed = await outbox.count_documents(
+            {"status": "failed", **active_schema}, limit=100, maxTimeMS=1500
         )
-
-        oldest_pending = await db_inst.outbox_events.find_one(
-            {"status": {"$in": ["pending", "retry"]}},
-            {"_id": 0, "created_at": 1},
-            sort=[("created_at", 1)],
+        stalled = await outbox.find_one(
+            {"status": {"$in": ["pending", "retry"]}, **active_schema, **overdue},
+            {"_id": 1},
+            max_time_ms=1500,
         )
-        oldest_seconds = None
-        if oldest_pending and oldest_pending.get("created_at"):
-            try:
-                created = datetime.fromisoformat(oldest_pending["created_at"])
-                if created.tzinfo is None:
-                    created = created.replace(tzinfo=UTC)
-                oldest_seconds = round((datetime.now(UTC) - created).total_seconds(), 1)
-            except Exception:
-                pass
-
-        last_processed = await db_inst.outbox_events.find_one(
-            {"status": "processed"},
-            {"_id": 0, "processed_at": 1},
-            sort=[("processed_at", -1)],
-        )
-
-        # Provider failure breakdown
-        pipeline = [
-            {"$match": {"status": "failed"}},
-            {"$group": {"_id": "$provider", "count": {"$sum": 1}}},
-        ]
-        provider_failures = {}
-        async for doc in db_inst.outbox_events.aggregate(pipeline):
-            provider_failures[doc["_id"] or "fan-out"] = doc["count"]
-
-        outbox_status = "ok"
         if failed >= 100:
             outbox_status = "critical"
             overall_ok = False
-        elif failed >= 10 or (oldest_seconds and oldest_seconds > 600):
+        elif failed >= 10 or stalled:
             outbox_status = "degraded"
-
-        result["outbox"] = {
-            "status": outbox_status,
-            "pending": pending,
-            "processing": processing,
-            "retry": retry,
-            "failed": failed,
-            "processed_24h": processed_24h,
-            "oldest_pending_seconds": oldest_seconds,
-            "last_processed_at": last_processed.get("processed_at") if last_processed else None,
-            "provider_failures": provider_failures,
-        }
-    except Exception as e:
-        result["outbox"] = {"status": "unknown", "error": str(e)}
+        else:
+            outbox_status = "ok"
+        result["outbox"] = {"status": outbox_status}
+    except Exception as exc:
+        result["outbox"] = {"status": "unknown", "error_type": type(exc).__name__}
 
     # ── NA-001/NA-002: Night audit (hardened) ──
     try:
@@ -464,65 +427,30 @@ async def deep_health_check(request: Request):
     except Exception as e:
         result["night_audit"] = {"status": "unknown", "error": str(e)}
 
-    # ── DATA-001: Import bridge metrics ──
+    # DATA-001: Read status across the import worker's queues without exposing records.
     try:
-        db_inst = request.app.state.db
-        imp_coll = db_inst.imported_reservations
-        imp_pending = await imp_coll.count_documents({"import_status": "pending_auto_import"})
-        imp_processing = await imp_coll.count_documents({"import_status": "processing"})
-        imp_retry = await imp_coll.count_documents({"import_status": "retry"})
-        imp_review = await imp_coll.count_documents({"import_status": "review_required"})
-        imp_failed = await imp_coll.count_documents({"import_status": "failed"})
-
-        imp_oldest = await imp_coll.find_one(
-            {"import_status": {"$in": ["pending_auto_import", "retry"]}},
-            {"_id": 0, "created_at": 1},
-            sort=[("created_at", 1)],
+        imports = get_system_db().imported_reservations
+        failed = await imports.count_documents(
+            {"import_status": "failed"}, limit=50, maxTimeMS=1500
         )
-        imp_oldest_seconds = None
-        if imp_oldest and imp_oldest.get("created_at"):
-            try:
-                cr = datetime.fromisoformat(imp_oldest["created_at"])
-                if cr.tzinfo is None:
-                    cr = cr.replace(tzinfo=UTC)
-                imp_oldest_seconds = round((datetime.now(UTC) - cr).total_seconds(), 1)
-            except Exception:
-                pass
-
-        imp_last = await imp_coll.find_one(
-            {"import_status": "imported"},
-            {"_id": 0, "imported_at": 1},
-            sort=[("imported_at", -1)],
+        review = await imports.count_documents(
+            {"import_status": "review_required"}, limit=20, maxTimeMS=1500
         )
-
-        imp_pipeline = [
-            {"$match": {"import_status": {"$in": ["failed", "review_required"]}}},
-            {"$group": {"_id": "$provider", "count": {"$sum": 1}}},
-        ]
-        imp_provider_failures = {}
-        async for doc in imp_coll.aggregate(imp_pipeline):
-            imp_provider_failures[doc["_id"] or "unknown"] = doc["count"]
-
-        imp_status = "ok"
-        if imp_failed >= 50:
-            imp_status = "critical"
+        stalled = await imports.find_one(
+            {"import_status": {"$in": ["pending_auto_import", "retry"]}, **overdue},
+            {"_id": 1},
+            max_time_ms=1500,
+        )
+        if failed >= 50:
+            import_status = "critical"
             overall_ok = False
-        elif imp_failed >= 5 or imp_review >= 20 or (imp_oldest_seconds and imp_oldest_seconds > 600):
-            imp_status = "degraded"
-
-        result["import_bridge"] = {
-            "status": imp_status,
-            "pending_auto_import": imp_pending,
-            "processing": imp_processing,
-            "retry": imp_retry,
-            "review_required": imp_review,
-            "failed": imp_failed,
-            "oldest_pending_seconds": imp_oldest_seconds,
-            "last_imported_at": imp_last.get("imported_at") if imp_last else None,
-            "provider_failures": imp_provider_failures,
-        }
-    except Exception as e:
-        result["import_bridge"] = {"status": "unknown", "error": str(e)}
+        elif failed >= 5 or review >= 20 or stalled:
+            import_status = "degraded"
+        else:
+            import_status = "ok"
+        result["import_bridge"] = {"status": import_status}
+    except Exception as exc:
+        result["import_bridge"] = {"status": "unknown", "error_type": type(exc).__name__}
 
     # ── Encrypted-PII `_hash_` blind-index verification (fail-closed signal) ──
     # If a searchable encrypted field's `_hash_` index is missing, encrypted-PII

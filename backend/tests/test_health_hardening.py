@@ -1,9 +1,14 @@
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
+
 import pytest
 from fastapi import FastAPI, status
 from fastapi.testclient import TestClient
 
+from core import database
 from core.secrets.config import reset_config_cache
 from core.security import get_current_user
+from core.tenant_db import TenantAwareDBProxy
 from domains.contact_center.voice_router import public_router
 from health_check import health_router
 from models.enums import UserRole
@@ -48,6 +53,41 @@ def test_health_check_commit_sha_unknown(monkeypatch, client):
     assert response.status_code == 200
     data = response.json()
     assert data["commit"] == "unknown"
+
+
+def test_public_deep_health_reads_live_queues_with_strict_tenant_mode(monkeypatch, test_app, client):
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.setattr("core.tenant_db.STRICT_TENANT_MODE", True)
+    raw = SimpleNamespace(
+        command=AsyncMock(),
+        client=SimpleNamespace(admin=SimpleNamespace(
+            command=AsyncMock(return_value={"members": [{"stateStr": "PRIMARY"}]}),
+        )),
+        outbox_events=SimpleNamespace(count_documents=AsyncMock(return_value=5), find_one=AsyncMock(return_value=None)),
+        imported_reservations=SimpleNamespace(count_documents=AsyncMock(return_value=0), find_one=AsyncMock(return_value=None)),
+    )
+    test_app.state.db = TenantAwareDBProxy(raw)
+    test_app.state.cache_manager = SimpleNamespace(
+        backend="redis",
+        client=SimpleNamespace(ping=Mock(return_value=True), info=Mock(return_value={})),
+    )
+    monkeypatch.setattr(database, "_raw_db", raw)
+    monkeypatch.setattr("core.night_audit_hardened.get_health_metrics", AsyncMock(return_value={}))
+    monkeypatch.setattr("security.field_encryption.get_hash_index_health", lambda: {"verified": True, "ok": True})
+
+    response = client.get("/api/health/deep")
+
+    assert response.status_code == 200
+    assert response.json()["outbox"] == {"status": "ok"}
+    assert response.json()["import_bridge"] == {"status": "ok"}
+    scope = raw.outbox_events.find_one.await_args.args[0]
+    assert scope["max_attempts"] == {"$exists": True}
+
+    raw.imported_reservations.count_documents.return_value = 50
+    response = client.get("/api/health/deep")
+
+    assert response.status_code == 503
+    assert response.json()["import_bridge"] == {"status": "critical"}
 
 
 def test_debug_config_inaccessible_anonymously(test_app, client):
