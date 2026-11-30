@@ -198,8 +198,10 @@ export default function InfraHardeningDashboard({
   const scaling = data?.scaling || {};
   const container = data?.container || {};
   const locks = data?.distributed_locks || {};
+  const backupSource = backup.verification?.source;
+  const managedBackupSource = { atlas: "Atlas", digitalocean: "DigitalOcean" }[backupSource];
   const backupStatus = backup.verification?.verified ? "verified" :
-    backup.enabled || backup.verification?.source === "atlas" ? "unverified" : "disabled";
+    backup.enabled || managedBackupSource ? "unverified" : "disabled";
   const sentryFailed = ["failed", "sdk_unavailable"].includes(obs.sentry?.initialization_status);
   const sentryStatus = obs.sentry?.active ? "active" :
     obs.sentry?.dsn_configured ? sentryFailed ? "failed" : "unverified" : "disabled";
@@ -294,14 +296,14 @@ export default function InfraHardeningDashboard({
               <div className="text-xs text-slate-500">
                 RPO hedefi: <span className="text-slate-700">{backup.rpo_target}</span> |
                 RTO hedefi: <span className="text-slate-700">{backup.rto_target}</span> |
-                Saklama: <span className="text-slate-700">{backup.retention_days} gün</span>
+                Saklama: <span className="text-slate-700">{backup.verification?.retention_days ?? backup.retention_days} gün</span>
               </div>
-              <p className="text-xs text-slate-500">Kaynak: {backup.verification?.source === "atlas" ? "Atlas" : "Yerel işleyici"}. Yerel sayaçlar bu süreçteki işlemleri gösterir. RPO/RTO hedefleri ölçülmüş kurtarma süresi değildir.</p>
+              <p className="text-xs text-slate-500">Kaynak: {managedBackupSource ?? "Yerel işleyici"}. Yerel sayaçlar bu süreçteki işlemleri gösterir. RPO/RTO hedefleri ölçülmüş kurtarma süresi değildir.</p>
               {!backup.verification?.verified && <p className="text-xs text-amber-700">Güncel ve kalıcı yedek kanıtı doğrulanmadı; yalnız etkinleştirilmiş olması yeterli değildir.</p>}
               {backup.verification?.verified_at && <p className="text-xs text-slate-500">Kanıt zamanı: {backup.verification.verified_at}</p>}
-              {backup.verification?.source === "atlas" && <div className="space-y-2">
+              {managedBackupSource && <div className="space-y-2">
                 <button data-testid="verify-backup-evidence-btn" onClick={verifyEvidence} disabled={verifyingEvidence} className="px-3 py-1.5 bg-sky-50 border border-sky-200 text-sky-700 rounded text-xs disabled:opacity-50">
-                  {verifyingEvidence ? "Kanıt okunuyor..." : "Atlas yedek kanıtını yenile"}
+                  {verifyingEvidence ? "Kanıt okunuyor..." : managedBackupSource + " yedek kanıtını yenile"}
                 </button>
                 <p className="text-xs text-slate-500">Mevcut snapshot bilgisini okur; yedek veya geri yükleme başlatmaz. Platform yöneticisi yetkisi gerekir.</p>
                 {verificationMessage && <p role="status" className="text-xs text-slate-700">{verificationMessage}</p>}
