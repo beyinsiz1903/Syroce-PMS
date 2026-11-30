@@ -1,3 +1,4 @@
+import { PageHeader } from '@/components/ui/page-header';
 import { useEffect, useState, useCallback } from "react";
 import api from "@/api/axios";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -230,20 +231,18 @@ export default function CateringMenuPage() {
       mixed: currencies.size > 1
     };
   };
-  return <div className="container mx-auto p-6 space-y-4 max-w-7xl">
-      <div className="flex items-center justify-between flex-wrap gap-2">
-        <div>
-          <h2 className="text-2xl font-semibold flex items-center gap-2">
-            <ChefHat className="h-6 w-6" /> {t('cm.pages_CateringMenuPage.catering_menu')}
-          </h2>
-          <p className="text-sm text-muted-foreground">
-            {t('cm.pages_CateringMenuPage.menu_katalogu_ve_function_space_booking_')}
-          </p>
-        </div>
-        <Button variant="outline" size="sm" onClick={loadItems} disabled={loading}>
-          <RefreshCw className={`h-4 w-4 mr-1 ${loading ? "animate-spin" : ""}`} /> {t('cm.pages_CateringMenuPage.yenile')}
-        </Button>
-      </div>
+  return <div className="mx-auto max-w-7xl space-y-4 p-4 sm:p-6">
+      <PageHeader
+        icon={ChefHat}
+        title={t('cm.pages_CateringMenuPage.catering_menu')}
+        subtitle={t('cm.pages_CateringMenuPage.menu_katalogu_ve_function_space_booking_')}
+        className="mb-0"
+        actions={
+          <Button variant="outline" size="sm" onClick={loadItems} disabled={loading}>
+            <RefreshCw className={`h-4 w-4 mr-1 ${loading ? "animate-spin" : ""}`} /> {t('cm.pages_CateringMenuPage.yenile')}
+          </Button>
+        }
+      />
 
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList>

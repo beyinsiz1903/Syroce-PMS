@@ -1,3 +1,4 @@
+import { PageHeader } from '@/components/ui/page-header';
 import { useState, useEffect, useCallback } from 'react';
 import api from '@/api/axios';
 import { Card } from '@/components/ui/card';
@@ -320,13 +321,11 @@ export default function EodReportPage({
   };
   return <>
       <div className="p-4 md:p-6 max-w-6xl mx-auto space-y-4" data-testid="eod-report-page">
-        {/* Header */}
-        <div className="flex items-center justify-between flex-wrap gap-3">
-          <div>
-            <h1 className="text-2xl font-bold flex items-center gap-2 text-slate-900">
-              <FileText className="w-6 h-6 text-amber-600" /> {t('cm.pages_EodReportPage.gun_sonu_raporu')}
-            </h1>
-            <p className="text-sm text-slate-500 mt-1">
+        <PageHeader
+          icon={FileText}
+          title={t('cm.pages_EodReportPage.gun_sonu_raporu')}
+          className="mb-0"
+          subtitle={<>
               {businessDate ? new Date(`${businessDate}T12:00:00`).toLocaleDateString('tr-TR', {
               day: '2-digit',
               month: 'long',
@@ -335,13 +334,12 @@ export default function EodReportPage({
             }) : 'İş günü yükleniyor…'}
               {' · '}
               {data?.audit_status === 'completed' ? <span className="text-emerald-700 font-medium">{t('cm.pages_EodReportPage.audit_tamamlandi')}</span> : <span className="text-amber-700 font-medium">{auditLabels[data?.audit_status] || 'Gece denetimi durumu alınmadı'}</span>}
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
+          </>}
+          actions={<div className="flex items-center gap-2">
             <Calendar className="w-4 h-4 text-slate-500" />
             <Input aria-label="Rapor iş günü" type="date" value={businessDate} onChange={e => setSelectedBusinessDate(e.target.value)} className="h-9 w-40" />
-          </div>
-        </div>
+          </div>}
+        />
 
         {/* Risk banner */}
         {isAuditPending && <div className="flex items-start gap-3 bg-amber-50 border border-amber-300 rounded-lg p-3">

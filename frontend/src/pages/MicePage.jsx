@@ -1,3 +1,4 @@
+import { PageHeader } from '@/components/ui/page-header';
 import { useEffect, useMemo, useRef, useState, Suspense, lazy } from 'react';
 import axios from 'axios';
 import { useLocation } from 'react-router-dom';
@@ -729,19 +730,14 @@ const MicePage = ({
   const visibleEvents = events.filter(event => `${event.name} ${event.client_name}`.toLocaleLowerCase('tr').includes(searchTerm));
   const eventsFiltered = Boolean(searchTerm || eventFilters.status || eventFilters.date_from || eventFilters.date_to);
   return <>
-    <div className="max-w-7xl mx-auto p-4 space-y-4">
-      <div className="flex items-start justify-between flex-wrap gap-3">
-        <div className="min-w-0 max-w-full">
-          <h1 className="text-2xl font-bold flex items-center gap-2">
-            <CalendarDays className="w-6 h-6 text-indigo-600" />
-            MICE & Banquet
-          </h1>
-          <p className="text-sm text-gray-500 break-words">
-            {t('cm.pages_MicePage.toplanti_konferans_gala_ve_dugun_etkinli')}
-          </p>
-        </div>
-        <div className="flex gap-2 flex-wrap">
-          <Input type="date" value={opsDate} onChange={e => setOpsDate(e.target.value)} className="max-w-[160px]" />
+    <div className="mx-auto max-w-7xl space-y-4 p-4 sm:p-6">
+      <PageHeader
+        icon={CalendarDays}
+        title="MICE & Banquet"
+        subtitle={t('cm.pages_MicePage.toplanti_konferans_gala_ve_dugun_etkinli')}
+        className="mb-0"
+        actions={<>
+          <Input type="date" aria-label="Operasyon iş günü" value={opsDate} onChange={e => setOpsDate(e.target.value)} className="max-w-[160px]" />
           {hasBanquet && <Button variant="outline" onClick={showOpsSheet}>
             <ClipboardList className="w-4 h-4 mr-1" /> {t('cm.pages_MicePage.gunun_ops_sheet_i')}
           </Button>}
@@ -749,69 +745,34 @@ const MicePage = ({
             <RefreshCw className="w-4 h-4 mr-1" /> {t('cm.pages_MicePage.yenile')}
           </Button>
           <Button onClick={openNew} disabled={eventsLimitReached || !canMice} title={eventsLimitReached ? 'Eşzamanlı etkinlik limitine ulaşıldı' : ''}><Plus className="w-4 h-4 mr-1" /> {t('cm.pages_MicePage.yeni_etkinlik')}</Button>
-        </div>
-      </div>
+        </>}
+      />
 
-      <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
-        {/* Toplam Etkinlik */}
-        <div className="rounded-xl bg-gradient-to-br from-indigo-50 to-indigo-100/50 p-5 shadow-sm border border-indigo-100/60 relative overflow-hidden group">
-          <div className="absolute -right-4 -top-4 w-24 h-24 bg-indigo-500/10 rounded-full blur-xl group-hover:scale-110 transition-transform duration-500"></div>
-          <div className="flex flex-col gap-1 relative z-10">
-            <span className="text-sm font-medium text-indigo-600/80 uppercase tracking-wider">{t('cm.pages_MicePage.toplam_etkinlik')}</span>
-            <div className="flex items-end gap-2 mt-1">
-              <span className="text-3xl font-bold text-indigo-950">{totalCount}</span>
-              <span className="text-sm font-medium text-indigo-600/70 mb-1">etkinlik</span>
-            </div>
-          </div>
-        </div>
-
-        {/* Status Cards (Tentative, Definite, Confirmed) */}
-        {['tentative', 'definite', 'confirmed'].map(k => {
-          const count = summary[k]?.count || 0;
-          const totalValue = summary[k]?.total_value || 0;
-
-          let theme = '';
-          if (k === 'tentative') theme = 'from-amber-50 to-amber-100/50 border-amber-200/60 text-amber-900 label-amber-600/80 icon-amber-500/10 val-amber-700';
-          else if (k === 'definite') theme = 'from-blue-50 to-sky-100/50 border-blue-200/60 text-blue-900 label-blue-600/80 icon-blue-500/10 val-blue-700';
-          else if (k === 'confirmed') theme = 'from-emerald-50 to-teal-100/50 border-emerald-200/60 text-emerald-900 label-emerald-600/80 icon-emerald-500/10 val-emerald-700';
-
-          const parts = theme.split(' ');
-          const bg = parts[0] + ' ' + parts[1];
-          const border = parts[2];
-          const text = parts[3];
-          const label = parts[4].replace('label-', 'text-');
-          const icon = parts[5].replace('icon-', 'bg-');
-          const valText = parts[6].replace('val-', 'text-');
-
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+        <Card className="min-w-0 shadow-sm">
+          <CardContent className="space-y-1 p-4">
+            <p className="text-sm text-muted-foreground">{t('cm.pages_MicePage.toplam_etkinlik')}</p>
+            <p className="text-xl font-semibold tabular-nums">{totalCount} <span className="text-xs font-normal text-muted-foreground">etkinlik</span></p>
+          </CardContent>
+        </Card>
+        {['tentative', 'definite', 'confirmed'].map(status => {
+          const item = summary[status];
           return (
-            <div key={k} className={`rounded-xl bg-gradient-to-br ${bg} p-5 shadow-sm border ${border} relative overflow-hidden group`}>
-              <div className={`absolute -right-4 -top-4 w-24 h-24 ${icon} rounded-full blur-xl group-hover:scale-110 transition-transform duration-500`}></div>
-              <div className="flex flex-col gap-1 relative z-10">
-                <span className={`text-sm font-medium uppercase tracking-wider ${label}`}>{STATUS[k].label}</span>
-                <div className="flex flex-col mt-1">
-                  <div className="flex items-end gap-2">
-                    <span className={`text-2xl font-bold ${text}`}>{count}</span>
-                    <span className={`text-xs font-medium mb-1 ${label}`}>adet</span>
-                  </div>
-                  <span className={`text-lg font-semibold mt-1 ${valText} opacity-90`}>{formatCurrencyBreakdown(summary[k]?.total_value_by_currency, totalValue, cachedTenantCurrency(), i18n.language)}</span>
-                </div>
-              </div>
-            </div>
+            <Card key={status} className="min-w-0 shadow-sm">
+              <CardContent className="space-y-1 p-4">
+                <p className="text-sm text-muted-foreground">{STATUS[status].label}</p>
+                <p className="text-xl font-semibold tabular-nums">{item?.count || 0} <span className="text-xs font-normal text-muted-foreground">adet</span></p>
+                <p className="break-words text-sm font-medium tabular-nums">{formatCurrencyBreakdown(item?.total_value_by_currency, item?.total_value || 0, cachedTenantCurrency(), i18n.language)}</p>
+              </CardContent>
+            </Card>
           );
         })}
-
-        {/* Toplam Pipeline */}
-        <div className="rounded-xl bg-gradient-to-br from-violet-50 to-fuchsia-50 p-5 shadow-sm border border-violet-100/60 relative overflow-hidden group">
-          <div className="absolute -right-4 -top-4 w-24 h-24 bg-violet-500/10 rounded-full blur-xl group-hover:scale-110 transition-transform duration-500"></div>
-          <div className="flex flex-col gap-1 relative z-10">
-            <span className="text-sm font-medium text-violet-600/80 uppercase tracking-wider flex items-center gap-1">
-              <Sparkles className="w-3.5 h-3.5" /> {t('cm.pages_MicePage.toplam_pipeline')}
-            </span>
-            <div className="flex items-end gap-2 mt-1">
-              <span className="text-2xl md:text-3xl font-bold text-violet-950 tracking-tight">{formatCurrencyBreakdown(totalPipelineByCurrency, totalPipeline, cachedTenantCurrency(), i18n.language)}</span>
-            </div>
-          </div>
-        </div>
+        <Card className="col-span-2 min-w-0 shadow-sm lg:col-span-1">
+          <CardContent className="space-y-1 p-4">
+            <p className="text-sm text-muted-foreground">{t('cm.pages_MicePage.toplam_pipeline')}</p>
+            <p className="break-words text-xl font-semibold tabular-nums">{formatCurrencyBreakdown(totalPipelineByCurrency, totalPipeline, cachedTenantCurrency(), i18n.language)}</p>
+          </CardContent>
+        </Card>
       </div>
 
       <Tabs value={activeTab} onValueChange={handleTabChange}>

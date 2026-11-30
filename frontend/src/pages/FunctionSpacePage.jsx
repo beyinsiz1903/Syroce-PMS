@@ -1,3 +1,4 @@
+import { PageHeader } from '@/components/ui/page-header';
 import { useEffect, useState, useMemo, useCallback } from "react";
 import api from "@/api/axios";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -192,20 +193,18 @@ export default function FunctionSpacePage() {
   const setupLabel = (v) => SETUPS.find((s) => s.v === v)?.l || v;
 
   return (
-    <div className="container mx-auto p-6 space-y-4 max-w-7xl">
-      <div className="flex items-center justify-between flex-wrap gap-2">
-        <div>
-          <h2 className="text-2xl font-semibold flex items-center gap-2">
-            <Building2 className="h-6 w-6" /> {t('cm.pages_FunctionSpacePage.toplanti_salonlari_function_space')}
-          </h2>
-          <p className="text-sm text-muted-foreground">
-            {t('cm.pages_FunctionSpacePage.banket_toplanti_ve_etkinlik_salonu_rezer')}
-          </p>
-        </div>
-        <Button variant="outline" size="sm" onClick={load} disabled={loading} data-testid="button-refresh-fs">
-          <RefreshCw className={`h-4 w-4 mr-1 ${loading ? "animate-spin" : ""}`} /> {t('cm.pages_FunctionSpacePage.yenile')}
-        </Button>
-      </div>
+    <div className="mx-auto max-w-7xl space-y-4 p-4 sm:p-6">
+      <PageHeader
+        icon={Building2}
+        title={t('cm.pages_FunctionSpacePage.toplanti_salonlari_function_space')}
+        subtitle={t('cm.pages_FunctionSpacePage.banket_toplanti_ve_etkinlik_salonu_rezer')}
+        className="mb-0"
+        actions={
+          <Button variant="outline" size="sm" onClick={load} disabled={loading} data-testid="button-refresh-fs">
+            <RefreshCw className={`h-4 w-4 mr-1 ${loading ? "animate-spin" : ""}`} /> {t('cm.pages_FunctionSpacePage.yenile')}
+          </Button>
+        }
+      />
 
       <ScheduledServiceFolioPanel kind="function_space" bookings={bookings} onChanged={load} />
       <Tabs value={tab} onValueChange={setTab}>

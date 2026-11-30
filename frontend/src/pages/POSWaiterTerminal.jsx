@@ -1,3 +1,4 @@
+import { PageHeader } from '@/components/ui/page-header';
 import POSRecoveryQueue from '../components/POSRecoveryQueue';
 import POSReceipt from '../components/POSReceipt';
 import { enqueueOrder, readQueue, sendQueuedOrder } from '../lib/posOfflineQueue';
@@ -8,7 +9,7 @@ import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
 import { Button } from '../components/ui/button';
-import { Badge } from '../components/ui/badge';
+import { Badge, badgeVariants } from '../components/ui/badge';
 import { Input } from '../components/ui/input';
 import { UtensilsCrossed, ArrowLeft, Store, LayoutGrid, ShoppingCart, Plus, Minus, Check, CreditCard, Banknote, BedDouble, Eraser, Calendar, Loader2, Send, ArrowRightLeft, XCircle, Trash2, Split, RotateCcw } from 'lucide-react';
 import { alertDialog, confirmDialog } from '@/lib/dialogs';
@@ -590,19 +591,20 @@ const POSWaiterTerminal = () => {
   });
   return <div className="p-4 md:p-6 space-y-4">
       <POSRecoveryQueue scope={queueScope} version={queueVersion} onReplayed={queueChanged} />
-      {/* Header */}
-      <div className="flex items-center justify-between flex-wrap gap-3">
-        <div>
-          <h1 className="text-2xl md:text-3xl font-bold flex items-center gap-3">
-            <UtensilsCrossed className="w-7 h-7 text-amber-600" />{t("cm.pages_POSWaiterTerminal.garson_terminali")}</h1>
-          <p className="text-gray-600 mt-1 text-sm">
-            {outlet ? outlet.outlet_name || outlet.name : 'Satış noktası seçin'}
-            {table ? ` • Masa ${table.table_number}` : ''}
-          </p>
-        </div>
-        <Button variant="outline" onClick={() => navigate('/pos')} data-testid="btn-back-pos">
-          <ArrowLeft className="w-4 h-4 mr-2" />{t("cm.pages_POSWaiterTerminal.pos_paneli")}</Button>
-      </div>
+      <PageHeader
+        icon={UtensilsCrossed}
+        title={t("cm.pages_POSWaiterTerminal.garson_terminali")}
+        subtitle={<>
+          {outlet ? outlet.outlet_name || outlet.name : 'Satış noktası seçin'}
+          {table ? ` • Masa ${table.table_number}` : ''}
+        </>}
+        className="mb-0"
+        actions={
+          <Button variant="outline" onClick={() => navigate('/pos')} data-testid="btn-back-pos">
+            <ArrowLeft aria-hidden="true" />{t("cm.pages_POSWaiterTerminal.pos_paneli")}
+          </Button>
+        }
+      />
 
       {/* Step 1: Outlet */}
       {step === STEPS.OUTLET && <div>
@@ -629,13 +631,19 @@ const POSWaiterTerminal = () => {
               </CardContent>
             </Card>
           ) : <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-              {outlets.map(o => <Card key={o.id} className="cursor-pointer hover:shadow-md transition-shadow" onClick={() => pickOutlet(o)} data-testid={`outlet-${o.id}`}>
-                  <CardContent className="p-5 text-center">
-                    <Store className="w-8 h-8 mx-auto mb-2 text-amber-600" />
-                    <div className="font-semibold">{o.outlet_name || o.name}</div>
-                    {o.outlet_type && <Badge variant="outline" className="mt-2">{outletTypeLabel(o.outlet_type)}</Badge>}
-                  </CardContent>
-                </Card>)}
+              {outlets.map(outlet => (
+                <button
+                  key={outlet.id}
+                  type="button"
+                  className="min-w-0 rounded-xl border bg-card p-4 text-left text-card-foreground shadow-sm transition-colors hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  onClick={() => pickOutlet(outlet)}
+                  data-testid={'outlet-' + outlet.id}
+                >
+                  <span className="mb-2 grid size-9 place-items-center rounded-lg bg-muted"><Store className="size-4" aria-hidden="true" /></span>
+                  <span className="block break-words font-semibold">{outlet.outlet_name || outlet.name}</span>
+                  {outlet.outlet_type && <span className={badgeVariants({ variant: "outline", className: "mt-2" })}>{outletTypeLabel(outlet.outlet_type)}</span>}
+                </button>
+              ))}
             </div>}
         </div>}
 
