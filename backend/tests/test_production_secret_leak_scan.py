@@ -7,7 +7,10 @@ def test_known_runtime_secret_is_not_reported_as_a_leak(monkeypatch):
     monkeypatch.setattr(
         production_config.os,
         "environ",
-        {"QUICKID_SERVICE_KEY": "runtime-managed-secret-value-0123456789"},
+        {
+            "QUICKID_SERVICE_KEY": "runtime-managed-secret-value-0123456789",
+            "DIGITALOCEAN_BACKUP_API_TOKEN": "fixture-database-backup-token",
+        },
     )
 
     result = production_config.ProductionConfigValidator().detect_leaked_secrets()

@@ -86,6 +86,9 @@ jobs:
             # starts with --pull never, so an image pin alone is insufficient.
             docker compose -f docker-compose.prod.yml -f deploy/docker-compose.registry.yml pull nginx
 
+            # Align the host's script and Compose database settings before services start.
+            python3 deploy/syroce-align-managed-mongo-env.py
+
             # Keep the host monitor versioned with the deployment and derive
             # expected containers from Compose service identities. This avoids
             # stale hard-coded backend-2/worker-2 alarms after capacity changes.
@@ -129,6 +132,19 @@ jobs:
             # Verify both local service topology and the public route before
             # considering the deployment successful.
             /usr/local/sbin/syroce-healthwatch
+
+            # Verify the active provider before retiring the previous backup monitor.
+            install -m 0755 deploy/syroce-db-backup-verify.sh /usr/local/sbin/syroce-db-backup-verify
+            install -m 0644 deploy/systemd/syroce-db-backup-verify.{service,timer} /etc/systemd/system/
+            systemctl daemon-reload
+            systemctl enable --now syroce-db-backup-verify.timer
+            if systemctl start syroce-db-backup-verify.service; then
+              if systemctl cat syroce-atlas-backup-verify.timer >/dev/null 2>&1; then
+                systemctl disable --now syroce-atlas-backup-verify.timer
+              fi
+            else
+              echo "::warning::DigitalOcean backup verification failed. Check syroce-db-backup-verify.service."
+            fi
 
             # Only successful, publicly verified revisions enter the durable
             # rollback history. Bound local SHA images after each rollout too.
