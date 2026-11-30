@@ -250,13 +250,25 @@ class BackupManager:
 
             check, _ = resolve_backup_check(status)
             atlas = check.get("atlas") or {}
-            status["verification"] = {
-                "status": check["status"],
-                "verified": check["status"] in {"atlas_managed", "atlas_snapshots_only", "enabled_verified"},
-                "source": "atlas" if atlas.get("atlas_managed") else "local",
-                "verified_at": atlas.get("verified_at") if atlas.get("atlas_managed") else (self._last_successful or {}).get("completed_at"),
-                "backup_age_hours": atlas.get("effective_snapshot_age_hours") if atlas.get("atlas_managed") else check.get("last_backup_age_hours"),
-            }
+            digitalocean = check.get("digitalocean")
+            if digitalocean is not None:
+                status["verification"] = {
+                    "status": check["status"],
+                    "source": "digitalocean",
+                    "verified": digitalocean["verified"],
+                    "verified_at": digitalocean.get("verified_at"),
+                    "backup_age_hours": digitalocean.get("snapshot_age_hours"),
+                    "retention_days": digitalocean.get("retention_days"),
+                    "reason": digitalocean.get("reason"),
+                }
+            else:
+                status["verification"] = {
+                    "status": check["status"],
+                    "verified": check["status"] in {"atlas_managed", "atlas_snapshots_only", "enabled_verified"},
+                    "source": "atlas" if atlas.get("atlas_managed") else "local",
+                    "verified_at": atlas.get("verified_at") if atlas.get("atlas_managed") else (self._last_successful or {}).get("completed_at"),
+                    "backup_age_hours": atlas.get("effective_snapshot_age_hours") if atlas.get("atlas_managed") else check.get("last_backup_age_hours"),
+                }
         except (ValueError, TypeError, OSError) as error:
             status["verification"] = {"status": "verification_error", "verified": False,
                                       "source": "unknown", "error_type": type(error).__name__}

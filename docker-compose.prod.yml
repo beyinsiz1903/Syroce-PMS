@@ -33,6 +33,9 @@ services:
     environment:
       <<: *backend-env
       INSTANCE_ID: backend-${HOSTNAME:-1}
+      DIGITALOCEAN_BACKUP_API_TOKEN: ${DIGITALOCEAN_BACKUP_API_TOKEN:-}
+      DIGITALOCEAN_BACKUP_CLUSTER_ID: ${DIGITALOCEAN_BACKUP_CLUSTER_ID:-}
+      DIGITALOCEAN_BACKUP_DATA_IMPORTED_AT: ${DIGITALOCEAN_BACKUP_DATA_IMPORTED_AT:-}
       # This node has 4 GB for the OS, Docker and every service.  A Uvicorn
       # worker imports the full PMS application (reports, OCR and provider
       # clients), so two workers plus prefork Celery children can exhaust RAM
