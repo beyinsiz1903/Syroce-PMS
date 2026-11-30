@@ -1,0 +1,8 @@
+[Unit]
+Description=Verify recovery evidence for the Syroce PMS DigitalOcean database
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/syroce-db-backup-verify

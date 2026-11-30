@@ -1005,7 +1005,15 @@ export default function SystemHealthDashboard({
       const ob = checks.observability || {};
       const oxIntent = ox.status === "fail" ? "danger" : ox.status === "degraded" ? "warning" : ox.status === "ok" ? "success" : "neutral";
       const cbIntent = cb.status === "fail" ? "danger" : cb.status === "degraded" ? "warning" : cb.status === "ok" ? "success" : "neutral";
-      const bkIntent = bk.status === "atlas_managed" || bk.status === "ok" ? "success" : bk.status === "degraded" ? "warning" : bk.status === "fail" ? "danger" : "neutral";
+      const bkIntent = ["atlas_managed", "digitalocean_managed", "ok"].includes(bk.status)
+        ? "success"
+        : ["degraded", "digitalocean_backup_unverified"].includes(bk.status) ? "warning"
+        : bk.status === "fail" ? "danger" : "neutral";
+      const backupLabel = {
+        atlas_managed: "Atlas yönetimli",
+        digitalocean_managed: "DigitalOcean yönetimli",
+        digitalocean_backup_unverified: "DigitalOcean yedeği doğrulanamadı",
+      }[bk.status] || STATUS_META[bk.status]?.label || "Veri bekleniyor";
       const sentryActive = ob.sentry_active === true;
       const otelActive = ob.otel_active === true;
       const obIntent = sentryActive && otelActive ? "success" : sentryActive || otelActive ? "warning" : ob.status === "active" ? "success" : "danger";
@@ -1027,7 +1035,9 @@ export default function SystemHealthDashboard({
               <KpiCard icon={CheckCircle2} label="Readiness" value={verdictLabel} sub={typeof pilotReadiness.score === "number" ? `Skor ${(pilotReadiness.score * 100).toFixed(0)}/100` : "Henüz değerlendirilmedi"} intent={verdictIntent} />
               <KpiCard icon={Database} label="CM Outbox" value={ox.backlog ?? 0} sub={ox.failed > 0 ? `${ox.failed} failed` : ox.oldest_seconds != null ? `En eski ${Math.round(ox.oldest_seconds)}s` : "Temiz"} intent={oxIntent} />
               <KpiCard icon={Network} label="Circuit Breakers" value={`${cb.open ?? 0} / ${cb.total ?? 0}`} sub={cb.half_open > 0 ? `${cb.half_open} half-open` : "OPEN / Toplam"} intent={cbIntent} />
-              <KpiCard icon={Server} label="Atlas Backup" value={bk.status === "atlas_managed" ? "Atlas yönetimli" : STATUS_META[bk.status]?.label || "Veri bekleniyor"} sub={bk.tier ? `Katman ${bk.tier}` : "Yedek katmanı doğrulanmadı"} intent={bkIntent} />
+              <KpiCard icon={Server} label="Veritabanı yedeği" value={backupLabel}
+                sub={bk.digitalocean?.retention_days ? (bk.digitalocean.retention_days + " gün saklama") : bk.atlas?.tier ? ("Katman " + bk.atlas.tier) : undefined}
+                intent={bkIntent} />
               <KpiCard icon={Eye} label="Observability" value={sentryActive && otelActive ? "Sentry + OTel" : sentryActive ? "Sentry" : otelActive ? "OTel" : "Pasif"} sub={sentryActive || otelActive ? "Aktif" : "Yapılandırma eksik"} intent={obIntent} />
             </div>
           </div>;

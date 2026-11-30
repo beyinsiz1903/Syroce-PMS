@@ -6,6 +6,7 @@ recommendations, and a launch readiness verdict.
 Verdicts: NOT_READY | CONDITIONALLY_READY | GO_LIVE_READY
 """
 
+import asyncio
 import logging
 import time
 from datetime import UTC, datetime
@@ -331,14 +332,26 @@ class PreLaunchValidator:
         async def _run(step):
             from infra.backup_manager import backup_manager
 
-            status = backup_manager.get_status()
-            if status.get("enabled"):
+            status = await asyncio.to_thread(backup_manager.get_status)
+            verification = status.get("verification") or {}
+            verified = verification.get("verified") is True
+            source = verification.get("source")
+            retention = verification.get("retention_days")
+            if source == "local":
+                retention = status.get("retention_days")
+            if verified:
                 step.status = "pass"
-                step.message = f"Backups enabled (retention: {status.get('retention_days', 30)}d)"
+                step.message = "Current backup verified"
             else:
                 step.status = "warning"
-                step.message = "Backups not enabled"
-            step.details = {"enabled": status.get("enabled"), "retention_days": status.get("retention_days")}
+                step.message = "Current backup could not be verified"
+            step.details = {
+                "enabled": status.get("enabled"),
+                "retention_days": retention,
+                "verified": verified,
+                "source": source,
+                "verification_status": verification.get("status"),
+            }
 
         return await self._run_step("backup_readiness", "operations", _run)
 
