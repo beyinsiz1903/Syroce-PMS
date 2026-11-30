@@ -29,7 +29,7 @@ describe('PageHeader', () => {
 
   it('icon yoksa icon kutusu render edilmez', () => {
     const { container } = render(<PageHeader title="X" />);
-    expect(container.querySelector('.bg-slate-100')).toBeNull();
+    expect(container.querySelector('svg')).toBeNull();
   });
 
   it('actions slot: sağda render eder', () => {

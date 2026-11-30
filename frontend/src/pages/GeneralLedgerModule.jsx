@@ -1,3 +1,4 @@
+import { PageHeader } from '@/components/ui/page-header';
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -1218,10 +1219,7 @@ const GeneralLedgerModule = () => {
 
   return (
     <div className="p-4 sm:p-6 max-w-7xl mx-auto overflow-x-hidden">
-      <div className="mb-8">
-        <h1 className="text-3xl font-bold text-gray-900">Genel Muhasebe</h1>
-        <p className="text-gray-500 mt-1">Tek Düzen Hesap Planı, Yevmiye Kayıtları ve Mizan</p>
-      </div>
+      <PageHeader icon={Landmark} title="Genel Muhasebe" subtitle="Tek Düzen Hesap Planı, Yevmiye Kayıtları ve Mizan" />
 
       <Tabs value={activeTab} onValueChange={handleTabChange} className="w-full">
         <div className="grid items-start gap-5 lg:grid-cols-[270px_minmax(0,1fr)]">

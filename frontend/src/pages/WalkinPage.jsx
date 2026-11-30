@@ -1,3 +1,4 @@
+import { PageHeader } from '@/components/ui/page-header';
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '@/api/axios';
@@ -219,17 +220,14 @@ export default function WalkinPage({ user, tenant, onLogout }) {
   return (
     <>
       <div className="p-4 md:p-6 max-w-5xl mx-auto pb-28" data-testid="walkin-page">
-        {/* Header */}
-        <div className="flex items-center justify-between flex-wrap gap-3 mb-4">
-          <div>
-            <h1 className="text-2xl font-bold flex items-center gap-2 text-slate-900">
-              <UserPlus className="w-6 h-6 text-amber-600" /> Walk-in Check-in
-            </h1>
-            <p className="text-sm text-slate-500 mt-1">{t('cm.pages_WalkinPage.yeni_misafir_kaydi_oda_atama_check_in')}</p>
-          </div>
-          <Stepper step={done ? 4 : step} />
-          {businessDate && <p className="text-sm text-slate-600">Giriş iş günü: {businessDate}</p>}
-        </div>
+        <PageHeader
+          icon={UserPlus}
+          title="Walk-in Check-in"
+          subtitle={t('cm.pages_WalkinPage.yeni_misafir_kaydi_oda_atama_check_in')}
+          actions={businessDate && <p className="text-sm text-muted-foreground">Giriş iş günü: {businessDate}</p>}
+          className="mb-4"
+        />
+        <div className="mb-4"><Stepper step={done ? 4 : step} /></div>
 
         {/* Sticky özet */}
         <div className="sticky top-0 z-10 bg-white/95 backdrop-blur border border-slate-200 rounded-lg px-3 py-2 mb-4 text-sm flex items-center gap-2 flex-wrap">
