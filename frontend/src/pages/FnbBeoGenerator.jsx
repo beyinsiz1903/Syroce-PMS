@@ -1,3 +1,4 @@
+import { PageHeader } from '@/components/ui/page-header';
 import React, { useState } from 'react';
 import axios from 'axios';
 
@@ -52,18 +53,13 @@ const FnbBeoGenerator = ({ user, tenant, onLogout }) => {
 
   return (
     <>
-      <div className="p-6 space-y-6">
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-2xl font-bold flex items-center gap-2">
-              <FileText className="w-6 h-6 text-amber-600" />
-              BEO Generator
-            </h1>
-            <p className="text-gray-600 mt-1 text-sm">
-              Banquet Event Order detaylarını girin, kaydedilmiş bir BEO kaydı oluşturun.
-            </p>
-          </div>
-        </div>
+      <div className="space-y-5 p-4 sm:p-6">
+        <PageHeader
+          icon={FileText}
+          title="BEO Generator"
+          subtitle="Banquet Event Order detaylarını girin, kaydedilmiş bir BEO kaydı oluşturun."
+          className="mb-0"
+        />
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {/* Form */}

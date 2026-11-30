@@ -1,8 +1,12 @@
+import { PageHeader } from '@/components/ui/page-header';
 import { toast } from "sonner";
 import { t } from "i18next";
 import { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeft, RefreshCw } from "lucide-react";
+import { ArrowLeft, RefreshCw, SlidersHorizontal } from "lucide-react";
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input as FormInput } from '@/components/ui/input';
 import { parseMoneyInput } from '@/lib/moneyInput';
 import { cachedTenantCurrency, formatCurrency } from '@/lib/currency';
 import { formatHotelEventTimestamp, HOTEL_EVENT_TIME_ZONE_LABEL } from '@/lib/hotelEventTime';
@@ -74,10 +78,12 @@ function Section({
   title,
   children
 }) {
-  return <div className="bg-white rounded-lg shadow p-5 mb-4">
-      <h3 className="text-base font-semibold text-gray-900 mb-3">{title}</h3>
-      {children}
-    </div>;
+  return (
+    <Card className="mb-4 shadow-sm">
+      <CardHeader className="pb-4"><CardTitle className="text-base">{title}</CardTitle></CardHeader>
+      <CardContent>{children}</CardContent>
+    </Card>
+  );
 }
 function Input({
   label,
@@ -88,8 +94,8 @@ function Input({
   placeholder
 }) {
   return <label className="block mb-2">
-      <span className="block text-xs font-medium text-gray-700 mb-1">{label}</span>
-      <input type={money ? "text" : type} inputMode={money ? "decimal" : undefined} autoComplete={money ? "off" : undefined} value={value ?? ""} onChange={e => onChange(e.target.value)} placeholder={placeholder || (money ? "Örn. 150,74" : undefined)} className="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+      <span className="mb-1 block text-sm font-medium">{label}</span>
+      <FormInput type={money ? "text" : type} inputMode={money ? "decimal" : undefined} autoComplete={money ? "off" : undefined} value={value ?? ""} onChange={e => onChange(e.target.value)} placeholder={placeholder || (money ? "Örn. 150,74" : undefined)} />
     </label>;
 }
 function Btn({
@@ -99,9 +105,11 @@ function Btn({
   disabled
 }) {
   const [pending, setPending] = useState(false);
-  const base = "px-3 py-2 rounded text-sm font-medium transition disabled:opacity-50";
-  const cls = variant === "primary" ? `${base} bg-gray-900 text-white hover:bg-gray-800` : variant === "outline" ? `${base} border border-gray-300 bg-white text-gray-800 hover:bg-gray-50` : `${base} bg-red-600 text-white hover:bg-red-700`;
-  return <button type="button" onClick={async () => { setPending(true); try { await onClick(); } catch { toast.error("İşlem tamamlanamadı. Yeniden deneyin."); } finally { setPending(false); } }} disabled={disabled || pending} className={cls}>{pending ? "İşleniyor…" : children}</button>;
+  return (
+    <Button type="button" variant={variant === "primary" ? "default" : variant} onClick={async () => { setPending(true); try { await onClick(); } catch { toast.error("İşlem tamamlanamadı. Yeniden deneyin."); } finally { setPending(false); } }} disabled={disabled || pending}>
+      {pending ? "İşleniyor…" : children}
+    </Button>
+  );
 }
 const LABELS = {
   currency_code: 'Para birimi', base_currency: 'Tesis para birimi', rate_to_base: 'Kur', valid_at: 'Geçerlilik',
@@ -496,19 +504,30 @@ export default function POSExtensions() {
     return () => window.removeEventListener("pos-extension-result", receive);
   }, []);
   const Comp = TAB_COMPONENTS[tab];
-  return <div className="p-4 max-w-5xl mx-auto">
-      <div className="flex items-center justify-between mb-4">
-        <div>
-          <button type="button" onClick={() => navigate("/pos")} className="text-sm text-gray-600 hover:text-gray-900 flex items-center gap-1">
-            <ArrowLeft className="w-4 h-4" />{t("cm.pages_POSExtensions.pos_dashboard")}</button>
-          <h1 className="text-2xl font-bold text-gray-900 mt-1">{t("cm.pages_POSExtensions.pos_eklentileri")}</h1>
-          <p className="text-sm text-gray-600">{t("cm.pages_POSExtensions.\xE7oklu_d\xF6viz_happy_hour_kupon_s")}</p>
-        </div>
-      </div>
-      <div className="flex flex-wrap gap-2 mb-4 border-b border-gray-200">
-        {TABS.map(t => <button key={t.id} type="button" onClick={() => setTab(t.id)} className={`px-3 py-2 text-sm font-medium border-b-2 -mb-px ${tab === t.id ? "border-gray-900 text-gray-900" : "border-transparent text-gray-500 hover:text-gray-700"}`}>
-            {t.label}
-          </button>)}
+  return <div className="mx-auto max-w-6xl p-4 sm:p-6">
+      <PageHeader
+        icon={SlidersHorizontal}
+        title={t("cm.pages_POSExtensions.pos_eklentileri")}
+        subtitle={t("cm.pages_POSExtensions.\xE7oklu_d\xF6viz_happy_hour_kupon_s")}
+        actions={
+          <Button type="button" variant="outline" onClick={() => navigate("/pos")}>
+            <ArrowLeft aria-hidden="true" />{t("cm.pages_POSExtensions.pos_dashboard")}
+          </Button>
+        }
+      />
+      <div className="mb-4 flex flex-wrap gap-1.5 rounded-xl border bg-card p-2">
+        {TABS.map(item => (
+          <Button
+            key={item.id}
+            type="button"
+            size="sm"
+            variant={tab === item.id ? 'default' : 'ghost'}
+            aria-pressed={tab === item.id}
+            onClick={() => setTab(item.id)}
+          >
+            {item.label}
+          </Button>
+        ))}
       </div>
       <Comp />
       {history.length > 0 && <Section title="Bu oturumdaki işlem geçmişi"><ol aria-live="polite">{history.map((row, index) => <li key={index} className={row.status === "failed" ? "text-red-700" : "text-green-700"}>{row.time} · {row.message}</li>)}</ol></Section>}

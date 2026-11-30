@@ -660,7 +660,7 @@ const NightAuditDashboard = ({ user, tenant, onLogout }) => {
 
         {/* Main Tabs */}
       <Tabs value={activeTab} onValueChange={setActiveTab}>
-          <TabsList className="bg-gray-100/80 p-1">
+          <TabsList aria-label="Gece denetimi bölümleri" className="h-auto max-w-full flex-wrap justify-start gap-1">
             <TabsTrigger data-testid="tab-preparation" value="preparation" className="text-xs gap-1.5">
               <Shield className="w-3.5 h-3.5" /> Hazırlık
             </TabsTrigger>

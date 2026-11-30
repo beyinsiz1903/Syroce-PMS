@@ -1,3 +1,4 @@
+import { PageHeader } from '@/components/ui/page-header';
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
@@ -84,14 +85,20 @@ export default function NightAuditLogs() {
 
   return (
     <div className="p-4 md:p-6 max-w-7xl mx-auto space-y-4">
-      <div className="flex items-start gap-3">
-        <Button variant="outline" size="sm" onClick={() => navigate('/reports')} aria-label="Raporlara dön"><ArrowLeft className="w-4 h-4" /></Button>
-        <div>
-          <h1 className="text-xl md:text-2xl font-bold flex items-center gap-2"><List className="w-5 h-5 text-blue-600" />Gün Sonu Geçmişi</h1>
-          <p className="text-sm text-gray-600">Gerçek gün sonları, simülasyonlar ve yeniden çalıştırmalar ayrı kayıtlar olarak gösterilir.</p>
-          <p className="text-xs text-gray-500">İşlem zamanı: {HOTEL_EVENT_TIME_ZONE_LABEL}. Filtreler iş gününe uygulanır; işlem saati ayrı gösterilir.</p>
-        </div>
-      </div>
+      <PageHeader
+        icon={List}
+        title="Gün Sonu Geçmişi"
+        subtitle={<>
+          Gerçek gün sonları, simülasyonlar ve yeniden çalıştırmalar ayrı kayıtlar olarak gösterilir.
+          <span className="mt-1 block text-xs">İşlem zamanı: {HOTEL_EVENT_TIME_ZONE_LABEL}. Filtreler iş gününe uygulanır; işlem saati ayrı gösterilir.</span>
+        </>}
+        actions={
+          <Button variant="outline" size="sm" onClick={() => navigate('/reports')} aria-label="Raporlara dön">
+            <ArrowLeft className="w-4 h-4" /> Raporlara dön
+          </Button>
+        }
+        className="mb-0"
+      />
       <Card>
         <CardHeader className="pb-2"><CardTitle className="text-sm">Filtreler</CardTitle></CardHeader>
         <CardContent className="space-y-3">
