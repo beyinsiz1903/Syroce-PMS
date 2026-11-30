@@ -1,3 +1,4 @@
+import { PageHeader } from '@/components/ui/page-header';
 import { useTranslation } from 'react-i18next';
 import { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
@@ -347,26 +348,24 @@ export default function AuditTimelinePage({
     }
   };
   return <>
-    <div data-testid="audit-timeline-page" className="min-h-screen bg-gray-50">
-      <div className="max-w-7xl mx-auto px-4 py-6">
-        <div className="flex items-start justify-between mb-4 gap-4">
-          <div className="flex items-start gap-2">
-            <Button variant="ghost" size="sm" onClick={() => navigate(-1)} className="text-gray-600 mt-0.5">
-              <ArrowLeft className="w-4 h-4 mr-1" />{t("cm.pages_AuditTimelinePage.back")}</Button>
-            <div>
-              <h1 className="text-2xl font-semibold text-gray-900">İşlem Kayıtları</h1>
-              <p className="text-sm text-gray-500">Tüm modüllerde kim, ne zaman, hangi işlemi yaptı?</p>
-            </div>
-          </div>
-          <div className="flex gap-2">
+    <div data-testid="audit-timeline-page">
+      <div className="mx-auto max-w-7xl p-4 sm:p-6">
+        <PageHeader
+          icon={Clock}
+          title="İşlem Kayıtları"
+          subtitle="Tüm modüllerde kim, ne zaman, hangi işlemi yaptı?"
+          actions={<>
+            <Button variant="ghost" size="sm" onClick={() => navigate(-1)}>
+              <ArrowLeft aria-hidden="true" />{t("cm.pages_AuditTimelinePage.back")}
+            </Button>
             <Button data-testid="export-signed-timeline-btn" size="sm" variant="outline" onClick={exportSigned}>
               <ShieldCheck className="w-3 h-3 mr-1" />İmzalı kanıt paketi</Button>
             <Button data-testid="export-timeline-btn" size="sm" variant="outline" onClick={exportCsv}>
               <Download className="w-3 h-3 mr-1" />CSV indir</Button>
             <Button data-testid="refresh-timeline-btn" size="sm" variant="outline" onClick={fetchTimeline}>
               {loading ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : <RefreshCw className="w-3 h-3 mr-1" />}{t("cm.pages_AuditTimelinePage.refresh")}</Button>
-          </div>
-        </div>
+          </>}
+        />
 
         {exportError && <div data-testid="signed-export-error" role="alert" className="mb-4 px-3 py-2 rounded border border-amber-300 bg-amber-50 text-amber-900 text-sm">
             {exportError}

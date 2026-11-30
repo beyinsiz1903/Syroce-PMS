@@ -1,3 +1,4 @@
+import { PageHeader } from '@/components/ui/page-header';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import axios from 'axios';
@@ -269,17 +270,13 @@ const SpaWellness = ({ user, tenant, onLogout }) => {
 
   return (
     <>
-    <div className="max-w-7xl mx-auto p-4 space-y-4">
-      <div className="flex items-start justify-between flex-wrap gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2">
-            <Sparkles className="w-6 h-6 text-indigo-600" /> Spa & Wellness
-          </h1>
-          <p className="text-sm text-gray-500">
-            {t('cm.pages_SpaWellness.hizmet_katalogu_terapist_oda_yonetimi_ca')}
-          </p>
-        </div>
-        <div className="flex gap-2">
+    <div className="mx-auto max-w-7xl space-y-4 p-4 sm:p-6">
+      <PageHeader
+        icon={Sparkles}
+        title="Spa & Wellness"
+        subtitle={t('cm.pages_SpaWellness.hizmet_katalogu_terapist_oda_yonetimi_ca')}
+        className="mb-0"
+        actions={<>
           <Button variant="outline" onClick={load}>
             <RefreshCw className="w-4 h-4 mr-1" /> {t('cm.pages_SpaWellness.yenile')}
           </Button>
@@ -289,8 +286,8 @@ const SpaWellness = ({ user, tenant, onLogout }) => {
           }}>
             <Plus className="w-4 h-4 mr-1" /> Randevu
           </Button>
-        </div>
-      </div>
+        </>}
+      />
 
       {!timeZone && <p role="status" className="text-sm text-amber-700">
         {clockPending ? 'Tesis saat dilimi doğrulanıyor…' : 'Tesis saat dilimi doğrulanamadı. Randevu oluşturmadan önce Yenile düğmesine basın.'}
@@ -329,8 +326,8 @@ const SpaWellness = ({ user, tenant, onLogout }) => {
             </select>
           </div>
           <Card>
-            <CardContent className="p-0">
-              <table className="w-full text-sm">
+            <CardContent className="min-w-0 overflow-x-auto p-0">
+              <table className="w-full min-w-[600px] text-sm">
                 <thead className="bg-slate-50 border-b text-left">
                   <tr>
                     <th className="p-2">{t('cm.pages_SpaWellness.saat')}</th><th className="p-2">{t('cm.pages_SpaWellness.misafir')}</th>

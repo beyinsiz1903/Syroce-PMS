@@ -1,3 +1,4 @@
+import { PageHeader } from '@/components/ui/page-header';
 import { useState, useEffect, useCallback } from "react";
 import { useParams } from "react-router-dom";
 import axios from "axios";
@@ -355,65 +356,62 @@ export default function FolioDetailView({
         </Card>}
 
       {data && !notFound && <>
-          <div className="mb-5 flex flex-col gap-4 rounded-2xl border border-slate-100 bg-gradient-to-r from-slate-50 via-white to-blue-50/50 p-5 shadow-sm md:flex-row md:items-center md:justify-between">
-            <div>
-              <p className="mb-1 text-xs font-semibold uppercase tracking-[0.16em] text-blue-600">Misafir hesabı</p>
-              <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2">
-                <span className="rounded-lg bg-blue-600 p-2 text-white"><FileText className="h-5 w-5" /></span>
-                Folyo {folio?.folio_number || folioId?.slice(0, 8)}
-              </h1>
-              <div className="flex items-center gap-3 mt-1">
-                <Badge className={folio?.status === "open" ? "bg-emerald-100 text-emerald-700" : "bg-gray-100 text-gray-600"}>{folio?.status === "open" ? "Aktif" : "Kapalı"}</Badge>
-                <span className="text-xs text-gray-500">Rezervasyona bağlı misafir folyosu</span>
-              </div>
-            </div>
-            <div className="flex gap-2">
+          <PageHeader
+            icon={FileText}
+            title={'Folyo ' + (folio?.folio_number || folioId?.slice(0, 8))}
+            subtitle={<>
+              <span className={folio?.status === "open"
+                ? "inline-flex rounded-full bg-emerald-500/10 px-2 py-0.5 text-xs font-medium text-emerald-700 dark:text-emerald-300"
+                : "inline-flex rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground"}
+              >{folio?.status === "open" ? "Aktif" : "Kapalı"}</span>
+              <span className="ml-2">Rezervasyona bağlı misafir folyosu</span>
+            </>}
+            actions={<>
               <Button
-                variant="outline"
+                variant="default"
                 size="sm"
                 onClick={() => setShowChargeForm(true)}
                 disabled={folio?.status !== "open"}
                 title={folio?.status !== "open" ? "Kapalı folyoya masraf eklenemez" : undefined}
-                className="border-emerald-200 text-emerald-700 hover:bg-emerald-50"
               >
                 <Plus className="w-4 h-4 mr-2" /> Masraf Ekle
               </Button>
-              <Button variant="outline" size="sm" onClick={() => printFolio(data, tenant)} className="border-blue-200 text-blue-700 hover:bg-blue-50">
+              <Button variant="outline" size="sm" onClick={() => printFolio(data, tenant)}>
                 <Printer className="w-4 h-4 mr-2" /> Yazdır
               </Button>
               <Button variant="outline" size="sm" onClick={() => printProformaInvoice({
-            ...folio,
-            total_amount: summary?.total_charges
-          }, null, [], tenant)} className="border-indigo-200 text-indigo-700 hover:bg-indigo-50">
+                ...folio,
+                total_amount: summary?.total_charges,
+              }, null, [], tenant)}>
                 <FileText className="w-4 h-4 mr-2" /> Proforma
               </Button>
-              <Button variant="outline" size="sm" onClick={() => fetchDetail(propFolioId || folioId)} className="border-gray-200">
+              <Button variant="outline" size="sm" onClick={() => fetchDetail(propFolioId || folioId)}>
                 <RefreshCw className="w-4 h-4 mr-2" /> {t("folio.refresh")}
               </Button>
-            </div>
-          </div>
+            </>}
+          />
 
           <div className="grid grid-cols-2 gap-3 mb-6 md:grid-cols-3">
-            <Card className="border-amber-100 bg-gradient-to-br from-white to-amber-50/60 shadow-sm"><CardContent className="p-4">
+            <Card className="min-w-0 shadow-sm"><CardContent className="p-4">
               <p className="text-xs text-gray-500">{t("folio.totalCharges")}</p>
               <p className="text-lg font-bold text-amber-600">{formatCurrency(summary?.total_charges || 0, currency)}</p>
               <p className="text-xs text-gray-400">{summary?.charge_count} {t("folio.items")}</p>
             </CardContent></Card>
-            <Card className="border-emerald-100 bg-gradient-to-br from-white to-emerald-50/60 shadow-sm"><CardContent className="p-4">
+            <Card className="min-w-0 shadow-sm"><CardContent className="p-4">
               <p className="text-xs text-gray-500">Net tahsilat</p>
               <p className="text-lg font-bold text-emerald-600">{formatCurrency(summary?.cash_collection_total ?? summary?.total_payments ?? 0, currency)}</p>
               <p className="text-xs text-gray-400">{summary?.payment_count} {t("folio.items")}</p>
             </CardContent></Card>
-            <Card className="border-blue-100 bg-white shadow-sm"><CardContent className="p-4">
+            <Card className="min-w-0 shadow-sm"><CardContent className="p-4">
               <p className="text-xs text-gray-500">Nakit dışı mahsup (net)</p>
               <p className="text-lg font-bold text-blue-600">{formatCurrency(summary?.non_cash_settlement_total || 0, currency)}</p>
               <p className="text-xs text-gray-400">Cari, ikram ve kaynaklı mahsuplar; yeni tahsilat değil.</p>
             </CardContent></Card>
-            <Card className="border-blue-100 bg-gradient-to-br from-white to-blue-50/70 shadow-sm"><CardContent className="p-4">
+            <Card className="min-w-0 shadow-sm"><CardContent className="p-4">
               <p className="text-xs text-gray-500">{t("folio.balance")}</p>
               <p className={`text-lg font-bold ${(summary?.balance || 0) > 0 ? "text-red-600" : "text-emerald-600"}`}>{formatCurrency(summary?.balance || 0, currency)}</p>
             </CardContent></Card>
-            <Card className="border-gray-100 bg-white shadow-sm"><CardContent className="p-4">
+            <Card className="min-w-0 shadow-sm"><CardContent className="p-4">
               <p className="text-xs text-gray-500">{t("folio.voidedCharges")}</p>
               <p className="text-lg font-bold text-gray-500">{summary?.voided_charges || 0}</p>
             </CardContent></Card>

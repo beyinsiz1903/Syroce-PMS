@@ -391,7 +391,7 @@ const TransferParkingPage = () => {
       />
 
       <Tabs value={tab} onValueChange={setTab}>
-        <TabsList>
+        <TabsList className="h-auto max-w-full flex-wrap justify-start">
           <TabsTrigger value="bookings">Rezervasyonlar</TabsTrigger>
           <TabsTrigger value="resources">Kaynaklar</TabsTrigger>
           <TabsTrigger value="late">
@@ -414,7 +414,7 @@ const TransferParkingPage = () => {
             </Button>
           </div>
           <Card>
-            <CardContent className="p-0">
+            <CardContent className="min-w-0 overflow-x-auto p-0">
               <table className="w-full text-sm">
                 <thead className="border-b bg-muted/40">
                   <tr className="text-left">
@@ -482,7 +482,7 @@ const TransferParkingPage = () => {
             </Button>
           </div>
           <Card>
-            <CardContent className="p-0">
+            <CardContent className="min-w-0 overflow-x-auto p-0">
               <table className="w-full text-sm">
                 <thead className="border-b bg-muted/40">
                   <tr className="text-left">
@@ -525,7 +525,7 @@ const TransferParkingPage = () => {
         {/* ── Geç Tahakkuk ── */}
         <TabsContent value="late" className="space-y-4">
           <Card>
-            <CardContent className="p-0">
+            <CardContent className="min-w-0 overflow-x-auto p-0">
               <table className="w-full text-sm">
                 <thead className="border-b bg-muted/40">
                   <tr className="text-left">

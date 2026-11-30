@@ -14,57 +14,49 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/tabs'
 import {
   UtensilsCrossed, BarChart3, Sparkles, Store, LayoutGrid,
   AlertCircle, Coffee, Tablet, Printer, Menu as MenuIcon,
-  TrendingUp, ShoppingBag, ArrowLeft, ChevronRight, Monitor, SlidersHorizontal, Activity,
+  TrendingUp, ShoppingBag, ArrowLeft, Monitor, SlidersHorizontal, Activity,
 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { PageHeader } from '@/components/ui/page-header';
 import { useEntitlements } from '@/context/EntitlementContext';
 import { useBusinessDate } from '@/hooks/useBusinessDate';
 import { formatCurrency, cachedTenantCurrency } from '@/lib/currency';
 
 /* ── stat card ── */
 function StatCard({ icon: Icon, label, value, sub, color = 'amber', loading, testId }) {
-  const ring = {
-    amber:   'from-amber-50  to-amber-50  border-amber-200  text-amber-600',
-    green:   'from-emerald-50 to-green-50  border-emerald-200 text-emerald-600',
-    blue:    'from-blue-50   to-indigo-50  border-blue-200   text-blue-600',
-    purple:  'from-indigo-50 to-violet-50  border-indigo-200 text-indigo-600',
+  const tone = {
+    amber: 'bg-amber-500/10 text-amber-700 dark:text-amber-300',
+    green: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
+    blue: 'bg-blue-500/10 text-blue-700 dark:text-blue-300',
+    purple: 'bg-indigo-500/10 text-indigo-700 dark:text-indigo-300',
   }[color];
   return (
-    <div className={`rounded-2xl border bg-gradient-to-br p-5 flex items-center gap-4 shadow-sm ${ring}`}>
-      <div className={`w-12 h-12 rounded-xl bg-white/80 shadow-sm flex items-center justify-center shrink-0`}>
-        <Icon className="w-6 h-6" />
+    <Card className="flex min-w-0 items-start gap-3 p-3 shadow-sm sm:p-4">
+      <div className={`grid size-9 shrink-0 place-items-center rounded-lg ${tone}`}>
+        <Icon className="size-4" aria-hidden="true" />
       </div>
       <div className="min-w-0">
-        <p className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-0.5">{label}</p>
+        <p className="text-xs font-medium text-muted-foreground">{label}</p>
         {loading ? (
-          <div className="h-7 w-16 bg-gray-200 rounded animate-pulse" />
+          <div className="mt-1 h-6 w-12 animate-pulse rounded bg-muted" />
         ) : (
-          <p className="text-2xl font-extrabold text-gray-900 leading-none" data-testid={testId}>
+          <p className="break-words text-lg font-semibold leading-tight tabular-nums sm:text-xl" data-testid={testId}>
             {value}
           </p>
         )}
-        {sub && <p className="text-xs text-gray-400 mt-1">{sub}</p>}
+        {sub && <p className="mt-1 text-xs text-muted-foreground">{sub}</p>}
       </div>
-    </div>
+    </Card>
   );
 }
 
-/* ── quick-action button ── */
 function QuickBtn({ icon: Icon, label, onClick, testId, accent = false }) {
   return (
-    <button
-      data-testid={testId}
-      onClick={onClick}
-      className={`group flex items-center gap-2.5 px-4 py-2.5 rounded-xl font-semibold text-sm
-        border transition-all duration-150
-        ${accent
-          ? 'bg-amber-500 hover:bg-amber-600 border-amber-500 text-white shadow-md shadow-amber-200'
-          : 'bg-white hover:bg-gray-50 border-gray-200 text-gray-700 hover:border-gray-300'
-        }`}
-    >
-      <Icon className="w-4 h-4" />
+    <Button type="button" variant={accent ? 'default' : 'outline'} data-testid={testId} onClick={onClick}>
+      <Icon aria-hidden="true" />
       {label}
-      <ChevronRight className="w-3.5 h-3.5 opacity-40 group-hover:opacity-80 transition-opacity" />
-    </button>
+    </Button>
   );
 }
 
@@ -151,102 +143,87 @@ const POSDashboard = () => {
 
   /* ── render ── */
   return (
-    <div className="min-h-screen bg-gray-50">
-      {/* ── Page header ── */}
-      <div className="bg-white border-b border-gray-200 shadow-sm">
-        <div className="px-6 py-5">
-          {/* top row */}
-          <div className="flex items-start justify-between gap-4 flex-wrap">
-            <div className="flex items-center gap-3">
-              <div className="w-11 h-11 rounded-xl bg-amber-100 flex items-center justify-center">
-                <UtensilsCrossed className="w-6 h-6 text-amber-600" />
-              </div>
-              <div>
-                <h1 className="text-xl font-bold text-gray-900 leading-tight">
-                  {t('posDashboard.title', 'Satış Noktası Paneli')}
-                </h1>
-                <p className="text-sm text-gray-500">
-                  {t('posDashboard.subtitle', 'Restoran, masa, menü ve sipariş yönetimi')}
-                </p>
-              </div>
-            </div>
-
-            {/* quick actions */}
-            <div className="flex items-center gap-2 flex-wrap">
-              <QuickBtn accent icon={Tablet}          label="Garson Terminali"   onClick={() => navigate('/pos/terminal')}      testId="nav-waiter-terminal" />
-              {hasFeature('pos_fnb', 'kds') && (
-                <QuickBtn        icon={Monitor}         label={t('fnb.kitchenDisplay', 'Mutfak Ekranı')} onClick={() => navigate('/kitchen-display')} testId="nav-kitchen-display" />
-              )}
-              <QuickBtn        icon={Coffee}          label={t('staffRoomService.title', 'Oda Servisi Siparişleri')} onClick={() => navigate('/staff/room-service')} testId="nav-staff-room-service" />
-              <details className="relative"><summary className="cursor-pointer rounded-lg border px-3 py-2 text-sm">{t("experience.posManagement", "Yönetim ve ayarlar")}</summary><div className="absolute right-0 z-20 mt-2 flex w-64 flex-col gap-2 rounded-xl border bg-background p-3 shadow-lg">
-              <QuickBtn        icon={UtensilsCrossed} label={t('posDashboard.fnbSuite', 'Yiyecek ve İçecek Merkezi')} onClick={() => navigate('/fnb-complete')} testId="nav-fnb-complete" />
-              <QuickBtn        icon={SlidersHorizontal} label="Kampanya ve Kasa" onClick={() => navigate('/pos-extensions')} testId="nav-pos-extensions" />
-              <QuickBtn        icon={Sparkles}        label={t('posDashboard.allFeatures', 'Modül Ayarları')} onClick={() => navigate('/admin/features')} />
-              <QuickBtn        icon={ArrowLeft}       label={t('nav.dashboard', 'Kontrol Paneli')}        onClick={() => navigate('/app/dashboard')} /></div></details>
-            </div>
+    <div className="min-w-0 space-y-4 p-4 sm:p-6">
+      <PageHeader
+        icon={UtensilsCrossed}
+        title={t('posDashboard.title', 'Satış Noktası Paneli')}
+        subtitle={t('posDashboard.subtitle', 'Restoran, masa, menü ve sipariş yönetimi')}
+        className="mb-0"
+      />
+      <div className="relative flex flex-wrap items-center gap-2">
+        <QuickBtn accent icon={Tablet} label="Garson Terminali" onClick={() => navigate('/pos/terminal')} testId="nav-waiter-terminal" />
+        {hasFeature('pos_fnb', 'kds') && (
+          <QuickBtn icon={Monitor} label={t('fnb.kitchenDisplay', 'Mutfak Ekranı')} onClick={() => navigate('/kitchen-display')} testId="nav-kitchen-display" />
+        )}
+        <QuickBtn icon={Coffee} label={t('staffRoomService.title', 'Oda Servisi Siparişleri')} onClick={() => navigate('/staff/room-service')} testId="nav-staff-room-service" />
+        <details className="sm:relative">
+          <summary className="inline-flex h-9 cursor-pointer items-center rounded-md border border-input bg-background px-3 text-sm font-medium hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            {t("experience.posManagement", "Yönetim ve ayarlar")}
+          </summary>
+          <div className="absolute left-0 z-20 mt-2 flex w-60 max-w-full flex-col gap-2 rounded-xl border bg-popover p-2 shadow-lg sm:left-auto sm:right-0">
+            <QuickBtn icon={UtensilsCrossed} label={t('posDashboard.fnbSuite', 'Yiyecek ve İçecek Merkezi')} onClick={() => navigate('/fnb-complete')} testId="nav-fnb-complete" />
+            <QuickBtn icon={SlidersHorizontal} label="Kampanya ve Kasa" onClick={() => navigate('/pos-extensions')} testId="nav-pos-extensions" />
+            <QuickBtn icon={Sparkles} label={t('posDashboard.allFeatures', 'Modül Ayarları')} onClick={() => navigate('/admin/features')} />
+            <QuickBtn icon={ArrowLeft} label={t('nav.dashboard', 'Kontrol Paneli')} onClick={() => navigate('/app/dashboard')} />
           </div>
-        </div>
-
-        {/* ── Stat bar ── */}
-        <div className="px-6 pb-5">
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            <StatCard
-              icon={Store}       label={t('posDashboard.outletCount', 'Satış Noktası')}
-              value={outletsError ? '—' : stats.outlet_count} color="amber" loading={loadingStats} testId="stat-outlets"
-            />
-            <StatCard
-              icon={MenuIcon}    label={t('posDashboard.menuCount', 'Menü Ürünü')}
-              value={summaryError ? '—' : stats.menu_count}   color="green" loading={loadingStats} testId="stat-menu"
-            />
-            <StatCard
-              icon={ShoppingBag} label={t('posDashboard.todaysOrders', 'Bugünkü Siparişler')}
-              value={summaryError ? '—' : stats.today_orders} color="purple" loading={loadingStats}
-            />
-            <StatCard
-              icon={TrendingUp}  label={t('posDashboard.businessDayNetSales', 'İş Günü Net Satış')}
-              value={summaryError ? '—' : formatCurrency(stats.today_revenue, stats.currency || cachedTenantCurrency())}
-              sub={summaryError ? 'Veri doğrulanamadı' : `Brüt ${formatCurrency(stats.gross_sales, stats.currency || cachedTenantCurrency())} · İndirim ${formatCurrency(stats.discounts, stats.currency || cachedTenantCurrency())}`}
-              color="blue" loading={loadingStats} testId="stat-revenue"
-            />
-          </div>
-        </div>
-
-        {/* Outlet selector strip */}
-        <div className="px-6 pb-4">
-          <div className="flex items-center gap-3 flex-wrap">
-            <span className="text-xs font-semibold text-gray-500 uppercase tracking-wide">
-              <Store className="w-3.5 h-3.5 inline mr-1" />
-              Satış noktası:
-            </span>
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <OutletPill
-                label="Tüm satış noktaları"
-                active={selectedOutletId === 'all'}
-                onClick={() => setSelectedOutletId('all')}
-                testId="select-outlet-all"
-              />
-              {outlets.map(o => (
-                <OutletPill
-                  key={o.id}
-                  label={o.outlet_name || o.name}
-                  active={selectedOutletId === o.id}
-                  onClick={() => setSelectedOutletId(o.id)}
-                  testId={`select-outlet-${o.id}`}
-                />
-              ))}
-            </div>
-            {outlets.length === 0 && !loadingStats && !outletsError && (
-              <div className="flex items-center gap-1.5 text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-1.5">
-                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                {t('posDashboard.noOutletsHint', 'Henüz satış noktası yok — "Satış Noktaları" sekmesinden ekleyin')}
-              </div>
-            )}
-          </div>
-        </div>
+        </details>
       </div>
 
-      {/* ── Tabs body ── */}
-      <div className="px-6 py-6">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <StatCard
+          icon={Store}       label={t('posDashboard.outletCount', 'Satış Noktası')}
+          value={outletsError ? '—' : stats.outlet_count} color="amber" loading={loadingStats} testId="stat-outlets"
+        />
+        <StatCard
+          icon={MenuIcon}    label={t('posDashboard.menuCount', 'Menü Ürünü')}
+          value={summaryError ? '—' : stats.menu_count}   color="green" loading={loadingStats} testId="stat-menu"
+        />
+        <StatCard
+          icon={ShoppingBag} label={t('posDashboard.todaysOrders', 'Bugünkü Siparişler')}
+          value={summaryError ? '—' : stats.today_orders} color="purple" loading={loadingStats}
+        />
+        <StatCard
+          icon={TrendingUp}  label={t('posDashboard.businessDayNetSales', 'İş Günü Net Satış')}
+          value={summaryError ? '—' : formatCurrency(stats.today_revenue, stats.currency || cachedTenantCurrency())}
+          sub={summaryError ? 'Veri doğrulanamadı' : `Brüt ${formatCurrency(stats.gross_sales, stats.currency || cachedTenantCurrency())} · İndirim ${formatCurrency(stats.discounts, stats.currency || cachedTenantCurrency())}`}
+          color="blue" loading={loadingStats} testId="stat-revenue"
+        />
+      </div>
+
+      {/* Outlet selector */}
+      <Card className="p-3 shadow-sm">
+        <div className="flex items-center gap-3 flex-wrap">
+          <span className="text-xs font-semibold text-gray-500 uppercase tracking-wide">
+            <Store className="w-3.5 h-3.5 inline mr-1" />
+            Satış noktası:
+          </span>
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <OutletPill
+              label="Tüm satış noktaları"
+              active={selectedOutletId === 'all'}
+              onClick={() => setSelectedOutletId('all')}
+              testId="select-outlet-all"
+            />
+            {outlets.map(o => (
+              <OutletPill
+                key={o.id}
+                label={o.outlet_name || o.name}
+                active={selectedOutletId === o.id}
+                onClick={() => setSelectedOutletId(o.id)}
+                testId={`select-outlet-${o.id}`}
+              />
+            ))}
+          </div>
+          {outlets.length === 0 && !loadingStats && !outletsError && (
+            <div className="flex items-center gap-1.5 text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-1.5">
+              <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+              {t('posDashboard.noOutletsHint', 'Henüz satış noktası yok — "Satış Noktaları" sekmesinden ekleyin')}
+            </div>
+          )}
+        </div>
+      </Card>
+
+      <div className="min-w-0">
         {dashboardError && (
           <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800" role="alert">
             <span className="flex items-center gap-2"><AlertCircle className="h-4 w-4 shrink-0" />{dashboardError}</span>
@@ -258,8 +235,8 @@ const POSDashboard = () => {
           </div>
         )}
         <Tabs defaultValue="operations" className="w-full">
-          <div className="overflow-x-auto pb-1 mb-5">
-          <TabsList className="inline-flex min-w-max h-10 items-center rounded-xl bg-white border border-gray-200 shadow-sm p-1 gap-0.5">
+          <div className="mb-4 max-w-full overflow-x-auto pb-1">
+          <TabsList className="h-10 min-w-max justify-start gap-1">
             {[
               { value: 'outlets',  icon: Store,       label: t('posDashboard.outlets',   'Satış Noktaları'), testId: 'tab-outlets' },
               { value: 'operations', icon: Activity, label: 'Canlı Operasyon', testId: 'tab-operations' },
@@ -272,9 +249,7 @@ const POSDashboard = () => {
                 key={value}
                 value={value}
                 data-testid={testId}
-                className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-sm font-medium
-                  text-gray-500 data-[state=active]:bg-amber-500 data-[state=active]:text-white
-                  data-[state=active]:shadow-sm hover:text-gray-800 transition-all"
+                className="gap-1.5"
               >
                 <Icon className="w-4 h-4" />
                 {label}
@@ -331,17 +306,9 @@ const POSDashboard = () => {
 /* ── tiny helpers ── */
 function OutletPill({ label, active, onClick, testId }) {
   return (
-    <button
-      data-testid={testId}
-      onClick={onClick}
-      className={`px-3 py-1.5 rounded-lg text-sm font-medium border transition-all ${
-        active
-          ? 'bg-amber-500 border-amber-500 text-white shadow-sm'
-          : 'bg-white border-gray-200 text-gray-600 hover:border-amber-300 hover:text-amber-700'
-      }`}
-    >
+    <Button type="button" size="sm" className="h-auto min-h-8 whitespace-normal text-left" variant={active ? 'default' : 'outline'} aria-pressed={active} data-testid={testId} onClick={onClick}>
       {label}
-    </button>
+    </Button>
   );
 }
 

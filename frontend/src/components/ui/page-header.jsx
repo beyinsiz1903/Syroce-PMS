@@ -12,26 +12,26 @@ export function PageHeader({
   return (
     <div
       className={cn(
-        'flex flex-col sm:flex-row sm:items-start justify-between gap-3 mb-5',
+        'mb-5 flex min-w-0 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between',
         className,
       )}
       {...rest}
     >
       <div className="flex items-start gap-3 min-w-0">
         {Icon && (
-          <div className="flex-shrink-0 w-10 h-10 rounded-lg bg-slate-100 flex items-center justify-center mt-0.5">
-            <Icon className={cn('w-5 h-5 text-slate-700', iconClassName)} />
+          <div className="mt-0.5 grid size-10 shrink-0 place-items-center rounded-lg bg-muted">
+            <Icon aria-hidden="true" className={cn('size-5 text-foreground', iconClassName)} />
           </div>
         )}
         <div className="min-w-0">
-          <h1 className="text-2xl font-bold text-slate-900 leading-tight">{title}</h1>
+          <h1 className="break-words text-2xl font-bold leading-tight text-foreground">{title}</h1>
           {subtitle && (
-            <p className="text-sm text-slate-500 mt-1">{subtitle}</p>
+            <p className="mt-1 break-words text-sm text-muted-foreground">{subtitle}</p>
           )}
         </div>
       </div>
       {actions && (
-        <div className="flex flex-wrap gap-2 flex-shrink-0">{actions}</div>
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 sm:max-w-[60%] sm:justify-end">{actions}</div>
       )}
     </div>
   );
