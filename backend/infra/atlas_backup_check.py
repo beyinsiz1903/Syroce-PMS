@@ -247,6 +247,7 @@ def resolve_backup_check(local_backup_status: dict[str, Any]) -> tuple[dict[str,
         ``[0.0, 1.0]`` (1.0 = healthy, 0.0 = blocker).
 
     Logic:
+      * DigitalOcean with a fresh snapshot after the import: healthy.
       * Atlas with declared backup + fresh verification: healthy.
       * Compatible tier without explicit enablement or fresh evidence:
         fail-closed in production.
@@ -254,10 +255,23 @@ def resolve_backup_check(local_backup_status: dict[str, Any]) -> tuple[dict[str,
         0.0 in prod.
       * Non-Atlas: fall back to legacy local-backup-manager behaviour.
     """
-    atlas = get_atlas_backup_status()
+    from infra.digitalocean_backup_check import is_digitalocean_uri, verify_digitalocean_backup
+
     env = (os.environ.get("ENVIRONMENT") or os.environ.get("APP_ENV") or "development").strip().lower()
     is_prod = env in ("production", "prod", "live")
+    uri = _get_mongo_uri()
+    if is_digitalocean_uri(uri):
+        evidence = verify_digitalocean_backup(uri)
+        verified = evidence["verified"]
+        return (
+            {
+                "status": "digitalocean_managed" if verified else "digitalocean_backup_unverified",
+                "digitalocean": evidence,
+            },
+            1.0 if verified else (0.0 if is_prod else 0.5),
+        )
 
+    atlas = get_atlas_backup_status()
     if atlas["atlas_managed"]:
         if atlas["has_continuous_backup"] and atlas["verification_fresh"]:
             return (
