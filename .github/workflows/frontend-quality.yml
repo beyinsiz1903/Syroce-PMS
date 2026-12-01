@@ -194,40 +194,6 @@ jobs:
                   done
             - name: Install frontend
               run: cd frontend && yarn install --ignore-engines --frozen-lockfile
-            - name: Install Playwright browsers
-              timeout-minutes: 8
-              env:
-                  PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT: '120000'
-              run: |
-                  set -euo pipefail
-                  # The runner's mirror+file source can stall on azure.archive.ubuntu.com
-                  # until the entire job expires. Scope official HTTPS sources and bounded
-                  # acquisition retries to this install; do not alter the runner's sources
-                  # or disable TLS/package signature/hash verification.
-                  apt_dir=$(mktemp -d "${RUNNER_TEMP}/playwright-apt.XXXXXX")
-                  trap 'sudo rm -r -- "$apt_dir"' EXIT
-                  mkdir -p "$apt_dir/sources.list.d" "$apt_dir/lists/partial"
-                  printf '%s\n' \
-                      'deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] https://archive.ubuntu.com/ubuntu noble main restricted universe multiverse' \
-                      'deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] https://archive.ubuntu.com/ubuntu noble-updates main restricted universe multiverse' \
-                      'deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] https://security.ubuntu.com/ubuntu noble-security main restricted universe multiverse' \
-                      > "$apt_dir/sources.list"
-                  printf '%s\n' \
-                      "Dir::Etc::sourcelist \"$apt_dir/sources.list\";" \
-                      "Dir::State::lists \"$apt_dir/lists\";" \
-                      "Dir::Etc::sourceparts \"$apt_dir/sources.list.d\";" \
-                      'Acquire::Retries "2";' \
-                      'Acquire::http::Timeout "20";' \
-                      'Acquire::https::Timeout "20";' \
-                      'Acquire::Languages "none";' \
-                      'APT::Update::Error-Mode "any";' \
-                      > "$apt_dir/apt.conf"
-                  # Isolate package indexes too: stale runner mirror indexes must not
-                  # participate in candidate selection for these private sources.
-                  # Pass APT_CONFIG after sudo: sudo normally strips it from the environment.
-                  sudo env APT_CONFIG="$apt_dir/apt.conf" "$(command -v node)" \
-                      frontend/node_modules/playwright/cli.js install-deps chromium
-                  cd frontend && yarn playwright install chromium
             - name: Build + serve frontend
               env:
                   VITE_BACKEND_URL: /api
@@ -239,10 +205,23 @@ jobs:
                       if curl -s http://localhost:3000 >/dev/null 2>&1; then break; fi
                       sleep 2
                   done
-            - name: Run e2e smoke
-              run: cd frontend && yarn e2e
-            - name: Rate manager responsive field layout (hard gate)
-              run: cd frontend && yarn playwright test --config=playwright.rate-layout.config.js
+            - name: Run e2e smoke and rate manager responsive layout
+              run: |
+                  set -euo pipefail
+                  # The official image includes browser binaries and Ubuntu libraries.
+                  # Match the version installed by the frozen Yarn lockfile.
+                  playwright_version=$(node -p "require('./frontend/node_modules/@playwright/test/package.json').version")
+                  docker run --rm --init --ipc=host --network=host \
+                      --user "$(id -u):$(id -g)" --env HOME=/tmp --env CI=true \
+                      --env E2E_BASE_URL --env E2E_HOTEL_ID --env E2E_USERNAME \
+                      --env E2E_PASSWORD --env E2E_EMAIL \
+                      --volume "$GITHUB_WORKSPACE/frontend:$GITHUB_WORKSPACE/frontend" \
+                      --workdir "$GITHUB_WORKSPACE/frontend" \
+                      "mcr.microsoft.com/playwright:v${playwright_version}-noble" \
+                      bash -ec '
+                          node node_modules/@playwright/test/cli.js test
+                          node node_modules/@playwright/test/cli.js test --config=playwright.rate-layout.config.js
+                      '
             - name: Upload rate manager layout evidence
               uses: actions/upload-artifact@v6
               if: always()
