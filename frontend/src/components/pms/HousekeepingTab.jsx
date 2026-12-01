@@ -11,6 +11,7 @@ import {
 } from '@/components/ui/select';
 import { LogOut, Home, LogIn, Plus, Clock, CheckCircle, UserPlus, Bed, ListChecks, Wrench, MoreVertical, X } from 'lucide-react';
 import HousekeepingRoomGrid from '@/components/pms/HousekeepingRoomGrid';
+import { hasAnyModuleAccess, hasEffectivePermission, hasHousekeepingWorkRole } from '@/utils/moduleAccess';
 
 const AssignPopover = ({ task, staffOptions, currentUserId, currentUserName, onAssign, tc }) => {
   const [open, setOpen] = useState(false);
@@ -52,6 +53,7 @@ const AssignPopover = ({ task, staffOptions, currentUserId, currentUserName, onA
 };
 
 const HousekeepingTab = ({
+  user,
   roomBlocks,
   roomStatusBoard,
   dueOutRooms,
@@ -74,6 +76,9 @@ const HousekeepingTab = ({
   loadHousekeepingData,
 }) => {
   const { t } = useTranslation();
+  const canWork = hasHousekeepingWorkRole(user);
+  const canBlockRoom = hasEffectivePermission(user, 'update_room_status');
+  const canReportFault = hasAnyModuleAccess(user, ['housekeeping', 'frontdesk']);
   const tc = (k) => t(`pmsComponents.housekeeping.${k}`);
   const [view, setView] = useState('operations');
   const [taskFilter, setTaskFilter] = useState('all'); // 'all' | 'unassigned' | <assignee value>
@@ -82,6 +87,7 @@ const HousekeepingTab = ({
   // legacy free-text names derived from prior tasks.
   const [staffOptions, setStaffOptions] = useState([]);
   useEffect(() => {
+    if (!canWork) return undefined;
     let cancelled = false;
     (async () => {
       try {
@@ -98,7 +104,7 @@ const HousekeepingTab = ({
       }
     })();
     return () => { cancelled = true; };
-  }, []);
+  }, [canWork]);
 
   // Translated room-status label with a readable fallback (never raw enum).
   const statusLabel = (status) => {
@@ -182,21 +188,21 @@ const HousekeepingTab = ({
           </div>
           {view === 'operations' && (
             <>
-              <Button onClick={() => setOpenDialog('hktask')}>
+              {canWork && <Button onClick={() => setOpenDialog('hktask')}>
                 <Plus className="w-4 h-4 mr-2" />
                 {tc('createTask')}
-              </Button>
-              <Button onClick={() => setOpenDialog('roomblock')} variant="outline">
+              </Button>}
+              {canBlockRoom && <Button onClick={() => setOpenDialog('roomblock')} variant="outline">
                 <Plus className="w-4 h-4 mr-2" />
                 {tc('roomBlock')}
-              </Button>
+              </Button>}
             </>
           )}
         </div>
       </div>
 
       {view === 'rooms' ? (
-        <HousekeepingRoomGrid embedded={true} onChange={loadHousekeepingData} />
+        <HousekeepingRoomGrid embedded={true} onChange={loadHousekeepingData} user={user} />
       ) : (
       <>
       {roomBlocks.length > 0 && (
@@ -397,7 +403,7 @@ const HousekeepingTab = ({
                         </div>
                       )}
                       <div className="flex gap-1 mt-2 items-center">
-                        {room.status === 'dirty' && (
+                        {canWork && room.status === 'dirty' && (
                           <Button
                             size="sm"
                             variant="outline"
@@ -409,19 +415,19 @@ const HousekeepingTab = ({
                             {tc('clean')}
                           </Button>
                         )}
-                        {room.status === 'cleaning' && (
+                        {canWork && room.status === 'cleaning' && (
                           <Button size="sm" variant="outline" className="h-6 text-xs"
                             onClick={() => quickUpdateRoomStatus(room.id, 'inspected')}>
                             {tc('done')}
                           </Button>
                         )}
-                        {room.status === 'inspected' && (
+                        {canWork && room.status === 'inspected' && (
                           <Button size="sm" variant="outline" className="h-6 text-xs"
                             onClick={() => quickUpdateRoomStatus(room.id, 'available')}>
                             {tc('ready')}
                           </Button>
                         )}
-                        <Popover>
+                        {canReportFault && <Popover>
                           <PopoverTrigger asChild>
                             <Button
                               size="sm"
@@ -443,7 +449,7 @@ const HousekeepingTab = ({
                               {tc('reportFault')}
                             </Button>
                           </PopoverContent>
-                        </Popover>
+                        </Popover>}
                       </div>
                     </CardContent>
                   </Card>
@@ -574,7 +580,7 @@ const HousekeepingTab = ({
                       )}
                     </div>
                     <div className="space-x-2 flex items-center gap-2">
-                      {handleAssignHKTask && task.status !== 'completed' && (
+                      {canWork && handleAssignHKTask && task.status !== 'completed' && (
                         <AssignPopover
                           task={task}
                           staffOptions={staffOptions}
@@ -584,13 +590,13 @@ const HousekeepingTab = ({
                           tc={tc}
                         />
                       )}
-                      {task.status === 'pending' && (
+                      {canWork && task.status === 'pending' && (
                         <Button size="sm" onClick={() => handleUpdateHKTask(task.id, 'in_progress')}>
                           <Clock className="w-4 h-4 mr-2" />
                           {tc('start')}
                         </Button>
                       )}
-                      {task.status === 'in_progress' && (
+                      {canWork && task.status === 'in_progress' && (
                         <Button
                           size="sm"
                           variant="default"

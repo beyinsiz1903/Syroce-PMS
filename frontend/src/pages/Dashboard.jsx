@@ -1,6 +1,6 @@
 import { lazy, Suspense, useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef } from 'react';
 import axios from 'axios';
-import { canAccessPath, canAccessPmsTab, hasSuperAdminRole } from '@/utils/moduleAccess';
+import { canAccessPath, canAccessPmsTab, hasEffectivePermission } from '@/utils/moduleAccess';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -608,7 +608,7 @@ const Dashboard = ({
 
         {loading ? <ProductState state="loading" moduleName={t('dashboard.title', { defaultValue: 'Kontrol paneli' })} compact showDashboardLink={false} /> : <>
             <RoleStart user={user} tenant={tenant} />
-            <CommandCenter />
+            <CommandCenter user={user} />
             <details className="rounded-xl border bg-card p-4"><summary className="cursor-pointer font-semibold">{t("experience.summary", "Günlük değerlendirme")}</summary><p className="my-2 text-sm text-muted-foreground">{t("experience.summaryScope", "Otomatik özet, oluşturulduğu anı yansıtır. Güncel operasyon durumunu iş listelerinden doğrulayın.")}</p>
             {/* AI Daily Briefing Card */}
             {aiBriefing && <Card className="bg-slate-50 text-slate-900 dark:bg-slate-900 dark:text-slate-100 mb-4 border-0 shadow-lg" role="region" aria-label="Yapay zeka günlük brifing">
@@ -825,9 +825,7 @@ const DashboardLite = ({
   const { t, i18n } = useTranslation();
   const canOpenFrontDesk = canAccessPmsTab(user, 'frontdesk');
   const canOpenCalendar = canAccessPath(user, '/app/reservation-calendar');
-  const canCreateReservation = canOpenFrontDesk && (
-    hasSuperAdminRole(user) || user?.effective_permissions?.includes('create_booking')
-  );
+  const canCreateReservation = canOpenFrontDesk && hasEffectivePermission(user, 'create_booking');
   return <>
       <div className="p-4 md:p-6 space-y-4">
         {canCreateReservation && canOpenCalendar && canAccessPmsTab(user, 'rooms') && canAccessPmsTab(user, 'bookings') && (

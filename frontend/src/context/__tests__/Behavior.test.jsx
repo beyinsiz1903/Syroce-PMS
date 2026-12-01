@@ -777,7 +777,7 @@ describe('Frontend Behavior Tests', () => {
           if (url === '/subscription/current') {
               return Promise.resolve({
                   data: {
-                      modules: { housekeeping: true },
+                      modules: { housekeeping: true, mobile_housekeeping: true },
                       entitlements: {
                           housekeeping: {
                               features: ['advanced_reporting', 'quality_control', 'mobile_app']
@@ -795,7 +795,7 @@ describe('Frontend Behavior Tests', () => {
       render(
           <MemoryRouter>
               <EntitlementProvider currentTenantId="t1" isSuperAdmin={false}>
-                  <HousekeepingDashboard />
+                  <HousekeepingDashboard user={{ role: 'housekeeping', effective_permissions: ['view_hk_board'] }} />
               </EntitlementProvider>
           </MemoryRouter>
       );
@@ -809,6 +809,8 @@ describe('Frontend Behavior Tests', () => {
       // Test mobile button is enabled
       const mobileBtn = screen.getByTestId("hk-quick-mobile");
       expect(mobileBtn).not.toBeDisabled();
+      expect(screen.getByTestId('hk-quick-room-status')).toBeInTheDocument();
+      expect(screen.queryByTestId('hk-quick-maintenance')).not.toBeInTheDocument();
   });
 
   it('hides HousekeepingDashboard features for BASIC users', async () => {
@@ -834,7 +836,7 @@ describe('Frontend Behavior Tests', () => {
       render(
           <MemoryRouter>
               <EntitlementProvider currentTenantId="t1" isSuperAdmin={false}>
-                  <HousekeepingDashboard />
+                  <HousekeepingDashboard user={{ role: 'housekeeping', effective_permissions: ['view_hk_board'] }} />
               </EntitlementProvider>
           </MemoryRouter>
       );
@@ -845,9 +847,7 @@ describe('Frontend Behavior Tests', () => {
 
       // Assert Pro features are hidden
       expect(screen.queryByText("hkDashboard.detailedReports")).not.toBeInTheDocument();
-      // Test mobile button is disabled
-      const mobileBtn = screen.getByTestId("hk-quick-mobile");
-      expect(mobileBtn).toBeDisabled();
+      expect(screen.queryByTestId('hk-quick-mobile')).not.toBeInTheDocument();
   });
 
   it('SpaWellness: enforces Basic limits and hides Pro features', async () => {

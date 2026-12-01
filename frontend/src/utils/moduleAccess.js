@@ -377,6 +377,14 @@ export function hasSuperAdminRole(user) {
   });
 }
 
+export function hasEffectivePermission(user, permission) {
+  return hasSuperAdminRole(user) || user?.effective_permissions?.includes(permission) === true;
+}
+
+export function hasHousekeepingWorkRole(user) {
+  return hasSuperAdminRole(user) || ['admin', 'supervisor', 'housekeeping'].includes(roleValue(user));
+}
+
 export function hasExplicitModuleScopes(user) {
   return !!user && user.module_scopes != null;
 }

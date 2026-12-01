@@ -19,7 +19,7 @@ describe('housekeeping bulk conflict readback', () => {
     ] } });
     mocks.put.mockResolvedValue({ data: { success: false, updated_count: 1, conflicted_room_ids: ['r2'] } });
     const changed = vi.fn();
-    render(<HousekeepingRoomGrid onChange={changed} />);
+    render(<HousekeepingRoomGrid user={{ role: 'super_admin' }} onChange={changed} />);
     fireEvent.click(await screen.findByLabelText('101 numaralı odayı seç'));
     fireEvent.click(screen.getByLabelText('102 numaralı odayı seç'));
     fireEvent.click(screen.getByTestId('bulk-update-btn'));
@@ -30,6 +30,15 @@ describe('housekeeping bulk conflict readback', () => {
     await waitFor(() => expect(changed).toHaveBeenCalledOnce());
     expect(mocks.get.mock.calls.length).toBeGreaterThan(1);
   });
+});
+
+it('keeps ordinary housekeeping actions available without bulk administration', async () => {
+  mocks.get.mockResolvedValue({ data: { rooms: [
+    { id: 'r1', room_number: '101', housekeeping_status: 'dirty' },
+  ] } });
+  render(<HousekeepingRoomGrid user={{ role: 'housekeeping', effective_permissions: ['view_hk_board', 'update_room_status'] }} />);
+  expect(await screen.findByTestId('next-status-101')).toBeInTheDocument();
+  expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
 });
 
 it('shows a reconciliation warning instead of inventing the guest for ambiguous occupancy', async () => {
