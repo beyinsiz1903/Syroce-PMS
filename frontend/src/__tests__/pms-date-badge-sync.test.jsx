@@ -87,6 +87,13 @@ describe("PMSDateBadge business-date synchronization", () => {
       "Review end-of-day preparation",
     );
   });
+
+  it("keeps the stale business date visible without linking to a restricted audit", () => {
+    render(<MemoryRouter><PMSDateBadge inLayout canReviewEndOfDay={false} /></MemoryRouter>);
+
+    expect(screen.getByText("16 Tem 2026")).toBeInTheDocument();
+    expect(screen.queryByTestId("pms-date-stale-warning")).not.toBeInTheDocument();
+  });
 });
 
 describe("PMSDateBadge dense content safety", () => {

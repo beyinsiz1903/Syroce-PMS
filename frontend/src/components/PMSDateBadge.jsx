@@ -49,7 +49,7 @@ const readBdCache = () => {
   } catch { return null; }
 };
 
-export default function PMSDateBadge({ inLayout = false }) {
+export default function PMSDateBadge({ inLayout = false, canReviewEndOfDay = true }) {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
@@ -106,13 +106,14 @@ export default function PMSDateBadge({ inLayout = false }) {
 
   const today = todayISO();
   const isStale = bd && bd < today;
+  const showReview = isStale && canReviewEndOfDay;
 
   // Stale durumu görünür hale gelir gelmez ağır chunk'ı sessizce indir;
   // kullanıcı butonu okuyup tıklayana kadar bundle hazır olur.
   // Hooks kuralı gereği erken return'den ÖNCE.
   useEffect(() => {
-    if (isStale && !hidden) prefetchNightAudit();
-  }, [isStale, hidden]);
+    if (showReview && !hidden) prefetchNightAudit();
+  }, [showReview, hidden]);
 
   const [navigating, setNavigating] = useState(false);
   const handleNavigate = useCallback(() => {
@@ -170,7 +171,7 @@ export default function PMSDateBadge({ inLayout = false }) {
         )}
         <span className="font-medium">{t("experience.businessDate", "İş günü")}:</span>
         <span className="font-semibold tabular-nums">{fmtDate(bd, i18n.resolvedLanguage || i18n.language || "tr")}</span>
-        {isStale && (
+        {showReview && (
           <button
             type="button"
             onClick={handleNavigate}
