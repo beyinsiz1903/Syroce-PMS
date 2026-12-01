@@ -190,14 +190,14 @@ const StaffTaskManager = ({ currentUser }) => {
   return (
     <div className="space-y-6">
       {loadError && <div role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">Görevler yüklenemedi. Görünen kayıtlar ve sayılar güncel kabul edilmemeli; yenileyin.</div>}
-      <div className="flex justify-between items-center">
-        <div>
-          <h3 className="text-2xl font-bold flex items-center gap-2">
-            <ClipboardList className="w-6 h-6" /> {ts('title')}
+      <div className="flex min-w-0 flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+        <div className="min-w-0">
+          <h3 className="flex items-center gap-2 break-words text-2xl font-bold">
+            <ClipboardList className="size-6 shrink-0" aria-hidden="true" /> {ts('title')}
           </h3>
           <p className="text-gray-600 text-sm">{ts('subtitle')}</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2 lg:justify-end">
           <Button variant="outline" size="sm" onClick={loadTasks} disabled={loading}>
             <RefreshCw className={`w-4 h-4 mr-1 ${loading ? 'animate-spin' : ''}`} /> {ts('refresh')}
           </Button>
