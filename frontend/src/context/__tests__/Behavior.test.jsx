@@ -200,6 +200,24 @@ describe('Frontend Behavior Tests', () => {
     await waitFor(() => expect(screen.getByText('Modül Ayarları')).toBeInTheDocument());
   });
 
+  it.each([
+    { user: posUser, visible: false },
+    { user: { role: 'admin' }, visible: true },
+  ])('matches the header application shortcuts to route access', async ({ user, visible }) => {
+    axios.get.mockResolvedValue({ data: [] });
+    render(
+      <MemoryRouter>
+        <EntitlementProvider currentTenantId="tenant-1" isSuperAdmin={false}>
+          <Layout user={user} tenant={{ id: 'tenant-1' }}><div>İçerik</div></Layout>
+        </EntitlementProvider>
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => expect(screen.getByText('İçerik')).toBeInTheDocument());
+    expect(Boolean(screen.queryByTestId('nav-applications-button'))).toBe(visible);
+    expect(Boolean(screen.queryByTestId('nav-module-store-shortcut'))).toBe(visible);
+  });
+
   it('ProtectedRoute: basic + KDS URL -> setup guidance', async () => {
     axios.get.mockImplementation((url) => {
       if (url === '/subscription/current') return Promise.resolve({
