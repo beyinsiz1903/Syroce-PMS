@@ -261,7 +261,7 @@ const ROUTE_SCOPE_OVERRIDES = Object.freeze(Object.fromEntries([
     '/dynamic-pricing', '/encryption-management', '/event-bus', '/executive',
     '/features', '/folio-routing', '/gdpr-compliance', '/id-photo-admin',
     '/incident-dashboard', '/infra-hardening', '/integration-credentials',
-    '/kitchen-display', '/ml-scheduler', '/mobile/approvals', '/mobile/logs',
+    '/ml-scheduler', '/mobile/approvals', '/mobile/logs',
     '/mobile/security', '/module-store', '/observability', '/operational-events',
     '/pii-strict-mode', '/platform-scaling', '/production-golive',
     '/production-rollout', '/runtime-infrastructure', '/security', '/soak-test',

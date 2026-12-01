@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  canAccessPath,
   effectiveModuleScopes,
   hasAnyModuleAccess,
   hasExplicitModuleScopes,
@@ -52,6 +53,14 @@ describe('moduleAccess', () => {
     expect(moduleScopesForPath('/app/tasks')).toEqual(['tasks']);
     expect(moduleScopesForPath('/agency-requests')).toEqual(['frontdesk']);
     expect(moduleScopesForPath('/app/dashboard')).toEqual([]);
+  });
+
+  it('lets a front desk operator with POS scope open the kitchen display', () => {
+    const path = '/kitchen-display';
+    expect(moduleScopesForPath(path)).toEqual(['pos']);
+    expect(canAccessPath({ role: 'front_desk', module_scopes: ['pos'] }, path)).toBe(true);
+    expect(canAccessPath({ role: 'front_desk', module_scopes: ['reports'] }, path)).toBe(false);
+    expect(canAccessPath({ role: 'super_admin', module_scopes: [] }, path)).toBe(true);
   });
 
   it.each([
