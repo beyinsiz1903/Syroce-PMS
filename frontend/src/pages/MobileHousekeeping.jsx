@@ -5,6 +5,8 @@ import { toast } from 'sonner';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { PageHeader } from '@/components/ui/page-header';
+import { KpiCard } from '@/components/ui/kpi-card';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -48,14 +50,17 @@ import { Textarea } from '@/components/ui/textarea';
 import PhotoUploadComponent from '@/components/PhotoUploadComponent';
 import { useTranslation } from 'react-i18next';
 import { cachedTenantCurrency, formatCurrency } from '@/lib/currency';
+import { canAccessPath, hasEffectivePermission, hasHousekeepingWorkRole } from '@/utils/moduleAccess';
 
 const MobileHousekeeping = ({ user }) => {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const canUpdateRoom = hasHousekeepingWorkRole(user);
+  const canUpdateInBulk = hasEffectivePermission(user, 'system_settings');
+  const canOpenHousekeeping = canAccessPath(user, '/housekeeping');
   const [loading, setLoading] = useState(true);
   const [roomStatus, setRoomStatus] = useState(null);
   const [dueOut, setDueOut] = useState([]);
-  const [stayovers, setStayovers] = useState([]);
   const [arrivals, setArrivals] = useState([]);
   const [staffPerformance, setStaffPerformance] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -68,14 +73,13 @@ const MobileHousekeeping = ({ user }) => {
   const [taskAssignments, setTaskAssignments] = useState([]);
   const [statusLogs, setStatusLogs] = useState([]);
   const [filterStatus, setFilterStatus] = useState('all');
-  const [allRooms, setAllRooms] = useState([]);
   const [confirmDialogOpen, setConfirmDialogOpen] = useState(false);
   const [pendingStatusChange, setPendingStatusChange] = useState(null);
   const [openCategories, setOpenCategories] = useState({
     dirty: false,
     cleaning: false,
     inspected: false,
-    available: false,
+    clean: false,
     dueOut: false,
     arrivals: false
   });
@@ -88,62 +92,31 @@ const MobileHousekeeping = ({ user }) => {
   const [selectedPhotoRoom, setSelectedPhotoRoom] = useState(null);
   const [photoGallery, setPhotoGallery] = useState([]);
   const [loadingPhotos, setLoadingPhotos] = useState(false);
+  const allRooms = roomStatus?.rooms || [];
+  const isSelectingRooms = canUpdateInBulk && bulkUpdateMode;
 
   useEffect(() => {
     loadData();
   }, []);
 
   const loadData = async () => {
-    try {
-      setLoading(true);
-      const [statusRes, departuresRes, stayoverRes, arrivalsRes, perfRes, cleaningReqRes] = await Promise.all([
-        axios.get('/housekeeping/room-status'),
-        axios.get('/unified/today-departures'),
-        axios.get('/housekeeping/stayovers'),
-        axios.get('/unified/today-arrivals'),
-        axios.get('/housekeeping/staff-performance-table'),
-        axios.get('/housekeeping/cleaning-requests?status=pending').catch(() => ({ data: { requests: [] } }))
-      ]);
+    setLoading(true);
+    const [status, departures, checkins, performance, requests] = await Promise.allSettled([
+      axios.get('/pms/housekeeping/rooms'),
+      axios.get('/housekeeping/due-out'),
+      axios.get('/housekeeping/arrivals'),
+      axios.get('/housekeeping/staff-performance-table'),
+      axios.get('/housekeeping/cleaning-requests', { params: { status: 'pending' } }),
+    ]);
 
-      setRoomStatus(statusRes.data);
-      
-      // Convert unified departures to housekeeping format
-      const dueOutRooms = (departuresRes.data.departures || []).map(booking => ({
-        booking_id: booking.id,
-        room_number: booking.room_number,
-        guest_name: booking.guest_name,
-        checkout_date: booking.check_out,
-        is_today: true,
-        status: booking.room_status || 'occupied'
-      }));
-      setDueOut(dueOutRooms);
-      
-      setStayovers(stayoverRes.data.stayover_rooms || []);
-      
-      // Convert unified arrivals to housekeeping format
-      const arrivalRooms = (arrivalsRes.data.arrivals || []).map(booking => ({
-        booking_id: booking.id,
-        room_number: booking.room_number,
-        guest_name: booking.guest_name,
-        checkin_date: booking.check_in,
-        ready: booking.room_status === 'available',
-        status: booking.room_status || 'dirty'
-      }));
-      setArrivals(arrivalRooms);
-      
-      setStaffPerformance(perfRes.data);
-      setCleaningRequests(cleaningReqRes.data.categories?.pending || []);
-
-      // Get all rooms for filtering
-      const roomsRes = await axios.get('/pms/rooms');
-      setAllRooms(roomsRes.data || []);
-    } catch (error) {
-      console.error('Failed to load housekeeping data:', error);
-      toast.error('Yükleme');
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
+    const statusData = status.value?.data;
+    setRoomStatus(Array.isArray(statusData?.rooms) && statusData.summary ? statusData : null);
+    setDueOut((departures.value?.data?.due_out_rooms || []).filter(room => room.is_today));
+    setArrivals(checkins.value?.data?.arrival_rooms || []);
+    setStaffPerformance(performance.value?.data || null);
+    setCleaningRequests(requests.value?.data?.categories?.pending || []);
+    setLoading(false);
+    setRefreshing(false);
   };
 
   const fetchRoomPhotosForModal = async (roomId) => {
@@ -182,10 +155,9 @@ const MobileHousekeeping = ({ user }) => {
   };
 
   const handleCleaningRequestStatus = async (requestId, newStatus) => {
+    if (!canUpdateRoom) return;
     try {
-      await axios.put(`/housekeeping/cleaning-request/${requestId}/status`, null, {
-        params: { status: newStatus }
-      });
+      await axios.put(`/housekeeping/cleaning-request/${requestId}/status`, { status: newStatus });
       toast.success(`Talep ${newStatus === 'in_progress' ? 'başlatıldı' : 'tamamlandı'}`);
       loadData(); // Reload data
     } catch (error) {
@@ -206,22 +178,12 @@ const MobileHousekeeping = ({ user }) => {
   };
 
   const getRoomsByStatus = (status) => {
-    return allRooms.filter(room => room.status === status);
+    return allRooms.filter(room => room.housekeeping_status === status);
   };
 
   const handleRefresh = () => {
     setRefreshing(true);
     loadData();
-  };
-
-  const handleQuickStatusUpdate = async (roomId, newStatus) => {
-    try {
-      await axios.put(`/housekeeping/room/${roomId}/status`, { new_status: newStatus });
-      toast.success('Güncellendi');
-      loadData();
-    } catch (error) {
-      toast.error('Hata');
-    }
   };
 
   const loadLostFound = async () => {
@@ -282,22 +244,24 @@ const MobileHousekeeping = ({ user }) => {
   };
 
   const handleStatusChangeRequest = (roomId, roomNumber, currentStatus, newStatus) => {
+    if (!canUpdateRoom) return;
     setPendingStatusChange({ roomId, roomNumber, currentStatus, newStatus });
     setConfirmDialogOpen(true);
   };
 
   const confirmStatusChange = async () => {
-    if (!pendingStatusChange) return;
+    if (!pendingStatusChange || !canUpdateRoom) return;
     
     try {
-      await axios.put(`/housekeeping/room/${pendingStatusChange.roomId}/status?new_status=${pendingStatusChange.newStatus}`);
+      await axios.put(`/pms/housekeeping/rooms/${pendingStatusChange.roomId}/status`, { status: pendingStatusChange.newStatus });
       toast.success(`Oda ${pendingStatusChange.roomNumber}`);
       loadData(); // Reload data
       setConfirmDialogOpen(false);
       setPendingStatusChange(null);
     } catch (error) {
       console.error('Status update error:', error);
-      toast.error('Hata');
+      toast.error(error.response?.status === 409 ? 'Oda durumu değişti. Liste yenileniyor.' : 'Oda durumu güncellenemedi.');
+      if (error.response?.status === 409) loadData();
       setConfirmDialogOpen(false);
     }
   };
@@ -314,18 +278,22 @@ const MobileHousekeeping = ({ user }) => {
   };
 
   const handleBulkStatusUpdate = async (newStatus) => {
+    if (!canUpdateInBulk) return;
     if (selectedRooms.length === 0) {
       toast.error('Oda seçin');
       return;
     }
 
     try {
-      await Promise.all(
-        selectedRooms.map(roomId => 
-          axios.put(`/housekeeping/room/${roomId}/status?new_status=${newStatus}`)
-        )
-      );
-      toast.success(`${selectedRooms.length} oda güncellendi`);
+      const { data } = await axios.put('/pms/housekeeping/rooms/bulk-status', null, {
+        params: { room_ids: selectedRooms, status: newStatus },
+      });
+      const updatedCount = data?.updated_count ?? 0;
+      if (data?.conflicted_room_ids?.length) {
+        toast.warning(`${updatedCount} oda güncellendi. Durumu değişen odalar için listeyi kontrol edin.`);
+      } else {
+        toast.success(`${updatedCount} oda güncellendi`);
+      }
       setSelectedRooms([]);
       setBulkUpdateMode(false);
       loadData();
@@ -339,23 +307,23 @@ const MobileHousekeeping = ({ user }) => {
       return 'Başla';
     } else if (currentStatus === 'cleaning' && newStatus === 'inspected') {
       return 'Tamamla';
-    } else if (currentStatus === 'inspected' && newStatus === 'available') {
-      return 'Müsait';
-    } else if (currentStatus === 'available' && newStatus === 'dirty') {
+    } else if (currentStatus === 'inspected' && newStatus === 'clean') {
+      return 'Temiz';
+    } else if (currentStatus === 'clean' && newStatus === 'dirty') {
       return 'Kirli';
     }
     return 'Onayla';
   };
 
   const getActionDescription = (roomNumber, currentStatus, newStatus) => {
-    if (currentStatus === 'available' && newStatus === 'dirty') {
+    if (currentStatus === 'clean' && newStatus === 'dirty') {
       return `${roomNumber} → Kirli`;
     } else if (currentStatus === 'dirty' && newStatus === 'cleaning') {
       return `${roomNumber} → Temizleniyor`;
     } else if (currentStatus === 'cleaning' && newStatus === 'inspected') {
       return `${roomNumber} → Kontrol`;
-    } else if (currentStatus === 'inspected' && newStatus === 'available') {
-      return `${roomNumber} → Müsait`;
+    } else if (currentStatus === 'inspected' && newStatus === 'clean') {
+      return `${roomNumber} → Temiz`;
     }
     return `Oda ${roomNumber}`;
   };
@@ -376,11 +344,10 @@ const MobileHousekeeping = ({ user }) => {
     const statusFlow = {
       dirty: 'cleaning',
       cleaning: 'inspected',
-      inspected: 'available',
-      available: 'dirty',
-      occupied: 'dirty'
+      inspected: 'clean',
+      clean: 'dirty'
     };
-    return statusFlow[currentStatus] || 'available';
+    return statusFlow[currentStatus];
   };
 
   const getStatusIcon = (status) => {
@@ -406,55 +373,30 @@ const MobileHousekeeping = ({ user }) => {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 pb-20">
-      {/* Header */}
-      <div className="bg-gradient-to-r from-blue-600 to-blue-500 text-white p-4 sticky top-0 z-50 shadow-lg">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center space-x-3">
-            <Button
-              aria-label="Geri"
-              title="Geri"
-              variant="ghost"
-              size="sm"
-              onClick={() => navigate('/mobile')}
-              className="text-white hover:bg-white/20 p-2"
-            >
-              <ArrowLeft className="w-5 h-5" />
+    <div className="min-h-screen bg-background">
+      <div className="mx-auto max-w-6xl space-y-4 px-4 pb-20 pt-4 sm:px-6">
+        <PageHeader
+          className="mb-0"
+          icon={Bed}
+          title={t('hkDashboard.mobileApp')}
+          actions={<>
+            {canOpenHousekeeping && <Button variant="outline" size="sm" onClick={() => navigate('/housekeeping')}>
+              <ArrowLeft className="mr-1.5 size-4" />{t('hkDashboard.title')}
+            </Button>}
+            <Button aria-label="Ana Sayfa" variant="outline" size="sm" onClick={() => navigate('/')}>
+              <Home className="size-4" />
             </Button>
-            <div>
-              <h1 className="text-xl font-bold">Temizlik Yönetimi</h1>
-              <p className="text-xs text-blue-100">Housekeeping Dashboard</p>
-            </div>
-          </div>
-          <div className="flex items-center space-x-2">
-            <Button
-              aria-label="Ana Sayfa"
-              variant="ghost"
-              size="sm"
-              onClick={() => navigate('/')}
-              className="text-white hover:bg-white/20 p-2"
-              title="Ana Sayfa"
-            >
-              <Home className="w-5 h-5" />
+            <Button variant="outline" size="sm" onClick={handleRefresh} disabled={refreshing}>
+              <RefreshCw className={`mr-1.5 size-4 ${refreshing ? 'animate-spin' : ''}`} />Yenile
             </Button>
-            <Button
-              aria-label="Yenile"
-              title="Yenile"
-              variant="ghost"
-              size="sm"
-              onClick={handleRefresh}
-              disabled={refreshing}
-              className="text-white hover:bg-white/20 p-2"
-            >
-              <RefreshCw className={`w-5 h-5 ${refreshing ? 'animate-spin' : ''}`} />
-            </Button>
-          </div>
-        </div>
-      </div>
+          </>}
+        />
 
-      <div className="p-4 space-y-4">
+        {!roomStatus && <p role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+          Oda durumları yüklenemedi. Yenileyip tekrar deneyin.
+        </p>}
         {/* Bulk Action Controls */}
-        {bulkUpdateMode ? (
+        {canUpdateInBulk && roomStatus && (isSelectingRooms ? (
           <Card className="bg-indigo-50 border-indigo-200">
             <CardContent className="p-3">
               <div className="flex items-center justify-between mb-2">
@@ -491,9 +433,9 @@ const MobileHousekeeping = ({ user }) => {
                 <Button
                   size="sm"
                   className="h-8 text-xs bg-green-600 hover:bg-green-700"
-                  onClick={() => handleBulkStatusUpdate('available')}
+                  onClick={() => handleBulkStatusUpdate('clean')}
                 >
-                  Müsait
+                  Temiz
                 </Button>
                 <Button
                   size="sm"
@@ -508,63 +450,20 @@ const MobileHousekeeping = ({ user }) => {
         ) : (
           <Button
             size="sm"
-            className="w-full h-10 bg-indigo-600 hover:bg-indigo-700"
+            variant="outline"
             onClick={() => setBulkUpdateMode(true)}
           >
             Toplu İşlem Modu
           </Button>
-        )}
+        ))}
 
         {/* Quick Stats */}
-        <div className="grid grid-cols-2 gap-3">
-          <Card className="bg-gradient-to-br from-red-50 to-red-100 border-red-200">
-            <CardContent className="p-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-xs text-red-600 font-medium">KİRLİ</p>
-                  <p className="text-3xl font-bold text-red-700">{roomStatus?.status_counts?.dirty || 0}</p>
-                </div>
-                <AlertCircle className="w-10 h-10 text-red-300" />
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card className="bg-gradient-to-br from-green-50 to-green-100 border-green-200">
-            <CardContent className="p-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-xs text-green-600 font-medium">HAZIR</p>
-                  <p className="text-3xl font-bold text-green-700">{roomStatus?.status_counts?.available || 0}</p>
-                </div>
-                <CheckCircle className="w-10 h-10 text-green-300" />
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card className="bg-gradient-to-br from-blue-50 to-blue-100 border-blue-200">
-            <CardContent className="p-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-xs text-blue-600 font-medium">KONTROL EDİLDİ</p>
-                  <p className="text-3xl font-bold text-blue-700">{roomStatus?.status_counts?.inspected || 0}</p>
-                </div>
-                <Bed className="w-10 h-10 text-blue-300" />
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card className="bg-gradient-to-br from-yellow-50 to-yellow-100 border-yellow-200">
-            <CardContent className="p-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-xs text-yellow-600 font-medium">TEMİZLENİYOR</p>
-                  <p className="text-3xl font-bold text-yellow-700">{roomStatus?.status_counts?.cleaning || 0}</p>
-                </div>
-                <Clock className="w-10 h-10 text-yellow-300" />
-              </div>
-            </CardContent>
-          </Card>
-        </div>
+        {roomStatus && <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          <KpiCard icon={AlertCircle} label="Kirli" value={roomStatus.summary.dirty ?? 0} intent="danger" />
+          <KpiCard icon={CheckCircle} label="Temiz" value={roomStatus.summary.clean ?? 0} intent="success" />
+          <KpiCard icon={Bed} label="Kontrol edildi" value={roomStatus.summary.inspected ?? 0} intent="info" />
+          <KpiCard icon={Clock} label="Temizleniyor" value={roomStatus.summary.cleaning ?? 0} intent="warning" />
+        </div>}
 
         {/* Due Out Today - Collapsible */}
         {dueOut.length > 0 && (
@@ -683,9 +582,9 @@ const MobileHousekeeping = ({ user }) => {
                       {request.notes && (
                         <p className="text-xs text-gray-500 italic mb-2">"{request.notes}"</p>
                       )}
-                      <div className="flex gap-2">
-                        <Button 
-                          size="sm" 
+                      {canUpdateRoom && <div className="flex gap-2">
+                        <Button
+                          size="sm"
                           onClick={() => handleCleaningRequestStatus(request.id, 'in_progress')}
                           className="flex-1 bg-blue-600 hover:bg-blue-700 text-xs"
                         >
@@ -698,7 +597,7 @@ const MobileHousekeeping = ({ user }) => {
                         >
                           Tamamla
                         </Button>
-                      </div>
+                      </div>}
                     </div>
                   ))}
                 </CardContent>
@@ -707,189 +606,58 @@ const MobileHousekeeping = ({ user }) => {
           </Collapsible>
         )}
 
-        {/* All Rooms - Categorized with Collapsible */}
         <div className="space-y-3">
-          {/* Dirty Rooms */}
-          {getRoomsByStatus('dirty').length > 0 && (
-            <Collapsible open={openCategories.dirty} onOpenChange={() => toggleCategory('dirty')}>
-              <Card>
-                <CollapsibleTrigger className="w-full">
-                  <CardHeader className="pb-3">
-                    <div className="flex items-center justify-between w-full">
-                      <div className="flex items-center">
-                        <span className="text-2xl mr-2"></span>
-                        <div className="text-left">
-                          <p className="font-bold text-gray-900">Kirli Odalar</p>
-                          <p className="text-xs text-gray-500">{getRoomsByStatus('dirty').length} oda</p>
-                        </div>
+          {[
+            { status: 'dirty', label: 'Kirli Odalar', action: 'Başla' },
+            { status: 'cleaning', label: t('housekeeping.cleaning'), action: 'Temizlendi' },
+            { status: 'inspected', label: 'Kontrol Edildi', action: 'Temiz Olarak İşaretle' },
+            { status: 'clean', label: 'Temiz Odalar', action: 'Kirli' },
+          ].map(({ status, label, action }) => {
+            const rooms = getRoomsByStatus(status);
+            if (!rooms.length) return null;
+            const isOpen = openCategories[status];
+            return (
+              <Collapsible key={status} open={isOpen} onOpenChange={() => toggleCategory(status)}>
+                <Card>
+                  <CollapsibleTrigger className="w-full">
+                    <CardHeader className="flex flex-row items-center justify-between space-y-0 py-3 text-left">
+                      <div>
+                        <p className="font-semibold text-foreground">{label}</p>
+                        <p className="text-xs text-muted-foreground">{rooms.length} oda</p>
                       </div>
-                      {openCategories.dirty ? <ChevronDown className="w-5 h-5" /> : <ChevronRight className="w-5 h-5" />}
-                    </div>
-                  </CardHeader>
-                </CollapsibleTrigger>
-                <CollapsibleContent>
-                  <CardContent className="space-y-2 pt-0">
-                    {getRoomsByStatus('dirty').map((room) => (
-                      <div key={room.id} className="p-2 bg-red-50 rounded-lg border border-red-200">
-                        <div className="flex items-center justify-between">
-                          {bulkUpdateMode && (
-                            <input
-                              type="checkbox"
-                              checked={selectedRooms.includes(room.id)}
-                              onChange={() => toggleRoomSelection(room.id)}
-                              className="mr-2 w-5 h-5"
-                            />
-                          )}
-                          <div className="flex-1">
-                            <p className="font-bold text-sm">Oda {room.room_number}</p>
-                            <p className="text-xs text-gray-500">{room.room_type}</p>
+                      {isOpen ? <ChevronDown className="size-5" /> : <ChevronRight className="size-5" />}
+                    </CardHeader>
+                  </CollapsibleTrigger>
+                  <CollapsibleContent>
+                    <CardContent className="space-y-2 pt-0">
+                      {rooms.map(room => (
+                        <div key={room.id} className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/30 p-3">
+                          {isSelectingRooms && <input
+                            aria-label={`${room.room_number} numaralı odayı seç`}
+                            type="checkbox"
+                            className="size-5 shrink-0"
+                            checked={selectedRooms.includes(room.id)}
+                            onChange={() => toggleRoomSelection(room.id)}
+                          />}
+                          <div className="min-w-0 flex-1">
+                            <p className="text-sm font-semibold">Oda {room.room_number}</p>
+                            <p className="text-xs text-muted-foreground">{room.room_type}</p>
                           </div>
-                          {!bulkUpdateMode && (
-                            <Button
-                              size="sm"
-                              className="h-7 text-xs px-3 bg-yellow-600 hover:bg-yellow-700"
-                              onClick={() => handleStatusChangeRequest(room.id, room.room_number, room.status, getNextStatus(room.status))}
-                            >
-                              Başla
-                            </Button>
-                          )}
-                        </div>
-                      </div>
-                    ))}
-                  </CardContent>
-                </CollapsibleContent>
-              </Card>
-            </Collapsible>
-          )}
-
-          {/* Cleaning Rooms */}
-          {getRoomsByStatus('cleaning').length > 0 && (
-            <Collapsible open={openCategories.cleaning} onOpenChange={() => toggleCategory('cleaning')}>
-              <Card>
-                <CollapsibleTrigger className="w-full">
-                  <CardHeader className="pb-3">
-                    <div className="flex items-center justify-between w-full">
-                      <div className="flex items-center">
-                        <span className="text-2xl mr-2"></span>
-                        <div className="text-left">
-                          <p className="font-bold text-gray-900">{t("housekeeping.cleaning")}</p>
-                          <p className="text-xs text-gray-500">{getRoomsByStatus('cleaning').length} oda</p>
-                        </div>
-                      </div>
-                      {openCategories.cleaning ? <ChevronDown className="w-5 h-5" /> : <ChevronRight className="w-5 h-5" />}
-                    </div>
-                  </CardHeader>
-                </CollapsibleTrigger>
-                <CollapsibleContent>
-                  <CardContent className="space-y-2 pt-0">
-                    {getRoomsByStatus('cleaning').map((room) => (
-                      <div key={room.id} className="p-2 bg-yellow-50 rounded-lg border border-yellow-200">
-                        <div className="flex items-center justify-between">
-                          <div className="flex-1">
-                            <p className="font-bold text-sm">Oda {room.room_number}</p>
-                            <p className="text-xs text-gray-500">{room.room_type}</p>
-                          </div>
-                          <Button
+                          {canUpdateRoom && !isSelectingRooms && <Button
                             size="sm"
-                            className="h-7 text-xs px-3 bg-green-600 hover:bg-green-700"
-                            onClick={() => handleStatusChangeRequest(room.id, room.room_number, room.status, getNextStatus(room.status))}
+                            variant="outline"
+                            onClick={() => handleStatusChangeRequest(room.id, room.room_number, status, getNextStatus(status))}
                           >
-                            Temizlendi
-                          </Button>
+                            {action}
+                          </Button>}
                         </div>
-                      </div>
-                    ))}
-                  </CardContent>
-                </CollapsibleContent>
-              </Card>
-            </Collapsible>
-          )}
-
-          {/* Inspected Rooms */}
-          {getRoomsByStatus('inspected').length > 0 && (
-            <Collapsible open={openCategories.inspected} onOpenChange={() => toggleCategory('inspected')}>
-              <Card>
-                <CollapsibleTrigger className="w-full">
-                  <CardHeader className="pb-3">
-                    <div className="flex items-center justify-between w-full">
-                      <div className="flex items-center">
-                        <span className="text-2xl mr-2"></span>
-                        <div className="text-left">
-                          <p className="font-bold text-gray-900">Kontrol Edildi</p>
-                          <p className="text-xs text-gray-500">{getRoomsByStatus('inspected').length} oda</p>
-                        </div>
-                      </div>
-                      {openCategories.inspected ? <ChevronDown className="w-5 h-5" /> : <ChevronRight className="w-5 h-5" />}
-                    </div>
-                  </CardHeader>
-                </CollapsibleTrigger>
-                <CollapsibleContent>
-                  <CardContent className="space-y-2 pt-0">
-                    {getRoomsByStatus('inspected').map((room) => (
-                      <div key={room.id} className="p-2 bg-blue-50 rounded-lg border border-blue-200">
-                        <div className="flex items-center justify-between">
-                          <div className="flex-1">
-                            <p className="font-bold text-sm">Oda {room.room_number}</p>
-                            <p className="text-xs text-gray-500">{room.room_type}</p>
-                          </div>
-                          <Button
-                            size="sm"
-                            className="h-7 text-xs px-3 bg-blue-600 hover:bg-blue-700"
-                            onClick={() => handleStatusChangeRequest(room.id, room.room_number, room.status, getNextStatus(room.status))}
-                          >
-                            Müsait Yap
-                          </Button>
-                        </div>
-                      </div>
-                    ))}
-                  </CardContent>
-                </CollapsibleContent>
-              </Card>
-            </Collapsible>
-          )}
-
-          {/* Available Rooms */}
-          {getRoomsByStatus('available').length > 0 && (
-            <Collapsible open={openCategories.available} onOpenChange={() => toggleCategory('available')}>
-              <Card>
-                <CollapsibleTrigger className="w-full">
-                  <CardHeader className="pb-3">
-                    <div className="flex items-center justify-between w-full">
-                      <div className="flex items-center">
-                        <span className="text-2xl mr-2"></span>
-                        <div className="text-left">
-                          <p className="font-bold text-gray-900">Müsait Odalar</p>
-                          <p className="text-xs text-gray-500">{getRoomsByStatus('available').length} oda</p>
-                        </div>
-                      </div>
-                      {openCategories.available ? <ChevronDown className="w-5 h-5" /> : <ChevronRight className="w-5 h-5" />}
-                    </div>
-                  </CardHeader>
-                </CollapsibleTrigger>
-                <CollapsibleContent>
-                  <CardContent className="space-y-2 pt-0">
-                    {getRoomsByStatus('available').map((room) => (
-                      <div key={room.id} className="p-2 bg-green-50 rounded-lg border border-green-200">
-                        <div className="flex items-center justify-between">
-                          <div className="flex-1">
-                            <p className="font-bold text-sm">Oda {room.room_number}</p>
-                            <p className="text-xs text-gray-500">{room.room_type}</p>
-                          </div>
-                          <Button
-                            size="sm"
-                            className="h-7 text-xs px-3 bg-red-600 hover:bg-red-700"
-                            onClick={() => handleStatusChangeRequest(room.id, room.room_number, room.status, getNextStatus(room.status))}
-                          >
-                            Kirli
-                          </Button>
-                        </div>
-                      </div>
-                    ))}
-                  </CardContent>
-                </CollapsibleContent>
-              </Card>
-            </Collapsible>
-          )}
+                      ))}
+                    </CardContent>
+                  </CollapsibleContent>
+                </Card>
+              </Collapsible>
+            );
+          })}
         </div>
 
         {/* Staff Performance */}
@@ -907,12 +675,9 @@ const MobileHousekeeping = ({ user }) => {
                   <div className="flex-1">
                     <p className="font-bold text-gray-900">{staff.staff_name}</p>
                     <p className="text-sm text-gray-600">
-                      {staff.total_tasks_completed} görev • Ortalama {staff.avg_duration_minutes.toFixed(0)} dk
+                      {staff.tasks_completed} görev · Ortalama {staff.avg_duration_minutes} dk
                     </p>
                   </div>
-                  <Badge variant="outline" className="bg-white">
-                    {staff.performance_rating}
-                  </Badge>
                 </div>
               ))}
             </CardContent>
@@ -920,39 +685,43 @@ const MobileHousekeeping = ({ user }) => {
         )}
 
         {/* Quick Actions - Compact */}
-        <div className="grid grid-cols-4 gap-2">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           <Button
             size="sm"
-            className="h-16 flex flex-col items-center justify-center bg-teal-600 hover:bg-teal-700 p-1"
+            variant="outline"
+            className="h-14 min-w-0 gap-2 whitespace-normal"
             onClick={() => openPhotoModal()}
             disabled={!allRooms.length}
           >
-            <Camera className="w-4 h-4 mb-1" />
-            <span className="text-[10px]">Fotoğraf</span>
+            <Camera className="size-4 shrink-0" />
+            <span>Fotoğraf</span>
           </Button>
           <Button
             size="sm"
-            className="h-16 flex flex-col items-center justify-center bg-amber-600 hover:bg-amber-700 p-1"
+            variant="outline"
+            className="h-14 min-w-0 gap-2 whitespace-normal"
             onClick={loadLostFound}
           >
-            <Search className="w-4 h-4 mb-1" />
-            <span className="text-[10px]">Kayıp Eşya</span>
+            <Search className="size-4 shrink-0" />
+            <span>Kayıp Eşya</span>
           </Button>
           <Button
             size="sm"
-            className="h-16 flex flex-col items-center justify-center bg-green-600 hover:bg-green-700 p-1"
+            variant="outline"
+            className="h-14 min-w-0 gap-2 whitespace-normal"
             onClick={loadInventory}
           >
-            <Package className="w-4 h-4 mb-1" />
-            <span className="text-[10px]">Envanter</span>
+            <Package className="size-4 shrink-0" />
+            <span>Envanter</span>
           </Button>
           <Button
             size="sm"
-            className="h-16 flex flex-col items-center justify-center bg-indigo-600 hover:bg-indigo-700 p-1"
+            variant="outline"
+            className="h-14 min-w-0 gap-2 whitespace-normal"
             onClick={loadTaskAssignments}
           >
-            <MapPin className="w-4 h-4 mb-1" />
-            <span className="text-[10px]">Görev</span>
+            <MapPin className="size-4 shrink-0" />
+            <span>Görev</span>
           </Button>
         </div>
       </div>
@@ -1239,7 +1008,7 @@ const MobileHousekeeping = ({ user }) => {
       </Dialog>
 
       {/* Confirmation Dialog - Compact Mobile Design */}
-      <AlertDialog open={confirmDialogOpen} onOpenChange={setConfirmDialogOpen}>
+      <AlertDialog open={canUpdateRoom && confirmDialogOpen} onOpenChange={setConfirmDialogOpen}>
         <AlertDialogContent className="max-w-[85vw] p-4">
           <AlertDialogHeader className="space-y-2">
             <AlertDialogTitle className="text-base font-bold flex items-center space-x-2">
