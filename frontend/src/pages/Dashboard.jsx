@@ -1,6 +1,6 @@
 import { lazy, Suspense, useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef } from 'react';
 import axios from 'axios';
-import { canAccessPath } from '@/utils/moduleAccess';
+import { canAccessPath, canAccessPmsTab, hasSuperAdminRole } from '@/utils/moduleAccess';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -823,9 +823,16 @@ const DashboardLite = ({
 }) => {
   const navigate = useNavigate();
   const { t, i18n } = useTranslation();
+  const canOpenFrontDesk = canAccessPmsTab(user, 'frontdesk');
+  const canOpenCalendar = canAccessPath(user, '/app/reservation-calendar');
+  const canCreateReservation = canOpenFrontDesk && (
+    hasSuperAdminRole(user) || user?.effective_permissions?.includes('create_booking')
+  );
   return <>
       <div className="p-4 md:p-6 space-y-4">
-        <PmsLiteOnboarding tenant={tenant} />
+        {canCreateReservation && canOpenCalendar && canAccessPmsTab(user, 'rooms') && canAccessPmsTab(user, 'bookings') && (
+          <PmsLiteOnboarding tenant={tenant} />
+        )}
         <div>
           <h1 className="text-2xl md:text-3xl font-bold mb-1" style={{
           fontFamily: 'Space Grotesk'
@@ -887,20 +894,20 @@ const DashboardLite = ({
           </div>}
 
         {/* Quick actions */}
-        <div className="rounded-2xl border border-slate-200 bg-white dark:bg-card p-4">
+        {(canOpenFrontDesk || canOpenCalendar) && <div className="rounded-2xl border border-slate-200 bg-white dark:bg-card p-4">
           <div className="text-sm font-semibold text-slate-900">{t('dashboard.quickActions')}</div>
           <div className="mt-3 flex flex-wrap gap-2">
-            <Button size="sm" className="bg-amber-600 hover:bg-amber-700 text-white" onClick={() => navigate("/app/pms#frontdesk")}>
+            {canCreateReservation && <Button size="sm" className="bg-amber-600 hover:bg-amber-700 text-white" onClick={() => navigate("/app/pms#frontdesk")}>
               {t('dashboard.newReservation')}
-            </Button>
-            <Button size="sm" variant="outline" className="border-slate-300" onClick={() => navigate("/app/reservation-calendar")}>
+            </Button>}
+            {canOpenCalendar && <Button size="sm" variant="outline" className="border-slate-300" onClick={() => navigate("/app/reservation-calendar")}>
               {t('dashboard.openCalendar')}
-            </Button>
-            <Button size="sm" variant="outline" className="border-slate-300" onClick={() => navigate("/app/pms#frontdesk")}>
+            </Button>}
+            {canOpenFrontDesk && <Button size="sm" variant="outline" className="border-slate-300" onClick={() => navigate("/app/pms#frontdesk")}>
               {t('dashboard.reservations')}
-            </Button>
+            </Button>}
           </div>
-        </div>
+        </div>}
       </div>
     </>;
 };
