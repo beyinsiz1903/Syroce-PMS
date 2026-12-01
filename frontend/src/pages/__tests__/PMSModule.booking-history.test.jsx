@@ -9,7 +9,10 @@ vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: translate, i18n: {
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn(), warning: vi.fn() } }));
 vi.mock('@/components/Layout', () => ({ default: ({ children }) => <main>{children}</main> }));
 vi.mock('@/components/GlobalSearch', () => ({ default: () => null }));
-vi.mock('@/utils/moduleAccess', () => ({ canAccessPmsTab: (_user, tab) => tab === 'bookings' }));
+vi.mock('@/utils/moduleAccess', async (importOriginal) => ({
+  ...await importOriginal(),
+  canAccessPmsTab: (_user, tab) => tab === 'bookings',
+}));
 vi.mock('@/components/pms/BookingsTab', () => ({ default: ({ bookings, bookingStats, historyLoading, historyError }) => <section>
   <span data-testid="list">{bookings.map(row => row.id).join(',')}</span>
   <span data-testid="count">{bookingStats.total}</span>
