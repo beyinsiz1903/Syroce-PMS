@@ -54,6 +54,8 @@ const TestComponent = ({ moduleKey }) => {
   return <div data-testid="hasModule">{String(hasModule(moduleKey))}</div>;
 };
 
+const posUser = { role: 'front_desk', module_scopes: ['pos'] };
+
 describe('Frontend Behavior Tests', () => {
 
   it('Layout: legacy modules={}, entitlements={pos_fnb: basic} -> POS görünür, KDS görünmez', async () => {
@@ -95,7 +97,7 @@ describe('Frontend Behavior Tests', () => {
     render(
       <MemoryRouter>
         <EntitlementProvider currentTenantId="tenant-1" isSuperAdmin={false}>
-          <POSDashboard />
+          <POSDashboard user={posUser} />
         </EntitlementProvider>
       </MemoryRouter>
     );
@@ -147,7 +149,7 @@ describe('Frontend Behavior Tests', () => {
     const { unmount } = render(
       <MemoryRouter>
         <EntitlementProvider currentTenantId="tenant-1" isSuperAdmin={false}>
-          <POSDashboard />
+          <POSDashboard user={posUser} />
         </EntitlementProvider>
       </MemoryRouter>
     );
@@ -173,13 +175,29 @@ describe('Frontend Behavior Tests', () => {
     render(
       <MemoryRouter>
         <EntitlementProvider currentTenantId="tenant-1" isSuperAdmin={false}>
-          <POSDashboard />
+          <POSDashboard user={posUser} />
         </EntitlementProvider>
       </MemoryRouter>
     );
 
     await act(async () => { await new Promise(r => setTimeout(r, 0)); });
     expect(screen.queryByText('Mutfak Ekranı')).not.toBeNull();
+    expect(screen.getByTestId('nav-waiter-terminal')).toBeInTheDocument();
+    expect(screen.getByTestId('nav-pos-extensions')).toBeInTheDocument();
+    expect(screen.queryByText('Modül Ayarları')).not.toBeInTheDocument();
+  });
+
+  it('keeps the platform feature settings shortcut for a super administrator', async () => {
+    axios.get.mockResolvedValue({ data: [] });
+    render(
+      <MemoryRouter>
+        <EntitlementProvider currentTenantId="tenant-1" isSuperAdmin>
+          <POSDashboard user={{ role: 'super_admin' }} />
+        </EntitlementProvider>
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => expect(screen.getByText('Modül Ayarları')).toBeInTheDocument());
   });
 
   it('ProtectedRoute: basic + KDS URL -> setup guidance', async () => {

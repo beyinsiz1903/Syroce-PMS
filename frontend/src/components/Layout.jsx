@@ -44,6 +44,7 @@ import { NAV_GROUPS, NAV_GROUP_SECTIONS } from '@/config/navItems';
 import { UpgradeBanner } from '@/components/UpgradeBanner';
 import SimulationOverlay from '@/components/academy/SimulationOverlay';
 import {
+  canAccessPath,
   canAccessPmsTab,
 } from '@/utils/moduleAccess';
 import { persistExitedTenantContext } from '@/lib/adminTenantContext';
@@ -734,7 +735,7 @@ const Layout = ({ children, user, tenant, onLogout, currentModule, fullWidth = f
         )}
       </header>
 
-      <PMSDateBadge inLayout />
+      <PMSDateBadge inLayout canReviewEndOfDay={canAccessPath(user, '/night-audit')} />
       <WakeUpAlarmMonitor tenant={tenant} />
 
       <div className="flex flex-1 min-w-0 flex-col">
