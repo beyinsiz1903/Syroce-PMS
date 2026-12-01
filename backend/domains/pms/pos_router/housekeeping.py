@@ -14,11 +14,13 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from fastapi import APIRouter, Depends
+from fastapi.encoders import jsonable_encoder
 from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel
 
 from core.database import db
 from core.security import get_current_user, security
+from modules.pms_core.report_period import instant_between
 from modules.pms_core.role_permission_service import (
     require_module_role,  # v89 DW
 )
@@ -277,7 +279,7 @@ async def get_status_change_logs(room_id: str | None = None, limit: int = 50, cr
                 "old_status": log.get("changes", {}).get("old_status"),
                 "new_status": log.get("changes", {}).get("new_status"),
                 "changed_by": log.get("user_name"),
-                "timestamp": log.get("timestamp").isoformat() if log.get("timestamp") else None,
+                "timestamp": jsonable_encoder(log.get("timestamp")),
                 "reason": log.get("changes", {}).get("reason", ""),
             }
         )
@@ -332,13 +334,13 @@ async def get_lost_found_items(status: str | None = None, credentials: HTTPAutho
         items.append(
             {
                 "id": item.get("id"),
-                "item_description": item.get("item_description"),
+                "item_description": item.get("item_description") or item.get("description") or item.get("item_name"),
                 "category": item.get("category"),
-                "location_found": item.get("location_found"),
+                "location_found": item.get("location_found") or item.get("found_location"),
                 "room_number": item.get("room_number"),
                 "guest_name": item.get("guest_name"),
                 "found_by": item.get("found_by"),
-                "found_date": item.get("found_date").isoformat() if item.get("found_date") else None,
+                "found_date": jsonable_encoder(item.get("found_date")),
                 "status": item.get("status"),
                 "notes": item.get("notes"),
             }
@@ -366,8 +368,9 @@ async def get_task_assignments(date: str | None = None, credentials: HTTPAuthori
     else:
         target_date = datetime.now(UTC)
 
-    start_of_day = target_date.replace(hour=0, minute=0, second=0)
-    end_of_day = target_date.replace(hour=23, minute=59, second=59)
+    start_of_day = target_date.replace(hour=0, minute=0, second=0, microsecond=0)
+    end_of_day = start_of_day + timedelta(days=1)
+    day_filter = instant_between("created_at", start_of_day, end_of_day)
 
     # Get all housekeeping staff
     staff_list = []
@@ -383,7 +386,8 @@ async def get_task_assignments(date: str | None = None, credentials: HTTPAuthori
         staff_tasks = []
         completed_count = 0
 
-        async for task in db.housekeeping_tasks.find({"tenant_id": current_user.tenant_id, "assigned_to": staff_name, "created_at": {"$gte": start_of_day, "$lte": end_of_day}}).sort("room_number", 1):
+        task_query = {"tenant_id": current_user.tenant_id, "assigned_to": staff_name, **day_filter}
+        async for task in db.housekeeping_tasks.find(task_query).sort("room_number", 1):
             room = await db.rooms.find_one({"id": task.get("room_id"), "tenant_id": current_user.tenant_id})
 
             task_info = {
@@ -394,7 +398,7 @@ async def get_task_assignments(date: str | None = None, credentials: HTTPAuthori
                 "task_type": task.get("task_type"),
                 "status": task.get("status"),
                 "priority": task.get("priority", "normal"),
-                "started_at": task.get("started_at").isoformat() if task.get("started_at") else None,
+                "started_at": jsonable_encoder(task.get("started_at")),
             }
 
             staff_tasks.append(task_info)
