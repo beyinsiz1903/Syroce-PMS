@@ -251,7 +251,7 @@ class MenuItemCreate(BaseModel):
 # Finance - P&L Report and Cashier Shift Report
 # --------------------------------------------------------------------------
 
-router = APIRouter(prefix="/api", tags=["pos-fnb"])
+router = APIRouter(prefix="/api")
 
 
 # ── GET /housekeeping/status-change-logs ──
