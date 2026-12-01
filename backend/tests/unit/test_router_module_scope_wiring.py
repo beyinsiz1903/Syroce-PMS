@@ -2,7 +2,7 @@ import asyncio
 from types import SimpleNamespace
 
 import pytest
-from fastapi import HTTPException
+from fastapi import APIRouter, HTTPException
 
 from bootstrap import router_registry
 
@@ -115,6 +115,38 @@ def test_declared_dependencies_are_preserved_when_module_scope_is_added():
     dependencies = router_registry._router_dependencies("domains.pms.maintenance_router", [marker])
     assert dependencies[0] is marker
     assert len(dependencies) == 2
+
+
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [
+        ("GET", "/housekeeping/status-change-logs"),
+        ("POST", "/housekeeping/lost-found/item"),
+        ("GET", "/housekeeping/lost-found/items"),
+        ("GET", "/housekeeping/task-assignments"),
+    ],
+)
+def test_legacy_housekeeping_actions_use_housekeeping_scope(method, path):
+    mounted = APIRouter()
+    for module, attr, _, prefix, dependencies in router_registry._EXTRACTED_ROUTERS:
+        if module in {"domains.pms.pos_router", "domains.pms.pos_router.housekeeping"}:
+            mounted.include_router(
+                router_registry._safe_import(module, attr),
+                prefix=prefix or "",
+                dependencies=router_registry._router_dependencies(module, dependencies, attr),
+            )
+
+    request = _request(f"/api{path}", method)
+    matching = [route for route in mounted.routes if route.path == request.url.path and method in route.methods]
+    assert len(matching) == 1
+    module_dependency = matching[0].dependencies[0].dependency
+    housekeeper = {"role": "housekeeping", "module_scopes": ["housekeeping"]}
+    assert asyncio.run(module_dependency(request=request, current_user=housekeeper)) is housekeeper
+
+    pos_user = {"role": "front_desk", "module_scopes": ["pos"]}
+    with pytest.raises(HTTPException) as exc:
+        asyncio.run(module_dependency(request=request, current_user=pos_user))
+    assert exc.value.status_code == 403
 
 
 def test_expected_qa_modules_have_backend_router_or_endpoint_enforcement():
