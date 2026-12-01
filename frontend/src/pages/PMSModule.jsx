@@ -12,7 +12,7 @@ import { useTranslation } from 'react-i18next';
 import { lazyWithPreload as lazy } from '@/routes/lazyWithPreload';
 import Layout from '@/components/Layout';
 import GlobalSearch from '@/components/GlobalSearch';
-import { canAccessPmsTab } from '@/utils/moduleAccess';
+import { canAccessPmsTab, hasEffectivePermission } from '@/utils/moduleAccess';
 import { calculateOccupancyPrice, findOccupancyRule, nightsBetween } from '@/utils/occupancyPricing';
 import { calculateBookingStats } from '@/lib/bookingStats';
 import { usePmsBookingHistory } from '@/hooks/usePmsBookingHistory';
@@ -107,9 +107,8 @@ const PMSModule = ({ user, tenant, onLogout }) => {
     tenant?.subscription_tier ||
     'core_small_hotel';
   const isLite = plan === 'pms_lite';
-  const effectivePermissions = user?.effective_permissions || [];
-  const canCreateBooking = effectivePermissions.includes('create_booking');
-  const canViewBookings = effectivePermissions.includes('view_bookings') && canAccessPmsTab(user, 'bookings');
+  const canCreateBooking = hasEffectivePermission(user, 'create_booking');
+  const canViewBookings = hasEffectivePermission(user, 'view_bookings') && canAccessPmsTab(user, 'bookings');
 
   const { data: setup } = useSetupStatus({ enabled: isLite });
   const roomsCount = setup?.rooms_count ?? 0;
@@ -1169,10 +1168,10 @@ const PMSModule = ({ user, tenant, onLogout }) => {
               canlı tuttuğu için tab geçişi yavaşlıyordu. */}
           {validTabKeys.has(activeTab) && <Suspense fallback={<div className="p-6 text-sm text-slate-500">Yükleniyor…</div>}>
           {activeTab === 'frontdesk' && (
-            <FrontdeskTab t={t} arrivals={arrivals} departures={departures} inhouse={inhouse} bookings={bookings} rooms={rooms} guests={guests} businessDate={businessDate} aiPrediction={aiPrediction} aiPatterns={aiPatterns} handleCheckIn={handleCheckIn} handleCheckOut={handleCheckOut} loadFolio={loadFolio} loadFrontDeskData={loadFrontDeskData} loadData={loadData} loading={fdLoading} error={fdError} tenant={tenant} setReservationDetailId={setReservationDetailId} />
+            <FrontdeskTab user={user} t={t} arrivals={arrivals} departures={departures} inhouse={inhouse} bookings={bookings} rooms={rooms} guests={guests} businessDate={businessDate} aiPrediction={aiPrediction} aiPatterns={aiPatterns} handleCheckIn={handleCheckIn} handleCheckOut={handleCheckOut} loadFolio={loadFolio} loadFrontDeskData={loadFrontDeskData} loadData={loadData} loading={fdLoading} error={fdError} tenant={tenant} setReservationDetailId={setReservationDetailId} />
           )}
           {activeTab === 'housekeeping' && (
-            <HousekeepingTab roomBlocks={roomBlocks} roomStatusBoard={roomStatusBoard} dueOutRooms={dueOutRooms} stayoverRooms={stayoverRooms} arrivalRooms={arrivalRooms} housekeepingTasks={housekeepingTasks} quickUpdateRoomStatus={quickUpdateRoomStatus} setOpenDialog={setOpenDialog} setSelectedRoom={setSelectedRoom} setNewBooking={setNewBooking} setMaintenanceForm={setMaintenanceForm} setMaintenanceDialogOpen={setMaintenanceDialogOpen} handleUpdateHKTask={handleUpdateHKTask} handleAssignHKTask={handleAssignHKTask} currentUserName={user?.name} currentUserId={user?.id} loadHousekeepingData={loadHousekeepingData} onBookingCardClick={async (bookingId) => {
+            <HousekeepingTab user={user} roomBlocks={roomBlocks} roomStatusBoard={roomStatusBoard} dueOutRooms={dueOutRooms} stayoverRooms={stayoverRooms} arrivalRooms={arrivalRooms} housekeepingTasks={housekeepingTasks} quickUpdateRoomStatus={quickUpdateRoomStatus} setOpenDialog={setOpenDialog} setSelectedRoom={setSelectedRoom} setNewBooking={setNewBooking} setMaintenanceForm={setMaintenanceForm} setMaintenanceDialogOpen={setMaintenanceDialogOpen} handleUpdateHKTask={handleUpdateHKTask} handleAssignHKTask={handleAssignHKTask} currentUserName={user?.name} currentUserId={user?.id} loadHousekeepingData={loadHousekeepingData} onBookingCardClick={async (bookingId) => {
               setReservationDetailId(bookingId);
             }} toast={toast} loading={hkLoading} />
           )}
@@ -1186,7 +1185,7 @@ const PMSModule = ({ user, tenant, onLogout }) => {
             <GuestsTab guests={guests} setOpenDialog={setOpenDialog} setSelectedGuest360={setSelectedGuest360} loadGuest360={loadGuest360} setNewBooking={setNewBooking} onGuestsChanged={loadData} t={t} />
           )}
           {activeTab === 'bookings' && (
-            <BookingsTab bookingStats={bookingStats} bookings={bookingListRows} businessDate={businessDate} historyLoading={bookingHistory.loading} historyError={bookingHistory.error} retryHistory={bookingHistory.refresh} groupedBookings={groupedBookings} guests={guests} rooms={rooms} companies={companies} handleCheckIn={handleCheckIn} handleCheckOut={handleCheckOut} loadBookingFolios={loadBookingFolios} loadGuest360={loadGuest360} setSelectedGuest360={setSelectedGuest360} setOpenDialog={setOpenDialog} setSelectedBooking={setSelectedBooking} setSelectedBookingDetail={setSelectedBookingDetail} setReservationDetailId={setReservationDetailId} toast={toast} isLite={isLite} roomsCount={roomsCount} activeTab={activeTab} />
+            <BookingsTab user={user} bookingStats={bookingStats} bookings={bookingListRows} businessDate={businessDate} historyLoading={bookingHistory.loading} historyError={bookingHistory.error} retryHistory={bookingHistory.refresh} groupedBookings={groupedBookings} guests={guests} rooms={rooms} companies={companies} handleCheckIn={handleCheckIn} handleCheckOut={handleCheckOut} loadBookingFolios={loadBookingFolios} loadGuest360={loadGuest360} setSelectedGuest360={setSelectedGuest360} setOpenDialog={setOpenDialog} setSelectedBooking={setSelectedBooking} setSelectedBookingDetail={setSelectedBookingDetail} setReservationDetailId={setReservationDetailId} toast={toast} isLite={isLite} roomsCount={roomsCount} activeTab={activeTab} />
           )}
           {activeTab === 'cashier' && <TabsContent value="cashier" className="space-y-4"><CashierTab user={user} /></TabsContent>}
           {activeTab === 'upsell' && <TabsContent value="upsell" className="space-y-4"><UpsellTab bookings={bookings} /></TabsContent>}
@@ -1195,7 +1194,7 @@ const PMSModule = ({ user, tenant, onLogout }) => {
           {activeTab === 'tasks' && <TabsContent value="tasks" className="space-y-4"><StaffTaskManager currentUser={user} /></TabsContent>}
           {activeTab === 'feedback' && <TabsContent value="feedback" className="space-y-4"><FeedbackSystem /></TabsContent>}
           {activeTab === 'allotment' && <TabsContent value="allotment" className="space-y-4"><AllotmentGrid rooms={rooms} /></TabsContent>}
-          {activeTab === 'pos' && <TabsContent value="pos" className="space-y-4"><POSTab businessDate={businessDate} /></TabsContent>}
+          {activeTab === 'pos' && <TabsContent value="pos" className="space-y-4"><POSTab businessDate={businessDate} user={user} /></TabsContent>}
           {activeTab === 'laundry' && <TabsContent value="laundry" className="space-y-4"><LaundryTab /></TabsContent>}
           {activeTab === 'concierge' && <TabsContent value="concierge" className="space-y-4"><ConciergeDesk /></TabsContent>}
           {activeTab === 'revenue' && <TabsContent value="revenue" className="space-y-4"><RevenueControls rooms={rooms} /></TabsContent>}
@@ -1208,7 +1207,7 @@ const PMSModule = ({ user, tenant, onLogout }) => {
         </Tabs>
 
         {/* Dialogs */}
-        <FolioDialog open={openDialog === 'folio'} onClose={() => setOpenDialog(null)} folio={folio} bookingId={selectedBooking} onFolioUpdated={() => loadFolio(selectedBooking)} />
+        <FolioDialog user={user} open={openDialog === 'folio'} onClose={() => setOpenDialog(null)} folio={folio} bookingId={selectedBooking} onFolioUpdated={() => loadFolio(selectedBooking)} />
         <RoomCreateDialog open={openDialog === 'room'} onClose={() => setOpenDialog(null)} onRoomCreated={loadData} />
         <RoomImageUploadDialog open={openDialog === 'room-images'} onClose={() => setOpenDialog(null)} selectedRoom={selectedRoom} setSelectedRoom={setSelectedRoom} onDataRefresh={loadData} />
         <BulkDeleteRoomsDialog open={openDialog === 'bulk-delete-rooms'} onClose={() => setOpenDialog(null)} selectedRooms={selectedRooms} rooms={rooms} onDeleted={() => { setSelectedRooms([]); setBulkRoomMode(false); loadData(); }} />

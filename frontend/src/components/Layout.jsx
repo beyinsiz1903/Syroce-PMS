@@ -44,6 +44,7 @@ import { NAV_GROUPS, NAV_GROUP_SECTIONS } from '@/config/navItems';
 import { UpgradeBanner } from '@/components/UpgradeBanner';
 import SimulationOverlay from '@/components/academy/SimulationOverlay';
 import {
+  canAccessPath,
   canAccessPmsTab,
 } from '@/utils/moduleAccess';
 import { persistExitedTenantContext } from '@/lib/adminTenantContext';
@@ -210,6 +211,7 @@ const Layout = ({ children, user, tenant, onLogout, currentModule, fullWidth = f
   const hotelDisplayName = presentationHotelName(tenant, user);
   const roleLabel = userRoleLabel(user?.role, t);
   const accessScopeLabel = userAccessScopeLabel(user?.role);
+  const canOpenModuleStore = canAccessPath(user, '/app/module-store');
   const navRef = useRef(null);
   const scope = experienceScope(user, tenant);
   const [navigationMode, setNavigationMode] = useState(() => readExperiencePreference(scope, 'navigationMode', 'hotel'));
@@ -506,8 +508,8 @@ const Layout = ({ children, user, tenant, onLogout, currentModule, fullWidth = f
 
 
             <div className="flex items-center gap-1 shrink-0 ml-2">
-              {renderApplicationsButton()}
-              {renderModuleStoreButton()}
+              {canAccessPath(user, '/app/applications') && renderApplicationsButton()}
+              {canOpenModuleStore && renderModuleStoreButton()}
               {standaloneItems.filter((item) => item.key === 'settings').map((item) => {
                 const Icon = ICON_BY_KEY[item.key] || Home;
                 const isActive = normalizedCurrentModule === normalizeKey(item.key) || isItemPathActive(item);
@@ -609,11 +611,11 @@ const Layout = ({ children, user, tenant, onLogout, currentModule, fullWidth = f
                 <div className="lg:hidden"><ThemeToggle /></div>
               </div>
 
-              <Button variant="ghost" size="sm" onClick={() => handleNavigate('/app/module-store', true)}
+              {canOpenModuleStore && <Button variant="ghost" size="sm" onClick={() => handleNavigate('/app/module-store', true)}
                 className={`mb-0.5 w-full justify-start py-2 ${location.pathname.includes('module-store') ? 'bg-blue-600 text-white hover:bg-blue-700' : 'hover:bg-gray-100 dark:text-gray-100'}`}
                 data-testid="mobile-nav-module-store">
                 <ShoppingCart className="mr-2 h-4 w-4" />{t('navKeys.module_store', 'Modül Pazarı')}
-              </Button>
+              </Button>}
 
               {[...standaloneItems.filter((item) => item.key === 'dashboard'), ...visibleNav.filter((item) => item.key === 'reservation_calendar')].map((item) => {
                 const Icon = ICON_BY_KEY[item.key] || Home;
@@ -734,7 +736,7 @@ const Layout = ({ children, user, tenant, onLogout, currentModule, fullWidth = f
         )}
       </header>
 
-      <PMSDateBadge inLayout />
+      <PMSDateBadge inLayout canReviewEndOfDay={canAccessPath(user, '/night-audit')} />
       <WakeUpAlarmMonitor tenant={tenant} />
 
       <div className="flex flex-1 min-w-0 flex-col">

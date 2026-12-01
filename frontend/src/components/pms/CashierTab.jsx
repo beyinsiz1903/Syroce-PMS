@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { formatCurrency } from '@/lib/currency';
+import { canAccessPath } from '@/utils/moduleAccess';
 import { CASHIER_TIME_ZONE_LABEL, cashierCalendarDay, formatCashierTime, formatCashierTimestamp } from '@/lib/cashierTime';
 import './CashierReportPrint.css';
 
@@ -57,7 +58,7 @@ const DenominationGrid = ({ counts, setCounts }) => (
   </div>
 );
 
-const CashierTab = () => {
+const CashierTab = ({ user }) => {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [shift, setShift] = useState(null);
@@ -541,9 +542,9 @@ const CashierTab = () => {
           <Button onClick={() => setShowPeriodReportDialog(true)} variant="outline" className="border-slate-300 text-slate-700 hover:bg-slate-50">
             <CalendarRange className="w-4 h-4 mr-2" /> {t('cm.components_pms_CashierTab.donem_raporu')}
           </Button>
-          <Button onClick={() => navigate('/folio-routing')} variant="outline" className="border-slate-300 text-slate-700 hover:bg-slate-50">
+          {canAccessPath(user, '/folio-routing') && <Button onClick={() => navigate('/folio-routing')} variant="outline" className="border-slate-300 text-slate-700 hover:bg-slate-50">
             <ArrowRightLeft className="w-4 h-4 mr-2" /> {t('pms.cashierActions.folioRules', 'Folyo Kuralları')}
-          </Button>
+          </Button>}
           <Button variant="outline" onClick={() => { loadShift(); loadHistory(); }}>
             <RefreshCw className="w-4 h-4 mr-2" /> {t('cm.components_pms_CashierTab.yenile')}
           </Button>
@@ -553,7 +554,7 @@ const CashierTab = () => {
       {longStayDue.length > 0 && <Card className="border-amber-300 bg-amber-50/50" data-testid="long-stay-due-card">
         <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
           <div className="flex items-center gap-3"><CalendarRange className="h-5 w-5 text-amber-700" /><div><p className="font-semibold text-amber-950">Dönemsel faturalama bekleyen {longStayDue.length} konaklama</p><p className="text-sm text-amber-800">Vadesi gelen açık dönemleri kapatıp yeni fatura dönemini başlatın.</p></div></div>
-          <Button variant="outline" onClick={() => navigate('/long-stay')}>Dönemleri incele</Button>
+          {canAccessPath(user, '/long-stay') && <Button variant="outline" onClick={() => navigate('/long-stay')}>Dönemleri incele</Button>}
         </CardContent>
       </Card>}
 

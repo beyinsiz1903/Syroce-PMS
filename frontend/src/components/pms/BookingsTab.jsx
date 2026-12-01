@@ -8,9 +8,11 @@ import VirtualizedBookingList from '@/components/VirtualizedBookingList';
 import LiteSetupBanner from '@/components/LiteSetupBanner';
 import { useNavigate } from 'react-router-dom';
 import { sortBookingsByStay } from '@/lib/bookingStaySort';
+import { canAccessPmsTab, hasEffectivePermission } from '@/utils/moduleAccess';
 import CurrencySummary from './CurrencySummary';
 
 const BookingsTab = ({
+  user,
   bookingStats,
   bookings,
   businessDate,
@@ -27,6 +29,7 @@ const BookingsTab = ({
 }) => {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const canCreateBooking = hasEffectivePermission(user, 'create_booking');
   const [listFilter, setListFilter] = useState('all');
   const [stayOrder, setStayOrder] = useState('nearest');
   const tc = (k) => t(`pmsComponents.bookings.${k}`);
@@ -44,7 +47,7 @@ const BookingsTab = ({
         <p>{historyError}</p>
         <Button size="sm" variant="outline" onClick={retryHistory} disabled={historyLoading} className="mt-2">Tam listeyi yeniden yükle</Button>
       </div>}
-      {isLite && roomsCount === 0 && activeTab === 'bookings' && (
+      {isLite && roomsCount === 0 && activeTab === 'bookings' && canAccessPmsTab(user, 'rooms') && (
         <LiteSetupBanner
           title={tc('addRoomsFirst')}
           desc={tc('addRoomsDesc')}
@@ -54,7 +57,7 @@ const BookingsTab = ({
       )}
       <div className="flex flex-wrap justify-between items-center gap-3">
         <h2 className="text-2xl font-semibold">{tc('title')} ({bookingStats?.total ?? 0})</h2>
-        <div className="flex gap-2">
+        {canCreateBooking && <div className="flex gap-2">
           <Button variant="outline" onClick={() => setOpenDialog('findroom')}>
             <Home className="w-4 h-4 mr-2" />
             {tc('findRoom')}
@@ -63,7 +66,7 @@ const BookingsTab = ({
             <Plus className="w-4 h-4 mr-2" />
             {tc('newBooking')}
           </Button>
-        </div>
+        </div>}
       </div>
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5 [&>*]:min-w-0">

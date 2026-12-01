@@ -19,12 +19,18 @@ describe('POSOperations', () => {
   });
 
   it('shows live checks, kitchen SLA and cashier reconciliation', async () => {
-    render(<POSOperations outletId="outlet-1" />);
+    render(<POSOperations user={{ role: 'front_desk', effective_permissions: ['post_charge'] }} outletId="outlet-1" />);
     await waitFor(() => expect(screen.getByText('ORD-1')).toBeInTheDocument());
     expect(screen.getByText('Canlı Operasyon ve Kasa')).toBeInTheDocument();
     expect(screen.getByText('20 dk üzeri')).toBeInTheDocument();
     expect(screen.getByText('Net tahsilat')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'İndirim/servis' })).not.toBeInTheDocument();
     expect(axios.get).toHaveBeenCalledWith('/pos/v2/operations/summary', { params: { outlet_id: 'outlet-1' } });
+  });
+
+  it('offers check adjustments to a supervisor with the posting permission', async () => {
+    render(<POSOperations user={{ role: 'supervisor', effective_permissions: ['post_charge'] }} outletId="outlet-1" />);
+    expect(await screen.findByRole('button', { name: 'İndirim/servis' })).toBeInTheDocument();
   });
 
   it('never describes a license failure as an empty restaurant', async () => {

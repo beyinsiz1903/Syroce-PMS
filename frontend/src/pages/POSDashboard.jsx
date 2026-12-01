@@ -22,6 +22,7 @@ import { PageHeader } from '@/components/ui/page-header';
 import { useEntitlements } from '@/context/EntitlementContext';
 import { useBusinessDate } from '@/hooks/useBusinessDate';
 import { formatCurrency, cachedTenantCurrency } from '@/lib/currency';
+import { canAccessPath, hasSuperAdminRole } from '@/utils/moduleAccess';
 
 /* ── stat card ── */
 function StatCard({ icon: Icon, label, value, sub, color = 'amber', loading, testId }) {
@@ -61,7 +62,7 @@ function QuickBtn({ icon: Icon, label, onClick, testId, accent = false }) {
 }
 
 /* ── main ── */
-const POSDashboard = () => {
+const POSDashboard = ({ user }) => {
   const { t } = useTranslation();
   const navigate = useNavigate();
 
@@ -140,6 +141,17 @@ const POSDashboard = () => {
   }, [loadOutlets, loadStats]);
 
   const currentOutletId = selectedOutletId === 'all' ? null : selectedOutletId;
+  const shortcuts = [
+    { path: '/pos/terminal', icon: Tablet, label: 'Garson Terminali', testId: 'nav-waiter-terminal', accent: true },
+    { path: '/kitchen-display', icon: Monitor, label: t('fnb.kitchenDisplay', 'Mutfak Ekranı'), testId: 'nav-kitchen-display', available: hasFeature('pos_fnb', 'kds') },
+    { path: '/staff/room-service', icon: Coffee, label: t('staffRoomService.title', 'Oda Servisi Siparişleri'), testId: 'nav-staff-room-service' },
+  ].filter(({ path, available }) => available !== false && canAccessPath(user, path));
+  const managementShortcuts = [
+    { path: '/fnb-complete', icon: UtensilsCrossed, label: t('posDashboard.fnbSuite', 'Yiyecek ve İçecek Merkezi'), testId: 'nav-fnb-complete' },
+    { path: '/pos-extensions', icon: SlidersHorizontal, label: 'Kampanya ve Kasa', testId: 'nav-pos-extensions' },
+    { path: '/admin/features', icon: Sparkles, label: t('posDashboard.allFeatures', 'Modül Ayarları'), available: hasSuperAdminRole(user) },
+    { path: '/app/dashboard', icon: ArrowLeft, label: t('nav.dashboard', 'Kontrol Paneli') },
+  ].filter(({ path, available }) => available !== false && canAccessPath(user, path));
 
   /* ── render ── */
   return (
@@ -151,22 +163,15 @@ const POSDashboard = () => {
         className="mb-0"
       />
       <div className="relative flex flex-wrap items-center gap-2">
-        <QuickBtn accent icon={Tablet} label="Garson Terminali" onClick={() => navigate('/pos/terminal')} testId="nav-waiter-terminal" />
-        {hasFeature('pos_fnb', 'kds') && (
-          <QuickBtn icon={Monitor} label={t('fnb.kitchenDisplay', 'Mutfak Ekranı')} onClick={() => navigate('/kitchen-display')} testId="nav-kitchen-display" />
-        )}
-        <QuickBtn icon={Coffee} label={t('staffRoomService.title', 'Oda Servisi Siparişleri')} onClick={() => navigate('/staff/room-service')} testId="nav-staff-room-service" />
-        <details className="sm:relative">
+        {shortcuts.map(({ path, ...props }) => <QuickBtn key={path} {...props} onClick={() => navigate(path)} />)}
+        {managementShortcuts.length > 0 && <details className="sm:relative">
           <summary className="inline-flex h-9 cursor-pointer items-center rounded-md border border-input bg-background px-3 text-sm font-medium hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
             {t("experience.posManagement", "Yönetim ve ayarlar")}
           </summary>
           <div className="absolute left-0 z-20 mt-2 flex w-60 max-w-full flex-col gap-2 rounded-xl border bg-popover p-2 shadow-lg sm:left-auto sm:right-0">
-            <QuickBtn icon={UtensilsCrossed} label={t('posDashboard.fnbSuite', 'Yiyecek ve İçecek Merkezi')} onClick={() => navigate('/fnb-complete')} testId="nav-fnb-complete" />
-            <QuickBtn icon={SlidersHorizontal} label="Kampanya ve Kasa" onClick={() => navigate('/pos-extensions')} testId="nav-pos-extensions" />
-            <QuickBtn icon={Sparkles} label={t('posDashboard.allFeatures', 'Modül Ayarları')} onClick={() => navigate('/admin/features')} />
-            <QuickBtn icon={ArrowLeft} label={t('nav.dashboard', 'Kontrol Paneli')} onClick={() => navigate('/app/dashboard')} />
+            {managementShortcuts.map(({ path, ...props }) => <QuickBtn key={path} {...props} onClick={() => navigate(path)} />)}
           </div>
-        </details>
+        </details>}
       </div>
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
@@ -263,7 +268,7 @@ const POSDashboard = () => {
           </TabsContent>
 
           <TabsContent value="operations">
-            <POSOperations outletId={currentOutletId} />
+            <POSOperations user={user} outletId={currentOutletId} />
           </TabsContent>
 
           <TabsContent value="menu">

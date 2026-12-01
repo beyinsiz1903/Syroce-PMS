@@ -16,6 +16,7 @@ const NotificationContext = createContext({
   internalMessages: [],
   internalUnreadCount: 0,
   guestRequestsUnreadCount: 0,
+  canViewGuestRequests: false,
   totalUnreadCount: 0,
   unreadCount: 0,
   loading: false,
@@ -57,6 +58,7 @@ export const NotificationProvider = ({ children }) => {
   const [internalMessages, setInternalMessages] = useState([]);
   const [internalUnreadCount, setInternalUnreadCount] = useState(0);
   const [guestRequestsUnreadCount, setGuestRequestsUnreadCount] = useState(0);
+  const [guestRequestsAccessUser, setGuestRequestsAccessUser] = useState(null);
   const [permission, setPermission] = useState(() =>
     isClient && 'Notification' in window ? Notification.permission : 'default'
   );
@@ -250,9 +252,11 @@ export const NotificationProvider = ({ children }) => {
       // non-throwing capability endpoint before fetching protected threads.
       const access = await axios.get('/messaging/guest-requests/access');
       if (!access.data?.can_view) {
+        setGuestRequestsAccessUser(previous => previous === authUser ? null : previous);
         setGuestRequestsUnreadCount(0);
         return 0;
       }
+      setGuestRequestsAccessUser(authUser);
       const res = await axios.get('/messaging/guest-requests/threads', {
         params: { limit: 1 },
       });
@@ -261,7 +265,10 @@ export const NotificationProvider = ({ children }) => {
       return count;
     } catch (err) {
       // 403 is expected for roles that are not allowed to view guest requests.
-      if (err?.response?.status === 403) setGuestRequestsUnreadCount(0);
+      if (err?.response?.status === 403) {
+        setGuestRequestsAccessUser(previous => previous === authUser ? null : previous);
+        setGuestRequestsUnreadCount(0);
+      }
       return 0;
     }
   }, [authUser]);
@@ -357,6 +364,7 @@ export const NotificationProvider = ({ children }) => {
   }, []);
 
   const swPushUnread = notifications.filter((n) => !n.read).length;
+  const canViewGuestRequests = !!authUser && guestRequestsAccessUser === authUser;
 
   const value = useMemo(
     () => ({
@@ -364,6 +372,7 @@ export const NotificationProvider = ({ children }) => {
       internalMessages,
       internalUnreadCount,
       guestRequestsUnreadCount,
+      canViewGuestRequests,
       unreadCount: swPushUnread,
       totalUnreadCount: swPushUnread + internalUnreadCount + guestRequestsUnreadCount,
       loading,
@@ -383,6 +392,7 @@ export const NotificationProvider = ({ children }) => {
       internalMessages,
       internalUnreadCount,
       guestRequestsUnreadCount,
+      canViewGuestRequests,
       swPushUnread,
       loading,
       markRead,

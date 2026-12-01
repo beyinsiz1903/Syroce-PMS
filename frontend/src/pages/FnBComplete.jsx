@@ -9,6 +9,8 @@ import {
 import FnBOutletDashboard       from '@/components/FnBOutletDashboard';
 import RecipeCostingManager     from '@/components/RecipeCostingManager';
 import IngredientInventoryPanel from '@/components/IngredientInventoryPanel';
+import { useEntitlements } from '@/context/EntitlementContext';
+import { canAccessPath } from '@/utils/moduleAccess';
 
 /* ─── nav tab config ─────────────────────────────────────────────── */
 const TABS = [
@@ -46,9 +48,14 @@ function LinkCard({ icon: Icon, title, description, buttonLabel, onClick, color 
 }
 
 /* ─── main ── */
-const FnBComplete = () => {
+const FnBComplete = ({ user }) => {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const { hasFeature } = useEntitlements();
+  const canOpenBeo = canAccessPath(user, '/fnb/beo-generator');
+  const canOpenKitchen = hasFeature('pos_fnb', 'kds') && canAccessPath(user, '/kitchen-display');
+  const visibleTabs = TABS.filter(({ value }) =>
+    (value !== 'beo' || canOpenBeo) && (value !== 'kitchen' || canOpenKitchen));
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -68,7 +75,7 @@ const FnBComplete = () => {
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          {canAccessPath(user, '/pos') && <div className="flex items-center gap-2">
             <button
               onClick={() => navigate('/pos')}
               className="flex items-center gap-2 px-4 py-2 rounded-xl bg-gray-900 text-white text-sm font-semibold hover:bg-gray-800 transition-colors"
@@ -76,7 +83,7 @@ const FnBComplete = () => {
               <ArrowLeft className="w-4 h-4" />
               {t('fnb.backToPos', 'POS Paneli')}
             </button>
-          </div>
+          </div>}
         </div>
       </div>
 
@@ -85,7 +92,7 @@ const FnBComplete = () => {
         <Tabs defaultValue="outlet-sales" className="w-full">
           {/* Tab bar */}
           <TabsList className="inline-flex h-10 items-center rounded-xl bg-white border border-gray-200 shadow-sm p-1 gap-0.5 mb-6 overflow-x-auto max-w-full">
-            {TABS.map(({ value, icon: Icon, labelKey, label }) => (
+            {visibleTabs.map(({ value, icon: Icon, labelKey, label }) => (
               <TabsTrigger
                 key={value}
                 value={value}
@@ -110,7 +117,7 @@ const FnBComplete = () => {
           </TabsContent>
 
           {/* BEO */}
-          <TabsContent value="beo">
+          {canOpenBeo && <TabsContent value="beo">
             <div className="max-w-lg mx-auto mt-8">
               <LinkCard
                 icon={FileText}
@@ -121,10 +128,10 @@ const FnBComplete = () => {
                 color="amber"
               />
             </div>
-          </TabsContent>
+          </TabsContent>}
 
           {/* Kitchen Display */}
-          <TabsContent value="kitchen">
+          {canOpenKitchen && <TabsContent value="kitchen">
             <div className="max-w-lg mx-auto mt-8">
               <LinkCard
                 icon={Monitor}
@@ -135,7 +142,7 @@ const FnBComplete = () => {
                 color="slate"
               />
             </div>
-          </TabsContent>
+          </TabsContent>}
 
           {/* Inventory */}
           <TabsContent value="inventory">

@@ -17,13 +17,21 @@ import { Bed, ArrowLeft, Smartphone, ClipboardList, Wrench, BedDouble, Sparkles,
 import { Skeleton } from '../components/ui/skeleton';
 import { useTranslation } from 'react-i18next';
 import { useEntitlements } from '@/context/EntitlementContext';
+import { canAccessPath } from '@/utils/moduleAccess';
 
 const HousekeepingDashboard = ({ user, tenant, onLogout }) => {
   const { t } = useTranslation();
-  const { entitlements } = useEntitlements();
+  const { entitlements, hasModule } = useEntitlements();
   const hasAdvancedReporting = entitlements?.housekeeping?.features?.includes('advanced_reporting');
   const hasQualityControl = entitlements?.housekeeping?.features?.includes('quality_control');
   const hasMobileApp = entitlements?.housekeeping?.features?.includes('mobile_app');
+  const shortcuts = [
+    { path: '/housekeeping-status', testId: 'hk-quick-room-status', icon: ClipboardList, color: 'text-blue-600', label: t('hkDashboard.roomStatus') },
+    { path: '/maintenance/work-orders', testId: 'hk-quick-maintenance', icon: Wrench, color: 'text-amber-600', label: t('hkDashboard.taskList') },
+    ...(hasMobileApp && hasModule('mobile_housekeeping') ? [
+      { path: '/mobile/housekeeping', testId: 'hk-quick-mobile', icon: Smartphone, color: 'text-indigo-600', label: t('hkDashboard.mobileApp') },
+    ] : []),
+  ].filter(({ path }) => canAccessPath(user, path));
 
   const navigate = useNavigate();
   const [roomStatus, setRoomStatus] = useState(null);
@@ -111,44 +119,22 @@ const HousekeepingDashboard = ({ user, tenant, onLogout }) => {
         </Suspense>
 
         {/* Quick Actions — gerçek hedeflere yönlendiriyor */}
-        <Card>
+        {shortcuts.length > 0 && <Card>
           <CardHeader>
             <CardTitle>{t('hkDashboard.quickActions')}</CardTitle>
           </CardHeader>
           <CardContent>
             <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-              <Button
-                variant="outline"
-                className="h-20 flex flex-col items-center justify-center gap-1"
-                onClick={() => navigate('/housekeeping-status')}
-                data-testid="hk-quick-room-status"
-              >
-                <ClipboardList className="w-5 h-5 text-blue-600" />
-                <span className="text-sm">{t('hkDashboard.roomStatus')}</span>
-              </Button>
-              <Button
-                variant="outline"
-                className="h-20 flex flex-col items-center justify-center gap-1"
-                onClick={() => navigate('/maintenance/work-orders')}
-                data-testid="hk-quick-maintenance"
-              >
-                <Wrench className="w-5 h-5 text-amber-600" />
-                <span className="text-sm">{t('hkDashboard.taskList')}</span>
-              </Button>
-              <Button
-                variant="outline"
-                className="h-20 flex flex-col items-center justify-center gap-1"
-                onClick={() => navigate('/mobile/housekeeping')}
-                data-testid="hk-quick-mobile"
-                disabled={!hasMobileApp}
-                title={!hasMobileApp ? "Housekeeping Pro paketi gerektirir" : ""}
-              >
-                <Smartphone className="w-5 h-5 text-indigo-600" />
-                <span className="text-sm">{t('hkDashboard.mobileApp')}</span>
-              </Button>
+              {shortcuts.map(({ path, testId, icon: Icon, color, label }) => (
+                <Button key={path} variant="outline" className="h-20 flex flex-col items-center justify-center gap-1"
+                  onClick={() => navigate(path)} data-testid={testId}>
+                  <Icon className={`w-5 h-5 ${color}`} />
+                  <span className="text-sm">{label}</span>
+                </Button>
+              ))}
             </div>
           </CardContent>
-        </Card>
+        </Card>}
       </div>
     </>
   );

@@ -28,7 +28,7 @@ describe('DashboardLite quick actions', () => {
   it('uses client-side navigation instead of a full page reload', () => {
     render(
       <MemoryRouter initialEntries={['/app/dashboard']}>
-        <Dashboard user={{ name: 'Test', tenant_id: 'tenant-1' }} tenant={{ id: 'tenant-1', subscription_plan: 'pms_lite' }} />
+        <Dashboard user={{ name: 'Test', tenant_id: 'tenant-1', role: 'admin' }} tenant={{ id: 'tenant-1', subscription_plan: 'pms_lite' }} />
         <LocationProbe />
       </MemoryRouter>
     );
@@ -36,5 +36,16 @@ describe('DashboardLite quick actions', () => {
     fireEvent.click(screen.getByRole('button', { name: 'dashboard.openCalendar' }));
 
     expect(screen.getByTestId('location')).toHaveTextContent('/app/reservation-calendar');
+  });
+
+  it('omits the reservation section for a user with only POS access', () => {
+    render(
+      <MemoryRouter initialEntries={['/app/dashboard']}>
+        <Dashboard user={{ name: 'POS', tenant_id: 'tenant-1', role: 'front_desk', module_scopes: ['pos'] }} tenant={{ id: 'tenant-1', subscription_plan: 'pms_lite' }} />
+      </MemoryRouter>,
+    );
+
+    expect(screen.queryByText('dashboard.quickActions')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'dashboard.openCalendar' })).not.toBeInTheDocument();
   });
 });

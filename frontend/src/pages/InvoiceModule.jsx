@@ -6,6 +6,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { useCurrency } from '@/context/CurrencyContext';
 import { formatCurrency } from '@/lib/currency';
+import { canAccessPath } from '@/utils/moduleAccess';
 import {
   expenseCategoryLabel,
   invoiceTypeLabel,
@@ -322,9 +323,9 @@ const InvoiceModule = ({ user, tenant, onLogout }) => {
             <h1 className="text-2xl font-semibold mb-2" >{t('invoice.title')}</h1>
             <p className="text-gray-600">{t('invoice.subtitle')}</p>
           </div>
-          <Button variant="outline" onClick={() => navigate('/app/general-ledger?tab=integrations')}>
+          {canAccessPath(user, '/app/general-ledger?tab=integrations') && <Button variant="outline" onClick={() => navigate('/app/general-ledger?tab=integrations')}>
             Muhasebe entegrasyon ayarları
-          </Button>
+          </Button>}
         </div>
 
         {dashboard && (

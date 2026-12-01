@@ -13,13 +13,17 @@ import {
 } from 'lucide-react';
 import { cachedTenantCurrency, formatCurrency } from '@/lib/currency';
 import { HOTEL_EVENT_TIME_ZONE_LABEL, formatHotelEventTimestamp, hotelEventDay } from '@/lib/hotelEventTime';
+import { useOptionalEntitlements } from '@/context/EntitlementContext';
+import { canAccessPath } from '@/utils/moduleAccess';
 
 const todayIso = () => hotelEventDay();
 const posMoney = (value, code) => /^[A-Z]{3}$/.test(code || '') ? formatCurrency(value, code, { decimals: 2 }) : `${Number(value).toLocaleString('tr-TR')} (para birimi bilinmiyor)`;
 
-const POSTab = ({ businessDate }) => {
+const POSTab = ({ businessDate, user }) => {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
+  const entitlements = useOptionalEntitlements();
+  const canOpenKitchen = entitlements?.hasFeature('pos_fnb', 'kds') && canAccessPath(user, '/kitchen-display');
   const tc = useCallback((k) => t(`pmsComponents.pos.${k}`), [t]);
   const currency = cachedTenantCurrency();
   const money = (value, code = currency) => posMoney(value, code);
@@ -105,15 +109,15 @@ const POSTab = ({ businessDate }) => {
           <p className="text-sm text-gray-600">{tc('subtitle')}</p>
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" onClick={() => navigate('/kitchen-display')} data-testid="btn-pos-kitchen">
+          {canOpenKitchen && <Button variant="outline" size="sm" onClick={() => navigate('/kitchen-display')} data-testid="btn-pos-kitchen">
             <Monitor className="w-4 h-4 mr-1.5" /> {tc('kitchenDisplay')}
-          </Button>
-          <Button variant="outline" size="sm" onClick={() => navigate('/fnb-complete')} data-testid="btn-pos-fnb">
+          </Button>}
+          {canAccessPath(user, '/fnb-complete') && <Button variant="outline" size="sm" onClick={() => navigate('/fnb-complete')} data-testid="btn-pos-fnb">
             <ExternalLink className="w-4 h-4 mr-1.5" /> {tc('openFnB')}
-          </Button>
-          <Button size="sm" onClick={() => navigate('/pos/terminal')} data-testid="btn-pos-new-order">
+          </Button>}
+          {canAccessPath(user, '/pos/terminal') && <Button size="sm" onClick={() => navigate('/pos/terminal')} data-testid="btn-pos-new-order">
             <Plus className="w-4 h-4 mr-1.5" /> {tc('newOrder')}
-          </Button>
+          </Button>}
           <Button variant="outline" size="sm" onClick={loadData} disabled={loading}>
             <RefreshCw className={`w-4 h-4 mr-1.5 ${loading ? 'animate-spin' : ''}`} />
             {tc('refresh')}
@@ -149,7 +153,7 @@ const POSTab = ({ businessDate }) => {
           label={tc('activeOrders')}
           value={activeCount}
           sub={delayedCount > 0 ? tc('delayedCount').replace('{n}', delayedCount) : tc('inProgress')}
-          onClick={() => navigate('/kitchen-display')}
+          onClick={canOpenKitchen ? () => navigate('/kitchen-display') : undefined}
         />
       </div>
 
@@ -158,9 +162,9 @@ const POSTab = ({ businessDate }) => {
           <CardContent className="p-3 flex items-center gap-2 text-sm text-rose-700">
             <AlertCircle className="w-4 h-4" />
             <span>{tc('delayedWarning').replace('{n}', delayedCount)}</span>
-            <Button variant="link" size="sm" className="ml-auto text-rose-700" onClick={() => navigate('/kitchen-display')}>
+            {canOpenKitchen && <Button variant="link" size="sm" className="ml-auto text-rose-700" onClick={() => navigate('/kitchen-display')}>
               {tc('viewKitchen')}
-            </Button>
+            </Button>}
           </CardContent>
         </Card>
       )}

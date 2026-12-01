@@ -54,6 +54,8 @@ const TestComponent = ({ moduleKey }) => {
   return <div data-testid="hasModule">{String(hasModule(moduleKey))}</div>;
 };
 
+const posUser = { role: 'front_desk', module_scopes: ['pos'] };
+
 describe('Frontend Behavior Tests', () => {
 
   it('Layout: legacy modules={}, entitlements={pos_fnb: basic} -> POS görünür, KDS görünmez', async () => {
@@ -95,7 +97,7 @@ describe('Frontend Behavior Tests', () => {
     render(
       <MemoryRouter>
         <EntitlementProvider currentTenantId="tenant-1" isSuperAdmin={false}>
-          <POSDashboard />
+          <POSDashboard user={posUser} />
         </EntitlementProvider>
       </MemoryRouter>
     );
@@ -147,7 +149,7 @@ describe('Frontend Behavior Tests', () => {
     const { unmount } = render(
       <MemoryRouter>
         <EntitlementProvider currentTenantId="tenant-1" isSuperAdmin={false}>
-          <POSDashboard />
+          <POSDashboard user={posUser} />
         </EntitlementProvider>
       </MemoryRouter>
     );
@@ -173,13 +175,47 @@ describe('Frontend Behavior Tests', () => {
     render(
       <MemoryRouter>
         <EntitlementProvider currentTenantId="tenant-1" isSuperAdmin={false}>
-          <POSDashboard />
+          <POSDashboard user={posUser} />
         </EntitlementProvider>
       </MemoryRouter>
     );
 
     await act(async () => { await new Promise(r => setTimeout(r, 0)); });
     expect(screen.queryByText('Mutfak Ekranı')).not.toBeNull();
+    expect(screen.getByTestId('nav-waiter-terminal')).toBeInTheDocument();
+    expect(screen.getByTestId('nav-pos-extensions')).toBeInTheDocument();
+    expect(screen.queryByText('Modül Ayarları')).not.toBeInTheDocument();
+  });
+
+  it('keeps the platform feature settings shortcut for a super administrator', async () => {
+    axios.get.mockResolvedValue({ data: [] });
+    render(
+      <MemoryRouter>
+        <EntitlementProvider currentTenantId="tenant-1" isSuperAdmin>
+          <POSDashboard user={{ role: 'super_admin' }} />
+        </EntitlementProvider>
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => expect(screen.getByText('Modül Ayarları')).toBeInTheDocument());
+  });
+
+  it.each([
+    { user: posUser, visible: false },
+    { user: { role: 'admin' }, visible: true },
+  ])('matches the header application shortcuts to route access', async ({ user, visible }) => {
+    axios.get.mockResolvedValue({ data: [] });
+    render(
+      <MemoryRouter>
+        <EntitlementProvider currentTenantId="tenant-1" isSuperAdmin={false}>
+          <Layout user={user} tenant={{ id: 'tenant-1' }}><div>İçerik</div></Layout>
+        </EntitlementProvider>
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => expect(screen.getByText('İçerik')).toBeInTheDocument());
+    expect(Boolean(screen.queryByTestId('nav-applications-button'))).toBe(visible);
+    expect(Boolean(screen.queryByTestId('nav-module-store-shortcut'))).toBe(visible);
   });
 
   it('ProtectedRoute: basic + KDS URL -> setup guidance', async () => {
@@ -741,7 +777,7 @@ describe('Frontend Behavior Tests', () => {
           if (url === '/subscription/current') {
               return Promise.resolve({
                   data: {
-                      modules: { housekeeping: true },
+                      modules: { housekeeping: true, mobile_housekeeping: true },
                       entitlements: {
                           housekeeping: {
                               features: ['advanced_reporting', 'quality_control', 'mobile_app']
@@ -759,7 +795,7 @@ describe('Frontend Behavior Tests', () => {
       render(
           <MemoryRouter>
               <EntitlementProvider currentTenantId="t1" isSuperAdmin={false}>
-                  <HousekeepingDashboard />
+                  <HousekeepingDashboard user={{ role: 'housekeeping', effective_permissions: ['view_hk_board'] }} />
               </EntitlementProvider>
           </MemoryRouter>
       );
@@ -773,6 +809,8 @@ describe('Frontend Behavior Tests', () => {
       // Test mobile button is enabled
       const mobileBtn = screen.getByTestId("hk-quick-mobile");
       expect(mobileBtn).not.toBeDisabled();
+      expect(screen.getByTestId('hk-quick-room-status')).toBeInTheDocument();
+      expect(screen.queryByTestId('hk-quick-maintenance')).not.toBeInTheDocument();
   });
 
   it('hides HousekeepingDashboard features for BASIC users', async () => {
@@ -798,7 +836,7 @@ describe('Frontend Behavior Tests', () => {
       render(
           <MemoryRouter>
               <EntitlementProvider currentTenantId="t1" isSuperAdmin={false}>
-                  <HousekeepingDashboard />
+                  <HousekeepingDashboard user={{ role: 'housekeeping', effective_permissions: ['view_hk_board'] }} />
               </EntitlementProvider>
           </MemoryRouter>
       );
@@ -809,9 +847,7 @@ describe('Frontend Behavior Tests', () => {
 
       // Assert Pro features are hidden
       expect(screen.queryByText("hkDashboard.detailedReports")).not.toBeInTheDocument();
-      // Test mobile button is disabled
-      const mobileBtn = screen.getByTestId("hk-quick-mobile");
-      expect(mobileBtn).toBeDisabled();
+      expect(screen.queryByTestId('hk-quick-mobile')).not.toBeInTheDocument();
   });
 
   it('SpaWellness: enforces Basic limits and hides Pro features', async () => {
