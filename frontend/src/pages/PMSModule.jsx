@@ -242,11 +242,19 @@ const PMSModule = ({ user, tenant, onLogout }) => {
   }, [isLite, isPmsSubTabEnabled, user]);
 
   const validTabKeys = useMemo(() => new Set(visibleTabs.map((t) => t.key)), [visibleTabs]);
+  const canCreatePmsBooking = validTabKeys.has('bookings') && canCreateBooking;
+  const canCreatePmsGuest = validTabKeys.has('guests') && canCreateBooking;
+  const canCreatePmsRoom = validTabKeys.has('rooms') && hasEffectivePermission(user, 'manage_rooms');
+  const hasFrontDeskWorkspace = validTabKeys.has('frontdesk');
 
   const [activeTab, setActiveTab] = useState(() => {
     const requested = new URLSearchParams(window.location.search).get('tab') || window.location.hash.replace('#', '');
     return validTabKeys.has(requested) ? requested : visibleTabs[0]?.key || '';
   });
+  const currentTab = visibleTabs.find(tab => tab.key === activeTab);
+  const workspaceTitle = !hasFrontDeskWorkspace && currentTab
+    ? t(currentTab.labelKey, currentTab.labelText)
+    : t('pms.title');
 
   // Active-only mount (perf fix): önceki sticky-lazy `visitedTabs` modeli
   // bir sekme bir kez ziyaret edildiğinde MOUNT halinde tutuyordu. Global
@@ -1096,8 +1104,8 @@ const PMSModule = ({ user, tenant, onLogout }) => {
         </div>}
         <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-start">
           <div>
-            <h1 className="text-2xl font-bold mb-2">{t('pms.title')}</h1>
-            <p className="text-gray-600">{t('pms.subtitle')}</p>
+            <h1 className="text-2xl font-bold mb-2">{workspaceTitle}</h1>
+            {hasFrontDeskWorkspace && <p className="text-gray-600">{t('pms.subtitle')}</p>}
           </div>
           <div className="w-full lg:w-96 lg:shrink-0">
             <GlobalSearch user={user} onSelectResult={handleSearchResult} />
@@ -1114,10 +1122,10 @@ const PMSModule = ({ user, tenant, onLogout }) => {
                     {t('pms.quickActionsTitle', 'Hızlı İşlemler')}
                   </div>
                   <div className="flex flex-wrap items-center gap-2" data-testid="pms-quick-actions">
-                    {validTabKeys.has('bookings') && canCreateBooking && <Button size="sm" className="justify-start" onClick={() => setOpenDialog('booking')}>
+                    {canCreatePmsBooking && <Button size="sm" className="justify-start" onClick={() => setOpenDialog('booking')}>
                       <Plus className="w-4 h-4 mr-2.5 text-slate-500" />{t('pms.newBooking', 'Yeni Rezervasyon')}
                     </Button>}
-                    {validTabKeys.has('guests') && canCreateBooking && <Button size="sm" variant="outline" className="justify-start bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700" onClick={() => setOpenDialog('guest')}>
+                    {canCreatePmsGuest && <Button size="sm" variant="outline" className="justify-start bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700" onClick={() => setOpenDialog('guest')}>
                       <UserPlus className="w-4 h-4 mr-2.5 text-slate-500" />{t('pms.newGuest', 'Yeni Misafir')}
                     </Button>}
                     {validTabKeys.has('reports') && <Button size="sm" variant="outline" className="justify-start bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700" onClick={async () => {
@@ -1331,10 +1339,10 @@ const PMSModule = ({ user, tenant, onLogout }) => {
 
         <FloatingActionButton
           actions={[
-            { label: t('pms.newBooking', 'Yeni Rezervasyon'), icon: Calendar, onClick: () => setOpenDialog('booking') },
-            { label: t('pms.newGuest', 'Yeni Misafir'), icon: UserPlus, onClick: () => setOpenDialog('guest') },
-            { label: t('pms.newRoom', 'Yeni Oda'), icon: BedDouble, onClick: () => setOpenDialog('room') },
-          ]}
+            canCreatePmsBooking && { label: t('pms.newBooking', 'Yeni Rezervasyon'), icon: Calendar, onClick: () => setOpenDialog('booking') },
+            canCreatePmsGuest && { label: t('pms.newGuest', 'Yeni Misafir'), icon: UserPlus, onClick: () => setOpenDialog('guest') },
+            canCreatePmsRoom && { label: t('pms.newRoom', 'Yeni Oda'), icon: BedDouble, onClick: () => setOpenDialog('room') },
+          ].filter(Boolean)}
         />
       </div>
     </Layout>

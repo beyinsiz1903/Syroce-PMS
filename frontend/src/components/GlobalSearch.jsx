@@ -23,6 +23,10 @@ const GlobalSearch = ({ onSelectResult, user }) => {
   const [results, setResults] = useState({ guests: [], bookings: [], rooms: [] });
   const [isOpen, setIsOpen] = useState(false);
   const [loading, setLoading] = useState(false);
+  const canSearchGuests = canAccessPmsTab(user, 'guests');
+  const canSearchBookings = canAccessPmsTab(user, 'bookings');
+  const canSearchRooms = canAccessPmsTab(user, 'rooms');
+  const hasRecordSearch = canSearchGuests || canSearchBookings || canSearchRooms;
 
   const searchablePages = useMemo(
     () =>
@@ -67,9 +71,9 @@ const GlobalSearch = ({ onSelectResult, user }) => {
       setLoading(true);
       try {
         const [guestsRes, bookingsRes, roomsRes] = await Promise.all([
-          canAccessPmsTab(user, 'guests') ? axios.get(`/pms/guests/search?q=${encodeURIComponent(query)}&limit=3`).catch(() => ({ data: [] })) : { data: [] },
-          canAccessPmsTab(user, 'bookings') ? axios.get(`/pms/bookings?search=${encodeURIComponent(query)}&limit=3`).catch(() => ({ data: [] })) : { data: [] },
-          canAccessPmsTab(user, 'rooms') ? axios.get(`/pms/rooms?search=${encodeURIComponent(query)}&limit=3`).catch(() => ({ data: [] })) : { data: [] }
+          canSearchGuests ? axios.get(`/pms/guests/search?q=${encodeURIComponent(query)}&limit=3`).catch(() => ({ data: [] })) : { data: [] },
+          canSearchBookings ? axios.get(`/pms/bookings?search=${encodeURIComponent(query)}&limit=3`).catch(() => ({ data: [] })) : { data: [] },
+          canSearchRooms ? axios.get(`/pms/rooms?search=${encodeURIComponent(query)}&limit=3`).catch(() => ({ data: [] })) : { data: [] }
         ]);
 
         if (!current) return;
@@ -86,7 +90,7 @@ const GlobalSearch = ({ onSelectResult, user }) => {
     }, 300);
 
     return () => { current = false; clearTimeout(searchTimeout); };
-  }, [query, user]);
+  }, [query, user, canSearchGuests, canSearchBookings, canSearchRooms]);
 
   const totalResults =
     results.guests.length + results.bookings.length + results.rooms.length + pageMatches.length;
@@ -97,7 +101,9 @@ const GlobalSearch = ({ onSelectResult, user }) => {
         <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
         <Input
           type="text"
-          placeholder={t('globalSearch.placeholder', 'Misafir, rezervasyon, oda, sayfa ara...')}
+          placeholder={hasRecordSearch
+            ? t('globalSearch.placeholder', 'Misafir, rezervasyon, oda, sayfa ara...')
+            : t('globalSearch.pagePlaceholder', 'Sayfa ara...')}
           className="pl-10 pr-10"
           value={query}
           onChange={(e) => {
