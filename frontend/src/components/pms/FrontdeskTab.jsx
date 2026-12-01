@@ -21,6 +21,7 @@ import { printRegistrationCard } from '@/components/pms/PrintTemplates';
 import { cachedTenantCurrency, formatCurrency } from '@/lib/currency';
 import { isMoneyInput, moneyInputProps, parseMoneyInput } from '@/lib/moneyInput';
 import { bookingSourceLabel } from '@/utils/bookingSource';
+import { canAccessPath, hasEffectivePermission } from '@/utils/moduleAccess';
 
 import { confirmDialog } from '@/lib/dialogs';
 import CurrencySummary from './CurrencySummary';
@@ -40,6 +41,7 @@ export const sumByBookingCurrency = (rows, amountOf, fallback) => rows.reduce((t
 }, {});
 
 const FrontdeskTab = ({
+  user,
   arrivals,
   departures,
   inhouse,
@@ -62,6 +64,11 @@ const FrontdeskTab = ({
   const { t } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
+  const canCheckIn = hasEffectivePermission(user, 'checkin');
+  const canCheckOut = hasEffectivePermission(user, 'checkout');
+  const canViewFolio = hasEffectivePermission(user, 'view_folio');
+  const canCollectPayment = hasEffectivePermission(user, 'post_payment');
+  const canWalkIn = canCheckIn && hasEffectivePermission(user, 'create_booking') && canAccessPath(user, '/walkin');
   const requestedView = new URLSearchParams(location.search).get('frontdesk_view');
   const selectedView = ['arrivals', 'departures', 'inhouse'].includes(requestedView) ? requestedView : 'arrivals';
   const selectView = (view) => {
@@ -648,16 +655,16 @@ const FrontdeskTab = ({
         </Card>
       )}
 
-      <div className="flex gap-2">
-        <Button variant="outline" size="sm" onClick={() => navigate('/walkin')} data-testid="open-walkin-workflow">
+      {(canWalkIn || (canCheckIn && groupArrivals.length > 0)) && <div className="flex gap-2">
+        {canWalkIn && <Button variant="outline" size="sm" onClick={() => navigate('/walkin')} data-testid="open-walkin-workflow">
           <UserPlus className="w-4 h-4 mr-1" /> {tf('walkIn')}
-        </Button>
-        {groupArrivals.length > 0 && (
+        </Button>}
+        {canCheckIn && groupArrivals.length > 0 && (
           <Button variant="outline" size="sm" onClick={() => setShowGroupCheckin(true)}>
             <CheckSquare className="w-4 h-4 mr-1" /> {tf('batchCheckin')} ({groupArrivals.length})
           </Button>
         )}
-      </div>
+      </div>}
 
       {overstays.length > 0 && (
         <Card className="border-red-200">
@@ -676,7 +683,7 @@ const FrontdeskTab = ({
                     <span className="text-red-500 ml-2">{tf('plannedCheckout')}: {b.check_out?.slice(0, 10)}</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    {effectiveBookingBalance(b) > 0.01 && (
+                    {canCollectPayment && effectiveBookingBalance(b) > 0.01 && (
                       <Button
                         type="button"
                         size="sm"
@@ -688,7 +695,7 @@ const FrontdeskTab = ({
                         <CreditCard className="w-3 h-3 mr-1" /> Ödeme Al
                       </Button>
                     )}
-                    <Button
+                    {canCheckOut && <Button
                       type="button"
                       size="sm"
                       variant="outline"
@@ -699,7 +706,7 @@ const FrontdeskTab = ({
                     >
                       <LogOut className="w-3 h-3 mr-1" />
                       {checkoutInProgress === b.id ? 'İşleniyor…' : tf('checkout')}
-                    </Button>
+                    </Button>}
                   </div>
                 </div>
               ))}
@@ -852,7 +859,7 @@ const FrontdeskTab = ({
                       </div>
                     </div>
                     <div className="flex flex-col gap-1.5 flex-shrink-0">
-                      {booking.status === 'confirmed' && (
+                      {canCheckIn && booking.status === 'confirmed' && (
                         <Button size="sm" className={`h-9 ${isDirty ? 'bg-amber-500 hover:bg-amber-600' : 'bg-[#C09D63] hover:bg-[#B08D55]'} text-white`}
                           onClick={async () => {
                             if (setReservationDetailId) {
@@ -867,7 +874,7 @@ const FrontdeskTab = ({
                           <LogIn className="w-4 h-4 mr-1.5" /> {isDirty ? tf('checkinDirty') : tf('checkin')}
                         </Button>
                       )}
-                      <Button variant="outline" size="sm" className="h-8 text-xs" onClick={() => loadFolio(booking.id)}>{tf('folio')}</Button>
+                      {canViewFolio && <Button variant="outline" size="sm" className="h-8 text-xs" onClick={() => loadFolio(booking.id)}>{tf('folio')}</Button>}
                       <Button variant="ghost" size="sm" className="h-7 text-xs text-gray-500"
                         onClick={() => printRegistrationCard(booking, booking.guest, booking.room, tenant)}>
                         <Printer className="w-3 h-3 mr-1" /> {tf('regCard')}
@@ -904,8 +911,8 @@ const FrontdeskTab = ({
                       )}
                     </div>
                     <div className="flex flex-col gap-1.5 flex-shrink-0">
-                      <Button variant="outline" size="sm" className="h-8 text-xs" onClick={() => loadFolio(booking.id)}>{tf('folio')}</Button>
-                      {hasBalance && (
+                      {canViewFolio && <Button variant="outline" size="sm" className="h-8 text-xs" onClick={() => loadFolio(booking.id)}>{tf('folio')}</Button>}
+                      {canCollectPayment && hasBalance && (
                         <Button type="button" size="sm" variant="outline"
                           className="h-8 text-xs border-emerald-300 text-emerald-700 hover:bg-emerald-50"
                           onClick={() => openQuickPayment(booking)}
@@ -913,13 +920,13 @@ const FrontdeskTab = ({
                           <CreditCard className="w-4 h-4 mr-1.5" /> Ödeme Al
                         </Button>
                       )}
-                      <Button type="button" size="sm"
+                      {canCheckOut && <Button type="button" size="sm"
                         className={`h-9 ${hasBalance ? 'bg-slate-300 text-slate-500 cursor-not-allowed' : 'bg-blue-600 hover:bg-blue-700 text-white'}`}
                         onClick={() => requestCheckout(booking)} disabled={hasBalance || checkoutInProgress === booking.id}
                         data-testid={`checkout-${booking.id}`}>
                         <LogOut className="w-4 h-4 mr-1.5" />
                         {checkoutInProgress === booking.id ? 'İşleniyor…' : tf('checkout')}
-                      </Button>
+                      </Button>}
                     </div>
                   </div>
                 </CardContent>
@@ -943,9 +950,9 @@ const FrontdeskTab = ({
                       {new Date(booking.check_in).toLocaleDateString('tr-TR')} - {new Date(booking.check_out).toLocaleDateString('tr-TR')}
                     </div>
                   </div>
-                  <Button variant="outline" size="sm" className="h-8 text-xs" onClick={() => loadFolio(booking.id)}>
+                  {canViewFolio && <Button variant="outline" size="sm" className="h-8 text-xs" onClick={() => loadFolio(booking.id)}>
                     {tf('manageFolio')}
-                  </Button>
+                  </Button>}
                 </div>
               </CardContent>
             </Card>

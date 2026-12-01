@@ -24,7 +24,7 @@ const Board = () => <Tabs defaultValue="frontdesk"><FrontdeskTab
 const mount = (url = '/app/dashboard') => render(<MemoryRouter initialEntries={[url]}>
   <LocationProbe />
   <Routes>
-    <Route path="/app/dashboard" element={<CommandCenter />} />
+    <Route path="/app/dashboard" element={<CommandCenter user={{ role: 'super_admin' }} />} />
     <Route path="/app/pms" element={<Board />} />
     <Route path="/housekeeping" element={<div>Housekeeping workspace</div>} />
     <Route path="*" element={<div>Wrong workspace</div>} />
@@ -43,6 +43,12 @@ beforeEach(() => {
 });
 
 describe('dashboard alert destinations and actual frontdesk selection', () => {
+  it('shows housekeeping alerts with their action and hides front desk financial alerts', async () => {
+    render(<MemoryRouter><CommandCenter user={{ role: 'housekeeping', effective_permissions: ['view_hk_board'] }} /></MemoryRouter>);
+    expect(await screen.findByTestId('cc-action-dirty_rooms_blocking')).toBeInTheDocument();
+    expect(screen.queryByTestId('cc-alert-pending_payments')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('cc-arrivals')).not.toBeInTheDocument();
+  });
   it.each([
     ['departures_with_balance', 'departures'],
     ['pending_payments', 'inhouse'],

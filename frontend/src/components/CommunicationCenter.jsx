@@ -21,9 +21,9 @@ export default function CommunicationCenter({ user }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [displayMode, setDisplayMode] = useState(readDisplayMode);
-  const { internalUnreadCount, guestRequestsUnreadCount } = useNotifications();
+  const { internalUnreadCount, guestRequestsUnreadCount, canViewGuestRequests } = useNotifications();
   const staffUnread = internalUnreadCount || 0;
-  const guestUnread = guestRequestsUnreadCount || 0;
+  const guestUnread = canViewGuestRequests ? guestRequestsUnreadCount || 0 : 0;
   const unread = staffUnread + guestUnread;
 
   useEffect(() => {
@@ -77,7 +77,7 @@ export default function CommunicationCenter({ user }) {
           <div className="flex items-center justify-between px-2 py-1.5">
             <div>
               <div className="text-sm font-bold text-slate-900">{t('pms.commCenter.title', 'İletişim merkezi')}</div>
-              <div className="text-[11px] text-slate-500">{t('pms.commCenter.subtitle', 'Ekip mesajları ve misafir talepleri')}</div>
+              {canViewGuestRequests && <div className="text-[11px] text-slate-500">{t('pms.commCenter.subtitle', 'Ekip mesajları ve misafir talepleri')}</div>}
             </div>
             <div className="flex items-center gap-0.5">
               <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => changeDisplayMode('minimized')} aria-label={t('pms.commCenter.minimize', 'İletişim merkezini küçült')}>
@@ -102,7 +102,7 @@ export default function CommunicationCenter({ user }) {
             </span>
             {staffUnread > 0 && <span className="rounded-full bg-rose-500 px-1.5 py-0.5 text-[10px] font-bold text-white">{staffUnread > 99 ? '99+' : staffUnread}</span>}
           </button>
-          <button
+          {canViewGuestRequests && <button
             type="button"
             role="menuitem"
             className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-slate-50 dark:hover:bg-slate-900"
@@ -115,10 +115,10 @@ export default function CommunicationCenter({ user }) {
               <span className="block text-[11px] text-slate-500">QR talepleri ve yanıtlar</span>
             </span>
             {guestUnread > 0 && <span className="rounded-full bg-rose-500 px-1.5 py-0.5 text-[10px] font-bold text-white">{guestUnread > 99 ? '99+' : guestUnread}</span>}
-          </button>
+          </button>}
           <div className="mx-2 mt-1 flex items-center justify-between rounded-lg bg-slate-50 px-2.5 py-1.5 text-[10px] text-slate-500 dark:bg-slate-900">
             <span>Ekip: {staffUnread}</span>
-            <span>Misafir: {guestUnread}</span>
+            {canViewGuestRequests && <span>Misafir: {guestUnread}</span>}
           </div>
         </div>
       )}

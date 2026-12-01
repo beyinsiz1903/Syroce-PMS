@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import EmptyState from '@/components/EmptyState';
 import { performRoomStatusUpdate } from '@/utils/offlineRoomStatus';
+import { hasEffectivePermission, hasHousekeepingWorkRole } from '@/utils/moduleAccess';
 import { websocket } from '@/lib/websocket';
 
 export const withOptimisticHousekeepingStatus = (rooms, roomIds, status) => {
@@ -21,7 +22,9 @@ export const withOptimisticHousekeepingStatus = (rooms, roomIds, status) => {
     : room);
 };
 
-const HousekeepingRoomGrid = ({ embedded = false, onChange }) => {
+const HousekeepingRoomGrid = ({ embedded = false, onChange, user }) => {
+  const canUpdateRoom = hasHousekeepingWorkRole(user);
+  const canUpdateInBulk = hasEffectivePermission(user, 'system_settings');
   const { t } = useTranslation();
   const tg = (k) => t(`pmsComponents.housekeeping.roomGrid.${k}`);
   const ts = (k) => t(`pmsComponents.housekeeping.roomGrid.statuses.${k}`);
@@ -239,7 +242,7 @@ const HousekeepingRoomGrid = ({ embedded = false, onChange }) => {
           </Button>
         )}
 
-        {selectedRooms.length > 0 && (
+        {canUpdateInBulk && selectedRooms.length > 0 && (
           <div className="relative">
             <Button size="sm" variant="outline" onClick={() => setBulkMenuOpen(!bulkMenuOpen)} data-testid="bulk-update-btn">
               <Filter className="w-4 h-4 mr-1" /> {tg('bulkUpdate')} ({selectedRooms.length})
@@ -304,7 +307,7 @@ const HousekeepingRoomGrid = ({ embedded = false, onChange }) => {
                   isSelected ? 'ring-2 ring-blue-500 bg-blue-50/30' : 'bg-white'
                 }`}
               >
-                <div className="absolute top-2 right-2">
+                {canUpdateInBulk && <div className="absolute top-2 right-2">
                   <input
                     type="checkbox"
                     aria-label={t("experience.selectRoom", { defaultValue: "{{room}} numaralı odayı seç", room: room.room_number })}
@@ -312,7 +315,7 @@ const HousekeepingRoomGrid = ({ embedded = false, onChange }) => {
                     onChange={() => toggleRoom(room.id)}
                     className="w-4 h-4 rounded border-gray-300"
                   />
-                </div>
+                </div>}
 
                 <div className="flex items-center gap-2 mb-2">
                   <Bed className="w-4 h-4 text-gray-400" />
@@ -330,7 +333,7 @@ const HousekeepingRoomGrid = ({ embedded = false, onChange }) => {
                   </div>
                 )}
 
-                <div className="mt-3 space-y-2">
+                {canUpdateRoom && <div className="mt-3 space-y-2">
                   {nextStatus && <Button className="w-full min-h-11" onClick={() => updateStatus(room.id, nextStatus)} data-testid={`next-status-${room.room_number}`}>{nextLabel}</Button>}
                   <details><summary className="cursor-pointer py-2 text-sm text-muted-foreground">{t("experience.hk.other", "Diğer durum işlemleri")}</summary><div className="flex flex-wrap gap-2">
                   {Object.entries(STATUS_CONFIG).filter(([k]) => k !== st).map(([key, c]) => (
@@ -345,7 +348,7 @@ const HousekeepingRoomGrid = ({ embedded = false, onChange }) => {
                     </button>
                   ))}
                   </div></details>
-                </div>
+                </div>}
               </div>
             );
           })}

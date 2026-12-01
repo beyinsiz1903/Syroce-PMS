@@ -3,11 +3,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import CommunicationCenter from '@/components/CommunicationCenter';
 
+const access = vi.hoisted(() => ({ canViewGuestRequests: true }));
 vi.mock('@/context/NotificationContext', () => ({
-  useNotifications: () => ({ internalUnreadCount: 3, guestRequestsUnreadCount: 2 }),
+  useNotifications: () => ({ internalUnreadCount: 3, guestRequestsUnreadCount: 2, ...access }),
 }));
 
-beforeEach(() => sessionStorage.clear());
+beforeEach(() => {
+  sessionStorage.clear();
+  access.canViewGuestRequests = true;
+});
 afterEach(() => cleanup());
 
 describe('CommunicationCenter', () => {
@@ -47,6 +51,17 @@ describe('CommunicationCenter', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: /Personel mesajları/ }));
 
     expect(listener).toHaveBeenCalledTimes(1);
+  });
+
+  it('hides guest requests and their unread count when access is missing', () => {
+    access.canViewGuestRequests = false;
+    render(<CommunicationCenter user={{ id: 'operator', role: 'front_desk' }} />);
+
+    expect(screen.getByTestId('communication-center-launcher')).toHaveTextContent('3');
+    fireEvent.click(screen.getByRole('button', { name: 'İletişim merkezini aç' }));
+    expect(screen.getByRole('menuitem', { name: /Personel mesajları/ })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: /Misafir talepleri/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Misafir:/)).not.toBeInTheDocument();
   });
 
   it('can be minimized, closed, and restored without losing access', () => {

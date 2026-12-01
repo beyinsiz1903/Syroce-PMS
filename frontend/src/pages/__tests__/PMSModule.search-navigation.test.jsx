@@ -12,7 +12,11 @@ vi.mock('sonner', () => ({ toast: { error: vi.fn(), info: vi.fn(), success: vi.f
 vi.mock('@/components/Layout', () => ({ default: ({ children }) => <main>{children}</main> }));
 vi.mock('@/context/EntitlementContext', () => ({ useEntitlements: () => ({ hasModule }) }));
 vi.mock('@/config/navItems', () => ({ NAV_ITEMS: [] }));
-vi.mock('@/utils/moduleAccess', () => ({ canAccessPmsTab: () => true, canAccessNavItem: () => true }));
+vi.mock('@/utils/moduleAccess', async (importOriginal) => ({
+  ...await importOriginal(),
+  canAccessPmsTab: () => true,
+  canAccessNavItem: () => true,
+}));
 vi.mock('@/components/pms/BookingsTab', () => ({ default: ({ businessDate, setOpenDialog }) => <section>Reservation workspace {businessDate}<button onClick={() => setOpenDialog('findroom')}>Find room</button></section> }));
 vi.mock('@/components/pms/FrontdeskTab', () => ({ default: ({ businessDate, arrivals, loadFrontDeskData, handleCheckIn }) => <section data-testid="frontdesk-board">Frontdesk {businessDate} {arrivals.map(row => row.guest_name).join(',')}<button onClick={() => loadFrontDeskData()}>Refresh frontdesk</button><button onClick={() => handleCheckIn('arrival-1')}>Check in arrival</button></section> }));
 vi.mock('@/components/pms/BookingDialog', () => ({ default: ({ open, multiRoomBooking, newBooking }) => open && <section role="dialog" aria-label="Booking draft">{newBooking.check_in} {newBooking.check_out} {multiRoomBooking[0].room_id}</section> }));

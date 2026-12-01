@@ -36,11 +36,26 @@ vi.mock('react-i18next', () => ({
 
 afterEach(() => cleanup());
 
+const frontDeskUser = {
+  role: 'front_desk',
+  effective_permissions: ['view_bookings', 'create_booking', 'checkin', 'checkout', 'view_folio', 'post_charge', 'post_payment'],
+};
+
 describe('PMS manually discovered operation regressions', () => {
-  const mountFrontdesk = (props) => render(<MemoryRouter><Tabs defaultValue="frontdesk"><FrontdeskTab
+  const mountFrontdesk = (props) => render(<MemoryRouter><Tabs defaultValue="frontdesk"><FrontdeskTab user={frontDeskUser}
     arrivals={[]} departures={[]} inhouse={[]} bookings={[]} rooms={[]} guests={[]}
     handleCheckIn={vi.fn()} handleCheckOut={vi.fn()} loadFolio={vi.fn()} loading={false} {...props}
   /></Tabs></MemoryRouter>);
+
+  it('keeps read-only front desk access without walk-in or check-in controls', () => {
+    mountFrontdesk({
+      user: { role: 'staff', module_scopes: ['frontdesk'], effective_permissions: ['view_bookings'] },
+      arrivals: [{ id: 'arrival', status: 'confirmed', guest: { name: 'Defne Işık' } }],
+    });
+    expect(screen.getByText('Defne Işık')).toBeInTheDocument();
+    expect(screen.queryByTestId('open-walkin-workflow')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('checkin-arrival')).not.toBeInTheDocument();
+  });
 
   it('distinguishes completed arrivals from expected arrivals and prioritizes current in-house alerts', () => {
     const open = vi.fn();
@@ -107,7 +122,7 @@ describe('PMS manually discovered operation regressions', () => {
     render(
       <MemoryRouter>
         <Tabs defaultValue="frontdesk">
-          <FrontdeskTab
+          <FrontdeskTab user={frontDeskUser}
             arrivals={[]}
             departures={[]}
             inhouse={[]}
@@ -257,6 +272,7 @@ describe('PMS manually discovered operation regressions', () => {
     const onFolioUpdated = vi.fn();
     render(
       <FolioDialog
+        user={frontDeskUser}
         open
         onClose={() => {}}
         bookingId="booking-test"
@@ -306,7 +322,7 @@ describe('PMS manually discovered operation regressions', () => {
     render(
       <MemoryRouter>
         <Tabs defaultValue="frontdesk">
-          <FrontdeskTab
+          <FrontdeskTab user={frontDeskUser}
             arrivals={[{
               id: 'booking-dirty', status: 'confirmed', balance: 0,
               check_in: '2026-08-13', check_out: '2026-08-14',
@@ -335,7 +351,7 @@ describe('PMS manually discovered operation regressions', () => {
     render(
       <MemoryRouter>
         <Tabs defaultValue="frontdesk">
-          <FrontdeskTab
+          <FrontdeskTab user={frontDeskUser}
             arrivals={[]}
             departures={[]}
             inhouse={[]}
@@ -366,7 +382,7 @@ describe('PMS manually discovered operation regressions', () => {
     render(
       <MemoryRouter>
         <Tabs defaultValue="frontdesk">
-          <FrontdeskTab
+          <FrontdeskTab user={frontDeskUser}
             arrivals={[]}
             departures={[]}
             inhouse={[{
@@ -404,7 +420,7 @@ describe('PMS manually discovered operation regressions', () => {
     render(
       <MemoryRouter>
         <Tabs defaultValue="frontdesk">
-          <FrontdeskTab
+          <FrontdeskTab user={frontDeskUser}
             arrivals={[]}
             departures={[]}
             inhouse={[{
@@ -438,7 +454,7 @@ describe('PMS manually discovered operation regressions', () => {
     render(
       <MemoryRouter>
         <Tabs defaultValue="frontdesk">
-          <FrontdeskTab
+          <FrontdeskTab user={frontDeskUser}
             arrivals={[]}
             departures={[{
               id: 'booking-payment', status: 'checked_in', balance: 125,
@@ -496,7 +512,7 @@ describe('PMS manually discovered operation regressions', () => {
     render(
       <MemoryRouter>
         <Tabs defaultValue="frontdesk">
-          <FrontdeskTab
+          <FrontdeskTab user={frontDeskUser}
             arrivals={[]}
             departures={[{
               id: 'booking-cari', status: 'checked_in', balance: 250,
@@ -552,7 +568,7 @@ describe('PMS manually discovered operation regressions', () => {
         <Routes>
           <Route path="/pms" element={(
             <Tabs defaultValue="frontdesk">
-              <FrontdeskTab
+              <FrontdeskTab user={frontDeskUser}
                 arrivals={[]}
                 departures={[]}
                 inhouse={[]}

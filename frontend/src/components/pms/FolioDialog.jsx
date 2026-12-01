@@ -7,9 +7,12 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { cachedTenantCurrency, formatCurrency } from '@/lib/currency';
+import { hasEffectivePermission } from '@/utils/moduleAccess';
 
-const FolioDialog = ({ open, onClose, folio, bookingId, onFolioUpdated }) => {
+const FolioDialog = ({ user, open, onClose, folio, bookingId, onFolioUpdated }) => {
   const { t } = useTranslation();
+  const canPostCharge = hasEffectivePermission(user, 'post_charge');
+  const canPostPayment = hasEffectivePermission(user, 'post_payment');
   const [newCharge, setNewCharge] = useState({
     charge_type: 'food', description: '', amount: 0, quantity: 1
   });
@@ -26,7 +29,7 @@ const FolioDialog = ({ open, onClose, folio, bookingId, onFolioUpdated }) => {
 
   const handleAddCharge = async (e) => {
     e.preventDefault();
-    if (chargeSubmittingRef.current) return;
+    if (!canPostCharge || chargeSubmittingRef.current) return;
     if (!newCharge.description.trim() || !Number.isFinite(newCharge.amount) || newCharge.amount <= 0) {
       toast.error('Açıklama ve sıfırdan büyük tutar gerekli');
       return;
@@ -51,7 +54,7 @@ const FolioDialog = ({ open, onClose, folio, bookingId, onFolioUpdated }) => {
 
   const handleProcessPayment = async (e) => {
     e.preventDefault();
-    if (paymentSubmittingRef.current) return;
+    if (!canPostPayment || paymentSubmittingRef.current) return;
     if (!Number.isFinite(newPayment.amount) || newPayment.amount <= 0) {
       toast.error('Sıfırdan büyük ödeme tutarı gerekli');
       return;
@@ -107,7 +110,7 @@ const FolioDialog = ({ open, onClose, folio, bookingId, onFolioUpdated }) => {
                 ))}
               </div>
 
-              <form onSubmit={handleAddCharge} className="mt-4 p-4 bg-gray-50 rounded">
+              {canPostCharge && <form onSubmit={handleAddCharge} className="mt-4 p-4 bg-gray-50 rounded">
                 <div className="grid grid-cols-2 gap-4">
                   <Select value={newCharge.charge_type} onValueChange={(v) => setNewCharge((prev) => ({...prev, charge_type: v}))}>
                     <SelectTrigger><SelectValue /></SelectTrigger>
@@ -141,7 +144,7 @@ const FolioDialog = ({ open, onClose, folio, bookingId, onFolioUpdated }) => {
                     {t('pms.addCharge', 'Add Charge')}
                   </Button>
                 </div>
-              </form>
+              </form>}
             </div>
 
             <div>
@@ -158,7 +161,7 @@ const FolioDialog = ({ open, onClose, folio, bookingId, onFolioUpdated }) => {
                 ))}
               </div>
 
-              <form onSubmit={handleProcessPayment} className="mt-4 p-4 bg-gray-50 rounded">
+              {canPostPayment && <form onSubmit={handleProcessPayment} className="mt-4 p-4 bg-gray-50 rounded">
                 <div className="grid grid-cols-2 gap-4">
                   <Input
                     type="number"
@@ -194,7 +197,7 @@ const FolioDialog = ({ open, onClose, folio, bookingId, onFolioUpdated }) => {
                     {t('pms.processPayment', 'Process Payment')}
                   </Button>
                 </div>
-              </form>
+              </form>}
             </div>
 
             <div className="border-t pt-4">
