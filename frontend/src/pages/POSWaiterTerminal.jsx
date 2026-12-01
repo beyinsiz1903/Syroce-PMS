@@ -14,6 +14,7 @@ import { Input } from '../components/ui/input';
 import { UtensilsCrossed, ArrowLeft, Store, LayoutGrid, ShoppingCart, Plus, Minus, Check, CreditCard, Banknote, BedDouble, Eraser, Calendar, Loader2, Send, ArrowRightLeft, XCircle, Trash2, Split, RotateCcw } from 'lucide-react';
 import { alertDialog, confirmDialog } from '@/lib/dialogs';
 import { cachedTenantCurrency, formatCurrency } from '@/lib/currency';
+import { canManagePosChecks } from '@/utils/moduleAccess';
 
 // Touch-first waiter terminal: outlet -> table -> open check -> KDS -> payment.
 // The v2 order lifecycle keeps the table/check open until an explicit close.
@@ -43,11 +44,12 @@ export const posErrorMessage = (error, fallback) => {
   return fallback;
 };
 
-const POSWaiterTerminal = () => {
+const POSWaiterTerminal = ({ user }) => {
   const {
     t
   } = useTranslation();
   const navigate = useNavigate();
+  const canCorrectCheck = canManagePosChecks(user);
   const [step, setStep] = useState(STEPS.OUTLET);
   const [outlets, setOutlets] = useState([]);
   const [outlet, setOutlet] = useState(null);
@@ -465,7 +467,7 @@ const POSWaiterTerminal = () => {
     setSplitMethods(previous => Array.from({ length: count }, (_, index) => previous[index] || (index % 2 ? 'card' : 'cash')));
   };
   const voidOrderItem = async index => {
-    if (!activeOrder?.id) return;
+    if (!canCorrectCheck || !activeOrder?.id) return;
     const item = activeOrder.order_items?.[index];
     const confirmed = await confirmDialog({ message: `${item?.item_name || 'Bu kalem'} adisyondan ve mutfak kuyruğundan iptal edilsin mi?` });
     if (!confirmed) return;
@@ -484,7 +486,7 @@ const POSWaiterTerminal = () => {
     }
   };
   const refundLastOrder = async () => {
-    if (!lastOrder?.id) return;
+    if (!canCorrectCheck || !lastOrder?.id) return;
     const confirmed = await confirmDialog({ message: 'Son adisyonun tamamı iade edilsin mi? Bu işlem kayıt altına alınır.' });
     if (!confirmed) return;
     setLoading(true);
@@ -552,7 +554,7 @@ const POSWaiterTerminal = () => {
     }
   };
   const voidActiveOrder = async () => {
-    if (!activeOrder?.id) return;
+    if (!canCorrectCheck || !activeOrder?.id) return;
     const confirmed = await confirmDialog({ message: 'Açık adisyon iptal edilsin mi? Mutfak fişi de iptal edilir.' });
     if (!confirmed) return;
     setLoading(true);
@@ -721,7 +723,7 @@ const POSWaiterTerminal = () => {
                       {(activeOrder.order_items || []).map((item, index) => <div key={`${item.line_id || item.item_id || item.item_name}-${index}`} className="flex items-center justify-between gap-2 text-xs">
                           <span className="truncate">{item.quantity} × {item.item_name || item.name}</span>
                           <span className="ml-auto shrink-0 font-medium">{money(item.total ?? item.unit_price * item.quantity)}</span>
-                          <button type="button" aria-label={`${item.item_name || 'Kalem'} iptal et`} className="rounded p-1 text-red-600 hover:bg-red-100" disabled={loading} onClick={() => voidOrderItem(index)} data-testid={`void-order-item-${index}`}><Trash2 className="h-3.5 w-3.5" /></button>
+                          {canCorrectCheck && <button type="button" aria-label={`${item.item_name || 'Kalem'} iptal et`} className="rounded p-1 text-red-600 hover:bg-red-100" disabled={loading} onClick={() => voidOrderItem(index)} data-testid={`void-order-item-${index}`}><Trash2 className="h-3.5 w-3.5" /></button>}
                         </div>)}
                     </div>
                     <div className="mt-3 flex gap-2">
@@ -733,7 +735,7 @@ const POSWaiterTerminal = () => {
                           .map(candidate => <option key={candidate.id} value={candidate.table_number}>Masa {candidate.table_number}{candidate.current_order_id ? ' · Adisyonları birleştir' : ''}</option>)}
                       </select>
                       <Button size="sm" variant="outline" disabled={!transferTarget || loading || cart.length > 0} onClick={transferOrder} data-testid="transfer-table"><ArrowRightLeft className="h-4 w-4 mr-1" />{tables.find(candidate => String(candidate.table_number) === String(transferTarget))?.current_order_id ? 'Birleştir' : 'Aktar'}</Button>
-                      <Button size="sm" variant="destructive" disabled={loading} onClick={voidActiveOrder} data-testid="void-order"><XCircle className="h-4 w-4 mr-1" />İptal</Button>
+                      {canCorrectCheck && <Button size="sm" variant="destructive" disabled={loading} onClick={voidActiveOrder} data-testid="void-order"><XCircle className="h-4 w-4 mr-1" />İptal</Button>}
                     </div>
                     <Button size="sm" variant="outline" disabled={loading || cart.length > 0} onClick={() => setItemSplitOpen(value => !value)} data-testid="toggle-item-split">Ürünleri ayrı adisyona böl</Button>
                     {itemSplitOpen && <div className="mt-2 space-y-2 rounded border p-2" data-testid="item-split-panel">
@@ -885,15 +887,24 @@ const POSWaiterTerminal = () => {
                       <span>{t("cm.pages_POSWaiterTerminal.toplam")}</span>
                       <span>{formatCurrency(lastOrder.total_amount, lastOrder.currency || currency)}</span>
                   </div>}
-                  <Button variant="outline" className="w-full mt-2 border-red-200 text-red-700 hover:bg-red-50" disabled={loading || lastOrder.refunded} onClick={refundLastOrder} data-testid="refund-last-order">
+                  {canCorrectCheck && <Button variant="outline" className="w-full mt-2 border-red-200 text-red-700 hover:bg-red-50" disabled={loading || lastOrder.refunded} onClick={refundLastOrder} data-testid="refund-last-order">
                     <RotateCcw className="w-4 h-4 mr-2" />{lastOrder.refunded ? 'İade edildi' : 'Tam iade yap'}
-                  </Button>
+                  </Button>}
                   <POSReceipt orderId={lastOrder.id} />
                 </CardContent>
               </Card>}
           </div>
         </div>}
-      {lastOrder && step !== STEPS.ORDER && <Card className="mt-4 border-green-200" data-testid="last-order"><CardContent className="space-y-2 p-4 text-sm"><strong>Son adisyon: {lastOrder.order_number || lastOrder.id}</strong><p>{formatCurrency(lastOrder.total_amount, lastOrder.currency || currency)}</p><POSReceipt orderId={lastOrder.id} /><Button variant="outline" className="ml-2" disabled={loading || lastOrder.refunded} onClick={refundLastOrder} data-testid="refund-last-order">{lastOrder.refunded ? 'İade edildi' : 'Tam iade yap'}</Button></CardContent></Card>}
+      {lastOrder && step !== STEPS.ORDER && <Card className="mt-4 border-green-200" data-testid="last-order">
+        <CardContent className="space-y-2 p-4 text-sm">
+          <strong>Son adisyon: {lastOrder.order_number || lastOrder.id}</strong>
+          <p>{formatCurrency(lastOrder.total_amount, lastOrder.currency || currency)}</p>
+          <POSReceipt orderId={lastOrder.id} />
+          {canCorrectCheck && <Button variant="outline" className="ml-2" disabled={loading || lastOrder.refunded} onClick={refundLastOrder} data-testid="refund-last-order">
+            {lastOrder.refunded ? 'İade edildi' : 'Tam iade yap'}
+          </Button>}
+        </CardContent>
+      </Card>}
     </div>;
 };
 export default POSWaiterTerminal;

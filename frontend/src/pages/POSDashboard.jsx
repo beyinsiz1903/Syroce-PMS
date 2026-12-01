@@ -268,7 +268,7 @@ const POSDashboard = ({ user }) => {
           </TabsContent>
 
           <TabsContent value="operations">
-            <POSOperations outletId={currentOutletId} />
+            <POSOperations user={user} outletId={currentOutletId} />
           </TabsContent>
 
           <TabsContent value="menu">

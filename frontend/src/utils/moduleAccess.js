@@ -385,6 +385,13 @@ export function hasHousekeepingWorkRole(user) {
   return hasSuperAdminRole(user) || ['admin', 'supervisor', 'housekeeping'].includes(roleValue(user));
 }
 
+export function canManagePosChecks(user) {
+  return hasSuperAdminRole(user) || (
+    ['admin', 'supervisor', 'fnb_manager'].includes(roleValue(user)) &&
+    hasEffectivePermission(user, 'post_charge')
+  );
+}
+
 export function hasExplicitModuleScopes(user) {
   return !!user && user.module_scopes != null;
 }

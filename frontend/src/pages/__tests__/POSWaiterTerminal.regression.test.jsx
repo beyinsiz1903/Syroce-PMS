@@ -56,7 +56,7 @@ describe('POS waiter menu regressions', () => {
     expect(screen.getByTestId('active-order-summary')).toBeInTheDocument();
   });
 
-  it('partitions selected units into another free table without checkout or new kitchen submission', async () => {
+  it('partitions selected units without granting a terminal operator void controls', async () => {
     let split = false;
     axiosGet.mockImplementation(url => {
       if (url === '/pos/v2/session') return Promise.resolve({ data: { tenant_id: 't1', actor_id: 'u1' } });
@@ -77,10 +77,12 @@ describe('POS waiter menu regressions', () => {
       if (url === '/pos/v2/orders/order1/split-items') { split = true; return Promise.resolve({ data: { target_order_id: 'order2', to_table: '2' } }); }
       throw new Error(`Unexpected POST ${url}`);
     });
-    render(<POSWaiterTerminal />);
+    render(<POSWaiterTerminal user={{ role: 'front_desk', effective_permissions: ['post_charge'] }} />);
     fireEvent.click(await screen.findByTestId('outlet-o1'));
     fireEvent.click(await screen.findByTestId('table-1'));
     fireEvent.click(await screen.findByTestId('toggle-item-split'));
+    expect(screen.queryByTestId('void-order')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('void-order-item-0')).not.toBeInTheDocument();
     expect(screen.getByTestId('submit-item-split')).toBeDisabled();
     const target = screen.getByRole('combobox', { name: 'Yeni adisyon masası' });
     expect(target).not.toHaveTextContent('Masa 3');
@@ -169,7 +171,10 @@ describe('POS waiter menu regressions', () => {
     expect(await screen.findByTestId('active-order-summary')).toHaveTextContent('ORD-REPLAY');
   });
 
-  it('closes an open check with a cent-exact mixed payment', async () => {
+  it.each([
+    ['front_desk', false],
+    ['supervisor', true],
+  ])('closes a cent-exact mixed payment and applies adjustment visibility for %s', async (role, canCorrectCheck) => {
     axiosGet.mockImplementation((url) => {
       if (url === '/pos/v2/session') return Promise.resolve({ data: { tenant_id: 't1', actor_id: 'u1' } });
       if (url === '/pos/outlets') return Promise.resolve({ data: { outlets: [{ id: 'outlet-1', name: 'Restoran', currency: 'TRY' }] } });
@@ -188,16 +193,20 @@ describe('POS waiter menu regressions', () => {
       ? { data: { quote_id: 'quote1', payable: 118.01, amount_foreign: 118.01, currency_code: 'TRY', base_currency: 'TRY', rate_used: 1 } }
       : { status: 200, data: { amount_paid: 118.01, payment_method: 'mixed' } }));
 
-    render(<POSWaiterTerminal />);
+    render(<POSWaiterTerminal user={{ role, effective_permissions: ['post_charge'] }} />);
     fireEvent.click(await screen.findByTestId('outlet-outlet-1'));
     fireEvent.click(await screen.findByTestId('table-1'));
     fireEvent.click(await screen.findByTestId('toggle-split-payment'));
+    expect(Boolean(screen.queryByTestId('void-order'))).toBe(canCorrectCheck);
+    expect(Boolean(screen.queryByTestId('void-order-item-0'))).toBe(canCorrectCheck);
     fireEvent.click(screen.getByTestId('submit-split-payment'));
 
     await waitFor(() => expect(axiosPost).toHaveBeenCalledWith('/pos/v2/orders/close', expect.objectContaining({
       order_id: 'order-1', payment_method: 'mixed',
       payments: [{ method: 'cash', amount: 59 }, { method: 'card', amount: 59.01 }],
     })));
+    await screen.findByTestId('last-order');
+    expect(Boolean(screen.queryByTestId('refund-last-order'))).toBe(canCorrectCheck);
   });
 
   it('quotes the selected full-comp room and confirms a zero-debt transfer', async () => {
