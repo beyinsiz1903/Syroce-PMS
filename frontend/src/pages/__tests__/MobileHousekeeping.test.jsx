@@ -3,9 +3,14 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import axios from 'axios';
 import MobileHousekeeping from '@/pages/MobileHousekeeping';
+import tr from '@/locales/tr.json';
 
 vi.mock('axios', () => ({ default: { get: vi.fn(), put: vi.fn() } }));
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: key => key }) }));
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({
+    t: (key, fallback) => key.split('.').reduce((value, part) => value?.[part], tr) ?? fallback ?? key,
+  }),
+}));
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn(), warning: vi.fn() } }));
 
 const room = { id: 'r1', room_number: '101', room_type: 'Standard', status: 'occupied', housekeeping_status: 'dirty' };
@@ -58,4 +63,11 @@ it('reports a room list failure without displaying invented zero counts', async 
   expect(await screen.findByRole('alert')).toHaveTextContent('Oda durumları yüklenemedi');
   expect(screen.queryByText('Kirli', { selector: 'span' })).not.toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Yenile' })).toBeVisible();
+});
+
+it('labels a photo room by its housekeeping status even while the room is occupied', async () => {
+  mount();
+  fireEvent.click(await screen.findByRole('button', { name: 'Fotoğraf' }));
+  expect(screen.getByRole('combobox', { name: 'Oda Seç' })).toHaveValue('r1');
+  expect(screen.getByRole('option', { name: 'Oda 101 • Kirli' })).toBeVisible();
 });

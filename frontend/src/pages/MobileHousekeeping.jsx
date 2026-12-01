@@ -735,15 +735,16 @@ const MobileHousekeeping = ({ user }) => {
           {selectedPhotoRoom ? (
             <div className="space-y-4">
               <div>
-                <Label className="text-xs text-gray-600">Oda Seç</Label>
+                <Label htmlFor="housekeeping-photo-room" className="text-xs text-gray-600">Oda Seç</Label>
                 <select
+                  id="housekeeping-photo-room"
                   value={selectedPhotoRoom?.id}
                   onChange={(e) => handlePhotoRoomChange(e.target.value)}
                   className="w-full p-2 border rounded mt-1"
                 >
                   {allRooms.map((room) => (
                     <option key={room.id} value={room.id}>
-                      Oda {room.room_number} • {room.status}
+                      Oda {room.room_number} • {t(`pmsComponents.housekeeping.statusLabels.${room.housekeeping_status || room.status}`, 'Durum bilinmiyor')}
                     </option>
                   ))}
                 </select>
@@ -882,7 +883,8 @@ const MobileHousekeeping = ({ user }) => {
                         {item.location_found} • Oda {item.room_number || 'N/A'}
                       </p>
                       <p className="text-xs text-gray-500">
-                        Bulan: {item.found_by} • {new Date(item.found_date).toLocaleDateString('tr-TR')}
+                        Bulan: {item.found_by}
+                        {Number.isFinite(Date.parse(item.found_date)) && ` • ${new Date(item.found_date).toLocaleDateString('tr-TR')}`}
                       </p>
                     </div>
                     <Badge className={
