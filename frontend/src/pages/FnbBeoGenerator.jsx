@@ -5,6 +5,7 @@ import axios from 'axios';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Calendar, Users, FileText, Clock, CheckCircle, Download } from 'lucide-react';
 import { toast } from 'sonner';
@@ -83,25 +84,38 @@ const FnbBeoGenerator = ({ user, tenant, onLogout }) => {
                   onChange={handleChange}
                   required
                 />
-                <div className="grid grid-cols-2 gap-2">
-                  <Input
-                    type="date"
-                    name="date"
-                    value={form.date}
-                    onChange={handleChange}
-                    required
-                  />
-                  <div className="grid grid-cols-2 gap-2">
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <div className="min-w-0 space-y-1.5">
+                    <Label htmlFor="beo-event-date">Etkinlik tarihi</Label>
                     <Input
+                      id="beo-event-date"
+                      type="date"
+                      name="date"
+                      className="min-w-0"
+                      value={form.date}
+                      onChange={handleChange}
+                      required
+                    />
+                  </div>
+                  <div className="min-w-0 space-y-1.5">
+                    <Label htmlFor="beo-start-time">Başlangıç saati</Label>
+                    <Input
+                      id="beo-start-time"
                       type="time"
                       name="start_time"
+                      className="min-w-0"
                       value={form.start_time}
                       onChange={handleChange}
                       required
                     />
+                  </div>
+                  <div className="min-w-0 space-y-1.5">
+                    <Label htmlFor="beo-end-time">Bitiş saati</Label>
                     <Input
+                      id="beo-end-time"
                       type="time"
                       name="end_time"
+                      className="min-w-0"
                       value={form.end_time}
                       onChange={handleChange}
                     />
