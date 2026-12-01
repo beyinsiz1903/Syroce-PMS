@@ -59,6 +59,14 @@ beforeEach(() => {
 afterEach(() => { window.location.hash = ''; });
 
 describe('global search opens the selected PMS entity', () => {
+  it('exposes only granted quick creation actions in the floating menu', async () => {
+    mount();
+    fireEvent.click(await screen.findByTitle('cm.components_FloatingActionButton.hizli_islemler'));
+    expect(screen.getByTitle('Yeni Rezervasyon')).toBeInTheDocument();
+    expect(screen.getByTitle('Yeni Misafir')).toBeInTheDocument();
+    expect(screen.queryByTitle('Yeni Oda')).not.toBeInTheDocument();
+  });
+
   it('loads frontdesk using the same business day and ignores a delayed old-day response', async () => {
     window.location.hash = 'frontdesk';
     mount();
