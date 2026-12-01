@@ -3,6 +3,7 @@ import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { formatCurrency } from '@/lib/currency';
+import { canAccessPath, canAccessPmsTab, hasEffectivePermission } from '@/utils/moduleAccess';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -34,6 +35,7 @@ const ALERT_ICONS = {
   departures_with_balance: LogOut
 };
 export const CommandCenter = ({
+  user,
   className = ''
 }) => {
   const navigate = useNavigate();
@@ -43,6 +45,10 @@ export const CommandCenter = ({
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
+  const canUseFrontDesk = canAccessPmsTab(user, 'frontdesk');
+  const canUseHousekeeping = canAccessPath(user, '/housekeeping');
+  const canViewBalances = canUseFrontDesk && hasEffectivePermission(user, 'view_folio');
+  const showCommandCenter = canUseFrontDesk || canUseHousekeeping;
   const load = useCallback(async () => {
     setLoading(true);
     try {
@@ -58,8 +64,9 @@ export const CommandCenter = ({
     }
   }, []);
   useEffect(() => {
-    load();
-  }, [load]);
+    if (showCommandCenter) load();
+  }, [load, showCommandCenter]);
+  if (!showCommandCenter) return null;
   if (loading) {
     return <Card className={`${className}`}>
         <CardContent className="flex items-center justify-center py-8">
@@ -75,16 +82,18 @@ export const CommandCenter = ({
       </CardContent>
     </Card>;
   if (!data) return null;
-  const {
-    alerts,
-    summary
-  } = data;
-  const hasAlerts = alerts && alerts.length > 0;
-  const handleAction = alert => {
-    if (alert.action === 'housekeeping') navigate('/housekeeping');
-    else if (alert.type === 'departures_with_balance') navigate('/app/pms?frontdesk_view=departures#frontdesk');
-    else if (alert.action === 'payments') navigate('/app/pms?frontdesk_view=inhouse#frontdesk');
-    else if (alert.action === 'frontdesk') navigate('/app/pms?frontdesk_view=arrivals#frontdesk');
+  const { summary } = data;
+  const alerts = (data.alerts || []).filter(alert => {
+    if (alert.action === 'payments' || alert.type === 'departures_with_balance') return canViewBalances;
+    if (alert.action === 'housekeeping') return canUseHousekeeping || canUseFrontDesk;
+    return canUseFrontDesk;
+  });
+  const getAlertDestination = alert => {
+    if (alert.action === 'housekeeping') return canUseHousekeeping ? '/housekeeping' : null;
+    if (alert.type === 'departures_with_balance') return '/app/pms?frontdesk_view=departures#frontdesk';
+    if (alert.action === 'payments') return '/app/pms?frontdesk_view=inhouse#frontdesk';
+    if (alert.action === 'frontdesk') return '/app/pms?frontdesk_view=arrivals#frontdesk';
+    return null;
   };
   const getAlertTitle = alert => {
     const key = `commandCenter.alerts.${alert.type}.title`;
@@ -116,7 +125,7 @@ export const CommandCenter = ({
   return <div className={`space-y-4 ${className}`} data-testid="command-center">
       {/* Summary Stats Row */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <Card className="bg-white border border-slate-100 shadow-sm hover:shadow-md transition-all" data-testid="cc-arrivals">
+        {canUseFrontDesk && <><Card className="bg-white border border-slate-100 shadow-sm hover:shadow-md transition-all" data-testid="cc-arrivals">
           <CardContent className="p-4">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-lg bg-emerald-50 flex items-center justify-center flex-shrink-0">
@@ -161,6 +170,7 @@ export const CommandCenter = ({
             </div>
           </CardContent>
         </Card>
+        </>}
         <Card className="bg-white border border-slate-100 shadow-sm hover:shadow-md transition-all" data-testid="cc-dirty">
           <CardContent className="p-4">
             <div className="flex items-center gap-3">
@@ -179,7 +189,7 @@ export const CommandCenter = ({
       </div>
 
       {/* Alerts Section */}
-      {hasAlerts ? <Card className="border border-slate-200 shadow-sm overflow-hidden" data-testid="cc-alerts">
+      {alerts.length > 0 ? <Card className="border border-slate-200 shadow-sm overflow-hidden" data-testid="cc-alerts">
           <div className="px-5 py-3 bg-slate-50 border-b border-slate-100 flex items-center justify-between">
             <h3 className="text-sm font-semibold text-slate-800" style={{
           fontFamily: 'Manrope'
@@ -196,6 +206,7 @@ export const CommandCenter = ({
               {alerts.map((alert, i) => {
             const style = SEVERITY_STYLES[alert.severity] || SEVERITY_STYLES.info;
             const Icon = ALERT_ICONS[alert.type] || AlertTriangle;
+            const destination = getAlertDestination(alert);
             return <div key={alert.id || i} className={`px-5 py-3.5 ${style.bg} hover:brightness-95 transition-all`} data-testid={`cc-alert-${alert.type}`}>
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex items-start gap-3 flex-1 min-w-0">
@@ -211,16 +222,16 @@ export const CommandCenter = ({
                           {alert.items && alert.items.length > 0 && <div className="flex flex-wrap gap-1.5 mt-2">
                               {alert.items.slice(0, 3).map((item, j) => <span key={j} className="inline-flex items-center text-[11px] bg-white/70 border border-slate-200 rounded-md px-2 py-0.5 text-slate-600">
                                   {item.room_number && <span className="font-semibold mr-1">{t('commandCenter.room')} {item.room_number}</span>}
-                                  {item.guest_name}
+                                  {canUseFrontDesk && item.guest_name}
                                   {item.balance > 0 && <span className="ml-1 font-semibold text-red-600">{item.currency ? formatCurrency(item.balance, item.currency, { decimals: 2 }) : t('commandCenter.currencyUnknown', { defaultValue: 'Para birimi doğrulanamadı' })}</span>}
                                 </span>)}
                               {alert.items.length > 3 && <span className="text-[11px] text-muted-foreground">+{alert.items.length - 3} {t('commandCenter.more')}</span>}
                             </div>}
                         </div>
                       </div>
-                      <Button size="sm" variant="outline" className="h-8 text-xs flex-shrink-0 border-slate-300 hover:bg-white" onClick={() => handleAction(alert)} data-testid={`cc-action-${alert.type}`}>
+                      {destination && <Button size="sm" variant="outline" className="h-8 text-xs flex-shrink-0 border-slate-300 hover:bg-white" onClick={() => navigate(destination)} data-testid={`cc-action-${alert.type}`}>
                         {getAlertActionLabel(alert)} <ArrowRight className="w-3.5 h-3.5 ml-1" />
-                      </Button>
+                      </Button>}
                     </div>
                   </div>;
           })}

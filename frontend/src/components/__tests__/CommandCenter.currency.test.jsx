@@ -27,7 +27,7 @@ describe('CommandCenter folio currency and read failures', () => {
       { guest_name: 'Emre Kurt', balance: 1642.55, currency: 'USD' },
       { guest_name: 'Deniz Arslan', balance: 1200.25, currency: 'EUR' },
     ]));
-    render(<CommandCenter />);
+    render(<CommandCenter user={{ role: 'super_admin' }} />);
     const card = await screen.findByTestId('cc-alert-pending_payments');
     expect(within(card).getAllByText(formatCurrency(1642.55, 'USD', { decimals: 2 }))).toHaveLength(1);
     expect(within(card).getAllByText(formatCurrency(1200.25, 'EUR', { decimals: 2 }), { normalizer: text => text.trim() })).toHaveLength(1);
@@ -37,7 +37,7 @@ describe('CommandCenter folio currency and read failures', () => {
 
   it('does not invent TRY for an item whose currency is absent', async () => {
     get.mockResolvedValue(response([{ guest_name: 'Emre Kurt', balance: 10 }]));
-    render(<CommandCenter />);
+    render(<CommandCenter user={{ role: 'super_admin' }} />);
     const card = await screen.findByTestId('cc-alert-pending_payments');
     expect(card).not.toHaveTextContent('₺');
     expect(card).toHaveTextContent('Para birimi doğrulanamadı');
@@ -46,7 +46,7 @@ describe('CommandCenter folio currency and read failures', () => {
   it('shows an explicit retry when the initial financial read fails, never all-clear', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     get.mockRejectedValueOnce(new Error('unavailable')).mockResolvedValueOnce({ data: { alerts: [], summary: {} } });
-    render(<CommandCenter />);
+    render(<CommandCenter user={{ role: 'super_admin' }} />);
     const error = await screen.findByRole('alert');
     expect(error).toHaveTextContent('Güncel operasyon bilgileri alınamadı');
     expect(screen.queryByTestId('cc-no-alerts')).not.toBeInTheDocument();
@@ -57,7 +57,7 @@ describe('CommandCenter folio currency and read failures', () => {
   it('removes stale financial chips after a refresh failure', async () => {
     get.mockResolvedValueOnce(response([{ guest_name: 'Emre Kurt', balance: 10, currency: 'USD' }]))
       .mockRejectedValueOnce(new Error('unavailable'));
-    render(<CommandCenter />);
+    render(<CommandCenter user={{ role: 'super_admin' }} />);
     await screen.findByTestId('cc-alert-pending_payments');
     fireEvent.click(screen.getByTestId('cc-refresh'));
     await screen.findByRole('alert');
