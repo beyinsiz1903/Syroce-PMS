@@ -76,8 +76,8 @@
       "uuid": "11.1.1"
     },
     "decode-uri-component": "$decode-uri-component",
-    "glob@>=9 <14": "14.0.3",
-    "minimatch": "11.0.4",
+    "glob@>=9 <14": "14.0.7",
+    "minimatch": "11.0.10",
     "node-forge": "1.4.3",
     "brace-expansion@>=5 <6": "5.0.12",
     "zod": "4.6.6",
