@@ -7,7 +7,10 @@ const { hasModule, translate } = vi.hoisted(() => ({ hasModule: () => true, tran
 vi.mock('axios', () => ({ default: { get: vi.fn() } }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: translate }) }));
 vi.mock('@/config/navItems', () => ({ NAV_ITEMS: [] }));
-vi.mock('@/utils/moduleAccess', () => ({ canAccessPmsTab: () => true, canAccessNavItem: () => true }));
+vi.mock('@/utils/moduleAccess', () => ({
+  canAccessPmsTab: profile => profile?.role !== 'housekeeping',
+  canAccessNavItem: () => true,
+}));
 vi.mock('@/context/EntitlementContext', () => ({ useEntitlements: () => ({ hasModule }) }));
 const user = { id: 'synthetic-user' };
 const delayed = () => { let resolve; const promise = new Promise(yes => { resolve = yes; }); return { promise, resolve }; };
@@ -19,6 +22,13 @@ beforeEach(() => { vi.useFakeTimers(); axios.get.mockReset(); });
 afterEach(() => vi.useRealTimers());
 
 describe('global search query isolation', () => {
+  it('offers page search alone when the role cannot access any record category', async () => {
+    render(<GlobalSearch user={{ role: 'housekeeping' }} />);
+    fireEvent.change(screen.getByPlaceholderText('Sayfa ara...'), { target: { value: 'Kat Hizmetleri' } });
+    await act(async () => vi.advanceTimersByTimeAsync(301));
+    expect(axios.get).not.toHaveBeenCalled();
+  });
+
   it('ignores older in-flight results arriving after the newer query', async () => {
     const slow = delayed();
     axios.get.mockImplementation(url => url.includes('q=Murat') ? slow.promise : Promise.resolve({ data: url.includes('/guests/search') ? [{ id: 'selin', name: 'Selin Demir' }] : [] }));
