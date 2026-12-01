@@ -56,6 +56,8 @@ describe('PMS background refresh', () => {
     mount({ id: 'housekeeping-user', role: 'housekeeping', effective_permissions: ['view_rooms', 'view_bookings'] });
     await screen.findByTestId('rooms-workspace');
     expect(axios.get.mock.calls.some(([url]) => url.startsWith('/pms/bookings?'))).toBe(false);
+    expect(screen.queryByTitle('cm.components_FloatingActionButton.hizli_islemler')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Odalar' })).toBeVisible();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(screen.getByTestId('room-numbers')).toHaveTextContent('101');
     fireEvent.click(screen.getByRole('button', { name: 'Oda verisini güncelle' }));
