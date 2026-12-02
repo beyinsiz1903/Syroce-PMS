@@ -67,6 +67,7 @@ class PaymentPart(BaseModel):
 
 
 class CheckoutOptions(BaseModel):
+    folio_id: str | None = Field(default=None, max_length=128)
     quote_id: str = Field(min_length=64, max_length=64)
     coupon_code: str | None = Field(default=None, max_length=64)
     guest_id: str | None = Field(default=None, max_length=128)
@@ -87,6 +88,7 @@ class CloseOrderRequest(BaseModel):
 
 
 class CheckoutQuoteRequest(BaseModel):
+    folio_id: str | None = Field(default=None, max_length=128)
     order_id: str
     post_to_folio: bool = False
     booking_id: str | None = None
