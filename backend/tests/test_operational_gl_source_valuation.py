@@ -857,3 +857,35 @@ async def test_independent_supplier_invoice_matches_receipts_and_posts_once(ledg
     assert [(r["account_code"], r["debit"], r["credit"]) for r in journal["lines"]] == [
         ("153", 1000, 0), ("191", 100, 0), ("320", 0, 1100)]
     assert await db.gl_journal_entries.count_documents(scope) == 1
+
+
+async def test_fnb_cost_uses_pos_business_day_batch_yield_and_scoped_stock(ledger_db, monkeypatch):
+    from domains.pms import fnb_cost_router as fnb
+    monkeypatch.setattr(fnb, "db", ledger_db)
+    scope = {"tenant_id": "hotel"}
+    finance = SimpleNamespace(**scope, id="fin", role="finance")
+    await ledger_db.inventory_items.insert_one({**scope, "id": "flour", "unit": "kg", "unit_cost": 80})
+    await ledger_db.pos_menu_items.insert_one({**scope, "id": "dish", "unit_price": 100})
+    await ledger_db.fnb_recipes.insert_one({**scope, "menu_item_id": "dish", "yield_portions": 4,
+        "ingredients": [{"inventory_item_id": "flour", "quantity": 2}]})
+    line = {"item_id": "dish", "quantity": 3, "category": "food"}
+    sale = {**scope, "outlet_id": "restaurant", "business_date": DAY, "created_at": "2026-12-02T16:00:00",
+            "payment_status": "paid", "order_items": [line], "items": [line]}
+    await ledger_db.pos_orders.insert_many([dict(sale), {**sale, "business_date": "2025-01-01"},
+        {**sale, "payment_status": "unpaid"}, {**sale, "order_items": [{**line, "category": "retail"}]},
+        {**scope, "outlet_id": "restaurant", "created_at": DAY + "T23:00:00", "items": [{"item_id": "dish", "quantity": 1}]}])
+    movement = {**scope, "movement_type": "out", "product_id": "flour", "quantity": 2.2,
+                "timestamp": DAY + "T23:55:00", "outlet_id": "restaurant"}
+    await ledger_db.inventory_movements.insert_many([dict(movement), {**movement, "outlet_id": "bar"}])
+    result = await fnb.recipe_cost("dish", finance)
+    assert (result["cost_per_portion"], result["menu_price"], result["food_cost_pct"]) == (40, 100, 40)
+    result = await fnb.yield_variance(DAY, DAY, "restaurant", finance)
+    assert result["totals"]["matched_order_lines"] == 2
+    row, = result["rows"]
+    assert (row["theoretical_qty"], row["actual_qty"], row["theoretical_cost"], row["actual_cost"]) == (2, 2.2, 160, 176)
+    await ledger_db.inventory_items.update_one(scope, {"$unset": {"unit_cost": ""}})
+    assert (await fnb.recipe_cost("dish", finance))["food_cost_pct"] is None
+    with pytest.raises(HTTPException) as error:
+        await fnb.post_fnb_cost_to_gl(DAY, DAY, "restaurant", finance)
+    assert error.value.status_code == 409
+    assert await ledger_db.gl_journal_entries.count_documents(scope) == 0

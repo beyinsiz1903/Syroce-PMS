@@ -79,7 +79,8 @@ async def test_mice_gl_uses_tenant_event_total_and_idempotency(monkeypatch):
 @pytest.mark.asyncio
 async def test_fnb_gl_uses_computed_cost_and_period_idempotency(monkeypatch):
     variance = AsyncMock(
-        return_value={"totals": {"actual_cost": 42.25, "theoretical_cost": 40}}
+        return_value={"rows": [{"actual_qty": 1, "cost_known": True}],
+                      "totals": {"actual_cost": 42.25, "theoretical_cost": 40, "unmatched_order_lines": 0}}
     )
     post = AsyncMock(return_value={"id": "journal-4"})
     monkeypatch.setattr(fnb, "yield_variance", variance)
@@ -105,7 +106,7 @@ async def test_fnb_gl_zero_cost_is_not_fake_success(monkeypatch):
     monkeypatch.setattr(
         fnb,
         "yield_variance",
-        AsyncMock(return_value={"totals": {"actual_cost": 0, "theoretical_cost": 0}}),
+        AsyncMock(return_value={"rows": [], "totals": {"actual_cost": 0, "theoretical_cost": 0, "unmatched_order_lines": 0}}),
     )
     monkeypatch.setattr(fnb, "post_journal_entry", post)
 

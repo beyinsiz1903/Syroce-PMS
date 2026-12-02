@@ -14,6 +14,7 @@ vi.mock('axios', () => ({
 describe('FnBCostingModule durable data contract', () => {
   beforeEach(() => {
     axios.get.mockImplementation((url) => {
+      if (url === '/night-audit/business-date') return Promise.resolve({data: {business_date: '2026-08-13'}});
       if (url === '/fnb-cost/variance') {
         return Promise.resolve({
           data: {
@@ -33,9 +34,9 @@ describe('FnBCostingModule durable data contract', () => {
   it('loads real variance and recipe endpoints instead of seeded sample data', async () => {
     render(<FnBCostingModule />);
 
-    await waitFor(() => expect(axios.get).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(axios.get).toHaveBeenCalledTimes(3));
     expect(axios.get).toHaveBeenCalledWith('/fnb-cost/variance', {
-      params: expect.objectContaining({ start: expect.any(String), end: expect.any(String) }),
+      params: { start: '2026-08-07', end: '2026-08-13' },
     });
     expect(axios.get).toHaveBeenCalledWith('/fnb-cost/recipes');
     fireEvent.click(screen.getByRole('button', { name: /ürün reçeteleri/i }));
