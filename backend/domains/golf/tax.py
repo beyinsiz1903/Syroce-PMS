@@ -6,7 +6,7 @@ from fastapi import HTTPException
 from pydantic import BaseModel, Field
 
 from core.department_folio import money
-from domains.spa.package_tax import inclusive_line
+from core.integrations.inclusive_vat import inclusive_line
 
 
 class GolfTaxTariff(BaseModel):
