@@ -776,8 +776,16 @@ async def test_open_day_golf_review_updates_four_gross_receivables_without_posti
     monkeypatch.setattr(audit_chain, "_system_db", lambda: db)
     scope = {"tenant_id": "hotel"}
     await db.tenant_settings.insert_one({**scope, "business_date": DAY})
-    await db.golf_tax_tariffs.insert_one({**scope, "id": "tariff", "course_id": "course", "currency": "TRY",
-        "valid_from": DAY, "green_vat_rate": "20", "cart_vat_rate": "20", "reference": "Commercial golf demo tariff"})
+    from domains.golf import router as golf
+    monkeypatch.setattr(golf, "get_system_db", lambda: db)
+    await db.golf_courses.insert_one({**scope, "id": "course", "currency": "TRY"})
+    finance = SimpleNamespace(**scope, id="finance")
+    tariff = {"valid_from": DAY, "currency": "TRY", "green_vat_rate": 20, "cart_vat_rate": 20,
+              "reference": "Commercial golf demo tariff"}
+    first_tariff = await golf.add_golf_tariff("course", golf.GolfTaxTariff(**tariff), finance)
+    repeat = golf.GolfTaxTariff(**{**tariff, "green_vat_rate": "20.0", "cart_vat_rate": "20.00"})
+    assert (await golf.add_golf_tariff("course", repeat, finance))["id"] == first_tariff["id"]
+    assert await db.golf_tax_tariffs.count_documents(scope) == 1
     accounts = []
     for i in range(4):
         amount = 2400 if i == 0 else 1800

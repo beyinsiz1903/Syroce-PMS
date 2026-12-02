@@ -120,6 +120,8 @@ async def add_golf_tariff(course_id: str, payload: GolfTaxTariff, current_user: 
         raise HTTPException(422, "Saha para birimi ve tarife dayanağını doğrulayın")
     row = payload.model_dump(mode="json")
     row["reference"] = row["reference"].strip()
+    row["green_vat_rate"] = format(payload.green_vat_rate.normalize(), "f")
+    row["cart_vat_rate"] = format(payload.cart_vat_rate.normalize(), "f")
     key = digest([tenant, course_id, row["currency"], row["valid_from"]])
     row.update(id=key, tenant_id=tenant, course_id=course_id, recorded_by=current_user.id,
                recorded_at=datetime.now(UTC).isoformat())
