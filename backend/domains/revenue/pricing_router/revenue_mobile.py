@@ -286,49 +286,32 @@ async def get_total_revenue_mobile(start_date: str | None = None, end_date: str 
     # Get all charges in date range
     charges = await db.folio_charges.find({"tenant_id": current_user.tenant_id, "voided": {"$ne": True}, "date": {"$gte": start.isoformat(), "$lte": end.isoformat()}}).to_list(10000)
 
-    # Calculate revenue by category
-    room_revenue = sum(float(safe_amount(c.get("total"))) for c in charges if c.get("charge_category") == "room")
-    food_revenue = sum(float(safe_amount(c.get("total"))) for c in charges if c.get("charge_category") == "food")
-    beverage_revenue = sum(float(safe_amount(c.get("total"))) for c in charges if c.get("charge_category") == "beverage")
-    minibar_revenue = sum(float(safe_amount(c.get("total"))) for c in charges if c.get("charge_category") == "minibar")
-    spa_revenue = sum(float(safe_amount(c.get("total"))) for c in charges if c.get("charge_category") == "spa")
-    laundry_revenue = sum(float(safe_amount(c.get("total"))) for c in charges if c.get("charge_category") == "laundry")
-    parking_revenue = sum(float(safe_amount(c.get("total"))) for c in charges if c.get("charge_category") == "parking")
-    other_revenue = sum(float(safe_amount(c.get("total"))) for c in charges if c.get("charge_category") not in ["room", "food", "beverage", "minibar", "spa", "laundry", "parking"])
-
-    total_revenue = sum(float(safe_amount(c.get("total"))) for c in charges)
-
-    # Daily breakdown
+    category_revenue = dict.fromkeys(("room", "food", "beverage", "minibar", "spa", "laundry", "parking", "other"), safe_amount(0))
     daily_revenue = {}
     for charge in charges:
-        date = charge.get("date", "")[:10]
-        daily_revenue[date] = daily_revenue.get(date, 0) + charge.get("total", 0)
+        amount = safe_amount(charge.get("total"))
+        category = normalize_dimension_label(charge.get("charge_category"), default="other")
+        category_revenue[category if category in category_revenue else "other"] += amount
+        day = str(charge.get("date") or "")[:10]
+        daily_revenue[day] = daily_revenue.get(day, safe_amount(0)) + amount
 
-    daily_data = [{"date": date, "revenue": round(revenue, 2)} for date, revenue in sorted(daily_revenue.items())]
+    total_revenue = sum(category_revenue.values())
+    daily_data = [{"date": day, "revenue": float(round(amount, 2))} for day, amount in sorted(daily_revenue.items())]
 
     # Previous period comparison
     prev_start = start - (end - start)
     prev_end = start
     prev_charges = await db.folio_charges.find({"tenant_id": current_user.tenant_id, "voided": {"$ne": True}, "date": {"$gte": prev_start.isoformat(), "$lte": prev_end.isoformat()}}).to_list(10000)
 
-    prev_total_revenue = sum(float(safe_amount(c.get("total"))) for c in prev_charges)
+    prev_total_revenue = sum((safe_amount(c.get("total")) for c in prev_charges), safe_amount(0))
     change_pct = round(((total_revenue - prev_total_revenue) / prev_total_revenue * 100), 2) if prev_total_revenue > 0 else 0
 
     return {
         "period": {"start_date": start.strftime("%Y-%m-%d"), "end_date": end.strftime("%Y-%m-%d")},
-        "total_revenue": round(total_revenue, 2),
-        "revenue_by_category": {
-            "room": round(room_revenue, 2),
-            "food": round(food_revenue, 2),
-            "beverage": round(beverage_revenue, 2),
-            "minibar": round(minibar_revenue, 2),
-            "spa": round(spa_revenue, 2),
-            "laundry": round(laundry_revenue, 2),
-            "parking": round(parking_revenue, 2),
-            "other": round(other_revenue, 2),
-        },
+        "total_revenue": float(round(total_revenue, 2)),
+        "revenue_by_category": {name: float(round(value, 2)) for name, value in category_revenue.items()},
         "daily_breakdown": daily_data,
-        "comparison": {"previous_total": round(prev_total_revenue, 2), "change_pct": change_pct, "trend": "up" if change_pct > 0 else "down" if change_pct < 0 else "stable"},
+        "comparison": {"previous_total": float(round(prev_total_revenue, 2)), "change_pct": float(change_pct), "trend": "up" if change_pct > 0 else "down" if change_pct < 0 else "stable"},
     }
 
 
@@ -489,7 +472,8 @@ async def get_revenue_forecast_mobile(days_ahead: int = 30, credentials: HTTPAut
     total_rooms = await db.rooms.count_documents({"tenant_id": current_user.tenant_id})
 
     # Gerçek ADR: rate_per_night taşıyan bookings'lerin ortalaması (fabrikasyon 100 fallback kaldırıldı)
-    _rated = [b.get("rate_per_night", 0) for b in bookings if b.get("rate_per_night", 0) > 0]
+    nightly_rates = {b["id"]: float(safe_amount(b.get("rate_per_night"))) for b in bookings}
+    _rated = [rate for rate in nightly_rates.values() if rate > 0]
     real_adr = (sum(_rated) / len(_rated)) if _rated else 0
 
     # Calculate daily forecast
@@ -500,7 +484,7 @@ async def get_revenue_forecast_mobile(days_ahead: int = 30, credentials: HTTPAut
         date_str = current_date.strftime("%Y-%m-%d")
 
         # Count bookings for this date
-        bookings_on_date = [b for b in bookings if b["check_in"] <= current_date.isoformat() and b["check_out"] > current_date.isoformat()]
+        bookings_on_date = [b for b in bookings if str(b.get("check_in") or "")[:10] <= date_str < str(b.get("check_out") or "")[:10]]
 
         rooms_occupied = len(bookings_on_date)
         occupancy_pct = round((rooms_occupied / total_rooms * 100), 2) if total_rooms > 0 else 0
@@ -509,7 +493,7 @@ async def get_revenue_forecast_mobile(days_ahead: int = 30, credentials: HTTPAut
         estimated_room_revenue = 0
         rate_known = 0
         for booking in bookings_on_date:
-            rate = booking.get("rate_per_night", 0)
+            rate = nightly_rates[booking["id"]]
             if rate and rate > 0:
                 estimated_room_revenue += rate
                 rate_known += 1
