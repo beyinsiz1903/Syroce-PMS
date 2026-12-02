@@ -182,7 +182,14 @@ def test_list_packages(env):
     assert data["currency"] == "EUR"
 
 
-def test_create_package_booking_happy_path(env):
+@pytest.mark.parametrize("role", ["admin", "front_desk"])
+def test_create_package_booking_happy_path(env, role):
+    from core.security import get_current_user
+
+    env.app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(
+        id="u1", username="operator", tenant_id=TENANT_ID, role=role, granted_permissions=None
+    )
+    assert env.client.get("/api/spa-dining/bookings").status_code == 200
     r = env.client.post(
         "/api/spa-dining/bookings",
         json={

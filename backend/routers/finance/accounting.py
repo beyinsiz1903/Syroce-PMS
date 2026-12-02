@@ -2485,10 +2485,19 @@ async def generate_invoice_from_folio(
         guest = decrypt_guest_doc(await db.guests.find_one({"id": guest_id, "tenant_id": current_user.tenant_id}, {"_id": 0}))
 
     raw_customer_name = (booking.get("guest_name") if booking else None) or (guest.get("name") if guest else None) or folio.get("guest_name") or "Guest"
+    group = None
+    if folio.get("folio_type") == "group_master":
+        group = await db.group_blocks.find_one({"tenant_id": current_user.tenant_id, "master_folio_id": request.folio_id})
+        if not group or not str(group.get("organization") or "").strip():
+            raise HTTPException(409, "Grup faturası için alıcı kuruluş belirtilmelidir")
+        raw_customer_name = group["organization"]
     # Apply same validator as manual create — guest_name from booking/folio could
     # have been seeded with HTML/XML payloads in older data; reject those here.
     customer_name = _validate_invoice_customer_name(raw_customer_name)
     customer_email = (booking.get("guest_email") if booking else None) or (guest.get("email") if guest else None) or folio.get("guest_email") or ""
+
+    if group:
+        customer_email = group.get("contact_email") or ""
 
     # Create invoice
     invoice_number = f"INV-{datetime.now().strftime('%Y%m%d')}-{str(uuid.uuid4())[:8].upper()}"
@@ -2538,11 +2547,13 @@ async def generate_invoice_from_folio(
         "created_by": current_user.id,
     }
 
+    if group:
+        invoice["group_block_id"] = group["id"]
     invoice_copy = invoice.copy()
     await db.accounting_invoices.insert_one(invoice_copy)
 
     # Update folio with invoice reference
-    await db.folios.update_one({"id": request.folio_id}, {"$set": {"invoice_id": invoice["id"], "invoice_number": invoice_number}})
+    await db.folios.update_one({"tenant_id": current_user.tenant_id, "id": request.folio_id}, {"$set": {"invoice_id": invoice["id"], "invoice_number": invoice_number}})
 
     # E-Fatura: the invoice is persisted with efatura_status='pending' above so
     # the process_pending_efaturas_task sweep performs the REAL cut against the
