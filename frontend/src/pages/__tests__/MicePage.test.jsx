@@ -209,6 +209,31 @@ describe('MicePage entitlement usage contract', () => {
     expect(axiosPut).toHaveBeenLastCalledWith('/mice/events/banket', expect.objectContaining({ name: 'Son banket', expected_revision: 'r2' }));
   });
 
+  it('uses the native venue end time for both the price preview and the saved revision', async () => {
+    const slot = { space_id: 'hall', starts_at: '2026-12-01T10:00:00+03:00', ends_at: '2026-12-01T12:00:00+03:00', setup_style: 'theatre' };
+    const event = { id: 'banket', name: 'Kongre', client_name: 'Kurum', status: 'confirmed', event_type: 'conference',
+      currency: 'TRY', expected_pax: 8, start_date: '2026-12-01', end_date: '2026-12-01', updated_at: 'current', space_bookings: [slot] };
+    axiosGet.mockImplementation(async url => ({ data: url === '/mice/events' ? { events: [event] } : url === '/mice/events/banket' ? event
+      : { spaces: [{ id: 'hall', name: 'Salon' }], menus: [], accounts: [], resources: [], blocks: [] } }));
+    axiosPost.mockResolvedValue({ data: { currency: 'TRY', totals: { grand_total: 3240 } } });
+    axiosPut.mockResolvedValue({ data: {} });
+    render(<MemoryRouter><MicePage user={{ role: 'admin' }} tenant={{}} onLogout={vi.fn()} /></MemoryRouter>);
+    fireEvent.click(await screen.findByRole('button', { name: 'cm.pages_MicePage.duzenle' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Etkinlik Düzenle' });
+    fireEvent.mouseDown(within(dialog).getByRole('tab', { name: 'Mekan & Kaynak' }), { button: 0 });
+    const end = within(dialog).getByLabelText('Salon 1 bitiş tarihi ve saati');
+    // Native pickers can update their value on blur without a React change event.
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(end, '2026-12-01T13:00');
+    fireEvent.blur(end);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Tutarı Hesapla' }));
+    const revised = expect.objectContaining({ space_bookings: [expect.objectContaining({
+      starts_at: slot.starts_at, ends_at: '2026-12-01T13:00',
+    })] });
+    await waitFor(() => expect(axiosPost).toHaveBeenCalledWith('/mice/events/quote-preview', revised, { params: { event_id: 'banket' } }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Güncelle' }));
+    await waitFor(() => expect(axiosPut).toHaveBeenCalledWith('/mice/events/banket', revised));
+  });
+
   it('keeps a rejected salon booking open and shows its conflict inside the form', async () => {
     axiosPost.mockRejectedValue({ response: { status: 409, data: { detail: 'Mekan çakışması: Anadolu Hizmet Atölyesi' } } });
     render(<MemoryRouter><MicePage user={{ role: 'admin' }} tenant={{}} onLogout={vi.fn()} /></MemoryRouter>);
