@@ -577,7 +577,7 @@ async def get_channel_distribution_mobile(start_date: str | None = None, end_dat
     # Calculate revenue by channel
     channel_data = {}
     for booking in bookings:
-        source = booking.get("source", "direct")
+        source = normalize_dimension_label(booking.get("source"))
 
         # Get charges for this booking
         charges = await db.folio_charges.find({"tenant_id": current_user.tenant_id, "booking_id": booking["id"], "voided": {"$ne": True}}).to_list(1000)

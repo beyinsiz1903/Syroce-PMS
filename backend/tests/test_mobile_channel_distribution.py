@@ -1,0 +1,36 @@
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock
+
+import pytest
+
+from domains.revenue.pricing_router import revenue_mobile
+
+
+@pytest.mark.asyncio
+async def test_channel_distribution_groups_legacy_and_structured_sources(monkeypatch):
+    stay = {"check_in": "2026-11-10", "check_out": "2026-11-12", "commission_pct": 10}
+    bookings = MagicMock()
+    bookings.find.return_value.to_list = AsyncMock(
+        return_value=[
+            {**stay, "id": "one", "source": "hotelrunner"},
+            {**stay, "id": "two", "source": {"provider": "hotelrunner"}},
+            {**stay, "id": "three"},
+        ]
+    )
+    charges = MagicMock()
+    charges.find.return_value.to_list = AsyncMock(return_value=[{"total": 100}])
+    monkeypatch.setattr(revenue_mobile, "db", SimpleNamespace(bookings=bookings, folio_charges=charges))
+    monkeypatch.setattr(revenue_mobile, "get_current_user", AsyncMock(return_value=SimpleNamespace(tenant_id="demo")))
+
+    report = await revenue_mobile.get_channel_distribution_mobile(start_date="2026-11-02", end_date="2026-12-02", credentials=None)
+
+    channels = {row["channel"]: row for row in report["channels"]}
+    assert channels.keys() == {"hotelrunner", "direct"}
+    channel = channels["hotelrunner"]
+    assert channel["bookings_count"] == 2
+    assert channel["room_nights"] == 4
+    assert channel["gross_revenue"] == 200
+    assert channel["commission"] == 20
+    assert channel["net_revenue"] == 180
+    assert channels["direct"]["bookings_count"] == 1
+    assert report["summary"]["total_net_revenue"] == 270
