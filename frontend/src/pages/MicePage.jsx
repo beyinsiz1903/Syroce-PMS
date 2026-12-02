@@ -45,6 +45,7 @@ import { useEntitlements } from '@/context/EntitlementContext';
 import { ModuleLoadError } from '@/components/shared/ModuleAvailabilityState';
 import apiErrorText from '@/utils/apiErrorText';
 import { isSuperAdmin } from '@/utils/authRoles';
+import { hasEffectivePermission } from '@/utils/moduleAccess';
 export const canDeleteMiceEvent = event => Boolean(event
   && ['lead', 'tentative', 'definite', 'confirmed', 'cancelled'].includes(event.status)
   && !event.signature && !event.gl_journal_entry_id && !event.gl_posting_state
@@ -118,6 +119,7 @@ const MicePage = ({
   }, [activeTab]);
   const [showEventForm, setShowEventForm] = useState(false);
   const [editing, setEditing] = useState(null);
+  const editRequest = useRef(0);
   const [beoData, setBeoData] = useState(null);
   const [historyEvent, setHistoryEvent] = useState(null);
   const [kitchenData, setKitchenData] = useState(null);
@@ -186,6 +188,7 @@ const MicePage = ({
   };
   const [form, setForm] = useState(blankEvent);
   const [formError, setFormError] = useState('');
+  const [editConflict, setEditConflict] = useState(false);
   useEffect(() => { setQuotePreview(null); setFormError(''); }, [form]);
   const blankMenu = {
     name: '',
@@ -301,6 +304,8 @@ const MicePage = ({
   const spaceById = useMemo(() => Object.fromEntries(spaces.map(s => [s.id, s])), [spaces]);
   const accountById = useMemo(() => Object.fromEntries(accounts.map(a => [a.id, a])), [accounts]);
   const openNew = () => {
+    ++editRequest.current;
+    setEditConflict(false);
     setQuotePreview(null);
     ensureFormCollections();
     setEditing(null);
@@ -308,7 +313,18 @@ const MicePage = ({
     setEventTab('basics');
     setShowEventForm(true);
   };
-  const openEdit = ev => {
+  const openEdit = async ({ id }) => {
+    const request = ++editRequest.current;
+    let ev;
+    try {
+      const response = await axios.get(`/mice/events/${id}`);
+      ev = response.data;
+    } catch (err) {
+      if (request === editRequest.current) toast.error(apiErrorText(err, 'Güncel etkinlik yüklenemedi'));
+      return;
+    }
+    if (request !== editRequest.current) return;
+    setEditConflict(false);
     setQuotePreview(null);
     ensureFormCollections();
     setEditing(ev.id);
@@ -350,9 +366,12 @@ const MicePage = ({
     setShowEventForm(true);
   };
   const convertOpportunity = async opportunity => {
+    const request = ++editRequest.current;
     try {
       const { data } = await axios.get(`/mice/sales/opportunities/${opportunity.id}/event-draft`);
-      if (data.event_id) { const event = await axios.get(`/mice/events/${data.event_id}`); openEdit(event.data); return; }
+      if (request !== editRequest.current) return;
+      if (data.event_id) { await openEdit({ id: data.event_id }); return; }
+      setEditConflict(false);
       ensureFormCollections(); setEditing(null); setQuotePreview(null);
       setForm({ ...blankEvent, ...data.draft, client_request_id: crypto.randomUUID() });
       setEventTab('basics'); setShowEventForm(true); toast.info(data.notice);
@@ -409,10 +428,12 @@ const MicePage = ({
       const url = editing ? `/mice/events/${editing}` : '/mice/events';
       const method = editing ? 'put' : 'post';
       await axios[method](url, payload);
+      ++editRequest.current;
       toast.success(editing ? 'Etkinlik güncellendi' : 'Etkinlik oluşturuldu');
       setShowEventForm(false);
       await refreshEventSchedule().catch(() => toast.error('Etkinlik kaydedildi. Liste yenilenemedi.'));
     } catch (err) {
+      setEditConflict(Boolean(editing) && err.response?.status === 409);
       setFormError(apiErrorText(err, 'Etkinlik kaydedilemedi. Tarih, saat ve zorunlu alanları kontrol edin.'));
     } finally { setSavingEvent(false); }
   };
@@ -977,13 +998,13 @@ const MicePage = ({
       </Tabs>
 
       {/* Event create/edit */}
-      {showEventForm && <EventFormModal editing={editing} form={form} setForm={value => { setQuotePreview(null); setForm(value); }} eventTab={eventTab} setEventTab={setEventTab} accounts={accounts} groupBlocks={groupBlocks} accountById={accountById} spaces={spaces} menus={menus} resources={resources} psTotal={psTotal} addSb={addSb} setSb={setSb} rmSb={rmSb} addRes={addRes} setRes={setRes} rmRes={rmRes} addAg={addAg} setAg={setAg} rmAg={rmAg} addPs={addPs} setPs={setPs} rmPs={rmPs} submit={submit} saving={savingEvent} formError={formError} quotePreview={quotePreview?.source === JSON.stringify(form) ? quotePreview : null} previewQuote={previewQuote} onClose={() => { if (!savingEvent) setShowEventForm(false); }} />}
+      {showEventForm && <EventFormModal editing={editing} form={form} setForm={value => { setQuotePreview(null); setForm(value); }} eventTab={eventTab} setEventTab={setEventTab} accounts={accounts} groupBlocks={groupBlocks} accountById={accountById} spaces={spaces} menus={menus} resources={resources} psTotal={psTotal} addSb={addSb} setSb={setSb} rmSb={rmSb} addRes={addRes} setRes={setRes} rmRes={rmRes} addAg={addAg} setAg={setAg} rmAg={rmAg} addPs={addPs} setPs={setPs} rmPs={rmPs} submit={submit} saving={savingEvent} formError={formError} reloadConflict={editConflict ? () => openEdit({ id: editing }) : undefined} quotePreview={quotePreview?.source === JSON.stringify(form) ? quotePreview : null} previewQuote={previewQuote} onClose={() => { if (!savingEvent) { ++editRequest.current; setShowEventForm(false); } }} />}
 
       {/* Menu / Package create-edit */}
       {showMenuForm && <MenuFormModal editingMenu={editingMenu} menuForm={menuForm} setMenuForm={setMenuForm} toggleTag={toggleTag} submitMenu={submitMenu} onClose={() => setShowMenuForm(false)} />}
 
       {/* BEO modal */}
-      {beoData && <BeoModal beoData={beoData} canFinance={canFinance} canActuals={canFinance && hasAdvancedReporting} canRequestApproval={canMice} markPaid={markPaid} onChanged={async () => { await loadEvents(); await showBeo(beoData.event.id); }} onClose={() => setBeoData(null)} />}
+      {beoData && <BeoModal beoData={beoData} canFinance={canFinance} canIssueGroupInvoice={hasEffectivePermission(user, 'post_charge')} canActuals={canFinance && hasAdvancedReporting} canRequestApproval={canMice} markPaid={markPaid} onChanged={async () => { await loadEvents(); await showBeo(beoData.event.id); }} onClose={() => setBeoData(null)} />}
 
       {/* Kitchen ticket modal */}
       {kitchenData && <KitchenModal kitchenData={kitchenData} onClose={() => setKitchenData(null)} />}

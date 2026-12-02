@@ -2,6 +2,7 @@
 
 No live hotel, SMTP, bank, card provider or government endpoint is contacted.
 """
+import logging
 from unittest.mock import AsyncMock
 
 import httpx
@@ -17,7 +18,7 @@ from tests.test_report_ledger_mongo_acceptance import ledger_db  # noqa: F401
 
 
 @pytest.mark.asyncio
-async def test_complete_local_event_chain_reconciles_sales_stock_cash_and_group_folio(wired, monkeypatch):  # noqa: F811
+async def test_complete_local_event_chain_reconciles_sales_stock_cash_and_group_folio(wired, monkeypatch, caplog):  # noqa: F811
     db = wired
     for module in (mice_consumption, mice_documents, mice_finance, mice_seating):
         monkeypatch.setattr(module, "get_system_db", lambda: db)
@@ -64,6 +65,11 @@ async def test_complete_local_event_chain_reconciles_sales_stock_cash_and_group_
         assert won.status_code == 200, won.text
         initial = await client.post(f"/api/mice/events/{eid}/documents", json={"reason": "Initial banquet order", "client_request_id": "initial-document-request", "expected_revision": event["created_at"]})
         assert initial.status_code == 200, initial.text
+        stale_edit = {**draft, "expected_revision": event["created_at"], "name": "Stale edit"}
+        with caplog.at_level(logging.ERROR, logger=mice.__name__):
+            conflict = await client.put(f"/api/mice/events/{eid}", json=stale_edit)
+        assert conflict.status_code == 409 and "formu açtıktan sonra" in conflict.json()["detail"]
+        assert not [record for record in caplog.records if record.name == mice.__name__ and record.levelno >= logging.ERROR]
         event = (await client.get(f"/api/mice/events/{eid}")).json()
         layout = await client.put(f"/api/mice/events/{eid}/seating-plan", json={"booking_index": 0, "expected_revision": event.get("updated_at") or event["created_at"], "width": 10, "height": 10, "tables": [{"label": "Table 1", "seats": 8, "x": 1, "y": 1, "width": 2, "height": 2}]})
         assert layout.status_code == 200, layout.text
@@ -202,3 +208,11 @@ async def test_group_invoice_uses_native_tax_and_rechecks_preview(wired, monkeyp
     assert (invoice["subtotal"], invoice["total_vat"], invoice["total"], invoice["currency"]) == (175, 10, 185, "EUR")
     assert sorted(line["vat_rate"] for line in invoice["items"]) == [0, 0, 10]
     assert invoice["efatura_status"] is None
+
+@pytest.mark.asyncio
+async def test_unexpected_event_update_failure_remains_observable(monkeypatch, caplog):
+    monkeypatch.setattr(mice, "_update_event_impl", AsyncMock(side_effect=RuntimeError("write failed")))
+    body = mice.EventIn(name="QA", client_name="Pilot", start_date="2026-12-01", end_date="2026-12-01")
+    with caplog.at_level(logging.ERROR, logger=mice.__name__), pytest.raises(RuntimeError, match="write failed"):
+        await mice.update_event("test-event", body, USER)
+    assert any(record.exc_info and "test-event" in record.getMessage() for record in caplog.records)
