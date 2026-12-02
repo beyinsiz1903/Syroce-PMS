@@ -51,3 +51,18 @@ async def test_imported_segment_preserves_mixed_dates_and_numeric_strings(monkey
     rows = {row["segment"]: row for row in report["segments"]}
     assert rows["Corporate"]["room_nights"] == 2 and rows["Corporate"]["revenue"] == 100.25
     assert rows["other"]["room_nights"] == 0
+
+
+@pytest.mark.asyncio
+async def test_total_revenue_groups_imported_amounts_consistently(monkeypatch):
+    ledger = MagicMock()
+    ledger.find.return_value.to_list = AsyncMock(side_effect=[
+        [{"date": "2026-11-15", "charge_category": "room", "total": "210.10"},
+         {"date": "2026-11-15", "charge_category": "room", "total": "0.20"}],
+        [],
+    ])
+    monkeypatch.setattr(revenue_mobile, "db", SimpleNamespace(folio_charges=ledger))
+    monkeypatch.setattr(revenue_mobile, "get_current_user", AsyncMock(return_value=SimpleNamespace(tenant_id="demo")))
+    report = await revenue_mobile.get_total_revenue_mobile("2026-11-02", "2026-12-02", None)
+    assert float(report["total_revenue"]) == report["revenue_by_category"]["room"] == 210.30
+    assert report["daily_breakdown"] == [{"date": "2026-11-15", "revenue": 210.30}]
