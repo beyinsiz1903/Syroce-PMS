@@ -248,7 +248,7 @@ const POSWaiterTerminal = ({ user }) => {
   const categories = ['all', ...Array.from(new Set(menuItems.map(item => item.category).filter(Boolean)))];
   const categoryLabels = {
     all: 'Tümü', food: 'Ana Yemek', beverage: 'İçecek', alcohol: 'Alkollü',
-    dessert: 'Tatlı', appetizer: 'Başlangıç',
+    dessert: 'Tatlı', appetizer: 'Başlangıç', retail: 'Perakende',
   };
   const visibleItems = menuItems.filter(item => (category === 'all' || item.category === category) && (item.item_name || '').toLocaleLowerCase().includes(menuQuery.trim().toLocaleLowerCase()));
 
@@ -594,7 +594,7 @@ const POSWaiterTerminal = ({ user }) => {
   })[s] || 'Durum bilinmiyor';
   const outletTypeLabel = type => ({
     restaurant: 'Restoran', bar: 'Bar', cafe: 'Kafe', room_service: 'Oda Servisi',
-    banquet: 'Banket', spa: 'SPA',
+    banquet: 'Banket', spa: 'SPA', pro_shop: 'Golf Pro-shop',
   })[type] || type;
   const filteredInhouse = inhouse.filter(b => {
     if (!guestSearch.trim()) return true;

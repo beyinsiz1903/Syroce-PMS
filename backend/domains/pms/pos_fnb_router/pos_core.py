@@ -166,7 +166,7 @@ async def _auto_kds_and_kot(
             "station": _station_for_category(it.category),
             "special_instructions": None,
         }
-        for it in order.order_items
+        for it in order.order_items if it.category != POSCategory.RETAIL
     ]
     if not items:
         return
@@ -466,6 +466,7 @@ from enum import Enum
 
 
 class POSCategory(str, Enum):
+    RETAIL = "retail"
     FOOD = "food"
     BEVERAGE = "beverage"
     ALCOHOL = "alcohol"
@@ -1604,7 +1605,7 @@ async def create_pos_order(
                 tenant_id=tenant_id,
                 folio_id=folio_id,
                 booking_id=folio_booking_id,
-                charge_category=ChargeCategory.FOOD if order_item.category in ["food", "dessert", "appetizer"] else ChargeCategory.BEVERAGE,
+                charge_category={POSCategory.RETAIL: ChargeCategory.RETAIL, POSCategory.BEVERAGE: ChargeCategory.BEVERAGE, POSCategory.ALCOHOL: ChargeCategory.BEVERAGE}.get(order_item.category, ChargeCategory.FOOD),
                 description=f"POS: {order_item.item_name} x {order_item.quantity}",
                 quantity=order_item.quantity,
                 unit_price=order_item.unit_price,

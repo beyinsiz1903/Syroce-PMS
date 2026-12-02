@@ -545,7 +545,14 @@ async def test_four_golfers_cart_and_proshop_to_separate_folios(wired, monkeypat
     assert await wired.folio_charges.count_documents({"charge_type": "golf"}) == 0
     assert (await wired.golf_tee_bookings.find_one({"id": booking["id"]}))["status"] == "checked_in"
     await wired.folios.update_one({"id": "folio-3"}, {"$set": {"status": "open"}})
+    with pytest.raises(HTTPException, match="golf KDV tarifesi"):
+        await golf.change_booking_status(booking["id"], golf.GolfStatusUpdate(status="completed"), actor())
+    await wired.golf_tax_tariffs.insert_one({"tenant_id": "t", "course_id": "course", "id": "rates",
+        "valid_from": "2026-01-01", "reference": "Separate test rates", "currency": "TRY", "green_vat_rate": "20", "cart_vat_rate": "10"})
     await golf.change_booking_status(booking["id"], golf.GolfStatusUpdate(status="completed"), actor())
+    charge = await wired.folio_charges.find_one({"folio_id": "folio-0", "charge_category": "golf"})
+    assert charge["vat_amount"] == 19.40 and charge["amount"] == 110.60 and charge["total"] == 130
+    assert [line["vat"] for line in charge["golf_tax"]["lines"]] == [16.67, 2.73]
     assert await wired.folio_postings.count_documents({"reference": booking["id"]}) == 4
     pos = PosFnbServiceV2()
     pos._db = wired

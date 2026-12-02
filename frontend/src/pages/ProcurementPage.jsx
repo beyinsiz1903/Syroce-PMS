@@ -1,3 +1,4 @@
+import SupplierInvoiceMatch from '@/components/SupplierInvoiceMatch';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -459,10 +460,10 @@ const ProcurementPage = ({
 
   const handlePostToGL = async (po) => {
     try {
-      await axios.post('/procurement/post-invoice-to-gl', {
+      const { data } = await axios.post('/procurement/post-invoice-to-gl', {
         purchase_order_id: po.id
       });
-      toast.success(`${po.grand_total} TL Fatura Başarıyla Muhasebeleştirildi (153/320).`);
+      toast.success(`Muhasebe fişi doğrulandı · ${data.journal_entry_id}`);
       refresh();
     } catch (e) {
       toast.error(e.response?.data?.detail || "Muhasebeleştirme başarısız.");
@@ -1306,6 +1307,7 @@ const ProcurementPage = ({
                 </li>)}
             </ul>
           </>}
+          {selectedPo.status === 'received' && !selectedPo.gl_journal_entry_id && <SupplierInvoiceMatch key={selectedPo.id} po={selectedPo} suppliers={suppliers} onMatched={refresh} />}
           <div className="mt-4 text-right space-x-2">
             {(selectedPo.status === 'sent' || selectedPo.status === 'partially_received') && <Button onClick={() => {
             openGrnForm(selectedPo);

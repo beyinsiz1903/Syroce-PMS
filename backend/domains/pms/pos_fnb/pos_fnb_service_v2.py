@@ -298,7 +298,8 @@ class PosFnbServiceV2:
         }
         # Create kitchen orders per station
         stations = {}
-        for item in order_items:
+        kitchen_items = [item for item in order_items if item.get("category") != "retail"]
+        for item in kitchen_items:
             st = item.get("station", "main")
             if st not in stations:
                 stations[st] = []
@@ -356,8 +357,9 @@ class PosFnbServiceV2:
                     return ServiceResult.success({"order_id": prior["id"], "idempotent": True})
                 raise HTTPException(409, "Sipariş anahtarı başka isteğe ait.") from None
 
-        await self._enqueue_kot(ctx.tenant_id, order_doc, order_items, ctx.actor_id)
-        await self._broadcast_kitchen_queue(ctx.tenant_id)
+        if kitchen_items:
+            await self._enqueue_kot(ctx.tenant_id, order_doc, kitchen_items, ctx.actor_id)
+            await self._broadcast_kitchen_queue(ctx.tenant_id)
 
         return ServiceResult.success(
             {
@@ -828,6 +830,7 @@ class PosFnbServiceV2:
         batch["request_hash"] = request_hash
         if idempotency_key:
             batch["_id"] = fingerprint([ctx.tenant_id, "append", idempotency_key])
+        kitchen_items = [item for item in normalized if item.get("category") != "retail"]
         kitchen_docs = [
             {
                 "id": str(uuid.uuid4()), "tenant_id": ctx.tenant_id,
@@ -836,7 +839,7 @@ class PosFnbServiceV2:
                 "items": [item], "line_id": item["line_id"], "station": item.get("station"),
                 "status": "pending", "priority": "normal", "ordered_at": now.isoformat(),
             }
-            for item in normalized
+            for item in kitchen_items
         ]
         try:
             await self._append_items_atomically(
@@ -855,8 +858,9 @@ class PosFnbServiceV2:
             raise
         except PosOrderStateChanged:
             return ServiceResult.fail("Order is not open", "ORDER_NOT_OPEN")
-        await self._enqueue_kot(ctx.tenant_id, order, normalized, ctx.actor_id)
-        await self._broadcast_kitchen_queue(ctx.tenant_id)
+        if kitchen_items:
+            await self._enqueue_kot(ctx.tenant_id, order, kitchen_items, ctx.actor_id)
+            await self._broadcast_kitchen_queue(ctx.tenant_id)
         return ServiceResult.success(batch)
 
     async def _append_items_atomically(

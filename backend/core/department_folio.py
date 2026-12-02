@@ -128,6 +128,8 @@ async def post_source_charge(db, tenant_id, source, actor_id, *, session):
                 "net_amount": float(original - original_tax), "vat_amount": float(original_tax), "tax_amount": 0.0,
                 "basis": "department_source_tax", "currency": code,
             }
+    if kind == "golf" and source.get("golf_tax"):
+        charge["golf_tax"] = source["golf_tax"]
     if kind == "spa_package" and source.get("package_tax"):
         charge["package_tax"] = source["package_tax"]
     if kind in {"transfer", "parking"}:
