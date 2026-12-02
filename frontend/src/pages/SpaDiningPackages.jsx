@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
-import { spaDateTimeInput, spaWallTimeToUtc } from '@/lib/spaTime';
+import { formatSpaTime, spaDateTimeInput, spaWallTimeToUtc } from '@/lib/spaTime';
 import MaybeLayout from '@/components/MaybeLayout';
 import { cachedTenantCurrency, formatCurrency } from '@/lib/currency';
 
@@ -232,10 +232,10 @@ const SpaDiningPackages = ({ user, tenant, onLogout, embedded = false }) => {
                         </div>
                         <div className="mt-4 grid grid-cols-2 gap-4 text-sm text-gray-600">
                           <div className="flex items-center gap-2">
-                            <Clock className="w-4 h-4 text-indigo-500" /> SPA: {new Date(booking.spa_start).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
+                            <Clock className="w-4 h-4 text-indigo-500" /> SPA: {formatSpaTime(booking.spa_start, resources.timezone)}
                           </div>
                           <div className="flex items-center gap-2">
-                            <Utensils className="w-4 h-4 text-amber-500" /> Restoran: {new Date(booking.dining_start).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
+                            <Utensils className="w-4 h-4 text-amber-500" /> Restoran: {formatSpaTime(booking.dining_start, resources.timezone)}
                           </div>
                         </div>
                         <div className="mt-3 text-right font-bold text-indigo-700">
