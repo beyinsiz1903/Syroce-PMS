@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class POSCategory(str, Enum):
+    RETAIL = "retail"
     FOOD = "food"
     BEVERAGE = "beverage"
     ALCOHOL = "alcohol"

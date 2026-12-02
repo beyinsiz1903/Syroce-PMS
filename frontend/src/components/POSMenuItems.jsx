@@ -21,10 +21,10 @@ import { UtensilsCrossed, RefreshCw, Search, Plus, Pencil, Trash2, Loader2, Tren
 import { cachedTenantCurrency, formatCurrency } from '@/lib/currency';
 
 /* ── constants ── */
-const DEFAULT_CATEGORIES = ['food', 'appetizer', 'dessert', 'beverage', 'alcohol'];
+const DEFAULT_CATEGORIES = ['food', 'appetizer', 'dessert', 'beverage', 'alcohol', 'retail'];
 const CATEGORY_LABELS = {
   food: 'Ana Yemek', appetizer: 'Başlangıç', dessert: 'Tatlı',
-  beverage: 'İçecek', alcohol: 'Alkollü',
+  beverage: 'İçecek', alcohol: 'Alkollü', retail: 'Perakende',
 };
 
 const CATEGORY_COLORS = {

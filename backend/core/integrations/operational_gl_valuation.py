@@ -93,7 +93,7 @@ def source_tax_components(source):
                 "id", "booking_id", "folio_id", "description", "charge_category",
                 "category", "date", "charge_date", "currency", "amount", "total",
                 "vat_amount", "tax_amount", "tax_breakdown") if source.get(key) is not None}
-            error = DepartmentTaxRequired if source.get("charge_category") in {"parking", "transfer", "concierge", "spa_package"} else OperationalValuationError
+            error = DepartmentTaxRequired if source.get("charge_category") in {"parking", "transfer", "concierge", "spa_package", "golf"} else OperationalValuationError
             raise error(
                 "Unknown source tax must be resolved, not assumed zero: "
                 + json.dumps(context, ensure_ascii=False, sort_keys=True, default=str))

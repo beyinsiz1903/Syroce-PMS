@@ -21,6 +21,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
+from pymongo.errors import DuplicateKeyError
 
 from cache_manager import cache as _cache
 from cache_manager import cached as _cached
@@ -30,12 +31,15 @@ from core.booking_atomicity import (
     with_resource_locks,
 )
 from core.department_folio import post_source_charge
+from core.integrations.operational_gl_valuation import digest
 from core.scheduled_guest_services import timezone_for
 from core.security import get_current_user
 from core.spa_mice_authz import require_catalog, require_finance, require_spa_ops
 from core.tenant_db import get_system_db
 from domains.golf.party import PlayerAccount, price_player_accounts
+from domains.golf.tax import GolfTaxTariff, applicable_tariff, charge_accounts, golf_breakdown
 from models.schemas import User
+from modules.pms_core.role_permission_service import require_role
 
 router = APIRouter(prefix="/api/golf", tags=["golf"])
 
@@ -81,6 +85,52 @@ class CourseIn(BaseModel):
 
 def _invalidate_courses_cache(tenant_id: str) -> None:
     _cache.safe_invalidate(tenant_id, "golf_courses")
+
+
+@router.get("/courses/{course_id}/tax-status", dependencies=[Depends(require_role("admin", "finance"))])
+async def golf_tax_status(course_id: str, current_user: User = Depends(get_current_user)):
+    db = get_system_db()
+    scope = {"tenant_id": current_user.tenant_id}
+    course = await db.golf_courses.find_one({**scope, "id": course_id})
+    if not course:
+        raise HTTPException(404, "Saha bulunamadı")
+    settings = await db.tenant_settings.find_one(scope, {"business_date": 1}) or {}
+    day = settings.get("business_date")
+    if not day:
+        raise HTTPException(409, "Açık iş günü doğrulanamadı")
+    tariff = await db.golf_tax_tariffs.find_one({**scope, "course_id": course_id, "currency": course["currency"],
+        "valid_from": {"$lte": day}}, {"_id": 0}, sort=[("valid_from", -1)])
+    pending = await db.folio_charges.find({**scope, "business_date": day, "charge_category": "golf",
+        "vat_amount": None, "tax_amount": None, "voided": {"$ne": True}, "source_golf_booking_id": {"$type": "string"}},
+        {"_id": 0, "id": 1, "total": 1, "currency": 1, "charge_category": 1, "description": 1, "source_golf_booking_id": 1}).to_list(None)
+    booking_ids = {row["source_golf_booking_id"].partition(":")[0] for row in pending}
+    ids = await db.golf_tee_bookings.distinct("id", {**scope, "course_id": course_id, "id": {"$in": list(booking_ids)}})
+    applicable = [row for row in pending if row["source_golf_booking_id"].partition(":")[0] in ids]
+    return {"business_date": day, "tariff": tariff, "pending": applicable}
+
+
+@router.post("/courses/{course_id}/tax-tariffs", status_code=201, dependencies=[Depends(require_role("admin", "finance"))])
+async def add_golf_tariff(course_id: str, payload: GolfTaxTariff, current_user: User = Depends(get_current_user)):
+    db = get_system_db()
+    tenant = current_user.tenant_id
+    course = await db.golf_courses.find_one({"tenant_id": tenant, "id": course_id})
+    if not course:
+        raise HTTPException(404, "Saha bulunamadı")
+    if payload.currency != course.get("currency") or len(payload.reference.strip()) < 10:
+        raise HTTPException(422, "Saha para birimi ve tarife dayanağını doğrulayın")
+    row = payload.model_dump(mode="json")
+    row["reference"] = row["reference"].strip()
+    key = digest([tenant, course_id, row["currency"], row["valid_from"]])
+    row.update(id=key, tenant_id=tenant, course_id=course_id, recorded_by=current_user.id,
+               recorded_at=datetime.now(UTC).isoformat())
+    try:
+        await db.golf_tax_tariffs.insert_one({"_id": key, **row})
+    except DuplicateKeyError:
+        existing = await db.golf_tax_tariffs.find_one({"_id": key, "tenant_id": tenant}, {"_id": 0})
+        if existing and all(existing.get(field) == row[field] for field in payload.model_dump()):
+            return existing
+        raise HTTPException(409, "Bu saha ve tarihte onaylanmış farklı tarife var") from None
+    return row
 
 
 @router.get("/courses")
@@ -509,6 +559,7 @@ async def create_booking(
         "tenant_id": tenant_id,
         "course_id": body.course_id,
         "course_name": course["name"],
+        "green_fee": course.get("green_fee", 0), "cart_fee": course.get("cart_fee", 0),
         "tee_time": tee_iso,
         "lead_player": body.lead_player,
         "party_size": body.party_size,
@@ -684,12 +735,11 @@ async def _post_to_folio(tenant_id: str, bk: dict, *, actor_id=None, status_upda
         db.folio_postings, [("tenant_id", 1), ("dedup_key", 1)],
         partial_filter={"dedup_key": {"$type": "string"}}, name="uniq_folio_postings_dedup",
     )
-    accounts = bk.get("payer_accounts") or [{
-        "reservation_id": bk["reservation_id"], "amount": bk.get("price", 0),
-    }]
+    accounts = charge_accounts(bk)
 
     async def post(session):
         writes = []
+        tariff = None
         for account in accounts:
             charge_id = bk["id"]
             description = f"Golf: {bk.get('course_name')} ({bk.get('party_size')} oyuncu)"
@@ -701,11 +751,15 @@ async def _post_to_folio(tenant_id: str, bk: dict, *, actor_id=None, status_upda
                 {"tenant_id": tenant_id, "dedup_key": dedup_key}, session=session)
             if previous:
                 continue
+            if tariff is None:
+                settings = await db.tenant_settings.find_one({"tenant_id": tenant_id}, session=session) or {}
+                tariff = await applicable_tariff(db, tenant_id, bk, settings.get("business_date"), session)
+            breakdown = golf_breakdown(account, tariff)
             result = await post_source_charge(db, tenant_id, {
                 "kind": "golf", "id": charge_id, "booking_id": account["reservation_id"],
                 **({"folio_id": account["folio_id"]} if account.get("folio_id") else {}),
                 "gross": float(account["amount"]), "currency": bk.get("currency", "TRY"),
-                "description": description,
+                "description": description, "tax": breakdown["vat"], "golf_tax": breakdown,
             }, actor_id or bk.get("created_by") or "golf", session=session)
             charge = result["charge"]
             if account.get("folio_id") and charge["folio_id"] != account["folio_id"]:

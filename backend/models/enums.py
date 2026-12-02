@@ -296,6 +296,7 @@ class FolioStatus(str, Enum):
 
 
 class ChargeCategory(str, Enum):
+    RETAIL = "retail"
     ROOM = "room"
     FOOD = "food"
     BEVERAGE = "beverage"
@@ -393,6 +394,7 @@ class OutletType(str, Enum):
     BAR = "bar"
     ROOM_SERVICE = "room_service"
     CAFE = "cafe"
+    PRO_SHOP = "pro_shop"
     POOLSIDE = "poolside"
     BANQUET = "banquet"
 

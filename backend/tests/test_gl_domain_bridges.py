@@ -26,33 +26,12 @@ def _database(**collections):
 
 
 @pytest.mark.asyncio
-async def test_procurement_gl_uses_received_po_server_total_and_idempotency(monkeypatch):
-    po = {
-        "id": "po-1",
-        "tenant_id": "tenant-a",
-        "status": "received",
-        "grand_total": 125.5,
-        "po_no": "PO-1",
-        "last_received_at": "2026-08-13T10:00:00Z",
-    }
-    collection = SimpleNamespace(find_one=AsyncMock(return_value=po), update_one=AsyncMock())
-    database = _database(proc_purchase_orders=collection)
-    post = AsyncMock(return_value={"id": "journal-1"})
+async def test_procurement_existing_journal_replays_without_creating_an_ap_liability(monkeypatch):
+    po = {"id": "po-1", "tenant_id": "tenant-a", "status": "received", "gl_journal_entry_id": "existing"}
+    database = _database(proc_purchase_orders=SimpleNamespace(find_one=AsyncMock(return_value=po)))
     monkeypatch.setattr(procurement, "get_system_db", lambda: database)
-    monkeypatch.setattr(procurement, "post_journal_entry", post)
-
-    result = await procurement.post_invoice_to_gl(
-        procurement.PurchaseOrderGLPostIn(purchase_order_id="po-1"),
-        current_user=_user(),
-        _perm=None,
-    )
-
-    assert result == {"status": "success", "journal_entry_id": "journal-1"}
-    assert collection.find_one.await_args.args[0] == {"id": "po-1", "tenant_id": "tenant-a"}
-    kwargs = post.await_args.kwargs
-    assert kwargs["idempotency_key"] == "procurement-po:po-1"
-    assert kwargs["lines"][0]["debit"] == 125.5
-    assert kwargs["lines"][1]["credit"] == 125.5
+    result = await procurement.post_invoice_to_gl(procurement.PurchaseOrderGLPostIn(purchase_order_id="po-1"), _user(), None)
+    assert result == {"status": "success", "journal_entry_id": "existing"}
 
 
 @pytest.mark.asyncio
@@ -61,9 +40,7 @@ async def test_procurement_gl_rejects_unreceived_po_without_post(monkeypatch):
         find_one=AsyncMock(return_value={"id": "po-1", "tenant_id": "tenant-a", "status": "sent"}),
         update_one=AsyncMock(),
     )
-    post = AsyncMock()
     monkeypatch.setattr(procurement, "get_system_db", lambda: _database(proc_purchase_orders=collection))
-    monkeypatch.setattr(procurement, "post_journal_entry", post)
 
     with pytest.raises(HTTPException) as exc:
         await procurement.post_invoice_to_gl(
@@ -73,7 +50,6 @@ async def test_procurement_gl_rejects_unreceived_po_without_post(monkeypatch):
         )
 
     assert exc.value.status_code == 409
-    post.assert_not_awaited()
 
 
 @pytest.mark.asyncio

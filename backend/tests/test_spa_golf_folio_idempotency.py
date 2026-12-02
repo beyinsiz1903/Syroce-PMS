@@ -51,6 +51,9 @@ def _match(doc: dict, flt: dict) -> bool:
         elif isinstance(v, dict) and "$ne" in v:
             if doc.get(k) == v["$ne"]:
                 return False
+        elif isinstance(v, dict) and "$lte" in v:
+            if doc.get(k) is None or doc[k] > v["$lte"]:
+                return False
         elif isinstance(v, dict):
             return False
         elif doc.get(k) != v:
@@ -148,6 +151,8 @@ class _FakeDB:
         self.payments = _Coll()
         self.extra_charges = _Coll()
         self.deposits = _Coll()
+        self.golf_tax_tariffs = _Coll()
+        self.golf_tax_tariffs.docs.append({"tenant_id": TENANT, "course_id": "C1", "id": "tax", "valid_from": "2026-01-01", "currency": "TRY", "green_vat_rate": "20", "cart_vat_rate": "10", "reference": "Test source tariff"})
         self.tenant_settings = _Coll()
         self.tenant_settings.docs.append({'tenant_id': TENANT, 'business_date': '2026-10-25'})
         self.client = object()
@@ -330,13 +335,13 @@ async def test_spa_complete_post_failure_reverts_status(_patch):
 def _seed_booking(fake, *, status="checked_in", charge=True, res="RES1", bid="B1"):
     fake.golf_tee_bookings.docs.append({
         "id": bid, "tenant_id": TENANT, "status": status,
-        "course_name": "Championship", "party_size": 2, "price": 3600.0,
+        "course_id": "C1", "course_name": "Championship", "party_size": 2, "price": 3600.0,
         "currency": "TRY", "charge_to_room": charge, "reservation_id": res,
     })
 
 
 async def test_golf_post_to_folio_idempotent_direct(_patch):
-    bk = {"id": "B1", "tenant_id": TENANT, "course_name": "C",
+    bk = {"id": "B1", "tenant_id": TENANT, "course_id": "C1", "course_name": "C",
           "party_size": 2, "price": 3600.0, "currency": "TRY",
           "reservation_id": "RES1"}
     await golf._post_to_folio(TENANT, bk)

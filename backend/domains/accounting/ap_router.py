@@ -23,6 +23,7 @@ from pymongo.errors import DuplicateKeyError
 
 from core.database import db
 from core.security import get_current_user
+from domains.accounting.purchase_invoice_match import SupplierInvoiceLine, verify_invoice
 from models.schemas import User
 from shared_kernel.gl_posting import GLPostingError, post_journal_entry
 from shared_kernel.pos_idem import ensure_compound_unique
@@ -130,8 +131,9 @@ class InvoiceIn(BaseModel):
     issue_date: str | None = Field(None, max_length=40)
     due_date: str = Field(..., max_length=40)
     currency: str = Field("TRY", min_length=3, max_length=3)
-    subtotal: float = Field(..., ge=0)
-    tax: float = Field(0, ge=0)
+    lines: list[SupplierInvoiceLine] = Field(default_factory=list, max_length=500)
+    subtotal: float = Field(..., ge=0, allow_inf_nan=False)
+    tax: float = Field(0, ge=0, allow_inf_nan=False)
     memo: str | None = Field(None, max_length=500)
 
 
@@ -146,6 +148,7 @@ class PaymentIn(BaseModel):
 class APGLMappingIn(BaseModel):
     enabled: bool = False
     expense_account_code: str = Field("770", min_length=1, max_length=40)
+    inventory_account_code: str | None = Field(None, min_length=1, max_length=40)
     input_vat_account_code: str = Field("191", min_length=1, max_length=40)
     payable_account_code: str = Field("320", min_length=1, max_length=40)
     bank_account_code: str = Field("102", min_length=1, max_length=40)
@@ -175,6 +178,14 @@ async def _post_invoice_to_gl(tenant_id: str, invoice: dict, actor: str) -> dict
             "memo": "Tedarikçi faturası gider/maliyet",
         },
     ]
+    stock = (invoice.get("three_way_match") or {}).get("inventory_subtotal", 0)
+    if stock:
+        expense = round(invoice["subtotal"] - stock, 2)
+        lines = [{"account_code": mapping.get("inventory_account_code") or "153", "debit": stock, "credit": 0,
+                  "memo": "Mal kabulüyle eşleşen tedarikçi faturası"}]
+        if expense:
+            lines.append({"account_code": mapping["expense_account_code"], "debit": expense, "credit": 0,
+                          "memo": "Tedarikçi faturası gider/maliyet"})
     if float(invoice.get("tax", 0) or 0) > _EPS:
         lines.append(
             {
@@ -335,13 +346,17 @@ async def create_invoice(payload: InvoiceIn, current_user: User = Depends(get_cu
     supplier = await db.proc_suppliers.find_one({"tenant_id": tenant_id, "id": payload.supplier_id}, {"_id": 0})
     if not supplier:
         raise HTTPException(status_code=404, detail="Tedarikçi bulunamadı")
+    match = None
     if payload.po_id:
         po = await db.proc_purchase_orders.find_one({"tenant_id": tenant_id, "id": payload.po_id}, {"_id": 0})
         if not po:
             raise HTTPException(status_code=404, detail="Satınalma siparişi bulunamadı")
+        match = await verify_invoice(db, tenant_id, po, payload)
+        await ensure_compound_unique(db.ap_invoices, [("tenant_id", 1), ("active_matched_po", 1)],
+            partial_filter={"active_matched_po": {"$type": "string"}}, name="ux_ap_active_matched_po")
 
     dup = await db.ap_invoices.find_one(
-        {"tenant_id": tenant_id, "supplier_id": payload.supplier_id, "invoice_no": payload.invoice_no},
+        {"tenant_id": tenant_id, "supplier_id": payload.supplier_id, "invoice_no": payload.invoice_no.strip()},
         {"_id": 0},
     )
     if dup:
@@ -371,7 +386,14 @@ async def create_invoice(payload: InvoiceIn, current_user: User = Depends(get_cu
         "updated_at": now,
         "created_by": _actor_id(current_user),
     }
-    await db.ap_invoices.insert_one(dict(doc))
+    if match:
+        doc.update(three_way_match=match, active_matched_po=payload.po_id)
+    try:
+        # All new invoices use one natural identity, including non-PO invoices.
+        key = str(uuid.uuid5(uuid.NAMESPACE_URL, f"{tenant_id}:{payload.supplier_id}:{doc['invoice_no']}"))
+        await db.ap_invoices.insert_one({"_id": key, **doc})
+    except DuplicateKeyError:
+        raise HTTPException(409, "Fatura numarası veya sipariş başka bir faturada kayıtlı") from None
     await _post_invoice_to_gl(tenant_id, doc, _actor_id(current_user))
     stored = await db.ap_invoices.find_one({"tenant_id": tenant_id, "id": doc["id"]}, {"_id": 0})
     return {"invoice": stored or doc}
@@ -437,6 +459,7 @@ async def void_invoice(invoice_id: str, current_user: User = Depends(get_current
         {
             "$set": {
                 "status": "void",
+                "active_matched_po": None,
                 "updated_at": _now_iso(),
                 "voided_by": _actor_id(current_user),
                 "gl_reversal_entry_id": reversal.get("id") if reversal else None,
