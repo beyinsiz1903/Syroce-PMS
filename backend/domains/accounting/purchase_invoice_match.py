@@ -16,14 +16,23 @@ def as_decimal(value):
     return Decimal(str(value))
 
 
-async def verify_invoice(database, tenant, po, invoice):
+def invoice_line_snapshot(lines):
+    return [{"po_line_idx": line.po_line_idx, "quantity": format(line.quantity.normalize(), "f"),
+             "unit_cost": format(line.unit_cost.normalize(), "f")}
+            for line in sorted(lines, key=lambda item: item.po_line_idx)]
+
+
+async def verify_invoice(database, tenant, po, invoice, existing_id=None):
     scope = {"tenant_id": tenant, "po_id": po["id"]}
     if po.get("status") != "received" or po.get("supplier_id") != invoice.supplier_id or po["currency"] != invoice.currency.upper():
         raise HTTPException(409, "Teslim durumu, tedarikçi ve para birimi siparişle eşleşmeli")
     if po.get("gl_journal_entry_id") or await database.gl_journal_entries.find_one(
             {"tenant_id": tenant, "source": "procurement", "source_ref": po["id"], "status": "posted"}, {"id": 1}):
         raise HTTPException(409, "Bu sipariş için önceden yevmiye oluşturulmuş")
-    if await database.ap_invoices.find_one({**scope, "status": {"$ne": "void"}}, {"id": 1}):
+    other_invoices = {**scope, "status": {"$ne": "void"}}
+    if existing_id:
+        other_invoices["id"] = {"$ne": existing_id}
+    if await database.ap_invoices.find_one(other_invoices, {"id": 1}):
         raise HTTPException(409, "Siparişe bağlı bir tedarikçi faturası zaten var")
     ordered = po.get("lines") or []
     numbers = [line.po_line_idx for line in invoice.lines]
@@ -51,4 +60,4 @@ async def verify_invoice(database, tenant, po, invoice):
     if (net.quantize(Decimal(".01")) != as_decimal(invoice.subtotal) or
             as_decimal(po["subtotal"]) != as_decimal(invoice.subtotal) or as_decimal(po["tax_total"]) != as_decimal(invoice.tax)):
         raise HTTPException(409, "Fatura matrahı veya vergisi sipariş ve fatura kalemleriyle eşleşmiyor")
-    return {"inventory_subtotal": float(stock.quantize(Decimal(".01"))), "po_id": po["id"], "receipt_ids": sorted(references), "lines": [line.model_dump(mode="json") for line in invoice.lines]}
+    return {"inventory_subtotal": float(stock.quantize(Decimal(".01"))), "po_id": po["id"], "receipt_ids": sorted(references), "lines": invoice_line_snapshot(invoice.lines)}

@@ -772,7 +772,7 @@ const ProcurementPage = ({
                 phone: '',
                 address: '',
                 payment_terms_days: 30,
-                credit_limit: '',
+                credit_limit: null,
                 categories: [],
                 notes: '',
                 active: true
@@ -1116,7 +1116,7 @@ const ProcurementPage = ({
                 const cl = s.credit_limit;
                 const label = cl !== null && cl !== undefined ? t('procurement.poModal.supplierOptionCredit', {
                   name: s.name,
-                  limit: money(cl, creditUtil.currency)
+                  limit: money(cl, s.limit_currency || s.currency || tenantCurrency)
                 }) : s.name;
                 return <option key={s.id} value={s.id}>{label}</option>;
               })}
@@ -1307,7 +1307,8 @@ const ProcurementPage = ({
                 </li>)}
             </ul>
           </>}
-          {selectedPo.status === 'received' && !selectedPo.gl_journal_entry_id && <SupplierInvoiceMatch key={selectedPo.id} po={selectedPo} suppliers={suppliers} onMatched={refresh} />}
+          {selectedPo.matched_invoice && <p>{selectedPo.matched_invoice.invoice_no} · {money(selectedPo.matched_invoice.total_amount, selectedPo.matched_invoice.currency)} · {selectedPo.matched_invoice.gl_journal_entry_id ? 'Muhasebeleşti' : 'Muhasebe aktarımı bekliyor'}</p>}
+          {selectedPo.status === 'received' && !selectedPo.gl_journal_entry_id && !selectedPo.matched_invoice && <SupplierInvoiceMatch key={selectedPo.id} po={selectedPo} suppliers={suppliers} onMatched={() => openPo(selectedPo.id)} />}
           <div className="mt-4 text-right space-x-2">
             {(selectedPo.status === 'sent' || selectedPo.status === 'partially_received') && <Button onClick={() => {
             openGrnForm(selectedPo);

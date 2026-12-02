@@ -807,7 +807,8 @@ async def test_open_day_golf_review_updates_four_gross_receivables_without_posti
     assert await db.department_tax_reviews.count_documents(scope) == 4
 
 
-async def test_independent_supplier_invoice_matches_receipts_and_posts_once(ledger_db, monkeypatch):
+@pytest.mark.parametrize("existing_invoice", [False, True])
+async def test_independent_supplier_invoice_matches_receipts_and_posts_once(ledger_db, monkeypatch, existing_invoice):
     from domains.accounting import ap_router as ap
     from routers import procurement
     db = ledger_db
@@ -832,7 +833,15 @@ async def test_independent_supplier_invoice_matches_receipts_and_posts_once(ledg
             await ap.create_invoice(ap.InvoiceIn(**body, lines=[{**line, **changes}]), user)
         assert failure.value.status_code == 409
     assert await db.ap_invoices.count_documents(scope) == await db.gl_journal_entries.count_documents(scope) == 0
+    if existing_invoice:
+        await db.ap_invoices.insert_one({**scope, **body, "id": "legacy-invoice", "status": "open",
+                                         "paid_amount": 0, "total_amount": 1100, "currency": "TRY"})
     result = (await ap.create_invoice(ap.InvoiceIn(**body, lines=[line]), user))["invoice"]
+    if existing_invoice:
+        assert result["id"] == "legacy-invoice"
+    replay = (await ap.create_invoice(ap.InvoiceIn(**body, lines=[{**line, "unit_cost": "100.00"}]), user))["invoice"]
+    assert replay["id"] == result["id"] and replay["gl_journal_entry_id"] == result["gl_journal_entry_id"]
+    assert await db.ap_invoices.count_documents(scope) == 1
     assert result["three_way_match"]["receipt_ids"] == ["first", "second"] and result["gl_status"] == "posted"
     repeat = await procurement.post_invoice_to_gl(procurement.PurchaseOrderGLPostIn(purchase_order_id="po"), user, None)
     assert repeat["journal_entry_id"] == result["gl_journal_entry_id"]

@@ -595,6 +595,9 @@ async def get_po(po_id: str, current_user: User = Depends(get_current_user)):
         raise HTTPException(404, "PO bulunamadı")
     grns = await db.proc_goods_receipts.find({"tenant_id": current_user.tenant_id, "po_id": po_id}, {"_id": 0}).sort("received_at", -1).to_list(100)
     doc["grns"] = grns
+    doc["matched_invoice"] = await db.ap_invoices.find_one(
+        {"tenant_id": current_user.tenant_id, "active_matched_po": po_id, "status": {"$ne": "void"}},
+        {"_id": 0, "invoice_no": 1, "gl_journal_entry_id": 1, "total_amount": 1, "currency": 1})
     return doc
 
 
