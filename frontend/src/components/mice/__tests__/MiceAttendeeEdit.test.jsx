@@ -14,7 +14,10 @@ function Editor({ onSave }) {
     space_bookings: [
       { space_id: 'boardroom', setup_style: 'boardroom', expected_pax: 14, rate_snapshot: { hourly_rate: 1500 } },
       { space_id: 'breakout', setup_style: 'theatre', expected_pax: 6, rate_snapshot: { hourly_rate: 1000 } },
-    ], resources: [], agenda: [], payment_schedule: [], pricing: null });
+    ], resources: [
+      { menu_id: 'lunch', quantity_mode: 'event_pax', quantity: 14 },
+      { menu_id: 'staff', quantity_mode: 'explicit', quantity: 2 },
+    ], agenda: [], payment_schedule: [], pricing: null });
   const [eventTab, setEventTab] = useState('basics');
   return <EventFormModal editing={{ id: 'event' }} form={form} setForm={setForm}
     eventTab={eventTab} setEventTab={setEventTab} accounts={[]} accountById={{}} spaces={[]} menus={[]} resources={[]}
@@ -28,6 +31,7 @@ it('sends edited event attendance to inherited halls for server capacity validat
   fireEvent.click(screen.getByRole('button', { name: 'Güncelle', exact: true }));
   const payload = save.mock.calls[0][0];
   expect(payload.expected_pax).toBe(9999);
+  expect(payload.resources.map(row => row.quantity)).toEqual([9999, 2]);
   expect(payload.space_bookings[0]).toMatchObject({ space_id: 'boardroom', expected_pax: 9999 });
   expect(payload.space_bookings[1]).toMatchObject({ space_id: 'breakout', expected_pax: 6 });
 });

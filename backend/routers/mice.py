@@ -18,7 +18,7 @@ import json
 import uuid
 from datetime import UTC, date, datetime, timedelta
 from decimal import ROUND_CEILING, Decimal
-from typing import Any
+from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
 import jwt
@@ -56,7 +56,7 @@ from shared_kernel.idempotency import (
 router = APIRouter(prefix="/api/mice", tags=["mice"])
 
 _indexes_ready = False
-_EVENT_READ_PROJECTION = dict.fromkeys(("_id", "actuals", "document_history", "finance_pending", "generated_costs", "stock_consumption_jobs", "operations_tasks", "document_deliveries"), 0)
+_EVENT_READ_PROJECTION = dict.fromkeys(("_id", "actuals", "cover_settlement", "document_history", "finance_pending", "generated_costs", "stock_consumption_jobs", "operations_tasks", "document_deliveries"), 0)
 
 
 def _event_response(event):
@@ -1098,13 +1098,17 @@ def _compute_totals(event: dict, spaces_by_id: dict[str, dict]) -> dict:
         amount = money(rates.get("daily_rate")) * days if hours >= 6 else money(rates.get("hourly_rate")) * hours
         space_total += money(rounded(amount))
     resources_total = sum((money(_line_total(r)) for r in event.get("resources", [])), Decimal(0))
+    return _priced_totals(space_total, resources_total, event.get("pricing"))
+
+
+def _priced_totals(space_total: Decimal, resources_total: Decimal, pricing: dict | None) -> dict:
     totals = {
         "space_total": rounded(space_total),
         "resources_total": rounded(resources_total),
         "grand_total": rounded(space_total + resources_total),
     }
-    if event.get("pricing") is not None:
-        totals.update(price_breakdown(space_total + resources_total, event["pricing"]))
+    if pricing is not None:
+        totals.update(price_breakdown(space_total + resources_total, pricing))
     return totals
 
 
@@ -1391,6 +1395,7 @@ async def _expand_resource_prices(
                     line["unit"] = "pax"
                     if line.get("quantity_mode") == "event_pax" or (line.get("quantity_mode") is None and (line.get("quantity") is None or line["quantity"] == 1)):
                         line["quantity"] = pax
+                        line["quantity_mode"] = "event_pax"
                 elif catalog_item.get("flat_price"):
                     line["unit_price"] = catalog_item["flat_price"]
                     line["unit"] = "unit"
@@ -1429,7 +1434,9 @@ async def _expand_resource_prices(
                 ),
             )
         line["currency"] = event_currency
-        line["quantity_mode"] = "explicit"
+        line["quantity_mode"] = line.get("quantity_mode") or "explicit"
+        if catalog_item and r.get("menu_id") and catalog_item.get("price_per_person"):
+            line["billing_quantity_mode"] = line["quantity_mode"]
         out.append(line)
     return out
 
@@ -1882,6 +1889,36 @@ async def _update_event_impl(
     return {"ok": True, "totals": update["totals"]}
 
 
+def _group_cover_settlement(event: dict) -> dict | None:
+    """Price attendance-based menus from their contracted prices and final covers."""
+    actuals = event.get("actuals") or {}
+    lines = []
+    difference = Decimal(0)
+    for index, row in enumerate(event.get("resources") or []):
+        if not row.get("menu_id") or row.get("unit") != "pax":
+            continue
+        mode = row.get("billing_quantity_mode")
+        if mode is None:
+            # Older versions persisted every resolved quantity as explicit,
+            # including menus selected for the entire event.
+            raise HTTPException(409, "Katılım / maliyet analizinde eski menünün faturalama türünü seçin: kuver veya sabit adet.")
+        if mode != "event_pax":
+            continue
+        if actuals.get("actual_pax") is None or actuals.get("guaranteed_pax") is None:
+            raise HTTPException(409, "Kapanış için servis edilen kuveri ve sözleşme asgarisini kaydedin.")
+        served = actuals["actual_pax"]
+        guaranteed = actuals["guaranteed_pax"]
+        billed = max(served, guaranteed)
+        difference += money(_line_total({**row, "quantity": billed})) - money(_line_total(row))
+        lines.append({"index": index, "menu_id": row["menu_id"], "planned": row["quantity"], "billed": billed})
+    if not lines:
+        return None
+    quoted = event["totals"]
+    resources_total = money(quoted["resources_total"]) + difference
+    totals = _priced_totals(money(quoted["space_total"]), resources_total, event.get("pricing"))
+    return {"actual_pax": served, "guaranteed_pax": guaranteed, "lines": lines, "totals": totals}
+
+
 class StatusUpdate(BaseModel):
     status: str
     reason: str | None = None  # required for cancelled (lost-business)
@@ -1987,6 +2024,10 @@ async def change_status(
         bool(event.get("reservation_id")) and (event.get("totals") or {}).get("grand_total", 0) > 0)
     if group_completion:
         from routers.mice_group_bridge import post_group_event
+
+        settlement = _group_cover_settlement(event)
+        if settlement:
+            update["cover_settlement"] = settlement
 
         async def complete_group(session):
             result = await db.mice_events.update_one({"id": event_id, "tenant_id": tenant_id, "status": cur_status, "updated_at": event.get("updated_at")}, {"$set": update}, session=session)
@@ -2442,6 +2483,7 @@ class ActualCostLineIn(MiceInput):
 
 
 class EventActualsIn(MiceInput):
+    legacy_menu_modes: dict[int, Literal["event_pax", "explicit"]] = Field(default_factory=dict)
     actual_pax: int = Field(ge=0)
     guaranteed_pax: int = Field(0, ge=0)
     budget_cost: float = Field(0, ge=0)
@@ -2459,7 +2501,11 @@ async def get_event_actuals(event_id: str, current_user: User = Depends(get_curr
         raise HTTPException(404, "Etkinlik bulunamadı")
     from modules.pms_core.mice_actuals_reporting import event_financial_actuals
 
-    return {"actuals": event.get("actuals"), "generated_costs": event.get("generated_costs") or [],
+    return {"actuals": event.get("actuals"), "cover_settlement": event.get("cover_settlement"),
+            "legacy_menus": [{"index": i, "name": row.get("name"), "quantity": row.get("quantity")}
+                             for i, row in enumerate(event.get("resources") or [])
+                             if event.get("group_block_id") and event.get("status") != "completed" and row.get("menu_id") and row.get("unit") == "pax" and not row.get("billing_quantity_mode")],
+            "generated_costs": event.get("generated_costs") or [],
             "currency": event.get("currency"), "expected_revision": _revision(event),
             "report": await event_financial_actuals(get_system_db(), current_user.tenant_id, event),
             "notice": "Teklif ve kaydedilmiş gelir ayrı gösterilir. Kaydedilmiş gelir eksi maliyet operasyon katkısıdır, maliyetlerin muhasebeleştiği anlamına gelmez. Maliyetler etkinlik para biriminde, vergi hariçtir; tahsilat gelir sayılmaz."}
@@ -2474,10 +2520,23 @@ async def save_event_actuals(event_id: str, body: EventActualsIn, current_user: 
         raise HTTPException(404, "Etkinlik bulunamadı")
     if body.expected_revision != _revision(event):
         raise HTTPException(409, "Etkinlik değişti; yenileyin")
-    actuals = {**body.model_dump(exclude={"expected_revision"}), "recorded_by": current_user.username, "recorded_at": datetime.now(UTC).isoformat()}
+    guaranteed = body.guaranteed_pax if "guaranteed_pax" in body.model_fields_set else (event.get("actuals") or {}).get("guaranteed_pax")
+    settlement = event.get("cover_settlement")
+    if settlement and (body.actual_pax, guaranteed) != (settlement["actual_pax"], settlement["guaranteed_pax"]):
+        raise HTTPException(409, "Grup folyosuna işlenen kuverleri değiştirmek için mali düzeltme gerekir")
+    actuals = {**body.model_dump(exclude={"expected_revision", "legacy_menu_modes"}), "recorded_by": current_user.username, "recorded_at": datetime.now(UTC).isoformat()}
+    actuals["guaranteed_pax"] = guaranteed
+    fields = {"actuals": actuals, "updated_at": actuals["recorded_at"]}
+    resources = event.get("resources") or []
+    for index, mode in body.legacy_menu_modes.items():
+        row = resources[index] if 0 <= index < len(resources) else {}
+        if (not event.get("group_block_id") or event.get("status") in {"completed", "cancelled"} or
+                not row.get("menu_id") or row.get("unit") != "pax" or row.get("billing_quantity_mode")):
+            raise HTTPException(409, "Menü satırı değişti. Katılım ve maliyet bilgilerini yenileyin.")
+        fields[f"resources.{index}.billing_quantity_mode"] = mode
     result = await db.mice_events.update_one(
         {"id": event_id, "tenant_id": current_user.tenant_id, "updated_at": event.get("updated_at")},
-        {"$set": {"actuals": actuals, "updated_at": actuals["recorded_at"]}},
+        {"$set": fields},
     )
     if not result.matched_count:
         raise HTTPException(409, "Etkinlik değişti; yenileyin")

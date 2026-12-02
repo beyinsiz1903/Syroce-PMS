@@ -216,3 +216,64 @@ async def test_unexpected_event_update_failure_remains_observable(monkeypatch, c
     with caplog.at_level(logging.ERROR, logger=mice.__name__), pytest.raises(RuntimeError, match="write failed"):
         await mice.update_event("test-event", body, USER)
     assert any(record.exc_info and "test-event" in record.getMessage() for record in caplog.records)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("served", "net", "vat"), [(9, 2250, 450), (7, 2000, 400)])
+async def test_group_invoice_bills_served_covers_with_contract_floor(wired, monkeypatch, served, net, vat):  # noqa: F811
+    from routers.finance import accounting
+
+    monkeypatch.setattr(accounting, "db", wired)
+    await wired.tenant_settings.insert_one({"tenant_id": "A", "business_date": "2026-10-21"})
+    await wired.group_blocks.insert_one({"tenant_id": "A", "id": "group", "master_folio_id": "folio",
+                                         "currency": "TRY", "organization": "Synthetic Congress"})
+    await wired.folios.insert_one({"tenant_id": "A", "id": "folio", "group_block_id": "group",
+                                   "folio_type": "group_master", "status": "open", "currency": "TRY"})
+    await wired.mice_menus.insert_one({"tenant_id": "A", "id": "lunch", "price_per_person": 250})
+    rows = await mice._expand_resource_prices("A", [{"menu_id": "lunch", "name": "Lunch",
+                                              "quantity_mode": "event_pax"}], 10, "TRY", "TRY")
+    event = {"tenant_id": "A", "id": "event", "name": "Congress lunch", "status": "confirmed",
+             "group_block_id": "group", "currency": "TRY", "resources": rows, "pricing": {"tax_percent": 20}}
+    event["totals"] = mice._compute_totals(event, {})
+    await wired.mice_events.insert_one(event)
+    status = mice.StatusUpdate(status="completed")
+    with pytest.raises(HTTPException) as missing:
+        await mice.change_status("event", status, USER)
+    assert missing.value.status_code == 409
+    assert await wired.folio_charges.count_documents({}) == 0
+    # Prior releases saved per-guest quantities as explicit. Resolve the basis
+    # on an old booking without editing its signed prices or document history.
+    if served == 7:
+        await wired.mice_events.update_one({"id": "event"}, {"$unset": {"resources.0.billing_quantity_mode": ""},
+                                                            "$set": {"resources.0.quantity_mode": "explicit"}})
+    actuals = mice.EventActualsIn(actual_pax=served, guaranteed_pax=8,
+                                  legacy_menu_modes={0: "event_pax"} if served == 7 else {})
+    await mice.save_event_actuals("event", actuals, USER)
+    await mice.change_status("event", status, USER)
+    closed = await wired.mice_events.find_one({"id": "event"})
+    settlement = closed["cover_settlement"]
+    assert closed["totals"]["grand_total"] == 3000
+    assert settlement["lines"] == [{"index": 0, "menu_id": "lunch", "planned": 10, "billed": max(served, 8)}]
+    assert mice_finance.settlement_totals(closed, [])["outstanding"] == net + vat
+    req = accounting.GenerateInvoiceFromFolioRequest(folio_id="folio", expected_total=net + vat, include_efatura=False)
+    inv = (await accounting.generate_invoice_from_folio(req, USER))["invoice"]
+    assert (inv["subtotal"], inv["total_vat"], inv["total"]) == (net, vat, net + vat)
+    assert (await accounting.generate_invoice_from_folio(req, USER))["invoice"]["id"] == inv["id"]
+    assert await wired.folio_charges.count_documents({"folio_id": "folio"}) == 1
+
+
+def test_cover_settlement_keeps_fixed_lines_room_prices_and_inclusive_tax():
+    event = {
+        "resources": [
+            {"menu_id": "menu", "unit": "pax", "billing_quantity_mode": "event_pax", "quantity": 10, "unit_price": 300},
+            {"menu_id": "staff", "unit": "pax", "billing_quantity_mode": "explicit", "quantity": 2, "unit_price": 60},
+            {"menu_id": "flat", "unit": "unit", "quantity": 1, "unit_price": 120},
+        ],
+        "pricing": {"tax_inclusive": True, "tax_percent": 20},
+        "actuals": {"actual_pax": 0, "guaranteed_pax": 0},
+        "totals": {"space_total": 360, "resources_total": 3240, "grand_total": 3600},
+    }
+    result = mice._group_cover_settlement(event)
+    assert result["totals"]["grand_total"] == 600
+    assert result["totals"]["tax_total"] == 100
+    assert result["lines"] == [{"index": 0, "menu_id": "menu", "planned": 10, "billed": 0}]

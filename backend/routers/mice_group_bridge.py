@@ -9,7 +9,8 @@ from core.mice_integrity import money, rounded
 
 
 async def post_group_event(db, tid, event, *, session=None):
-    total = money((event.get("totals") or {}).get("grand_total"))
+    totals = (event.get("cover_settlement") or {}).get("totals") or event.get("totals") or {}
+    total = money(totals.get("grand_total"))
     if not total:
         return
     day = (await ensure_business_date_initialized(db, tid))["business_date"]
@@ -23,7 +24,6 @@ async def post_group_event(db, tid, event, *, session=None):
             raise HTTPException(409, "Grup ana folyosu kapalı, eksik veya para birimi farklı")
         if folio.get("invoice_id"):
             raise HTTPException(409, "Grup folyosu faturalanmış. Yeni masraf için fatura düzeltmesi gerekir")
-        totals = event.get("totals") or {}
         tax = money(totals.get("tax_total"))
         policy = event.get("pricing") or {}
         vat_fields = {"vat_rate": policy["tax_percent"], "vat_base": totals.get("taxable_total", float(total - tax))} if "tax_percent" in policy else {}
