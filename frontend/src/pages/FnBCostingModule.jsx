@@ -11,8 +11,8 @@ const isoDay = (date) => [
   String(date.getDate()).padStart(2, '0')
 ].join('-');
 
-const defaultPeriod = () => {
-  const end = new Date();
+const defaultPeriod = (businessDate) => {
+  const end = businessDate ? new Date(businessDate + "T12:00:00") : new Date();
   const start = new Date(end);
   start.setDate(start.getDate() - 6);
   return { start: isoDay(start), end: isoDay(end) };
@@ -32,6 +32,7 @@ const normalizeVariance = (data) => ({
   theoretical_cost: Number(data?.totals?.theoretical_cost || 0),
   actual_cost: Number(data?.totals?.actual_cost || 0),
   variance_amount: Number(data?.totals?.variance_cost || 0),
+  missingCosts: (data?.rows || []).some(row => row.cost_known === false),
   details: (data?.rows || []).map((row) => ({
     name: row.name,
     unit: row.unit,
@@ -56,7 +57,8 @@ export default function FnBCostingModule() {
   const fetchData = useCallback(async () => {
     try {
       setLoading(true);
-      const period = defaultPeriod();
+      const { data: hotel } = await axios.get('/night-audit/business-date').catch(() => ({ data: {} }));
+      const period = defaultPeriod(hotel?.business_date?.slice(0, 10));
       const [varianceResponse, recipesResponse] = await Promise.all([
         axios.get('/fnb-cost/variance', { params: period }),
         axios.get('/fnb-cost/recipes')
@@ -138,6 +140,8 @@ export default function FnBCostingModule() {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             <div className="bg-white border rounded-lg p-5 shadow-sm">
               <div className="text-sm text-gray-500 mb-1">Teorik Maliyet (Sistem)</div>
+              <p className="text-xs text-slate-600">{variance.start} – {variance.end}</p>
+              {variance.missingCosts && <p role="alert">Eksik stok birim maliyetleri var.</p>}
               <div className="text-2xl font-bold text-gray-900">{money(variance.theoretical_cost)}</div>
             </div>
             <div className="bg-white border rounded-lg p-5 shadow-sm">

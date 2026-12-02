@@ -752,3 +752,140 @@ async def test_daily_sources_includes_manual_extra_once_with_immutable_tax_and_q
     assert plan(charges)['charge_total_try'] == 360
     original = await ledger_db.extra_charges.find_one({'id': 'minibar'}, {'_id': 0})
     assert original == source
+
+
+async def test_failed_completed_close_blocks_reconciliation_even_without_collections(ledger_db, monkeypatch):
+    from domains.accounting import gl_router as gl
+    await ledger_db.gl_operational_mappings.insert_one({"tenant_id": "hotel", **MAPPING})
+    run = {"tenant_id": "hotel", "id": "closed", "business_date": DAY, "status": "completed", "gl_bridge_status": "failed"}
+    await ledger_db.night_audit_runs.insert_one(dict(run))
+    monkeypatch.setattr(gl, "db", ledger_db)
+    user = SimpleNamespace(tenant_id="hotel", role="finance")
+    result = await gl.operational_reconciliation(DAY, user)
+    assert not result["healthy"]
+    assert any(b["code"] == "night_audit_unposted" and b["run_id"] == "closed" for b in result["blockers"])
+    await ledger_db.night_audit_runs.update_one({"id": "closed"}, {"$set": {"gl_bridge_status": "no_activity"}})
+    await ledger_db.night_audit_runs.insert_one({**run, "id": "superseded", "status": "rerun_superseded"})
+    assert (await gl.operational_reconciliation(DAY, user))["healthy"]
+
+
+async def test_open_day_golf_review_updates_four_gross_receivables_without_posting_again(ledger_db, monkeypatch):
+    from core import audit_chain
+    from core.integrations import department_tax_review as review
+    db = ledger_db
+    monkeypatch.setattr(audit_chain, "_system_db", lambda: db)
+    scope = {"tenant_id": "hotel"}
+    await db.tenant_settings.insert_one({**scope, "business_date": DAY})
+    from domains.golf import router as golf
+    monkeypatch.setattr(golf, "get_system_db", lambda: db)
+    await db.golf_courses.insert_one({**scope, "id": "course", "currency": "TRY"})
+    finance = SimpleNamespace(**scope, id="finance")
+    tariff = {"valid_from": DAY, "currency": "TRY", "green_vat_rate": 20, "cart_vat_rate": 20,
+              "reference": "Commercial golf demo tariff"}
+    first_tariff = await golf.add_golf_tariff("course", golf.GolfTaxTariff(**tariff), finance)
+    repeat = golf.GolfTaxTariff(**{**tariff, "green_vat_rate": "20.0", "cart_vat_rate": "20.00"})
+    assert (await golf.add_golf_tariff("course", repeat, finance))["id"] == first_tariff["id"]
+    assert await db.golf_tax_tariffs.count_documents(scope) == 1
+    accounts = []
+    for i in range(4):
+        amount = 2400 if i == 0 else 1800
+        accounts.append({"reservation_id": f"stay-{i}", "folio_id": f"folio-{i}", "player_id": str(i),
+                         "green_fee": 1800, "cart_fee": 600, "cart_count": int(i == 0), "amount": amount})
+        await db.folios.insert_one({**scope, "id": f"folio-{i}", "balance": amount})
+        await db.folio_charges.insert_one({**scope, "id": str(i), "booking_id": f"stay-{i}", "folio_id": f"folio-{i}",
+            "amount": amount, "total": amount, "currency": "TRY", "business_date": DAY, "charge_category": "golf",
+            "source_golf_booking_id": f"tee:{i}"})
+        await db.folio_postings.insert_one({**scope, "reference": "tee", "dedup_key": f"golf_module:tee:{i}", "posting_type": "CHARGE",
+            "source": "golf_module", "folio_charge_id": str(i), "folio_id": f"folio-{i}", "reservation_id": f"stay-{i}",
+            "currency": "TRY", "amount": amount})
+    await db.golf_tee_bookings.insert_one({**scope, "id": "tee", "course_id": "course", "status": "completed",
+                                          "currency": "TRY", "payer_accounts": accounts})
+    run = f"open:{DAY}"
+    for i in range(4):
+        data = {"source_id": str(i), "reference": "Separate charges per documented golf tariff", "vat_rate": None}
+        plan, _ = await review.preview(db, "hotel", run, data["source_id"], None, data["reference"])
+        data["expected_preview_hash"] = plan["preview_hash"]
+        first = await review.apply(db, "hotel", run, data, "finance")
+        replay = await review.apply(db, "hotel", run, data, "finance")
+        assert first["review_id"] == replay["review_id"] and replay["status"] == "already_applied"
+    rows = await db.folio_charges.find(scope).to_list(None)
+    assert len(rows) == 4 and sum(r["total"] for r in rows) == 7800
+    assert sum(r["amount"] for r in rows) == 6500 and sum(r["vat_amount"] for r in rows) == 1300
+    assert await db.gl_journal_entries.count_documents(scope) == 0
+    assert await db.department_tax_reviews.count_documents(scope) == 4
+
+
+@pytest.mark.parametrize("existing_invoice", [False, True])
+async def test_independent_supplier_invoice_matches_receipts_and_posts_once(ledger_db, monkeypatch, existing_invoice):
+    from domains.accounting import ap_router as ap
+    from routers import procurement
+    db = ledger_db
+    monkeypatch.setattr(ap, "db", db)
+    monkeypatch.setattr(procurement, "get_system_db", lambda: db)
+    scope = {"tenant_id": "hotel"}
+    user = SimpleNamespace(**scope, id="tester", username="tester", role="super_admin", is_super_admin=True)
+    await db.proc_suppliers.insert_one({**scope, "id": "vendor", "name": "Synthetic supplier"})
+    await db.proc_purchase_orders.insert_one({**scope, "id": "po", "supplier_id": "vendor", "currency": "TRY",
+        "status": "received", "lines": [{"item_name": "Towel", "quantity": 10, "unit_cost": 100, "inventory_item_id": "towel"}],
+        "subtotal": 1000, "tax_total": 100})
+    for key, qty in (("first", 4), ("second", 6)):
+        await db.proc_goods_receipts.insert_one({**scope, "id": key, "po_id": "po", "supplier_id": "vendor",
+            "lines": [{"po_line_idx": 0, "qc_status": "accepted", "received_qty": qty}]})
+    for code, kind in (("153", "asset"), ("191", "asset"), ("320", "liability")):
+        await db.gl_accounts.insert_one({**scope, "code": code, "name": code, "active": True, "type": kind})
+    await db.ap_gl_mapping.insert_one({**scope, "enabled": True})
+    line = {"po_line_idx": 0, "quantity": 10, "unit_cost": 100}
+    body = {"supplier_id": "vendor", "invoice_no": "SUP-123", "po_id": "po", "due_date": DAY, "issue_date": DAY, "subtotal": 1000, "tax": 100}
+    for changes in ({"quantity": 9}, {"unit_cost": 101}):
+        with pytest.raises(HTTPException) as failure:
+            await ap.create_invoice(ap.InvoiceIn(**body, lines=[{**line, **changes}]), user)
+        assert failure.value.status_code == 409
+    assert await db.ap_invoices.count_documents(scope) == await db.gl_journal_entries.count_documents(scope) == 0
+    if existing_invoice:
+        await db.ap_invoices.insert_one({**scope, **body, "id": "legacy-invoice", "status": "open",
+                                         "paid_amount": 0, "total_amount": 1100, "currency": "TRY"})
+    result = (await ap.create_invoice(ap.InvoiceIn(**body, lines=[line]), user))["invoice"]
+    if existing_invoice:
+        assert result["id"] == "legacy-invoice"
+    replay = (await ap.create_invoice(ap.InvoiceIn(**body, lines=[{**line, "unit_cost": "100.00"}]), user))["invoice"]
+    assert replay["id"] == result["id"] and replay["gl_journal_entry_id"] == result["gl_journal_entry_id"]
+    assert await db.ap_invoices.count_documents(scope) == 1
+    assert result["three_way_match"]["receipt_ids"] == ["first", "second"] and result["gl_status"] == "posted"
+    repeat = await procurement.post_invoice_to_gl(procurement.PurchaseOrderGLPostIn(purchase_order_id="po"), user, None)
+    assert repeat["journal_entry_id"] == result["gl_journal_entry_id"]
+    journal = await db.gl_journal_entries.find_one({**scope, "id": repeat["journal_entry_id"]})
+    assert [(r["account_code"], r["debit"], r["credit"]) for r in journal["lines"]] == [
+        ("153", 1000, 0), ("191", 100, 0), ("320", 0, 1100)]
+    assert await db.gl_journal_entries.count_documents(scope) == 1
+
+
+async def test_fnb_cost_uses_pos_business_day_batch_yield_and_scoped_stock(ledger_db, monkeypatch):
+    from domains.pms import fnb_cost_router as fnb
+    monkeypatch.setattr(fnb, "db", ledger_db)
+    scope = {"tenant_id": "hotel"}
+    finance = SimpleNamespace(**scope, id="fin", role="finance")
+    await ledger_db.inventory_items.insert_one({**scope, "id": "flour", "unit": "kg", "unit_cost": 80})
+    await ledger_db.pos_menu_items.insert_one({**scope, "id": "dish", "unit_price": 100})
+    await ledger_db.fnb_recipes.insert_one({**scope, "menu_item_id": "dish", "yield_portions": 4,
+        "ingredients": [{"inventory_item_id": "flour", "quantity": 2}]})
+    line = {"item_id": "dish", "quantity": 3, "category": "food"}
+    sale = {**scope, "outlet_id": "restaurant", "business_date": DAY, "created_at": "2026-12-02T16:00:00",
+            "payment_status": "paid", "order_items": [line], "items": [line]}
+    await ledger_db.pos_orders.insert_many([dict(sale), {**sale, "business_date": "2025-01-01"},
+        {**sale, "payment_status": "unpaid"}, {**sale, "order_items": [{**line, "category": "retail"}]},
+        {**scope, "outlet_id": "restaurant", "created_at": DAY + "T23:00:00", "items": [{"item_id": "dish", "quantity": 1}]}])
+    movement = {**scope, "movement_type": "out", "product_id": "flour", "quantity": 2.2,
+                "timestamp": DAY + "T23:55:00", "outlet_id": "restaurant"}
+    await ledger_db.inventory_movements.insert_many([dict(movement), {**movement, "outlet_id": "bar"}])
+    result = await fnb.recipe_cost("dish", finance)
+    assert (result["cost_per_portion"], result["menu_price"], result["food_cost_pct"]) == (40, 100, 40)
+    result = await fnb.yield_variance(DAY, DAY, "restaurant", finance)
+    assert result["totals"]["matched_order_lines"] == 2
+    row, = result["rows"]
+    assert (row["theoretical_qty"], row["actual_qty"], row["theoretical_cost"], row["actual_cost"]) == (2, 2.2, 160, 176)
+    await ledger_db.inventory_items.update_one(scope, {"$unset": {"unit_cost": ""}})
+    assert (await fnb.recipe_cost("dish", finance))["food_cost_pct"] is None
+    with pytest.raises(HTTPException) as error:
+        await fnb.post_fnb_cost_to_gl(DAY, DAY, "restaurant", finance)
+    assert error.value.status_code == 409
+    assert await ledger_db.gl_journal_entries.count_documents(scope) == 0

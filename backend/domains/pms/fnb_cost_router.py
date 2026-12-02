@@ -15,6 +15,7 @@ Tasarım:
 """
 
 import logging
+import math
 import uuid
 from datetime import UTC, datetime
 
@@ -24,6 +25,7 @@ from pydantic import BaseModel, Field
 from core.database import db
 from core.security import get_current_user
 from models.schemas import User
+from modules.pms_core.reporting_financials import report_payment_period_match
 from shared_kernel.gl_posting import GLPostingError, post_journal_entry
 
 logger = logging.getLogger("domains.pms.fnb_cost")
@@ -38,6 +40,7 @@ _READ_ROLES = {
     "front_desk",
     "staff",
     "accountant",
+    "finance",
 }
 _POST_ROLES = {"super_admin", "admin", "finance"}
 
@@ -103,8 +106,14 @@ async def _unit_cost_map(tenant_id: str, item_ids: list[str]) -> dict[str, dict]
     rows = await db.inventory_items.find({"tenant_id": tenant_id, "id": {"$in": item_ids}}, {"_id": 0}).to_list(1000)
     out: dict[str, dict] = {}
     for r in rows:
+        try:
+            unit_cost = float(str(r.get("unit_cost")))
+        except (ValueError, TypeError):
+            continue
+        if not math.isfinite(unit_cost) or unit_cost < 0:
+            continue
         out[r["id"]] = {
-            "unit_cost": float(r.get("unit_cost", 0) or 0),
+            "unit_cost": unit_cost,
             "name": r.get("name") or r.get("product_name") or "",
             "unit": r.get("unit") or r.get("unit_of_measure") or "",
         }
@@ -228,8 +237,9 @@ async def recipe_cost(menu_item_id: str, current_user: User = Depends(get_curren
     cost = _compute_recipe_cost(recipe, cost_map)
 
     menu_item = await db.pos_menu_items.find_one({"tenant_id": tenant_id, "id": menu_item_id}, {"_id": 0})
-    menu_price = float((menu_item or {}).get("price", 0) or 0)
-    food_cost_pct = round(cost["cost_per_portion"] / menu_price * 100, 2) if menu_price > 0 else None
+    menu_item = menu_item or {}
+    menu_price = float(menu_item.get("unit_price", menu_item.get("price", 0)) or 0)
+    food_cost_pct = round(cost["cost_per_portion"] / menu_price * 100, 2) if menu_price > 0 and not cost["missing_costs"] else None
     return {
         "menu_item_id": menu_item_id,
         "menu_item_name": recipe.get("menu_item_name"),
@@ -242,6 +252,17 @@ async def recipe_cost(menu_item_id: str, current_user: User = Depends(get_curren
 # ─────────────────────────────────────────────────────────────────────
 # Teorik vs fiili varyans
 # ─────────────────────────────────────────────────────────────────────
+def _period_query(start, end, field):
+    if len(start) == len(end) == 10:
+        try:
+            if start > end:
+                raise HTTPException(422, "Başlangıç tarihi bitişten sonra olamaz")
+            return report_payment_period_match(start, end, date_fields=(field,))
+        except ValueError:
+            raise HTTPException(422, "Geçerli bir tarih aralığı girin") from None
+    return {field: {"$gte": start, "$lte": end}}
+
+
 @router.get("/variance")
 async def yield_variance(
     start: str = Query(..., description="ISO başlangıç (gte)"),
@@ -258,39 +279,50 @@ async def yield_variance(
 
     order_filter: dict = {
         "tenant_id": tenant_id,
-        "created_at": {"$gte": start, "$lte": end},
+        **_period_query(start, end, "created_at"),
     }
     if outlet_id:
         order_filter["outlet_id"] = outlet_id
-    orders = await db.pos_orders.find(order_filter, {"_id": 0, "items": 1}).to_list(50000)
+    projection = {"_id": 0, "items": 1, "order_items": 1, "status": 1, "payment_status": 1}
+    orders = await db.pos_orders.find(order_filter, projection).to_list(50000)
 
     # Teorik tüketim: satılan menü × reçete bileşeni.
     theoretical: dict[str, float] = {}
     matched_lines = 0
+    unmatched_lines = 0
     unmatched_names: set[str] = set()
     for order in orders:
-        for line in order.get("items", []) or []:
-            qty = float(line.get("quantity", 1) or 1)
+        if order.get("payment_status") == "unpaid" or order.get("status") in {"void", "voided", "cancelled", "canceled"}:
+            continue
+        lines = order["order_items"] if isinstance(order.get("order_items"), list) else order.get("items")
+        for line in lines or []:
+            if line.get("category") == "retail" or line.get("status") in {"void", "voided", "cancelled", "canceled"}:
+                continue
+            qty = float(line["quantity"] if line.get("quantity") is not None else 1)
             mid = line.get("menu_item_id") or line.get("item_id")
             name = (line.get("item_name") or line.get("name") or "").strip().lower()
             recipe = by_id.get(mid) if mid else None
-            if recipe is None and name:
+            if not mid and name:
                 recipe = by_name.get(name)
             if recipe is None:
+                unmatched_lines += 1
                 if name:
                     unmatched_names.add(name)
                 continue
             matched_lines += 1
+            batches = qty / max(int(recipe.get("yield_portions") or 1), 1)
             for ing in recipe.get("ingredients", []):
                 iid = ing.get("inventory_item_id")
-                theoretical[iid] = theoretical.get(iid, 0.0) + qty * float(ing.get("quantity", 0) or 0)
+                theoretical[iid] = theoretical.get(iid, 0.0) + batches * float(ing.get("quantity", 0) or 0)
 
     # Fiili tüketim: inventory_movements çıkış hareketleri (product_id/item_id).
     mv_filter: dict = {
         "tenant_id": tenant_id,
         "movement_type": {"$in": list(_CONSUMPTION_TYPES)},
-        "timestamp": {"$gte": start, "$lte": end},
+        **_period_query(start, end, "timestamp"),
     }
+    if outlet_id:
+        mv_filter["outlet_id"] = outlet_id
     movements = await db.inventory_movements.find(mv_filter, {"_id": 0}).to_list(100000)
     actual: dict[str, float] = {}
     for mv in movements:
@@ -340,6 +372,7 @@ async def yield_variance(
             "actual_cost": round(tot_act_cost, 2),
             "variance_cost": round(tot_act_cost - tot_theo_cost, 2),
             "matched_order_lines": matched_lines,
+            "unmatched_order_lines": unmatched_lines,
             "unmatched_item_names": sorted(unmatched_names)[:50],
         },
     }
@@ -363,7 +396,12 @@ async def post_fnb_cost_to_gl(
     tenant_id = _tenant_of(current_user)
     # Re-use the variance logic to get total cost
     v = await yield_variance(start, end, outlet_id, current_user)
-    total_cost = v["totals"]["actual_cost"] if v["totals"]["actual_cost"] > 0 else v["totals"]["theoretical_cost"]
+    if any(not row["cost_known"] for row in v["rows"]):
+        raise HTTPException(409, "Maliyeti eksik malzemeler için stok birim maliyetini tamamlayın")
+    has_actual = any(row["actual_qty"] > 0 for row in v["rows"])
+    if not has_actual and v["totals"]["unmatched_order_lines"]:
+        raise HTTPException(409, "Teorik maliyet aktarımı için satılan ürünlerin reçetelerini tamamlayın")
+    total_cost = v["totals"]["actual_cost"] if has_actual else v["totals"]["theoretical_cost"]
 
     if total_cost <= 0:
         raise HTTPException(status_code=400, detail="Yansıtılacak bir maliyet bulunamadı")

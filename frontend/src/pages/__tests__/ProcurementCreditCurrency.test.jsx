@@ -29,3 +29,14 @@ describe('comparableOpenCommitment', () => {
     expect(comparableOpenCommitment({ open_commitment: 0, open_commitment_by_currency: {} }, 'TRY')).toBe(0);
   });
 });
+
+it('opens a new purchase order before a supplier credit lookup exists', async () => {
+  const { default: userEvent } = await import('@testing-library/user-event');
+  const employee = userEvent.setup();
+  const supplier = { id: 's', name: 'QA supplier', active: true, currency: 'EUR', credit_limit: 2000 };
+  axios.get.mockImplementation(async url => ({ data: url.startsWith('/procurement/suppliers') ? { items: [supplier] } : {} }));
+  render(<MemoryRouter><ProcurementPage user={{ role: 'admin' }} tenant={{ currency: 'TRY' }} /></MemoryRouter>);
+  await employee.click(await screen.findByRole('tab', { name: 'procurement.tabs.pos' }));
+  await employee.click(await screen.findByText('procurement.poList.newPO'));
+  expect(await screen.findByRole('option', { name: 'procurement.poModal.supplierOptionCredit' })).toBeInTheDocument();
+});
