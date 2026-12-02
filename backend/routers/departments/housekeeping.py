@@ -126,6 +126,7 @@ async def start_cleaning_timer(
             cache.invalidate_tenant_cache(current_user.tenant_id, "hk_active_timers")
             cache.invalidate_tenant_cache(current_user.tenant_id, "housekeeping_performance")
             cache.invalidate_tenant_cache(current_user.tenant_id, "housekeeping_room_status")
+            cache.invalidate_tenant_cache(current_user.tenant_id, "hk_room_status_report")
     except Exception:
         pass
 
@@ -179,6 +180,7 @@ async def complete_cleaning_timer(
             cache.invalidate_tenant_cache(current_user.tenant_id, "hk_active_timers")
             cache.invalidate_tenant_cache(current_user.tenant_id, "housekeeping_performance")
             cache.invalidate_tenant_cache(current_user.tenant_id, "housekeeping_room_status")
+            cache.invalidate_tenant_cache(current_user.tenant_id, "hk_room_status_report")
     except Exception:
         pass
 

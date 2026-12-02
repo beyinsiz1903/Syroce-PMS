@@ -58,6 +58,7 @@ def _invalidate_hk_caches(tenant_id: str) -> None:
         cache.invalidate_tenant_cache(tenant_id, "hk_active_timers")
         cache.invalidate_tenant_cache(tenant_id, "housekeeping_performance")
         cache.invalidate_tenant_cache(tenant_id, "housekeeping_room_status")
+        cache.invalidate_tenant_cache(tenant_id, "hk_room_status_report")
         cache.invalidate_tenant_cache(tenant_id, "housekeeping_rooms_list")
     except Exception:
         pass
@@ -323,18 +324,31 @@ async def update_housekeeping_task(
     return task
 
 
+async def _physical_room_board(tenant_id: str) -> dict:
+    room_rows = await db.rooms.find({"tenant_id": tenant_id}, {"_id": 0}).to_list(None)
+    rooms = [room for room in room_rows if is_physical_room(room)]
+    status_counts = dict.fromkeys(["available", "occupied", "dirty", "cleaning", "inspected", "maintenance", "out_of_order", "out_of_service"], 0)
+    for room in rooms:
+        status = str(room.get("status") or "unknown").strip().lower() or "unknown"
+        status_counts[status] = status_counts.get(status, 0) + 1
+    summary = {
+        "total_rooms": len(rooms),
+        "occupied": status_counts["occupied"],
+        "vacant_clean": status_counts["available"] + status_counts["inspected"],
+        "vacant_dirty": status_counts["dirty"],
+        "out_of_order": status_counts["out_of_order"],
+        "out_of_service": status_counts["out_of_service"] + status_counts["maintenance"],
+    }
+    return {"rooms": rooms, "status_counts": status_counts, "total_rooms": len(rooms),
+            "summary": summary, "inventory_basis": "active_physical_rooms"}
+
+
 # rbac-allow: cache-rbac — oda durumu tablosu tüm rolelere açık (cross-departman koordinasyon)
 @router.get("/housekeeping/room-status")
 @cached(ttl=60, key_prefix="housekeeping_room_status")  # Cache for 1 minute (real-time data)
 async def get_room_status_board(current_user: User = Depends(get_current_user)):
     """Physical operational inventory, using the same scope as occupancy reports."""
-    room_rows = await db.rooms.find({"tenant_id": current_user.tenant_id}, {"_id": 0}).to_list(None)
-    rooms = [room for room in room_rows if is_physical_room(room)]
-    status_counts = dict.fromkeys(["available", "occupied", "dirty", "cleaning", "inspected", "maintenance", "out_of_order"], 0)
-    for room in rooms:
-        status = str(room.get("status") or "unknown").strip().lower() or "unknown"
-        status_counts[status] = status_counts.get(status, 0) + 1
-    return {"rooms": rooms, "status_counts": status_counts, "total_rooms": len(rooms), "inventory_basis": "active_physical_rooms"}
+    return await _physical_room_board(current_user.tenant_id)
 
 
 # rbac-allow: cache-rbac — due-out listesi tüm rolelere açık (FO check-out koordinasyon)
@@ -459,33 +473,25 @@ async def get_stayover_rooms(current_user: User = Depends(get_current_user)):
 async def get_room_status_report(current_user: User = Depends(get_current_user)):
     """Comprehensive room status report with DND, Sleep Out, OOO details"""
 
-    # Get all rooms
-    rooms = await db.rooms.find({"tenant_id": current_user.tenant_id}, {"_id": 0}).to_list(1000)
-
-    # Calculate summary
-    summary = {
-        "total_rooms": len(rooms),
-        "occupied": sum(1 for r in rooms if r.get("status") == "occupied"),
-        "vacant_clean": sum(1 for r in rooms if r.get("status") in ["available", "inspected"]),
-        "vacant_dirty": sum(1 for r in rooms if r.get("status") == "dirty"),
-        "out_of_order": sum(1 for r in rooms if r.get("status") == "out_of_order"),
-        "out_of_service": sum(1 for r in rooms if r.get("status") == "maintenance"),
-    }
+    board = await _physical_room_board(current_user.tenant_id)
+    rooms_by_id = {room["id"]: room for room in board["rooms"] if room.get("id")}
 
     # Get DND (Do Not Disturb) rooms - occupied rooms with DND flag
     dnd_rooms = []
     sleep_out_rooms = []
     out_of_order_rooms = []
 
-    # Get current bookings for occupied rooms
-    bookings = await db.bookings.find({"tenant_id": current_user.tenant_id, "status": "checked_in"}, {"_id": 0}).to_list(1000)
+    bookings = await db.bookings.find(
+        {"tenant_id": current_user.tenant_id, "status": {"$in": ["checked_in", "in_house"]},
+         "room_id": {"$in": list(rooms_by_id)}},
+        {"_id": 0},
+    ).to_list(None)
 
     for booking in bookings:
-        room = next((r for r in rooms if r.get("id") == booking.get("room_id")), None)
-        if not room:
+        room = rooms_by_id.get(booking.get("room_id"))
+        if not room or not (booking.get("dnd_status") or room.get("dnd_status") or booking.get("last_room_activity")):
             continue
-
-        guest = await db.guests.find_one({"id": booking.get("guest_id")}, {"_id": 0})
+        guest = await db.guests.find_one({"tenant_id": current_user.tenant_id, "id": booking.get("guest_id")}, {"_id": 0})
         from core.guest_name_utils import display_guest_name
 
         raw_name = (guest.get("name") if guest else None) or booking.get("guest_name")
@@ -522,13 +528,13 @@ async def get_room_status_report(current_user: User = Depends(get_current_user))
                 pass
 
     # Get Out of Order rooms
-    for room in rooms:
-        if room.get("status") == "out_of_order":
+    for room in board["rooms"]:
+        if str(room.get("status") or "").strip().lower() == "out_of_order":
             out_of_order_rooms.append(
                 {"room": room.get("room_number"), "reason": room.get("ooo_reason", "Maintenance required"), "since": room.get("ooo_since", "N/A"), "expected_fix": room.get("ooo_until", "TBD")}
             )
 
-    return {"summary": summary, "dnd_rooms": dnd_rooms, "sleep_out": sleep_out_rooms, "out_of_order": out_of_order_rooms}
+    return {"summary": board["summary"], "inventory_basis": board["inventory_basis"], "dnd_rooms": dnd_rooms, "sleep_out": sleep_out_rooms, "out_of_order": out_of_order_rooms}
 
 
 @router.get("/housekeeping/staff-performance-detailed")
