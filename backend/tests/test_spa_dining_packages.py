@@ -65,7 +65,7 @@ class _MockCollection:
                     matching.append(dict(d))
         return _FakeCursor(matching)
 
-    async def insert_one(self, doc):
+    async def insert_one(self, doc, session=None):
         self.docs[doc["id"]] = dict(doc)
         return SimpleNamespace(inserted_id=doc["id"])
 
@@ -111,6 +111,7 @@ class _MockCollection:
 
 
 class _FakeDB:
+    client = None
     def __init__(self):
         self.spa_appointments = _MockCollection("spa_appointments")
         self.table_reservations = _MockCollection("table_reservations")
@@ -137,6 +138,15 @@ def env(monkeypatch):
     async def _mock_tenant_currency(_tenant_id):
         return "EUR", "€"
     monkeypatch.setattr(spa_dining_router, "get_tenant_currency", _mock_tenant_currency)
+
+    async def transaction(*, callback, **kwargs):
+        return await callback(None)
+
+    async def post_charge(db, tenant, source, actor, *, session):
+        return {"charge": {"id": "charge", "folio_id": "actual-folio", "total": source["gross"]}}
+
+    monkeypatch.setattr(spa_dining_router, "with_resource_locks", transaction)
+    monkeypatch.setattr(spa_dining_router, "post_source_charge", post_charge)
 
     # Mock the SPA conflict checking from domains/spa/router.py
     async def _mock_check_spa_conflict(tenant_id, therapist_id, room_id, start, end, **kwargs):
@@ -232,6 +242,8 @@ def test_create_package_booking_happy_path(env, role):
     assert posting["amount"] == 3200.0
     assert posting["reservation_id"] == _RESERVATION_ID
     assert posting["currency"] == "EUR"
+    assert posting["folio_id"] == "actual-folio"
+    assert spa_appt["package_folio_charge_id"] == posting["folio_charge_id"]
 
     cross_booking = list(env.db.spa_dining_package_bookings.docs.values())[0]
     assert cross_booking["currency"] == "EUR"
