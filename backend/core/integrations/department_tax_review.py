@@ -32,7 +32,9 @@ def tax_plan(source, rate, reference, *, package_tax=None):
         raise HTTPException(422, 'Vergi kararının dayanağını en az 10 karakterle belirtin')
     if source.get('charge_category') in {'spa_package', 'golf'}:
         if rate is not None or not package_tax:
-            raise HTTPException(422, 'Hizmetin satış gününe ait onaylı bileşen tarifesi gerekir')
+            if source['charge_category'] == 'spa_package':
+                raise HTTPException(422, 'Spa ve restoran için satış gününün onaylı paket tarifesi gerekir')
+            raise HTTPException(422, 'Saha ve araç için satış gününün onaylı golf tarifesi gerekir')
         net = minor(package_tax['net'])
     else:
         if rate is None:
