@@ -36,6 +36,7 @@ const EventFormModal = ({
   submit,
   saving = false,
   formError,
+  reloadConflict,
   previewQuote,
   quotePreview,
   onClose
@@ -311,6 +312,7 @@ const EventFormModal = ({
       </Tabs>
 
       {formError && <p role="alert" className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800 dark:border-red-800 dark:bg-red-950 dark:text-red-200">{formError}</p>}
+      {reloadConflict && <Button type="button" variant="outline" disabled={saving} onClick={reloadConflict}>Taslağı bırak ve güncel kaydı aç</Button>}
       {quotePreview && <div role="status" className="rounded-lg border bg-muted p-3 text-sm">
         <QuoteTotals totals={quotePreview.totals} currency={quotePreview.currency} />
         <strong>Hesaplanan satış bedeli: {formatCurrency(quotePreview.totals.grand_total, quotePreview.currency)}</strong>

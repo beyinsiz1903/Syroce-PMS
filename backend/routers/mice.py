@@ -1719,10 +1719,12 @@ async def update_event(
 ) -> dict:
     try:
         return await _update_event_impl(event_id, body, current_user)
-    except Exception:
+    except Exception as exc:
+        if isinstance(exc, HTTPException) and exc.status_code < 500:
+            raise
         import logging
 
-        logging.getLogger(__name__).exception("BEO D_update HTTP 500 error. EventId: %s", event_id)
+        logging.getLogger(__name__).exception("Banquet event update failed for %s", event_id)
         raise
 
 

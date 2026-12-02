@@ -14,6 +14,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Users, Plus, Mail, Phone, Home, Trash2, UploadCloud, UnlockKeyhole } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { cachedTenantCurrency, formatCurrency } from '@/lib/currency';
+import GroupInvoicePanel from '@/components/mice/GroupInvoicePanel';
+import { hasEffectivePermission } from '@/utils/moduleAccess';
 
 const StatusBadge = ({ status }) => {
   const { t } = useTranslation();
@@ -774,10 +776,13 @@ const GroupSales = ({ user, tenant, onLogout }) => {
                 </Card>
               </TabsContent>
 
-              <TabsContent value="folio">
+              <TabsContent value="folio" forceMount={false} className="space-y-3">
+                {hasEffectivePermission(user, 'view_folio') && (
+                  <GroupInvoicePanel key={selectedGroup} blockId={selectedGroup} canIssue={hasEffectivePermission(user, 'post_charge')} />
+                )}
                 <Card>
                   <CardHeader>
-                    <CardTitle>Master Folio Özeti</CardTitle>
+                    <CardTitle>Gruba bağlı oda rezervasyonları</CardTitle>
                   </CardHeader>
                   <CardContent>
                     {(() => {
@@ -797,7 +802,7 @@ const GroupSales = ({ user, tenant, onLogout }) => {
                         <div className="space-y-4">
                           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                             <div className="bg-indigo-50 border border-indigo-100 rounded p-3">
-                              <div className="text-xs text-indigo-700">Toplam Folio Tutarı</div>
+                              <div className="text-xs text-indigo-700">Oda rezervasyonları toplamı</div>
                               <div className="text-2xl font-bold text-indigo-900">{money(total, groupDetails.block.currency)}</div>
                             </div>
                             <div className="bg-blue-50 border border-blue-100 rounded p-3">
@@ -851,11 +856,6 @@ const GroupSales = ({ user, tenant, onLogout }) => {
                                 <div className="col-span-2 text-right text-indigo-700">{money(total, groupDetails.block.currency)}</div>
                               </div>
                             )}
-                          </div>
-
-                          <div className="text-xs text-gray-400">
-                            * Master folio: Gruba bağlı tüm rezervasyonların konsolide finansal özeti.
-                            Ödeme tahsilatı ana otelin folio modülünden takip edilir.
                           </div>
                         </div>
                       );

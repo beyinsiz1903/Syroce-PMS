@@ -4,12 +4,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const axiosGet = vi.fn();
 const axiosPost = vi.fn();
+const axiosPut = vi.fn();
 const mockEntitlements = vi.fn();
 
 vi.mock('axios', () => ({
   default: {
     get: (...args) => axiosGet(...args),
     post: (...args) => axiosPost(...args),
+    put: (...args) => axiosPut(...args),
   },
 }));
 
@@ -74,6 +76,7 @@ describe('MicePage entitlement usage contract', () => {
   beforeEach(() => {
     axiosGet.mockReset();
     axiosPost.mockReset();
+    axiosPut.mockReset();
     mockEntitlements.mockReset();
     mockEntitlements.mockReturnValue({
       entitlements: {
@@ -171,6 +174,39 @@ describe('MicePage entitlement usage contract', () => {
     const row = (await screen.findByText('Finished event')).closest('tr');
     expect(within(row).queryByRole('button', { name: '' })).not.toBeInTheDocument();
     expect(within(row).queryByRole('button', { name: 'Finished event sil' })).not.toBeInTheDocument();
+  });
+
+  it('edits the current BEO revision and preserves a conflicting draft until the operator reloads', async () => {
+    const event = {
+      id: 'banket', name: 'Kongre', client_name: 'Test kurum', status: 'confirmed', event_type: 'meeting',
+      currency: 'TRY', expected_pax: 8, start_date: '2026-12-01', end_date: '2026-12-01', created_at: 'r0',
+    };
+    let detail = { ...event, name: 'Güncel banket', updated_at: 'r1' };
+    axiosGet.mockImplementation(async url => {
+      if (url === '/mice/events') return { data: { events: [event], total: 1, counts: {}, summary: {} } };
+      if (url === '/mice/events/banket') return { data: detail };
+      return { data: { spaces: [], menus: [], accounts: [], resources: [], blocks: [] } };
+    });
+    axiosPut.mockRejectedValueOnce({ response: { status: 409, data: { detail: 'Etkinlik siz formu açtıktan sonra değişti' } } })
+      .mockResolvedValueOnce({ data: {} });
+    render(<MemoryRouter><MicePage user={{ role: 'admin' }} tenant={{}} onLogout={vi.fn()} /></MemoryRouter>);
+    fireEvent.click(await screen.findByRole('button', { name: 'cm.pages_MicePage.duzenle' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Etkinlik Düzenle' });
+    const name = within(dialog).getByLabelText('Etkinlik Adı');
+    expect(name).toHaveValue('Güncel banket');
+    fireEvent.change(name, { target: { value: 'Benim revizyonum' } });
+    detail = { ...detail, name: 'Diğer satış yetkilisinin revizyonu', updated_at: 'r2' };
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Güncelle' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('formu açtıktan sonra');
+    expect(name).toHaveValue('Benim revizyonum');
+    expect(axiosPut).toHaveBeenCalledTimes(1);
+    expect(axiosPut).toHaveBeenCalledWith('/mice/events/banket', expect.objectContaining({ name: 'Benim revizyonum', expected_revision: 'r1' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Taslağı bırak ve güncel kaydı aç' }));
+    await waitFor(() => expect(name).toHaveValue('Diğer satış yetkilisinin revizyonu'));
+    fireEvent.change(name, { target: { value: 'Son banket' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Güncelle' }));
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    expect(axiosPut).toHaveBeenLastCalledWith('/mice/events/banket', expect.objectContaining({ name: 'Son banket', expected_revision: 'r2' }));
   });
 
   it('keeps a rejected salon booking open and shows its conflict inside the form', async () => {

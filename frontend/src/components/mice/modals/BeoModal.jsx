@@ -85,6 +85,7 @@ const BeoModal = ({
   beoData,
   markPaid,
   canFinance = false,
+  canIssueGroupInvoice = false,
   canActuals = false,
   canRequestApproval = false,
   onChanged,
@@ -208,7 +209,7 @@ const BeoModal = ({
       </div>
 
       {canFinance && beoData.event.group_block_id && beoData.event.status === 'completed' &&
-        <GroupInvoicePanel key={beoData.event.group_block_id} blockId={beoData.event.group_block_id} />}
+        <GroupInvoicePanel key={beoData.event.group_block_id} blockId={beoData.event.group_block_id} canIssue={canIssueGroupInvoice} />}
       {beoData.payment_schedule?.length > 0 && <div>
           <h4 className="font-semibold text-sm mb-1">Ödeme Takvimi</h4>
           <p className="mb-2 text-xs text-muted-foreground">Ödendi işareti yalnız plan beyanıdır; kasa/banka hareketi veya tahsilat makbuzu oluşturmaz. Gerçek tahsilatı PMS finans ekranından doğrulayın.</p>
