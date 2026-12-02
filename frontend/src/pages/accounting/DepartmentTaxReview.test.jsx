@@ -35,3 +35,18 @@ it('reads all missing tax sources and chooses a supported transfer without losin
   expect(missingTaxSources(message)).toHaveLength(2);
   expect(missingDepartmentSource(message)).toEqual(transfer);
 });
+
+it('previews the sale-day package tariff and both amounts without requesting a cashier rate', async () => {
+  const pkg = { ...source, charge_category: 'spa_package', description: 'Zen & Dine', total: 3200 };
+  expect(missingDepartmentSource('Unknown source tax must be resolved, not assumed zero: ' + JSON.stringify(pkg))).toEqual(pkg);
+  axios.post.mockResolvedValueOnce({ data: { source_id: 'source', run_id: 'run', preview_hash: 'b'.repeat(64),
+    net: 2763.64, vat: 436.36, gross: 3200, patch: { package_tax: { lines: [
+      { department: 'spa', gross: 1920, vat_rate: '20', vat: 320 }, { department: 'dining', gross: 1280, vat_rate: '10', vat: 116.36 },
+    ] } } } });
+  render(<DepartmentTaxReview runId="run" source={pkg} onApplied={vi.fn()} />);
+  expect(screen.queryByLabelText('Toplama dahil KDV oranı (%)')).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('Vergi kararının dayanağı'), { target: { value: 'Paket tarihli tarife QA' } });
+  fireEvent.click(screen.getByText('Vergi ayrımını önizle'));
+  await screen.findByText(/Restoran ·/);
+  expect(axios.post).toHaveBeenCalledWith(expect.stringContaining('/tax-review/preview'), { source_id: 'source', reference: 'Paket tarihli tarife QA' });
+});
