@@ -87,6 +87,11 @@ class UpdateReservationService:
         correlation_id = request.headers.get("x-correlation-id") or str(uuid.uuid4())
         idempotency_key = ensure_idempotent_request(request, required=True)
         normalized_payload = self._normalize_payload(booking_data)
+        if "stay_rates" in booking_data:
+            from modules.reservations.services.stay_rate_update import parse_stay_rates
+
+            normalized_payload["stay_rates"] = parse_stay_rates(booking_data, current_user)
+            normalized_payload["total_amount"] = float(booking_data["total_amount"])
         request_hash = self._build_request_hash(tenant_context.tenant_id, booking_id, normalized_payload)
 
         lock = await self.repository.acquire_idempotency_lock(
@@ -135,6 +140,11 @@ class UpdateReservationService:
                 booking_data=normalized_payload,
             )
 
+            stay_rates = normalized_payload.get("stay_rates")
+            if stay_rates is not None:
+                from modules.reservations.services.stay_rate_update import update_priced_stay
+
+                await update_priced_stay(db, existing_booking, update_data, stay_rates, current_user.name)
             if not update_data:
                 response = dict(existing_booking)
                 response.pop("_id", None)
@@ -195,7 +205,7 @@ class UpdateReservationService:
             # the booking write so conflicts fail closed.
             allocation_reassigned = False
             stay_changed = any(field in update_data for field in ("room_id", "check_in", "check_out"))
-            if stay_changed and effective_status not in ("cancelled", "no_show", "checked_out"):
+            if stay_rates is None and stay_changed and effective_status not in ("cancelled", "no_show", "checked_out"):
                 effective_room_id = update_data.get("room_id", existing_booking.get("room_id"))
                 if effective_room_id:
                     from core.atomic_booking import BookingConflictError, assign_room_atomic
@@ -240,7 +250,7 @@ class UpdateReservationService:
             # Apply remaining field updates with optimistic locking (INV-4)
             if new_status in ("confirmed", "guaranteed") and old_status not in ("confirmed", "guaranteed"):
                 update_data["messaging_pending.booking_confirmed"] = datetime.now(UTC).isoformat()
-            if update_data:
+            if update_data and stay_rates is None:
                 expected_version = existing_booking.get("_version")
                 try:
                     version_ok = await self.repository.update_booking(

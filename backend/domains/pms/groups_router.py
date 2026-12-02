@@ -34,7 +34,7 @@ async def create_group_block(
 
     # Flexible field mapping
     group_name = block_data.get("group_name") or block_data.get("block_name")
-    organization = block_data.get("organization") or block_data.get("group_type", "")
+    organization = str(block_data.get("organization") or "").strip()
     contact_name = block_data.get("contact_name") or block_data.get("contact_person")
     contact_email = block_data.get("contact_email") or block_data.get("email", "")
     contact_phone = block_data.get("contact_phone") or block_data.get("phone", "")
@@ -66,6 +66,7 @@ async def create_group_block(
         "tenant_id": current_user.tenant_id,
         "group_name": group_name,
         "organization": organization,
+        "group_type": block_data.get("group_type"),
         "contact_name": contact_name,
         "contact_email": contact_email,
         "contact_phone": contact_phone,
@@ -293,8 +294,12 @@ async def get_group_master_folio(block_id: str, current_user: User = Depends(get
     if not master_folio:
         return {"block_id": block_id, "has_master_folio": False, "message": "Bu grup için master folio oluşturulmamış"}
 
-    # Get all charges on master folio
-    charges = await db.folio_charges.find({"tenant_id": current_user.tenant_id, "folio_id": master_folio["id"], "voided": {"$ne": True}}, {"_id": 0}).to_list(None)
+    # Some imported charges carry only their Mongo identifier.
+    charges = []
+    async for row in db.folio_charges.find({"tenant_id": current_user.tenant_id, "folio_id": master_folio["id"], "voided": {"$ne": True}}):
+        row["id"] = str(row.get("id") or row["_id"])
+        row.pop("_id", None)
+        charges.append(row)
 
     total_charges = sum((money(c.get("total", c.get("amount", 0))) for c in charges), money(0))
 
@@ -313,9 +318,12 @@ async def get_group_master_folio(block_id: str, current_user: User = Depends(get
     return {
         "block_id": block_id,
         "block_name": block["group_name"],
+        "organization": block.get("organization"),
         "has_master_folio": True,
         "folio": {
             "id": master_folio["id"],
+            "invoice_number": master_folio.get("invoice_number"),
+            "invoice_id": master_folio.get("invoice_id"),
             "currency": currency,
             "total_charges": rounded(total_charges),
             "total_payments": rounded(total_payments),

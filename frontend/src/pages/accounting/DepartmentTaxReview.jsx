@@ -14,10 +14,11 @@ export function missingTaxSources(message) {
 }
 
 export function missingDepartmentSource(message) {
-  return missingTaxSources(message).find(source => ['parking', 'transfer', 'concierge'].includes(source.charge_category)) || null;
+  return missingTaxSources(message).find(source => ['parking', 'transfer', 'concierge', 'spa_package'].includes(source.charge_category)) || null;
 }
 
 export default function DepartmentTaxReview({ runId, source, onApplied }) {
+  const isPackage = source.charge_category === 'spa_package';
   const [rate, setRate] = useState('');
   const [reference, setReference] = useState('');
   const [review, setReview] = useState(null);
@@ -28,8 +29,8 @@ export default function DepartmentTaxReview({ runId, source, onApplied }) {
   const showMoney = (value) => formatCurrency(value, source.currency);
   const perform = async (apply) => {
     if (inFlight.current) return;
-    if (!apply && (!/^\d+(\.\d{1,2})?$/.test(rate.replace(',', '.')) || Number(rate.replace(',', '.')) > 100 || reference.trim().length < 10)) {
-      setError('KDV oranını ve vergi kararının dayanağını belirtin.'); return;
+    if (!apply && ((!isPackage && (!/^\d+(\.\d{1,2})?$/.test(rate.replace(',', '.')) || Number(rate.replace(',', '.')) > 100)) || reference.trim().length < 10)) {
+      setError(isPackage ? 'İnceleme dayanağını belirtin.' : 'KDV oranını ve vergi kararının dayanağını belirtin.'); return;
     }
     if (apply && !review) return;
     inFlight.current = true; setBusy(true); setError('');
@@ -39,7 +40,7 @@ export default function DepartmentTaxReview({ runId, source, onApplied }) {
         if (!['applied', 'already_applied'].includes(data.status) || !data.review_id) throw new Error();
         setReview(null); await onApplied();
       } else {
-        const payload = { source_id: source.id, vat_rate: rate.replace(',', '.'), reference: reference.trim() };
+        const payload = { source_id: source.id, ...(isPackage ? {} : { vat_rate: rate.replace(',', '.') }), reference: reference.trim() };
         const { data } = await axios.post(`${endpoint}/preview`, payload);
         if (data.source_id !== source.id || data.run_id !== runId || !/^[a-f0-9]{64}$/.test(data.preview_hash)) throw new Error();
         setReview({ data, payload });
@@ -54,10 +55,11 @@ export default function DepartmentTaxReview({ runId, source, onApplied }) {
     <h3 className="font-medium">Hizmet kaydının vergi bilgisi eksik</h3>
     <p className="text-sm">{source.description} · Toplam {showMoney(source.total)}</p>
     <p className="text-sm text-muted-foreground">Toplam borç ve tahsilat değişmez. Yalnız eksik KDV ayrımı, belirttiğiniz dayanakla kaydedilir. Bu işlem fatura veya tahsilat oluşturmaz.</p>
-    <label className="block text-sm">Toplama dahil KDV oranı (%)<Input value={rate} disabled={busy} onChange={(event) => { setRate(event.target.value); setReview(null); }} inputMode="decimal" /></label>
+    {isPackage ? <p className="text-sm">Spa ve restoran payları satış gününün paket tarifesinden alınır. Eksik tarifeyi Spa ve Restoran Paketleri ekranında tanımlayabilirsiniz.</p> : <label className="block text-sm">Toplama dahil KDV oranı (%)<Input value={rate} disabled={busy} onChange={(event) => { setRate(event.target.value); setReview(null); }} inputMode="decimal" /></label>}
     <label className="block text-sm">Vergi kararının dayanağı<Input value={reference} maxLength={240} disabled={busy} onChange={(event) => { setReference(event.target.value); setReview(null); }} /></label>
     <Button type="button" variant="outline" disabled={busy} onClick={() => perform(false)}>Vergi ayrımını önizle</Button>
     {review && <div className="space-y-2 text-sm"><p>Hizmet bedeli: {showMoney(review.data.net)} · KDV: {showMoney(review.data.vat)} · Toplam: {showMoney(review.data.gross)}</p>
+      {review.data.patch?.package_tax?.lines?.map(line => <p key={line.department}>{line.department === 'spa' ? 'Spa' : 'Restoran'} · {showMoney(line.gross)} · %{line.vat_rate} KDV · {showMoney(line.vat)}</p>)}
       <Button type="button" disabled={busy} onClick={() => perform(true)}>Bu vergi ayrımını kaydet</Button></div>}
     {error && <p role="alert">{error}</p>}
   </section>;

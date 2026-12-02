@@ -13,8 +13,10 @@ Atomic-by-design via spa-style per-resource lock.
 
 from __future__ import annotations
 
+import hashlib
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, time, timedelta
+from datetime import date as calendar_date
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -28,9 +30,11 @@ from core.booking_atomicity import (
     with_resource_locks,
 )
 from core.department_folio import post_source_charge
+from core.scheduled_guest_services import timezone_for
 from core.security import get_current_user
 from core.spa_mice_authz import require_catalog, require_finance, require_spa_ops
 from core.tenant_db import get_system_db
+from domains.golf.party import PlayerAccount, price_player_accounts
 from models.schemas import User
 
 router = APIRouter(prefix="/api/golf", tags=["golf"])
@@ -239,6 +243,55 @@ async def update_player(
 
 
 # ─── Tee sheet (availability grid) ──────────────────────────────
+def _course_hours(course, day, zone):
+    try:
+        opens = datetime.combine(day, time.fromisoformat(course.get("open_time", "07:00")), zone)
+        closes = datetime.combine(day, time.fromisoformat(course.get("close_time", "18:00")), zone)
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(409, "Saha açılış ve kapanış saatlerini kontrol edin") from exc
+    if closes <= opens:
+        raise HTTPException(409, "Saha kapanışı açılıştan sonra olmalıdır")
+    return opens.astimezone(UTC), closes.astimezone(UTC)
+
+
+def _tee_period(start, end):
+    # Clients historically saved ISO strings with different offsets. Keep an
+    # indexed range, then compare the actual instants inside that short range.
+    instant = {"$convert": {"input": "$tee_time", "to": "date", "onError": None, "onNull": None}}
+    return {
+        "tee_time": {"$gte": (start.date() - timedelta(days=1)).isoformat(),
+                     "$lt": (end.date() + timedelta(days=2)).isoformat()},
+        "$expr": {"$and": [{"$gte": [instant, start]}, {"$lt": [instant, end]}]},
+    }
+
+
+@router.get("/room-accounts")
+async def list_room_accounts(current_user: User = Depends(get_current_user)):
+    require_spa_ops(current_user)
+    db = get_system_db()
+    tenant = current_user.tenant_id
+    stays = {row["id"]: row async for row in db.bookings.find(
+        {"tenant_id": tenant, "status": {"$in": ["checked_in", "in_house"]}},
+        {"_id": 0, "id": 1, "room_id": 1, "room_number": 1, "booking_number": 1, "guest_id": 1, "currency": 1},
+    )}
+    rooms = {r["id"]: r.get("room_number") async for r in db.rooms.find(
+        {"tenant_id": tenant, "id": {"$in": [s["room_id"] for s in stays.values() if s.get("room_id")]}},
+        {"_id": 0, "id": 1, "room_number": 1},
+    )}
+    accounts = []
+    async for folio in db.folios.find({"tenant_id": tenant, "booking_id": {"$in": list(stays)}, "status": "open"},
+                                      {"_id": 0, "id": 1, "booking_id": 1, "folio_number": 1, "currency": 1, "folio_type": 1}):
+        stay = stays[folio["booking_id"]]
+        if folio.get("folio_type") not in (None, "guest") or folio.get("currency") != stay.get("currency"):
+            continue
+        accounts.append({"folio_id": folio["id"], "reservation_id": stay["id"], "guest_id": stay.get("guest_id"),
+                         "room_number": stay.get("room_number") or rooms.get(stay.get("room_id")),
+                         "booking_number": stay.get("booking_number"), "folio_number": folio.get("folio_number"),
+                         "currency": folio.get("currency")})
+    accounts.sort(key=lambda a: (str(a["room_number"] or ""), str(a["folio_number"] or a["folio_id"])))
+    return {"accounts": accounts}
+
+
 @router.get("/tee-sheet")
 async def tee_sheet(
     course_id: str = Query(...),
@@ -260,13 +313,10 @@ async def tee_sheet(
     except ValueError:
         raise HTTPException(400, "Geçersiz tarih (YYYY-MM-DD bekleniyor)")
 
-    open_h, open_m = (int(x) for x in course["open_time"].split(":"))
-    close_h, close_m = (int(x) for x in course["close_time"].split(":"))
     interval = int(course["tee_interval_minutes"])
     capacity = int(course["slot_capacity"])
-
-    slot_start = datetime.combine(day, datetime.min.time()).replace(hour=open_h, minute=open_m, tzinfo=UTC)
-    slot_end_day = datetime.combine(day, datetime.min.time()).replace(hour=close_h, minute=close_m, tzinfo=UTC)
+    zone = await timezone_for(db, current_user.tenant_id)
+    slot_start, slot_end_day = _course_hours(course, day, zone)
 
     slots: list[dict[str, Any]] = []
     cur_t = slot_start
@@ -287,13 +337,13 @@ async def tee_sheet(
         {
             "tenant_id": current_user.tenant_id,
             "course_id": course_id,
-            "tee_time": {"$gte": slot_start.isoformat(), "$lt": slot_end_day.isoformat()},
+            **_tee_period(slot_start, slot_end_day),
             "status": {"$in": ["confirmed", "checked_in", "completed"]},
         },
         {"_id": 0},
     )
     async for b in cur:
-        slot = by_time.get(b.get("tee_time"))
+        slot = by_time.get(datetime.fromisoformat(b["tee_time"]).astimezone(UTC).isoformat())
         if slot:
             slot["booked"] += int(b.get("party_size", 1))
             slot["bookings"].append(
@@ -332,13 +382,9 @@ class TeeBookingIn(BaseModel):
     notes: str | None = None
     charge_to_room: bool = False
     price_override: float | None = None
-
-
-def _round_to_slot(dt: datetime, interval_min: int) -> datetime:
-    if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=UTC)
-    minute = (dt.minute // interval_min) * interval_min
-    return dt.replace(minute=minute, second=0, microsecond=0)
+    payer_accounts: list[PlayerAccount] = Field(default_factory=list, max_length=8)
+    expected_price: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+    request_id: uuid.UUID | None = None
 
 
 @router.get("/bookings")
@@ -356,12 +402,17 @@ async def list_bookings(
     if status:
         q["status"] = status
     if date_from or date_to:
-        rng: dict[str, Any] = {}
-        if date_from:
-            rng["$gte"] = date_from
-        if date_to:
-            rng["$lte"] = date_to
-        q["tee_time"] = rng
+        zone = await timezone_for(db, current_user.tenant_id)
+        try:
+            lower = datetime.combine(calendar_date.fromisoformat(date_from), time.min, zone).astimezone(UTC) if date_from else None
+            upper = datetime.combine(calendar_date.fromisoformat(date_to) + timedelta(days=1), time.min, zone).astimezone(UTC) if date_to else None
+        except ValueError as exc:
+            raise HTTPException(422, "Geçersiz çizelge tarihi") from exc
+        if lower and upper:
+            q.update(_tee_period(lower, upper))
+        else:
+            op = "$gte" if lower else "$lt"
+            q["$expr"] = {op: [{"$convert": {"input": "$tee_time", "to": "date", "onError": None, "onNull": None}}, lower or upper]}
     cur = db.golf_tee_bookings.find(q, {"_id": 0}).sort("tee_time", 1).limit(500)
     return {"bookings": [d async for d in cur]}
 
@@ -371,7 +422,7 @@ async def _slot_has_capacity(tenant_id: str, course_id: str, tee_time_iso: str, 
     q: dict[str, Any] = {
         "tenant_id": tenant_id,
         "course_id": course_id,
-        "tee_time": tee_time_iso,
+        **_tee_period(datetime.fromisoformat(tee_time_iso), datetime.fromisoformat(tee_time_iso) + timedelta(milliseconds=1)),
         "status": {"$in": ["confirmed", "checked_in", "completed"]},
     }
     if exclude_id:
@@ -404,7 +455,7 @@ async def _player_double_booked(
         return None
     q: dict[str, Any] = {
         "tenant_id": tenant_id,
-        "tee_time": tee_time_iso,
+        **_tee_period(datetime.fromisoformat(tee_time_iso), datetime.fromisoformat(tee_time_iso) + timedelta(milliseconds=1)),
         "status": {"$in": ["confirmed", "checked_in", "completed"]},
         "$or": or_clauses,
     }
@@ -434,8 +485,24 @@ async def create_booking(
     interval = int(course["tee_interval_minutes"])
     capacity = int(course["slot_capacity"])
 
-    tee = _round_to_slot(body.tee_time, interval)
+    original = body.tee_time
+    requested = (original if original.tzinfo else original.replace(tzinfo=UTC)).astimezone(UTC)
+    zone = await timezone_for(db, tenant_id)
+    opens, closes = _course_hours(course, requested.astimezone(zone).date(), zone)
+    if not opens <= requested < closes or course.get("active") is False:
+        raise HTTPException(409, "Seçilen tee saati saha çalışma saatleri dışında")
+    step = timedelta(minutes=interval)
+    tee = opens + ((requested - opens) // step) * step
     tee_iso = tee.isoformat()
+    accounts = body.payer_accounts
+    player_ids = [a.player_id for a in accounts] if accounts else body.player_ids
+    fingerprint = hashlib.sha256(body.model_dump_json().encode()).hexdigest() if body.request_id else None
+    if accounts:
+        if (not body.request_id or requested != tee or body.party_size != len(accounts) or
+                not body.charge_to_room or body.price_override is not None or body.reservation_id or
+                sum(a.cart_count for a in accounts) != body.cart_count or
+                (body.player_ids and body.player_ids != player_ids)):
+            raise HTTPException(422, "Oyuncu sayısı, tee saati ve kişi bazında kiralamaları kontrol edin")
 
     booking = {
         "id": str(uuid.uuid4()),
@@ -445,7 +512,7 @@ async def create_booking(
         "tee_time": tee_iso,
         "lead_player": body.lead_player,
         "party_size": body.party_size,
-        "player_ids": body.player_ids,
+        "player_ids": player_ids,
         "cart_count": body.cart_count,
         "guest_id": body.guest_id,
         "reservation_id": body.reservation_id,
@@ -459,6 +526,14 @@ async def create_booking(
     }
 
     async def _do_insert(session) -> dict:
+        if body.request_id:
+            existing = await db.golf_tee_bookings.find_one(
+                {"tenant_id": tenant_id, "request_id": str(body.request_id)}, {"_id": 0}, session=session)
+            if existing:
+                if existing.get("request_fingerprint") != fingerprint:
+                    raise HTTPException(409, "Aynı işlem numarasıyla farklı golf rezervasyonu gönderildi")
+                return existing
+            booking.update(request_id=str(body.request_id), request_fingerprint=fingerprint)
         ok, booked_now = await _slot_has_capacity(
             tenant_id,
             body.course_id,
@@ -473,23 +548,36 @@ async def create_booking(
         clash = await _player_double_booked(
             tenant_id,
             tee_iso,
-            body.player_ids,
+            player_ids,
             body.guest_id,
             session=session,
         )
         if clash:
             raise HTTPException(409, clash)
-        await db.golf_tee_bookings.insert_one(booking, session=session)
+        if accounts:
+            current_course = await db.golf_courses.find_one({"id": body.course_id, "tenant_id": tenant_id}, session=session)
+            if not current_course or current_course.get("active") is False or current_course.get("currency") != course.get("currency"):
+                raise HTTPException(409, "Saha bilgileri değişti. Tee çizelgesini yenileyin")
+            rows = await price_player_accounts(db, tenant_id, current_course, accounts, session)
+            booking.update(payer_accounts=rows, lead_player=rows[0]["player_name"],
+                           price=round(sum(row["amount"] for row in rows), 2))
+            if body.expected_price is not None and round(body.expected_price, 2) != booking["price"]:
+                raise HTTPException(409, "Saha tarifesi değişti. Güncel fiyatı kontrol edin")
+        await db.golf_tee_bookings.insert_one(dict(booking), session=session)
         return booking
 
     # Lock per (course, tee-time) to serialize concurrent bookings
+    resources = [("tee_slot", f"{body.course_id}:{tee_iso}")]
+    resources.extend(("golf_player_time", f"{pid}:{tee_iso}") for pid in sorted(set(player_ids)))
+    if body.request_id:
+        resources.append(("golf_request", str(body.request_id)))
     try:
-        await with_resource_locks(
+        booking = await with_resource_locks(
             client=db.client,
             db=db,
             tenant_id=tenant_id,
             locks_collection="golf_locks",
-            resources=[("tee_slot", f"{body.course_id}:{tee_iso}")],
+            resources=resources,
             callback=_do_insert,
         )
     except HTTPException:
@@ -497,7 +585,7 @@ async def create_booking(
     except Exception as exc:
         if not is_replica_set_unavailable(exc):
             raise
-        if not standalone_fallback_allowed():
+        if accounts or body.request_id or not standalone_fallback_allowed():
             raise HTTPException(
                 status_code=503,
                 detail=("Golf rezervasyon servisi şu anda atomik garanti sağlayamıyor (Mongo replica set gerekli)."),
@@ -556,9 +644,10 @@ async def change_booking_status(
     if body.status == "completed":
         update["completed_at"] = datetime.now(UTC).isoformat()
 
-    # Atomic CAS claim FIRST: only the request that flips the status from the
-    # observed value runs the folio side effect, so a concurrent transition
-    # never leaves a charge attached to a non-completed record.
+    if body.status == "completed" and bk.get("charge_to_room") and (bk.get("reservation_id") or bk.get("payer_accounts")):
+        await _post_to_folio(current_user.tenant_id, bk, actor_id=current_user.id, status_update=update)
+        return {"ok": True, "status": "completed"}
+
     res = await db.golf_tee_bookings.update_one(
         {"id": booking_id, "tenant_id": current_user.tenant_id, "status": cur_status},
         {"$set": update},
@@ -566,18 +655,6 @@ async def change_booking_status(
     if res.modified_count == 0:
         latest = await db.golf_tee_bookings.find_one({"id": booking_id, "tenant_id": current_user.tenant_id}, {"_id": 0})
         return {"ok": True, "status": latest.get("status") if latest else body.status, "idempotent": True}
-    # We won the transition → run the folio side effect (idempotent via the
-    # dedup index). If it fails, revert the completion so it cannot stand
-    # without its charge (fail-closed).
-    if body.status == "completed" and bk.get("charge_to_room") and bk.get("reservation_id"):
-        try:
-            await _post_to_folio(current_user.tenant_id, bk)
-        except Exception:
-            await db.golf_tee_bookings.update_one(
-                {"id": booking_id, "tenant_id": current_user.tenant_id, "status": "completed"},
-                {"$set": {"status": cur_status, "updated_at": datetime.now(UTC).isoformat()}, "$unset": {"completed_at": ""}},
-            )
-            raise
     return {"ok": True, "status": body.status}
 
 
@@ -589,57 +666,78 @@ async def delete_booking(
 ) -> dict:
     require_spa_ops(current_user)
     db = get_system_db()
-    res = await db.golf_tee_bookings.delete_one({"id": booking_id, "tenant_id": current_user.tenant_id})
+    key = {"id": booking_id, "tenant_id": current_user.tenant_id}
+    res = await db.golf_tee_bookings.delete_one({**key, "status": {"$ne": "completed"}, "folio_posted_at": None})
     if not res.deleted_count:
+        if await db.golf_tee_bookings.find_one(key, {"_id": 1}):
+            raise HTTPException(409, "Tamamlanmış veya folyoya işlenmiş golf rezervasyonu silinemez")
         raise HTTPException(404, "Rezervasyon bulunamadı")
     return {"ok": True}
 
 
-async def _post_to_folio(tenant_id: str, bk: dict) -> None:
-    """Post the room charge and its integration reference in one transaction."""
+async def _post_to_folio(tenant_id: str, bk: dict, *, actor_id=None, status_update=None) -> None:
+    """Commit all player charges, integration references and completion together."""
     from shared_kernel.pos_idem import ensure_compound_unique
 
     db = get_system_db()
     await ensure_compound_unique(
-        db.folio_postings,
-        [("tenant_id", 1), ("dedup_key", 1)],
-        partial_filter={"dedup_key": {"$type": "string"}},
-        name="uniq_folio_postings_dedup",
-    )  # may raise → fail-closed (no charge without dedup guarantee)
-    posting = {
-        "id": str(uuid.uuid4()),
-        "tenant_id": tenant_id,
-        "reservation_id": bk.get("reservation_id"),
-        "folio_id": bk.get("reservation_id"),
-        "transaction_code": "GOLF",
-        "description": f"Golf: {bk.get('course_name')} ({bk.get('party_size')} oyuncu)",
-        "amount": float(bk.get("price", 0)),
-        "currency": bk.get("currency", "TRY"),
-        "posting_type": "CHARGE",
-        "posted_at": datetime.now(UTC).isoformat(),
-        "source": "golf_module",
-        "reference": bk.get("id"),
-        "dedup_key": f"golf_module:{bk.get('id')}",
-    }
-    async def post(session):
-        previous = await db.folio_postings.find_one(
-            {"tenant_id": tenant_id, "dedup_key": posting["dedup_key"]}, session=session)
-        if previous:
-            return None
-        result = await post_source_charge(db, tenant_id, {
-            "kind": "golf", "id": bk["id"], "booking_id": bk["reservation_id"],
-            "gross": posting["amount"], "currency": posting["currency"],
-            "description": posting["description"],
-        }, bk.get("created_by") or "golf", session=session)
-        charge = result["charge"]
-        row = {**posting, "folio_id": charge["folio_id"], "folio_charge_id": charge["id"], "amount": charge["total"]}
-        await db.folio_postings.insert_one(row, session=session)
-        return row
+        db.folio_postings, [("tenant_id", 1), ("dedup_key", 1)],
+        partial_filter={"dedup_key": {"$type": "string"}}, name="uniq_folio_postings_dedup",
+    )
+    accounts = bk.get("payer_accounts") or [{
+        "reservation_id": bk["reservation_id"], "amount": bk.get("price", 0),
+    }]
 
-    posting = await with_resource_locks(client=db.client, db=db, tenant_id=tenant_id,
-        locks_collection="folio_locks", resources=[("booking", bk["reservation_id"])], callback=post)
-    if posting is None:
-        return
+    async def post(session):
+        writes = []
+        for account in accounts:
+            charge_id = bk["id"]
+            description = f"Golf: {bk.get('course_name')} ({bk.get('party_size')} oyuncu)"
+            if account.get("player_id"):
+                charge_id = f"{bk['id']}:{account['player_id']}"
+                description = f"Golf: {bk.get('course_name')} · {account['player_name']} · araba: {account['cart_count']}"
+            dedup_key = f"golf_module:{charge_id}"
+            previous = await db.folio_postings.find_one(
+                {"tenant_id": tenant_id, "dedup_key": dedup_key}, session=session)
+            if previous:
+                continue
+            result = await post_source_charge(db, tenant_id, {
+                "kind": "golf", "id": charge_id, "booking_id": account["reservation_id"],
+                **({"folio_id": account["folio_id"]} if account.get("folio_id") else {}),
+                "gross": float(account["amount"]), "currency": bk.get("currency", "TRY"),
+                "description": description,
+            }, actor_id or bk.get("created_by") or "golf", session=session)
+            charge = result["charge"]
+            if account.get("folio_id") and charge["folio_id"] != account["folio_id"]:
+                raise HTTPException(409, "Folyo yönlendirmesi seçilen oyuncu hesabıyla çakışıyor")
+            row = {
+                "id": str(uuid.uuid4()), "tenant_id": tenant_id, "reservation_id": account["reservation_id"],
+                "folio_id": charge["folio_id"], "folio_charge_id": charge["id"], "transaction_code": "GOLF",
+                "description": description, "amount": charge["total"], "currency": bk.get("currency", "TRY"),
+                "posting_type": "CHARGE", "posted_at": datetime.now(UTC).isoformat(), "source": "golf_module",
+                "reference": bk["id"], "dedup_key": dedup_key,
+            }
+            if account.get("player_id"):
+                row["player_id"] = account["player_id"]
+            await db.folio_postings.insert_one(dict(row), session=session)
+            writes.append(row)
+        if status_update is not None:
+            changed = await db.golf_tee_bookings.update_one(
+                {"id": bk["id"], "tenant_id": tenant_id, "status": bk["status"]},
+                {"$set": {**status_update, "folio_posted_at": status_update["completed_at"]}}, session=session,
+            )
+            if changed.matched_count != 1:
+                raise HTTPException(409, "Golf rezervasyonu değişti. Tee çizelgesini yenileyin.")
+        return writes
+
+    resources = [("booking", bid) for bid in sorted({a["reservation_id"] for a in accounts})]
+    postings = await with_resource_locks(client=db.client, db=db, tenant_id=tenant_id,
+        locks_collection="folio_locks", resources=resources, callback=post)
+    for posting in postings:
+        await _publish_golf_posting(tenant_id, posting)
+
+
+async def _publish_golf_posting(tenant_id, posting):
     try:
         from integrations.xchange.bus import bus
         from integrations.xchange.schemas import MessageType
@@ -673,12 +771,13 @@ async def daily_summary(
     current_user: User = Depends(get_current_user),
 ) -> dict:
     db = get_system_db()
-    target = date or datetime.now(UTC).date().isoformat()
-    next_day = (datetime.fromisoformat(target) + timedelta(days=1)).date().isoformat()
+    zone = await timezone_for(db, current_user.tenant_id)
+    target = date or datetime.now(zone).date().isoformat()
+    start = datetime.fromisoformat(target).replace(tzinfo=zone)
     cur = db.golf_tee_bookings.find(
         {
             "tenant_id": current_user.tenant_id,
-            "tee_time": {"$gte": target, "$lt": next_day},
+            **_tee_period(start.astimezone(UTC), (start + timedelta(days=1)).astimezone(UTC)),
         },
         {"_id": 0},
     )
@@ -721,6 +820,8 @@ async def post_booking_to_folio(
     bk = await db.golf_tee_bookings.find_one({"id": booking_id, "tenant_id": current_user.tenant_id})
     if not bk:
         raise HTTPException(404, "Rezervasyon bulunamadı")
+    if bk.get("payer_accounts"):
+        raise HTTPException(409, "Oyuncu hesapları tur tamamlanırken birlikte işlenir")
     if not bk.get("reservation_id"):
         raise HTTPException(400, "Rezervasyon bir oda hesabına bağlı değil")
 
@@ -737,7 +838,7 @@ async def post_booking_to_folio(
 
     if body.amount_override is not None:
         bk = {**bk, "price": body.amount_override}
-    await _post_to_folio(current_user.tenant_id, bk)
+    await _post_to_folio(current_user.tenant_id, bk, actor_id=current_user.id)
     await db.golf_tee_bookings.update_one(
         {"id": booking_id, "tenant_id": current_user.tenant_id},
         {"$set": {"folio_posted_at": datetime.now(UTC).isoformat()}},
