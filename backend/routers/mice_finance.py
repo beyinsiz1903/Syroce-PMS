@@ -47,7 +47,8 @@ def settlement_totals(event, rows):
     refunded = sum((money(abs(r["amount"])) for r in posted if r.get("payment_type") == "refund"), money(0))
     net = collected - refunded
     quoted = money((event.get("totals") or {}).get("grand_total"))
-    sale = money(0) if event.get("status") == "cancelled" else quoted
+    billed = (event.get("cover_settlement") or {}).get("totals", {}).get("grand_total", quoted)
+    sale = money(0) if event.get("status") == "cancelled" else money(billed)
     return {"collected": float(collected), "refunded": float(refunded), "net_collected": float(net),
             "quoted_total": float(quoted), "outstanding": float(max(money(0), sale - net)),
             "customer_credit": float(max(money(0), net - sale))}

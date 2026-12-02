@@ -345,7 +345,7 @@ const MicePage = ({
       start_date: ev.start_date,
       end_date: ev.end_date,
       space_bookings: ev.space_bookings?.length ? ev.space_bookings : blankEvent.space_bookings,
-      resources: (ev.resources || []).map(r => ({ ...r, quantity_mode: 'explicit' })),
+      resources: (ev.resources || []).map(r => ({ ...r, quantity_mode: r.billing_quantity_mode || (ev.group_block_id && r.menu_id && r.unit === 'pax' ? '' : 'explicit') })),
       agenda: ev.agenda || [],
       payment_schedule: ev.payment_schedule || [],
       notes: ev.notes || '',
@@ -383,6 +383,11 @@ const MicePage = ({
     if (!form.name.trim() || !form.client_name.trim() || !form.start_date || !form.end_date) {
       setEventTab('basics');
       setFormError('Etkinlik adını, müşteri adını ve başlangıç ile bitiş tarihlerini tamamlayın.');
+      return;
+    }
+    if (form.resources.some(row => row.menu_id && row.unit === 'pax' && !row.quantity_mode)) {
+      setEventTab('spaces');
+      setFormError('Kişi başı menülerin faturalama türünü seçin.');
       return;
     }
     const spaceBookings = omitEmptySpaceBookings(form.space_bookings);
