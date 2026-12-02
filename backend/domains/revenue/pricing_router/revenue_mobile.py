@@ -132,6 +132,16 @@ class RateOverrideRequest(BaseModel):
 # ─── Endpoints (split: revenue_mobile) ───
 
 
+def _room_nights(booking):
+    # Property-calendar nights are independent of the UTC offset stored by an importer.
+    try:
+        arrival = datetime.fromisoformat(str(booking["check_in"])).date()
+        departure = datetime.fromisoformat(str(booking["check_out"])).date()
+    except (KeyError, ValueError, TypeError):
+        return 0
+    return max((departure - arrival).days, 1)
+
+
 @router.get("/revenue-mobile/adr")
 async def get_adr_mobile(start_date: str | None = None, end_date: str | None = None, credentials: HTTPAuthorizationCredentials = Depends(security)):
     """Get ADR (Average Daily Rate) for mobile app"""
@@ -171,18 +181,11 @@ async def get_adr_mobile(start_date: str | None = None, end_date: str | None = N
                         "voided": {"$ne": True},
                     }
                 },
-                {"$group": {"_id": None, "total": {"$sum": "$total"}}},
+                {"$group": {"_id": None, "total": {"$sum": {"$convert": {"input": "$total", "to": "double", "onError": 0, "onNull": 0}}}}},
             ]
         ).to_list(1)
         revenue = float(agg[0]["total"]) if agg else 0.0
-        nights = 0
-        for b in bks:
-            try:
-                ci = datetime.fromisoformat(b["check_in"])
-                co = datetime.fromisoformat(b["check_out"])
-                nights += max((co - ci).days, 1)
-            except Exception:
-                nights += 1
+        nights = sum(_room_nights(booking) for booking in bks)
         return revenue, nights
 
     (total_room_revenue, total_room_nights), (prev_room_revenue, prev_room_nights) = await _asyncio.gather(
@@ -226,7 +229,7 @@ async def get_revpar_mobile(start_date: str | None = None, end_date: str | None 
         10000
     )
 
-    total_room_revenue = sum(c.get("total", 0) for c in charges)
+    total_room_revenue = sum(float(safe_amount(c.get("total"))) for c in charges)
 
     # Calculate RevPAR
     revpar = round(total_room_revenue / available_room_nights, 2) if available_room_nights > 0 else 0
@@ -238,10 +241,7 @@ async def get_revpar_mobile(start_date: str | None = None, end_date: str | None 
 
     occupied_room_nights = 0
     for booking in bookings:
-        check_in = datetime.fromisoformat(booking["check_in"])
-        check_out = datetime.fromisoformat(booking["check_out"])
-        nights = (check_out - check_in).days
-        occupied_room_nights += max(nights, 1)
+        occupied_room_nights += _room_nights(booking)
 
     occupancy_pct = round((occupied_room_nights / available_room_nights * 100), 2) if available_room_nights > 0 else 0
 
@@ -255,7 +255,7 @@ async def get_revpar_mobile(start_date: str | None = None, end_date: str | None 
         {"tenant_id": current_user.tenant_id, "charge_category": "room", "voided": {"$ne": True}, "date": {"$gte": prev_start.isoformat(), "$lte": prev_end.isoformat()}}
     ).to_list(10000)
 
-    prev_room_revenue = sum(c.get("total", 0) for c in prev_charges)
+    prev_room_revenue = sum(float(safe_amount(c.get("total"))) for c in prev_charges)
     prev_revpar = round(prev_room_revenue / prev_available_room_nights, 2) if prev_available_room_nights > 0 else 0
     change_pct = round(((revpar - prev_revpar) / prev_revpar * 100), 2) if prev_revpar > 0 else 0
 
@@ -287,16 +287,16 @@ async def get_total_revenue_mobile(start_date: str | None = None, end_date: str 
     charges = await db.folio_charges.find({"tenant_id": current_user.tenant_id, "voided": {"$ne": True}, "date": {"$gte": start.isoformat(), "$lte": end.isoformat()}}).to_list(10000)
 
     # Calculate revenue by category
-    room_revenue = sum(c.get("total", 0) for c in charges if c.get("charge_category") == "room")
-    food_revenue = sum(c.get("total", 0) for c in charges if c.get("charge_category") == "food")
-    beverage_revenue = sum(c.get("total", 0) for c in charges if c.get("charge_category") == "beverage")
-    minibar_revenue = sum(c.get("total", 0) for c in charges if c.get("charge_category") == "minibar")
-    spa_revenue = sum(c.get("total", 0) for c in charges if c.get("charge_category") == "spa")
-    laundry_revenue = sum(c.get("total", 0) for c in charges if c.get("charge_category") == "laundry")
-    parking_revenue = sum(c.get("total", 0) for c in charges if c.get("charge_category") == "parking")
-    other_revenue = sum(c.get("total", 0) for c in charges if c.get("charge_category") not in ["room", "food", "beverage", "minibar", "spa", "laundry", "parking"])
+    room_revenue = sum(float(safe_amount(c.get("total"))) for c in charges if c.get("charge_category") == "room")
+    food_revenue = sum(float(safe_amount(c.get("total"))) for c in charges if c.get("charge_category") == "food")
+    beverage_revenue = sum(float(safe_amount(c.get("total"))) for c in charges if c.get("charge_category") == "beverage")
+    minibar_revenue = sum(float(safe_amount(c.get("total"))) for c in charges if c.get("charge_category") == "minibar")
+    spa_revenue = sum(float(safe_amount(c.get("total"))) for c in charges if c.get("charge_category") == "spa")
+    laundry_revenue = sum(float(safe_amount(c.get("total"))) for c in charges if c.get("charge_category") == "laundry")
+    parking_revenue = sum(float(safe_amount(c.get("total"))) for c in charges if c.get("charge_category") == "parking")
+    other_revenue = sum(float(safe_amount(c.get("total"))) for c in charges if c.get("charge_category") not in ["room", "food", "beverage", "minibar", "spa", "laundry", "parking"])
 
-    total_revenue = sum(c.get("total", 0) for c in charges)
+    total_revenue = sum(float(safe_amount(c.get("total"))) for c in charges)
 
     # Daily breakdown
     daily_revenue = {}
@@ -311,7 +311,7 @@ async def get_total_revenue_mobile(start_date: str | None = None, end_date: str 
     prev_end = start
     prev_charges = await db.folio_charges.find({"tenant_id": current_user.tenant_id, "voided": {"$ne": True}, "date": {"$gte": prev_start.isoformat(), "$lte": prev_end.isoformat()}}).to_list(10000)
 
-    prev_total_revenue = sum(c.get("total", 0) for c in prev_charges)
+    prev_total_revenue = sum(float(safe_amount(c.get("total"))) for c in prev_charges)
     change_pct = round(((total_revenue - prev_total_revenue) / prev_total_revenue * 100), 2) if prev_total_revenue > 0 else 0
 
     return {
@@ -354,12 +354,12 @@ async def get_segment_distribution_mobile(start_date: str | None = None, end_dat
     # Calculate revenue by market segment
     segment_data = {}
     for booking in bookings:
-        segment = booking.get("market_segment", "other")
+        segment = normalize_dimension_label(booking.get("market_segment"), default="other")
 
         # Get charges for this booking
         charges = await db.folio_charges.find({"tenant_id": current_user.tenant_id, "booking_id": booking["id"], "voided": {"$ne": True}}).to_list(1000)
 
-        booking_revenue = sum(c.get("total", 0) for c in charges)
+        booking_revenue = sum(float(safe_amount(c.get("total"))) for c in charges)
 
         if segment not in segment_data:
             segment_data[segment] = {"revenue": 0, "bookings_count": 0, "room_nights": 0}
@@ -368,10 +368,7 @@ async def get_segment_distribution_mobile(start_date: str | None = None, end_dat
         segment_data[segment]["bookings_count"] += 1
 
         # Calculate room nights
-        check_in = datetime.fromisoformat(booking["check_in"])
-        check_out = datetime.fromisoformat(booking["check_out"])
-        nights = (check_out - check_in).days
-        segment_data[segment]["room_nights"] += max(nights, 1)
+        segment_data[segment]["room_nights"] += _room_nights(booking)
 
     # Calculate percentages and format
     total_revenue = sum(s["revenue"] for s in segment_data.values())
@@ -410,7 +407,9 @@ async def get_pickup_graph_mobile(target_date: str | None = None, credentials: H
 
     # Default to 30 days from now
     if target_date:
-        target = datetime.fromisoformat(target_date)
+        target = parse_booking_datetime(target_date)
+        if target is None:
+            raise HTTPException(400, "INVALID_DATE_RANGE")
     else:
         target = datetime.now(UTC) + timedelta(days=30)
 
@@ -430,19 +429,23 @@ async def get_pickup_graph_mobile(target_date: str | None = None, credentials: H
     pickup_data = []
     days_out = [90, 60, 30, 14, 7, 3, 1, 0]  # Days before target date
 
+    created_dates = []
+    for booking in bookings:
+        created = parse_booking_datetime(booking.get("created_at")) or parse_booking_datetime(booking.get("check_in"))
+        if created is not None:
+            created_dates.append(created)
     for days in days_out:
         cutoff_date = target - timedelta(days=days)
 
         # Count bookings made before this cutoff
-        bookings_by_cutoff = [b for b in bookings if datetime.fromisoformat(b.get("created_at", b.get("check_in"))) <= cutoff_date]
-        rooms_booked = len(bookings_by_cutoff)
+        rooms_booked = sum(created <= cutoff_date for created in created_dates)
         occupancy_pct = round((rooms_booked / total_rooms * 100), 2) if total_rooms > 0 else 0
 
         pickup_data.append({"days_out": days, "date": cutoff_date.strftime("%Y-%m-%d"), "rooms_booked": rooms_booked, "occupancy_pct": occupancy_pct})
 
     # Calculate pickup velocity (last 7 days)
-    recent_bookings = [b for b in bookings if datetime.fromisoformat(b.get("created_at", b.get("check_in"))) >= (datetime.now(UTC) - timedelta(days=7))]
-    pickup_velocity = len(recent_bookings)
+    week_start = datetime.now(UTC) - timedelta(days=7)
+    pickup_velocity = sum(created >= week_start for created in created_dates)
 
     # Compare with same date last year
     last_year_target = target - timedelta(days=365)
@@ -539,7 +542,7 @@ async def get_revenue_forecast_mobile(days_ahead: int = 30, credentials: HTTPAut
         10000
     )
 
-    last_year_revenue = sum(c.get("total", 0) for c in last_year_charges)
+    last_year_revenue = sum(float(safe_amount(c.get("total"))) for c in last_year_charges)
     variance_pct = round(((total_forecast_revenue - last_year_revenue) / last_year_revenue * 100), 2) if last_year_revenue > 0 else 0
 
     return {
@@ -582,7 +585,7 @@ async def get_channel_distribution_mobile(start_date: str | None = None, end_dat
         # Get charges for this booking
         charges = await db.folio_charges.find({"tenant_id": current_user.tenant_id, "booking_id": booking["id"], "voided": {"$ne": True}}).to_list(1000)
 
-        booking_revenue = sum(c.get("total", 0) for c in charges)
+        booking_revenue = sum(float(safe_amount(c.get("total"))) for c in charges)
 
         # Get OTA commission if applicable (None-safe)
         commission_pct = booking.get("commission_pct") or 0
@@ -602,10 +605,7 @@ async def get_channel_distribution_mobile(start_date: str | None = None, end_dat
         channel_data[source]["bookings_count"] += 1
 
         # Calculate room nights
-        check_in = datetime.fromisoformat(booking["check_in"])
-        check_out = datetime.fromisoformat(booking["check_out"])
-        nights = (check_out - check_in).days
-        channel_data[source]["room_nights"] += max(nights, 1)
+        channel_data[source]["room_nights"] += _room_nights(booking)
 
     # Calculate percentages and format
     total_gross_revenue = sum(c["gross_revenue"] for c in channel_data.values())

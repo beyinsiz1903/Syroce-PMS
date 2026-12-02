@@ -422,6 +422,7 @@ async def _find_overlapping_active_booking(
     check_in: str,
     check_out: str,
     exclude_booking_id: str | None = None,
+    session=None,
 ) -> dict[str, Any] | None:
     """Return one active booking whose occupied *nights* overlap the request.
 
@@ -456,6 +457,7 @@ async def _find_overlapping_active_booking(
         candidates = await db.bookings.find(
             query,
             {"_id": 0, "id": 1, "room_id": 1, "check_in": 1, "check_out": 1, "status": 1},
+            **({"session": session} if session is not None else {}),
         ).to_list(length=100)
 
     for candidate in candidates:

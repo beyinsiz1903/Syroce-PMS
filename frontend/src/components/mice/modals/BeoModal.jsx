@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { Download, Send } from 'lucide-react';
 import { promptDialog } from '@/lib/dialogs';
 import { Info, Modal } from '../_shared';
+import GroupInvoicePanel from '../GroupInvoicePanel';
 import QuoteTotals from '../QuoteTotals';
 import EventCommercialPanel from '../EventCommercialPanel';
 import OperationTasks from '../OperationTasks';
@@ -206,6 +207,8 @@ const BeoModal = ({
         </table>
       </div>
 
+      {canFinance && beoData.event.group_block_id && beoData.event.status === 'completed' &&
+        <GroupInvoicePanel key={beoData.event.group_block_id} blockId={beoData.event.group_block_id} />}
       {beoData.payment_schedule?.length > 0 && <div>
           <h4 className="font-semibold text-sm mb-1">Ödeme Takvimi</h4>
           <p className="mb-2 text-xs text-muted-foreground">Ödendi işareti yalnız plan beyanıdır; kasa/banka hareketi veya tahsilat makbuzu oluşturmaz. Gerçek tahsilatı PMS finans ekranından doğrulayın.</p>
