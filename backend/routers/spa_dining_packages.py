@@ -64,7 +64,7 @@ class PackageBookingRequest(BaseModel):
 
 async def _check_dining_conflict(tenant_id: str, outlet_id: str, table_number: str, start: datetime, end: datetime, session=None) -> str | None:
     db = get_system_db()
-    table = await db.table_layouts.find_one({"table_number": table_number, "outlet_id": outlet_id, "tenant_id": tenant_id})
+    table = await db.table_layouts.find_one({"table_number": table_number, "outlet_id": outlet_id, "tenant_id": tenant_id}, session=session)
     if not table:
         return "Masa bulunamadı"
 
@@ -273,7 +273,13 @@ async def create_package_booking(
     if payload.charge_to_room and not payload.reservation_id:
         raise HTTPException(400, "Odaya paket satışı için rezervasyon seçilmelidir")
 
+    await db.spa_locks.create_index([("tenant_id", 1), ("kind", 1), ("resource_id", 1)], unique=True, name="uniq_spa_lock")
+
     async def reserve(session):
+        for collection, resource_id in ((db.spa_therapists, payload.spa_therapist_id), (db.spa_rooms, payload.spa_room_id)):
+            resource = await collection.find_one({"tenant_id": tenant_id, "id": resource_id}, {"active": 1}, session=session)
+            if not resource or resource.get("active") is False:
+                raise HTTPException(409, "Seçilen terapist veya terapi odası kullanılamıyor")
         # Check the linked resources under the same locks used to reserve them.
         spa_err = await _check_spa_conflict(tenant_id=tenant_id, therapist_id=payload.spa_therapist_id, room_id=payload.spa_room_id, start=spa_start, end=spa_end, session=session)
         if spa_err:

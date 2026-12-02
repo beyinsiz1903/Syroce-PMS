@@ -42,7 +42,7 @@ class _MockCollection:
         self.name = name
         self.docs = {d["id"]: dict(d) for d in (initial_docs or [])}
 
-    async def find_one(self, flt, _proj=None):
+    async def find_one(self, flt, _proj=None, session=None):
         for d in self.docs.values():
             if d.get("tenant_id") == flt.get("tenant_id"):
                 match = True
@@ -113,6 +113,9 @@ class _MockCollection:
 class _FakeDB:
     client = None
     def __init__(self):
+        self.spa_locks = _MockCollection("spa_locks")
+        self.spa_therapists = _MockCollection("spa_therapists", [{"id": _THERAPIST_ID, "tenant_id": TENANT_ID}])
+        self.spa_rooms = _MockCollection("spa_rooms", [{"id": _ROOM_ID, "tenant_id": TENANT_ID}])
         self.spa_appointments = _MockCollection("spa_appointments")
         self.table_reservations = _MockCollection("table_reservations")
         self.table_layouts = _MockCollection("table_layouts", [{
