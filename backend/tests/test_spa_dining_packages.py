@@ -42,12 +42,18 @@ class _MockCollection:
         self.name = name
         self.docs = {d["id"]: dict(d) for d in (initial_docs or [])}
 
-    async def find_one(self, flt, _proj=None, session=None):
+    async def find_one(self, flt, _proj=None, session=None, sort=None):
         for d in self.docs.values():
             if d.get("tenant_id") == flt.get("tenant_id"):
                 match = True
                 for k, v in flt.items():
-                    if k != "tenant_id" and d.get(k) != v:
+                    if isinstance(v, dict) and "$in" in v:
+                        match = match and d.get(k) in v["$in"]
+                    elif isinstance(v, dict) and "$lte" in v:
+                        match = match and d.get(k, "") <= v["$lte"]
+                    elif isinstance(v, dict) and "$gte" in v:
+                        match = match and d.get(k, "") >= v["$gte"] and d.get(k, "") < v.get("$lt", "9999")
+                    elif k != "tenant_id" and d.get(k) != v:
                         match = False
                 if match:
                     return dict(d)
@@ -59,7 +65,11 @@ class _MockCollection:
             if d.get("tenant_id") == flt.get("tenant_id"):
                 match = True
                 for k, v in flt.items():
-                    if k != "tenant_id" and d.get(k) != v:
+                    if isinstance(v, dict) and "$in" in v:
+                        match = match and d.get(k) in v["$in"]
+                    elif isinstance(v, dict) and "$gte" in v:
+                        match = match and d.get(k, "") >= v["$gte"] and d.get(k, "") < v.get("$lt", "9999")
+                    elif k != "tenant_id" and d.get(k) != v:
                         match = False
                 if match:
                     matching.append(dict(d))
@@ -75,7 +85,11 @@ class _MockCollection:
             if d.get("tenant_id") == flt.get("tenant_id"):
                 match = True
                 for k, v in flt.items():
-                    if k != "tenant_id" and d.get(k) != v:
+                    if isinstance(v, dict) and "$in" in v:
+                        match = match and d.get(k) in v["$in"]
+                    elif isinstance(v, dict) and "$gte" in v:
+                        match = match and d.get(k, "") >= v["$gte"] and d.get(k, "") < v.get("$lt", "9999")
+                    elif k != "tenant_id" and d.get(k) != v:
                         match = False
                 if match:
                     target = d
@@ -97,7 +111,11 @@ class _MockCollection:
             if d.get("tenant_id") == flt.get("tenant_id"):
                 match = True
                 for k, v in flt.items():
-                    if k != "tenant_id" and d.get(k) != v:
+                    if isinstance(v, dict) and "$in" in v:
+                        match = match and d.get(k) in v["$in"]
+                    elif isinstance(v, dict) and "$gte" in v:
+                        match = match and d.get(k, "") >= v["$gte"] and d.get(k, "") < v.get("$lt", "9999")
+                    elif k != "tenant_id" and d.get(k) != v:
                         match = False
                 if match:
                     to_delete = d["id"]
@@ -114,6 +132,11 @@ class _FakeDB:
     client = None
     def __init__(self):
         self.spa_locks = _MockCollection("spa_locks")
+        self.tenant_settings = _MockCollection("tenant_settings", [{"id": "settings", "tenant_id": TENANT_ID, "business_date": "2026-06-28"}])
+        self.spa_package_tariffs = _MockCollection("spa_package_tariffs")
+        self.hotel_settings = _MockCollection("hotel_settings")
+        self.pos_outlets = _MockCollection("pos_outlets", [{"id": _OUTLET_ID, "tenant_id": TENANT_ID, "outlet_name": "Teras"}])
+        self.pos_table_reservations = _MockCollection("pos_table_reservations")
         self.spa_therapists = _MockCollection("spa_therapists", [{"id": _THERAPIST_ID, "tenant_id": TENANT_ID}])
         self.spa_rooms = _MockCollection("spa_rooms", [{"id": _ROOM_ID, "tenant_id": TENANT_ID}])
         self.spa_appointments = _MockCollection("spa_appointments")
@@ -182,6 +205,10 @@ def env(monkeypatch):
 
 
     with TestClient(app) as client:
+        result = client.post("/api/spa-dining/packages/pkg_zen_dine/tax-tariffs", json={
+            "valid_from": "2026-06-01", "currency": "EUR", "spa_gross": "1920",
+            "spa_vat_rate": "20", "dining_vat_rate": "10", "reference": "Synthetic package tariff for this test"})
+        assert result.status_code == 201, result.text
         yield SimpleNamespace(client=client, db=fake_db, app=app)
 
 
@@ -230,14 +257,15 @@ def test_create_package_booking_happy_path(env, role):
     assert spa_appt["currency"] == "EUR"
 
     # Verify Table Res created
-    assert len(env.db.table_reservations.docs) == 1
-    table_res = list(env.db.table_reservations.docs.values())[0]
+    assert len(env.db.pos_table_reservations.docs) == 1
+    table_res = list(env.db.pos_table_reservations.docs.values())[0]
     assert table_res["guest_name"] == "Alice Smith"
     # Massages ends at 17:00. Gap 30 min. Dining starts at 17:30.
     assert table_res["reservation_time"] == "2026-06-28T17:30:00+00:00"
 
-    # Verify Table Layout status is reserved
-    assert env.db.table_layouts.docs["tbl-5"]["status"] == "reserved"
+    assert table_res["table_id"] == "tbl-5" and table_res["res_time"] == "20:30"
+    assert table_res["id"] == res["dining_reservation_id"]
+    assert env.db.table_layouts.docs["tbl-5"]["status"] == "available"
 
     # Verify Folio charge created
     assert len(env.db.folio_postings.docs) == 1
@@ -305,3 +333,29 @@ def test_create_package_booking_fails_on_dining_conflict(env):
     )
     assert r.status_code == 409
     assert "Restoran Masa Çakışması" in r.json()["detail"]
+
+
+def test_front_desk_can_read_but_cannot_set_package_vat(env):
+    from core.security import get_current_user
+    env.app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(
+        tenant_id=TENANT_ID, role="front_desk", id="reception", granted_permissions=None)
+    assert not env.client.get("/api/spa-dining/packages").json()["can_manage_tariffs"]
+    assert env.client.post("/api/spa-dining/packages/pkg_zen_dine/tax-tariffs", json={
+        "valid_from": "2026-06-28", "currency": "EUR", "spa_gross": 1920, "spa_vat_rate": 0,
+        "dining_vat_rate": 0, "reference": "Synthetic receptionist test",
+    }).status_code == 403
+
+
+def test_invoice_rounding_exemption_and_missing_tax_are_source_owned():
+    from fastapi import HTTPException
+
+    from domains.spa.package_tax import package_breakdown, package_invoice_items
+    tariff = {**package_breakdown("10.01", "4.99", "0", "7.5"), "currency": "TRY"}
+    assert [(row["net"], row["vat"]) for row in tariff["lines"]] == [(4.99, 0), (4.67, 0.35)]
+    charge = {"currency": "TRY", "total": 10.01, "amount": 9.66, "vat_amount": .35, "package_tax": tariff}
+    assert [row["total"] for row in package_invoice_items(charge)] == [4.99, 5.02]
+    comp = {**charge, "is_complimentary": True, "complimentary_scope": "full", "total": 0, "amount": 0, "vat_amount": 0}
+    assert all(row["total"] == row["vat_amount"] == 0 for row in package_invoice_items(comp))
+    for invalid in ({**charge, "package_tax": None}, {**charge, "currency": "EUR"}, {**charge, "total": 10}):
+        with pytest.raises(HTTPException):
+            package_invoice_items(invalid)

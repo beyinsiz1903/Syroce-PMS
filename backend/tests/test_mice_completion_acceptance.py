@@ -2,6 +2,7 @@
 
 No live hotel, SMTP, bank, card provider or government endpoint is contacted.
 """
+import logging
 from unittest.mock import AsyncMock
 
 import httpx
@@ -17,7 +18,7 @@ from tests.test_report_ledger_mongo_acceptance import ledger_db  # noqa: F401
 
 
 @pytest.mark.asyncio
-async def test_complete_local_event_chain_reconciles_sales_stock_cash_and_group_folio(wired, monkeypatch):  # noqa: F811
+async def test_complete_local_event_chain_reconciles_sales_stock_cash_and_group_folio(wired, monkeypatch, caplog):  # noqa: F811
     db = wired
     for module in (mice_consumption, mice_documents, mice_finance, mice_seating):
         monkeypatch.setattr(module, "get_system_db", lambda: db)
@@ -33,9 +34,9 @@ async def test_complete_local_event_chain_reconciles_sales_stock_cash_and_group_
     await db.mice_accounts.insert_one({"tenant_id": "A", "id": "client", "name": "Synthetic client", "account_type": "client"})
     await db.users.insert_one({"tenant_id": "A", "id": "u", "role": "admin", "name": "Synthetic operator"})
     await db.mice_opportunities.insert_one({"tenant_id": "A", "id": "opp", "title": "Synthetic conference", "account_id": "client", "currency": "TRY", "stage": "contract", "pax": 8, "estimated_value": 99999, "expected_start": "2026-10-21", "expected_end": "2026-10-21"})
+    from core import tenant_currency
     from domains.pms import groups_router
     from routers.finance import accounting
-    from core import tenant_currency
     monkeypatch.setattr(tenant_currency, "get_tenant_currency", AsyncMock(return_value=("TRY", "₺")))
     monkeypatch.setattr(groups_router, "db", db)
     monkeypatch.setattr(accounting, "db", db)
@@ -64,6 +65,11 @@ async def test_complete_local_event_chain_reconciles_sales_stock_cash_and_group_
         assert won.status_code == 200, won.text
         initial = await client.post(f"/api/mice/events/{eid}/documents", json={"reason": "Initial banquet order", "client_request_id": "initial-document-request", "expected_revision": event["created_at"]})
         assert initial.status_code == 200, initial.text
+        stale_edit = {**draft, "expected_revision": event["created_at"], "name": "Stale edit"}
+        with caplog.at_level(logging.ERROR, logger=mice.__name__):
+            conflict = await client.put(f"/api/mice/events/{eid}", json=stale_edit)
+        assert conflict.status_code == 409 and "formu açtıktan sonra" in conflict.json()["detail"]
+        assert not [record for record in caplog.records if record.name == mice.__name__ and record.levelno >= logging.ERROR]
         event = (await client.get(f"/api/mice/events/{eid}")).json()
         layout = await client.put(f"/api/mice/events/{eid}/seating-plan", json={"booking_index": 0, "expected_revision": event.get("updated_at") or event["created_at"], "width": 10, "height": 10, "tables": [{"label": "Table 1", "seats": 8, "x": 1, "y": 1, "width": 2, "height": 2}]})
         assert layout.status_code == 200, layout.text
@@ -114,6 +120,9 @@ async def test_complete_local_event_chain_reconciles_sales_stock_cash_and_group_
         invoice = invoice["invoice"]
         assert invoice["customer_name"] == "Synthetic client" and invoice["group_block_id"] == group_id
         assert (invoice["subtotal"], invoice["total_vat"], invoice["total"]) == (140, 28, 168)
+        again = await accounting.generate_invoice_from_folio(accounting.GenerateInvoiceFromFolioRequest(folio_id=master, include_efatura=False), USER)
+        assert again["replayed"] and again["invoice"]["id"] == invoice["id"]
+        assert await db.accounting_invoices.count_documents({"folio_id": master}) == 1
 
 
 
@@ -172,3 +181,38 @@ async def test_stock_failure_rolls_back_all_ingredients_and_costs(wired, monkeyp
     assert error.value.status_code == 409
     assert (await wired.ingredients.find_one({"id": "available"}))["current_stock"] == 10
     assert await wired.stock_consumptions.count_documents({}) == 0
+
+
+async def test_group_invoice_uses_native_tax_and_rechecks_preview(wired, monkeypatch):  # noqa: F811
+    import asyncio
+
+    from routers.finance import accounting
+
+    monkeypatch.setattr(accounting, "db", wired)
+    await wired.group_blocks.insert_one({"tenant_id": "A", "id": "block", "master_folio_id": "master",
+                                         "organization": "Synthetic Congress", "currency": "EUR"})
+    await wired.folios.insert_one({"tenant_id": "A", "id": "master", "folio_type": "group_master", "currency": "EUR"})
+    charge = {"tenant_id": "A", "folio_id": "master", "currency": "EUR", "charge_category": "banquet",
+              "mice_event_id": "event", "amount": 125, "tax_amount": 10, "total": 135, "vat_rate": 10, "vat_base": 100}
+    await wired.folio_charges.insert_many([{**charge, "id": "taxed"}, {**charge, "id": "exempt", "amount": 50,
+                                            "tax_amount": 0, "total": 50, "vat_rate": 0, "vat_base": 50}])
+    request = accounting.GenerateInvoiceFromFolioRequest(folio_id="master", invoice_currency="EUR", include_efatura=False,
+        expected_customer="Synthetic Congress", expected_total=185, expected_charge_ids=["taxed", "exempt"])
+    with pytest.raises(HTTPException) as stale:
+        await accounting.generate_invoice_from_folio(request.model_copy(update={"expected_total": 135}), USER)
+    assert stale.value.status_code == 409
+    assert await wired.accounting_invoices.count_documents({}) == 0
+    responses = await asyncio.gather(*(accounting.generate_invoice_from_folio(request, USER) for _ in range(2)))
+    assert len({r["invoice"]["id"] for r in responses}) == 1
+    invoice = responses[0]["invoice"]
+    assert (invoice["subtotal"], invoice["total_vat"], invoice["total"], invoice["currency"]) == (175, 10, 185, "EUR")
+    assert sorted(line["vat_rate"] for line in invoice["items"]) == [0, 0, 10]
+    assert invoice["efatura_status"] is None
+
+@pytest.mark.asyncio
+async def test_unexpected_event_update_failure_remains_observable(monkeypatch, caplog):
+    monkeypatch.setattr(mice, "_update_event_impl", AsyncMock(side_effect=RuntimeError("write failed")))
+    body = mice.EventIn(name="QA", client_name="Pilot", start_date="2026-12-01", end_date="2026-12-01")
+    with caplog.at_level(logging.ERROR, logger=mice.__name__), pytest.raises(RuntimeError, match="write failed"):
+        await mice.update_event("test-event", body, USER)
+    assert any(record.exc_info and "test-event" in record.getMessage() for record in caplog.records)

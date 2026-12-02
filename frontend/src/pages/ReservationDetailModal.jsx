@@ -540,8 +540,8 @@ export default function ReservationDetailModal({ bookingId, onClose, allBookings
         check_in: checkIn,
         check_out: checkOut,
         total_amount: totalAmount,
+        stay_rates: rates,
       }, { headers: { 'Idempotency-Key': idempotencyKey } });
-      await axios.put(`/pms/reservations/${booking.id}/daily-rates`, { rates });
 
       toast.success('Konaklama tarihleri ve günlük fiyatlar güncellendi');
       setStayEditorOpen(false);
@@ -550,9 +550,6 @@ export default function ReservationDetailModal({ bookingId, onClose, allBookings
     } catch (error) {
       const detail = error?.response?.data?.detail;
       toast.error(typeof detail === 'string' ? detail : (detail?.message || 'Konaklama tarihleri güncellenemedi'));
-      // The second write can be blocked by a financial/audit safeguard after
-      // the date change has succeeded.  Always reload the durable state rather
-      // than leave the modal showing a stale stay or folio total.
       await loadData();
     } finally {
       setStaySaving(false);

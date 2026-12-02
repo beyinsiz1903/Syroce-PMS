@@ -4,6 +4,7 @@ import { alertDialog, confirmDialog } from '@/lib/dialogs';
 
 const axiosGet = vi.fn();
 const axiosPost = vi.fn();
+let initialRouteState = null;
 
 vi.mock('axios', () => ({
   default: {
@@ -13,13 +14,14 @@ vi.mock('axios', () => ({
 }));
 
 vi.mock('@/lib/dialogs', () => ({ confirmDialog: vi.fn().mockResolvedValue(true), alertDialog: vi.fn() }));
-vi.mock('react-router-dom', () => ({ useNavigate: () => vi.fn() }));
+vi.mock('react-router-dom', () => ({ useNavigate: () => vi.fn(), useLocation: () => ({ pathname: '/pos/terminal', state: initialRouteState }) }));
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 
 import POSWaiterTerminal, { normalizeWaiterMenuItems, posErrorMessage } from '@/pages/POSWaiterTerminal';
 
 describe('POS waiter menu regressions', () => {
   beforeEach(() => {
+    initialRouteState = null;
     localStorage.clear();
     axiosGet.mockReset();
     axiosPost.mockReset();
@@ -209,8 +211,48 @@ describe('POS waiter menu regressions', () => {
     expect(Boolean(screen.queryByTestId('refund-last-order'))).toBe(canCorrectCheck);
   });
 
+  it('sells a pro-shop item without a table to the exact player folio', async () => {
+    initialRouteState = { golfPayer: { id: 'stay', folio_id: 'window-2', folio_number: 'G-2', guest_name: 'Test Player' } };
+    const ctx = vi.spyOn(window.HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      beginPath: vi.fn(), moveTo: vi.fn(), lineTo: vi.fn(), stroke: vi.fn(), clearRect: vi.fn(),
+    });
+    const image = vi.spyOn(window.HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/png;base64,synthetic');
+    const order = { id: 'order', status: 'pending', payment_status: 'unpaid', grand_total: 55,
+      order_items: [{ item_id: 'balls', item_name: 'Golf balls', quantity: 1, total: 55 }] };
+    axiosGet.mockImplementation(async url => ({ data: {
+      '/pos/v2/session': { tenant_id: 't', actor_id: 'operator' },
+      '/pos/outlets': { outlets: [{ id: 'shop', name: 'Pro-shop', currency: 'TRY' }] },
+      '/pos/table-layout/shop': { tables: [] },
+      '/pos/menu-items': { menu_items: [{ id: 'balls', item_name: 'Golf balls', available: true, unit_price: 55 }] },
+      '/pos/v2/orders/order': { order },
+    }[url] }));
+    axiosPost.mockImplementation(async url => ({ status: 200, data: {
+      '/pos/v2/orders': { order_id: 'order' },
+      '/pos/v2/checkout/quote': { quote_id: 'quoted-window', payable: 55, base_currency: 'TRY' },
+      '/pos/v2/orders/close': { amount_paid: 55, payment_method: 'room_charge' },
+    }[url] }));
+    try {
+      render(<POSWaiterTerminal />);
+      fireEvent.click(await screen.findByTestId('outlet-shop'));
+      fireEvent.click(await screen.findByRole('button', { name: /Test Player · Pro-shop/ }));
+      fireEvent.click(await screen.findByTestId('menu-item-balls'));
+      const canvas = await screen.findByTestId('signature-pad');
+      canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 320, height: 120 });
+      fireEvent.mouseDown(canvas, { clientX: 12, clientY: 12 });
+      fireEvent.mouseMove(canvas, { clientX: 32, clientY: 32 });
+      fireEvent.mouseUp(canvas);
+      fireEvent.click(screen.getByTestId('pay-room'));
+      await waitFor(() => expect(axiosPost).toHaveBeenCalledWith('/pos/v2/orders/close', expect.objectContaining({
+        booking_id: 'stay', checkout_options: expect.objectContaining({ folio_id: 'window-2', quote_id: 'quoted-window' }),
+      })));
+      expect(axiosPost).toHaveBeenCalledWith('/pos/v2/checkout/quote', expect.objectContaining({ folio_id: 'window-2' }));
+      expect(axiosPost).toHaveBeenCalledWith('/pos/v2/orders', expect.objectContaining({ table_number: null, order_type: 'takeaway' }));
+      expect(confirmDialog).toHaveBeenCalledWith({ message: expect.stringContaining('G-2 · Test Player') });
+    } finally { ctx.mockRestore(); image.mockRestore(); }
+  });
+
   it('quotes the selected full-comp room and confirms a zero-debt transfer', async () => {
-    const context = { beginPath: vi.fn(), moveTo: vi.fn(), lineTo: vi.fn(), stroke: vi.fn() };
+    const context = { beginPath: vi.fn(), moveTo: vi.fn(), lineTo: vi.fn(), stroke: vi.fn(), clearRect: vi.fn() };
     const getContext = vi.spyOn(window.HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context);
     const toDataURL = vi.spyOn(window.HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/png;base64,synthetic');
     axiosGet.mockImplementation((url) => {

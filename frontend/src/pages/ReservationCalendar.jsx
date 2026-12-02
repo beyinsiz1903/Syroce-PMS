@@ -1210,10 +1210,8 @@ const ReservationCalendar = ({ user, tenant, onLogout }) => {
       await axios.put(`/pms/bookings/${booking.id}`, {
         check_out: result.newCheckOut,
         total_amount: newTotalAmount,
+        stay_rates: nextDailyRates,
       }, { headers: { 'Idempotency-Key': idempotencyKey } });
-      await axios.put(`/pms/reservations/${booking.id}/daily-rates`, {
-        rates: nextDailyRates,
-      });
       const action = result.extending ? 'uzatıldı' : 'kısaltıldı';
       toast.success(`Konaklama ${result.newCheckOut} tarihine ${action}. Yeni tutar: ${newTotalAmount.toLocaleString('tr-TR')} ${currency}.`);
       loadCalendarData();

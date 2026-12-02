@@ -39,57 +39,41 @@ const RevenueMobile = ({ user }) => {
   const [channelData, setChannelData] = useState(null);
   const [cancellationData, setCancellationData] = useState(null);
 
+  const [failedReports, setFailedReports] = useState([]);
+  const [refresh, setRefresh] = useState(0);
+
   useEffect(() => {
-    loadData();
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- mevcut davranış korunuyor; toplu temizlik turunda eklendi, niyet inceleme bekliyor
-  }, [dateRange]);
-
-  const loadData = async () => {
-    try {
-      setLoading(true);
-      
-      // Calculate date range
-      const end = new Date();
-      const start = new Date();
-      start.setDate(start.getDate() - parseInt(dateRange));
-      
-      const startDate = start.toISOString().split('T')[0];
-      const endDate = end.toISOString().split('T')[0];
-      
-      const params = { start_date: startDate, end_date: endDate };
-
-      // Load all data in parallel
-      const [adr, revpar, revenue, segment, channel, cancellation] = await Promise.all([
-        axios.get('/revenue-mobile/adr', { params }),
-        axios.get('/revenue-mobile/revpar', { params }),
-        axios.get('/revenue-mobile/total-revenue', { params }),
-        axios.get('/revenue-mobile/segment-distribution', { params }),
-        axios.get('/revenue-mobile/channel-distribution', { params }),
-        axios.get('/revenue-mobile/cancellation-report', { params })
-      ]);
-
-      setAdrData(adr.data);
-      setRevparData(revpar.data);
-      setTotalRevenue(revenue.data);
-      setSegmentData(segment.data);
-      setChannelData(channel.data);
-      setCancellationData(cancellation.data);
-
-      // Load pickup and forecast separately (different parameters)
-      const pickup = await axios.get('/revenue-mobile/pickup-graph');
-      setPickupData(pickup.data);
-
-      const forecast = await axios.get('/revenue-mobile/forecast', { params: { days_ahead: 30 } });
-      setForecastData(forecast.data);
-
-      toast.success('Veriler güncellendi');
-    } catch (error) {
-      console.error('Failed to load revenue data:', error);
-      toast.error('Veri yüklenemedi');
-    } finally {
-      setLoading(false);
-    }
-  };
+    let active = true;
+    setLoading(true);
+    const end = new Date();
+    const start = new Date(end);
+    start.setDate(start.getDate() - Number(dateRange));
+    const params = { start_date: start.toISOString().slice(0, 10), end_date: end.toISOString().slice(0, 10) };
+    const reports = [
+      ['ADR', 'adr', { params }, setAdrData],
+      ['RevPAR ve doluluk', 'revpar', { params }, setRevparData],
+      ['Toplam gelir', 'total-revenue', { params }, setTotalRevenue],
+      ['Segment', 'segment-distribution', { params }, setSegmentData],
+      ['Kanal', 'channel-distribution', { params }, setChannelData],
+      ['İptal', 'cancellation-report', { params }, setCancellationData],
+      ['Pickup', 'pickup-graph', {}, setPickupData],
+      ['Tahmin', 'forecast', { params: { days_ahead: 30 } }, setForecastData],
+    ];
+    Promise.allSettled(reports.map(([, path, config]) => axios.get(`/revenue-mobile/${path}`, config)))
+      .then(results => {
+        if (!active) return;
+        const failed = [];
+        results.forEach((result, index) => {
+          const [label, , , setData] = reports[index];
+          setData(result.status === 'fulfilled' ? result.value.data : null);
+          if (result.status === 'rejected') failed.push(label);
+        });
+        setFailedReports(failed);
+        setLoading(false);
+        if (!failed.length) toast.success('Veriler güncellendi');
+      });
+    return () => { active = false; };
+  }, [dateRange, refresh]);
 
   const getTrendIcon = (trend) => {
     if (trend === 'up') return <TrendingUp className="h-4 w-4 text-green-600" />;
@@ -103,7 +87,7 @@ const RevenueMobile = ({ user }) => {
     return 'text-gray-600';
   };
 
-  const formatCurrency = (amount, currency) => formatMoney(amount, currency || cachedTenantCurrency());
+  const formatCurrency = (amount, currency) => amount == null ? "—" : formatMoney(amount, currency || cachedTenantCurrency());
 
   if (loading) {
     return (
@@ -127,7 +111,7 @@ const RevenueMobile = ({ user }) => {
               <p className="text-blue-100 text-sm">Revenue Management</p>
             </div>
           </div>
-          <button aria-label="Yenile" title="Yenile" onClick={loadData} className="p-2 hover:bg-white/20 rounded-lg">
+          <button aria-label="Yenile" title="Yenile" onClick={() => setRefresh(n => n + 1)} className="p-2 hover:bg-white/20 rounded-lg">
             <RefreshCw className="h-5 w-5" />
           </button>
         </div>
@@ -171,6 +155,7 @@ const RevenueMobile = ({ user }) => {
       </div>
 
       <div className="p-4 space-y-3">
+        {failedReports.length > 0 && <p role="alert" className="rounded-md border p-3">Yüklenemeyen raporlar: {failedReports.join(', ')}</p>}
         {/* Overview View */}
         {activeView === 'overview' && (
           <>
@@ -183,10 +168,10 @@ const RevenueMobile = ({ user }) => {
                     <DollarSign className="h-5 w-5" />
                     <span className="text-sm font-medium">ADR</span>
                   </div>
-                  <div className="text-2xl font-bold">{formatCurrency(adrData?.adr || 0)}</div>
+                  <div className="text-2xl font-bold">{formatCurrency(adrData?.adr)}</div>
                   <div className="flex items-center gap-1 mt-1 text-sm">
                     {getTrendIcon(adrData?.comparison?.trend)}
-                    <span>{adrData?.comparison?.change_pct}%</span>
+                    <span>{adrData ? `${adrData.comparison?.change_pct ?? 0}%` : "—"}</span>
                   </div>
                 </CardContent>
               </Card>
@@ -198,10 +183,10 @@ const RevenueMobile = ({ user }) => {
                     <BarChart3 className="h-5 w-5" />
                     <span className="text-sm font-medium">RevPAR</span>
                   </div>
-                  <div className="text-2xl font-bold">{formatCurrency(revparData?.revpar || 0)}</div>
+                  <div className="text-2xl font-bold">{formatCurrency(revparData?.revpar)}</div>
                   <div className="flex items-center gap-1 mt-1 text-sm">
                     {getTrendIcon(revparData?.comparison?.trend)}
-                    <span>{revparData?.comparison?.change_pct}%</span>
+                    <span>{revparData ? `${revparData.comparison?.change_pct ?? 0}%` : "—"}</span>
                   </div>
                 </CardContent>
               </Card>
@@ -213,7 +198,7 @@ const RevenueMobile = ({ user }) => {
                     <Users className="h-5 w-5" />
                     <span className="text-sm font-medium">Doluluk</span>
                   </div>
-                  <div className="text-2xl font-bold">{revparData?.occupancy_pct}%</div>
+                  <div className="text-2xl font-bold">{revparData ? `${revparData.occupancy_pct}%` : "—"}</div>
                   <div className="text-sm mt-1">
                     {revparData?.occupied_room_nights} / {revparData?.available_room_nights} oda gecesi
                   </div>
@@ -227,10 +212,10 @@ const RevenueMobile = ({ user }) => {
                     <TrendingUp className="h-5 w-5" />
                     <span className="text-sm font-medium">Toplam Gelir</span>
                   </div>
-                  <div className="text-2xl font-bold">{formatCurrency(totalRevenue?.total_revenue || 0)}</div>
+                  <div className="text-2xl font-bold">{formatCurrency(totalRevenue?.total_revenue)}</div>
                   <div className="flex items-center gap-1 mt-1 text-sm">
                     {getTrendIcon(totalRevenue?.comparison?.trend)}
-                    <span>{totalRevenue?.comparison?.change_pct}%</span>
+                    <span>{totalRevenue ? `${totalRevenue.comparison?.change_pct ?? 0}%` : "—"}</span>
                   </div>
                 </CardContent>
               </Card>
@@ -257,7 +242,7 @@ const RevenueMobile = ({ user }) => {
         )}
 
         {/* Segment Distribution View */}
-        {activeView === 'segment' && (
+        {activeView === 'segment' && segmentData && (
           <>
             <Card>
               <CardContent className="p-4">
@@ -294,7 +279,7 @@ const RevenueMobile = ({ user }) => {
         )}
 
         {/* Channel Distribution View */}
-        {activeView === 'channel' && (
+        {activeView === 'channel' && channelData && (
           <>
             <Card className="bg-gradient-to-br from-green-50 to-emerald-50">
               <CardContent className="p-4">
@@ -357,7 +342,7 @@ const RevenueMobile = ({ user }) => {
         )}
 
         {/* Pickup Graph View */}
-        {activeView === 'pickup' && (
+        {activeView === 'pickup' && pickupData && (
           <>
             <Card>
               <CardContent className="p-4">
@@ -412,7 +397,7 @@ const RevenueMobile = ({ user }) => {
         )}
 
         {/* Forecast View */}
-        {activeView === 'forecast' && (
+        {activeView === 'forecast' && forecastData && (
           <>
             <Card className="bg-gradient-to-br from-indigo-50 to-indigo-50">
               <CardContent className="p-4">
@@ -474,7 +459,7 @@ const RevenueMobile = ({ user }) => {
         )}
 
         {/* Cancellation Report View */}
-        {activeView === 'cancellation' && (
+        {activeView === 'cancellation' && cancellationData && (
           <>
             <Card className="bg-gradient-to-br from-red-50 to-amber-50">
               <CardContent className="p-4">
