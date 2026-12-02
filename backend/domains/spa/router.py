@@ -670,7 +670,9 @@ async def change_status(
         posted = None
         if body.status == 'completed':
             update['completed_at'] = update['updated_at']
-            if current.get('charge_to_room'):
+            if current.get('package_folio_charge_id'):
+                update['folio_charge_id'] = current['package_folio_charge_id']
+            elif current.get('charge_to_room'):
                 posted = await _post_to_folio(tid, {**current, **update}, session=session,
                     actor_id=current_user.id, actor_name=current_user.name)
                 update['folio_charge_id'] = posted['charge']['id']
