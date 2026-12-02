@@ -11,7 +11,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, field_validator
 
-from core.scheduled_guest_services import ScheduledFolioInput, cancel_scheduled_booking, create_scheduled_booking, day_bookings, post_scheduled_folio, scheduled_quote
+from core.scheduled_guest_services import ScheduledFolioInput, cancel_scheduled_booking, create_scheduled_booking, day_bookings, post_scheduled_folio, scheduled_quote, timezone_for
 from core.security import get_current_user
 from core.spa_mice_authz import require_finance
 from core.tenant_db import get_system_db
@@ -197,6 +197,11 @@ async def list_resources(kind: str | None = None, user: User = Depends(get_curre
     for d in docs:
         d.pop("_id", None)
     return docs
+
+
+@router.get("/timezone")
+async def activity_timezone(user: User = Depends(get_current_user)):
+    return {"timezone": str(await timezone_for(get_system_db(), user.tenant_id))}
 
 
 @router.post("/resources", response_model=ActivityResource, status_code=201)

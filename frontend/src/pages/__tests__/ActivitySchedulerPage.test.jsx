@@ -1,17 +1,17 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { apiGet } = vi.hoisted(() => ({ apiGet: vi.fn() }));
+const { apiGet, apiPost, toast } = vi.hoisted(() => ({ apiGet: vi.fn(), apiPost: vi.fn(), toast: vi.fn() }));
 
 vi.mock('@/api/axios', () => ({
   default: {
     get: apiGet,
-    post: vi.fn(),
+    post: apiPost,
   },
 }));
 
 vi.mock('@/hooks/use-toast', () => ({
-  useToast: () => ({ toast: vi.fn() }),
+  useToast: () => ({ toast }),
 }));
 
 vi.mock('react-i18next', () => ({
@@ -73,4 +73,28 @@ describe('ActivitySchedulerPage', () => {
     expect(await screen.findByTitle(/Özgür Aslan/)).toBeInTheDocument();
     expect(screen.queryByTitle(/guest-technical-id/)).not.toBeInTheDocument();
   });
+  it('posts the edited hotel wall time instead of the selected grid hour', async () => {
+    const responses = {
+      '/night-audit/business-date': { business_date: '2026-11-14' },
+      '/activities/timezone': { timezone: 'Europe/Istanbul' },
+      '/activities': [{ id: 'tennis', name: 'Tenis', type: 'tennis' }],
+      '/activities/resources': [{ id: 'court', name: 'Kort', kind: 'venue' }],
+      '/activities/bookings': [],
+      '/pms/guests/search': [{ id: 'guest', name: 'Pilot Misafiri' }],
+    };
+    apiGet.mockImplementation(async url => ({ data: responses[url] }));
+    apiPost.mockResolvedValue({ data: {} });
+    render(<ActivitySchedulerPage />);
+    await waitFor(() => expect(screen.getByTestId('input-schedule-date')).toHaveValue('2026-11-14'));
+    fireEvent.click(screen.getAllByRole('button', { name: '+' })[2]);
+    const start = screen.getByTestId('input-booking-start');
+    expect(start.value).toBe('2026-11-14T10:00');
+    fireEvent.input(start, { target: { value: '2026-11-14T08:30' } });
+    fireEvent.change(screen.getByTestId('input-booking-guest'), { target: { value: 'Pilot' } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Pilot Misafiri' }));
+    fireEvent.click(screen.getByTestId('button-confirm-booking'));
+    await waitFor(() => expect(apiPost).toHaveBeenCalledWith('/activities/bookings',
+      expect.objectContaining({ starts_at: '2026-11-14T05:30:00.000Z', guest_id: 'guest', resource_id: 'court' })));
+  });
+
 });

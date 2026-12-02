@@ -18,7 +18,7 @@ from core.tenant_currency import get_tenant_currency
 from core.tenant_db import get_system_db
 from domains.spa.router import _check_conflict as _check_spa_conflict
 from models.schemas import User
-from modules.pms_core.role_permission_service import require_op
+from modules.pms_core.role_permission_service import require_module_role, require_op
 from shared_kernel.pos_idem import ensure_compound_unique
 
 router = APIRouter(prefix="/api/spa-dining", tags=["SPA & Dining Scheduler"])
@@ -147,7 +147,7 @@ async def list_packages(current_user: User = Depends(get_current_user), _feat=De
 async def list_package_bookings(
     guest_name: str | None = Query(None),
     current_user: User = Depends(get_current_user),
-    _perm=Depends(require_op("view_security")),
+    _perm=Depends(require_module_role("frontdesk")),
     _feat=Depends(require_feature("spa", "cross_department_packages")),
 ) -> dict:
     """List cross-departmental spa/dining bookings."""
