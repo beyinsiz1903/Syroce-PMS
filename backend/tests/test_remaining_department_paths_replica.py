@@ -463,6 +463,8 @@ async def test_reception_package_posts_once_through_treatment_completion(wired, 
     )
     receptionist = actor()
     receptionist.role = "front_desk"
+    await wired.spa_therapists.insert_one({"tenant_id": "t", "id": "therapist", "active": True})
+    await wired.spa_rooms.insert_one({"tenant_id": "t", "id": "spa-room", "active": True})
     await wired.table_layouts.insert_one({"tenant_id": "t", "table_number": "1", "outlet_id": "dining"})
     sale = await packages.create_package_booking(payload, receptionist)
     await spa.change_status(sale["spa_appointment_id"], spa.StatusUpdate(status="completed"), actor())
