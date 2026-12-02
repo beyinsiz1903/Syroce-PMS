@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
+import { formatSpaTime, spaDateTimeInput, spaWallTimeToUtc } from '@/lib/spaTime';
 import MaybeLayout from '@/components/MaybeLayout';
 import { cachedTenantCurrency, formatCurrency } from '@/lib/currency';
 
@@ -19,14 +20,16 @@ const SpaDiningPackages = ({ user, tenant, onLogout, embedded = false }) => {
   const [bookings, setBookings] = useState([]);
   const [submitting, setSubmitting] = useState(false);
 
+  const [resources, setResources] = useState({ therapists: [], rooms: [], tables: [], stays: [] });
+
   // Form state
   const [formData, setFormData] = useState({
     package_id: '',
-    spa_therapist_id: 'auto',
-    spa_room_id: 'auto',
-    dining_outlet_id: 'main_restaurant',
-    dining_table_number: '1',
-    starts_at: new Date().toISOString().slice(0, 16),
+    spa_therapist_id: '',
+    spa_room_id: '',
+    dining_outlet_id: '',
+    dining_table_number: '',
+    starts_at: '',
     guest_name: '',
     guest_phone: '',
     reservation_id: '',
@@ -40,11 +43,14 @@ const SpaDiningPackages = ({ user, tenant, onLogout, embedded = false }) => {
   const fetchData = async () => {
     try {
       setLoading(true);
-      const [pkgRes, bkRes] = await Promise.all([
+      const [pkgRes, bkRes, resourceRes] = await Promise.all([
         axios.get('/spa-dining/packages'),
-        axios.get('/spa-dining/bookings')
+        axios.get('/spa-dining/bookings'),
+        axios.get('/spa-dining/resources')
       ]);
       setPackages(pkgRes.data.packages || []);
+      setResources(resourceRes.data);
+      setFormData(prev => ({ ...prev, starts_at: prev.starts_at || spaDateTimeInput(new Date(), resourceRes.data.timezone) }));
       setBookings(bkRes.data.bookings || []);
       if (pkgRes.data.packages?.length > 0) {
         setFormData(prev => ({ ...prev, package_id: pkgRes.data.packages[0].id }));
@@ -76,7 +82,7 @@ const SpaDiningPackages = ({ user, tenant, onLogout, embedded = false }) => {
       setSubmitting(true);
       const payload = {
         ...formData,
-        starts_at: new Date(formData.starts_at).toISOString()
+        starts_at: spaWallTimeToUtc(formData.starts_at, resources.timezone)
       };
       await axios.post('/spa-dining/bookings', payload);
       toast.success('Paket rezervasyonu başarıyla oluşturuldu!');
@@ -144,10 +150,36 @@ const SpaDiningPackages = ({ user, tenant, onLogout, embedded = false }) => {
                     <Input name="guest_name" value={formData.guest_name} onChange={handleInputChange} required placeholder="Örn: Jane Doe" />
                   </div>
 
-                  <div className="space-y-2">
-                    <Label>Oda / Rezervasyon No (İsteğe Bağlı)</Label>
-                    <Input name="reservation_id" value={formData.reservation_id} onChange={handleInputChange} placeholder="Örn: R-1024" />
-                  </div>
+                  {[
+                    ['spa_therapist_id', 'Terapist', resources.therapists],
+                    ['spa_room_id', 'Terapi odası', resources.rooms],
+                  ].map(([name, label, options]) => (
+                    <label key={name} className="block">{label}
+                      <select required className="block w-full" name={name} value={formData[name]} onChange={handleInputChange}>
+                        <option value="">Seçin</option>
+                        {options.map(option => <option key={option.id} value={option.id}>{option.name}</option>)}
+                      </select>
+                    </label>
+                  ))}
+                  <label className="block">Restoran ve masa
+                    <select required className="block w-full" value={formData.dining_outlet_id ? JSON.stringify([formData.dining_outlet_id, formData.dining_table_number]) : ''}
+                      onChange={event => {
+                        const [outlet, number] = JSON.parse(event.target.value || '["",""]');
+                        setFormData(prev => ({ ...prev, dining_outlet_id: outlet, dining_table_number: number }));
+                      }}>
+                      <option value="">Seçin</option>
+                      {resources.tables.map(table => {
+                        const value = JSON.stringify([table.outlet_id, String(table.table_number)]);
+                        return <option key={value} value={value}>{table.outlet_id} · Masa {table.table_number}</option>;
+                      })}
+                    </select>
+                  </label>
+                  <label className="block">Konaklama
+                    <select className="block w-full" name="reservation_id" required={formData.charge_to_room} value={formData.reservation_id} onChange={handleInputChange}>
+                      <option value="">Seçin</option>
+                      {resources.stays.map(stay => <option key={stay.id} value={stay.id}>{stay.room_number || 'Oda'} · {stay.booking_number || stay.id}</option>)}
+                    </select>
+                  </label>
 
                   <div className="space-y-2">
                     <Label>Başlangıç Zamanı (SPA)</Label>
@@ -200,10 +232,10 @@ const SpaDiningPackages = ({ user, tenant, onLogout, embedded = false }) => {
                         </div>
                         <div className="mt-4 grid grid-cols-2 gap-4 text-sm text-gray-600">
                           <div className="flex items-center gap-2">
-                            <Clock className="w-4 h-4 text-indigo-500" /> SPA: {new Date(booking.spa_start).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
+                            <Clock className="w-4 h-4 text-indigo-500" /> SPA: {formatSpaTime(booking.spa_start, resources.timezone)}
                           </div>
                           <div className="flex items-center gap-2">
-                            <Utensils className="w-4 h-4 text-amber-500" /> Restoran: {new Date(booking.dining_start).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
+                            <Utensils className="w-4 h-4 text-amber-500" /> Restoran: {formatSpaTime(booking.dining_start, resources.timezone)}
                           </div>
                         </div>
                         <div className="mt-3 text-right font-bold text-indigo-700">

@@ -185,6 +185,8 @@ def _patch(monkeypatch):
                 getattr(fake, name).docs = docs
             raise
     monkeypatch.setattr(spa, 'with_resource_locks', transaction)
+    monkeypatch.setattr(golf, 'with_resource_locks', transaction)
+    monkeypatch.setattr(golf, 'post_source_charge', AsyncMock(return_value={'charge': {'id': 'charge', 'folio_id': 'folio', 'total': 3600}}))
 
     # ensure_compound_unique is imported lazily inside _post_to_folio; patch
     # it on its home module so both routers pick up the noop.

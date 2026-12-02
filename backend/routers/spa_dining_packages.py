@@ -11,15 +11,15 @@ from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
-from pymongo.errors import DuplicateKeyError
 
+from core.booking_atomicity import with_resource_locks
+from core.department_folio import post_source_charge
 from core.security import get_current_user
 from core.tenant_currency import get_tenant_currency
 from core.tenant_db import get_system_db
 from domains.spa.router import _check_conflict as _check_spa_conflict
 from models.schemas import User
-from modules.pms_core.role_permission_service import require_op
-from shared_kernel.pos_idem import ensure_compound_unique
+from modules.pms_core.role_permission_service import require_module_role, require_op
 
 router = APIRouter(prefix="/api/spa-dining", tags=["SPA & Dining Scheduler"])
 
@@ -62,13 +62,13 @@ class PackageBookingRequest(BaseModel):
     charge_to_room: bool = False
 
 
-async def _check_dining_conflict(tenant_id: str, outlet_id: str, table_number: str, start: datetime, end: datetime) -> str | None:
+async def _check_dining_conflict(tenant_id: str, outlet_id: str, table_number: str, start: datetime, end: datetime, session=None) -> str | None:
     db = get_system_db()
-    table = await db.table_layouts.find_one({"table_number": table_number, "outlet_id": outlet_id, "tenant_id": tenant_id})
+    table = await db.table_layouts.find_one({"table_number": table_number, "outlet_id": outlet_id, "tenant_id": tenant_id}, session=session)
     if not table:
         return "Masa bulunamadı"
 
-    async for res in db.table_reservations.find({"tenant_id": tenant_id, "outlet_id": outlet_id, "table_number": table_number, "status": "confirmed"}):
+    async for res in db.table_reservations.find({"tenant_id": tenant_id, "outlet_id": outlet_id, "table_number": table_number, "status": "confirmed"}, session=session):
         try:
             res_time = datetime.fromisoformat(res["reservation_time"].replace("Z", "+00:00"))
             res_end = res_time + timedelta(hours=2)  # Assume 2 hours dining reservation hold
@@ -80,22 +80,22 @@ async def _check_dining_conflict(tenant_id: str, outlet_id: str, table_number: s
     return None
 
 
-async def _post_package_to_folio(tenant_id: str, booking: dict) -> None:
-    db = get_system_db()
-    await ensure_compound_unique(
-        db.folio_postings,
-        [("tenant_id", 1), ("dedup_key", 1)],
-        partial_filter={"dedup_key": {"$type": "string"}},
-        name="uniq_folio_postings_dedup",
-    )
+async def _post_package_to_folio(db, tenant_id, booking, actor_id, session):
+    result = await post_source_charge(db, tenant_id, {
+        "kind": "spa_package", "id": booking["id"], "booking_id": booking["reservation_id"],
+        "description": f"Paket: {booking['package_name']}", "gross": booking["total_price"],
+        "currency": booking["currency"],
+    }, actor_id, session=session)
+    charge = result["charge"]
     posting = {
         "id": str(uuid.uuid4()),
         "tenant_id": tenant_id,
         "reservation_id": booking.get("reservation_id"),
-        "folio_id": booking.get("reservation_id"),
+        "folio_id": charge["folio_id"],
+        "folio_charge_id": charge["id"],
         "transaction_code": "PKG",
         "description": f"Paket: {booking.get('package_name')}",
-        "amount": float(booking.get("total_price", 0)),
+        "amount": charge["total"],
         "currency": str(booking.get("currency") or "TRY").upper(),
         "posting_type": "CHARGE",
         "posted_at": datetime.now(UTC).isoformat(),
@@ -103,11 +103,11 @@ async def _post_package_to_folio(tenant_id: str, booking: dict) -> None:
         "reference": booking.get("id"),
         "dedup_key": f"spa_dining_package:{booking.get('id')}",
     }
-    try:
-        await db.folio_postings.insert_one(posting)
-    except DuplicateKeyError:
-        return
+    await db.folio_postings.insert_one(posting, session=session)
+    return posting
 
+
+async def _publish_package_posting(tenant_id, posting):
     # Best-effort Xchange publish
     try:
         from integrations.xchange.bus import bus
@@ -143,11 +143,31 @@ async def list_packages(current_user: User = Depends(get_current_user), _feat=De
     return {"packages": [{**package, "currency": currency} for package in DEFAULT_PACKAGES], "currency": currency}
 
 
+@router.get("/resources")
+async def package_resources(current_user: User = Depends(get_current_user),
+                            _perm=Depends(require_module_role("frontdesk")),
+                            _feat=Depends(require_feature("spa", "cross_department_packages"))):
+    from core.scheduled_guest_services import timezone_for
+
+    db = get_system_db()
+    tid = current_user.tenant_id
+    active = {"tenant_id": tid, "active": {"$ne": False}}
+    projection = {"_id": 0, "id": 1, "name": 1}
+    return {
+        "timezone": str(await timezone_for(db, tid)),
+        "therapists": await db.spa_therapists.find(active, projection).sort("name", 1).to_list(None),
+        "rooms": await db.spa_rooms.find(active, projection).sort("name", 1).to_list(None),
+        "tables": await db.table_layouts.find({"tenant_id": tid}, {"_id": 0, "outlet_id": 1, "table_number": 1}).sort("table_number", 1).to_list(None),
+        "stays": await db.bookings.find({"tenant_id": tid, "status": {"$in": ["checked_in", "in_house"]}},
+            {"_id": 0, "id": 1, "room_number": 1, "booking_number": 1}).sort("room_number", 1).to_list(None),
+    }
+
+
 @router.get("/bookings")
 async def list_package_bookings(
     guest_name: str | None = Query(None),
     current_user: User = Depends(get_current_user),
-    _perm=Depends(require_op("view_security")),
+    _perm=Depends(require_module_role("frontdesk")),
     _feat=Depends(require_feature("spa", "cross_department_packages")),
 ) -> dict:
     """List cross-departmental spa/dining bookings."""
@@ -192,18 +212,6 @@ async def create_package_booking(
     dining_start = spa_end + timedelta(minutes=pkg["gap_minutes"])
     dining_end = dining_start + timedelta(minutes=pkg["dining_duration_minutes"])
 
-    # 3. Conflict Checks
-    # a) SPA room/therapist conflict
-    spa_err = await _check_spa_conflict(tenant_id=tenant_id, therapist_id=payload.spa_therapist_id, room_id=payload.spa_room_id, start=spa_start, end=spa_end)
-    if spa_err:
-        raise HTTPException(status_code=409, detail=f"SPA Kaynak Çakışması: {spa_err}")
-
-    # b) Dining table conflict
-    dining_err = await _check_dining_conflict(tenant_id=tenant_id, outlet_id=payload.dining_outlet_id, table_number=payload.dining_table_number, start=dining_start, end=dining_end)
-    if dining_err:
-        raise HTTPException(status_code=409, detail=f"Restoran Masa Çakışması: {dining_err}")
-
-    # 4. Atomic Insertions
     booking_id = str(uuid.uuid4())
     spa_appt_id = str(uuid.uuid4())
     dining_res_id = str(uuid.uuid4())
@@ -212,6 +220,7 @@ async def create_package_booking(
     spa_appt = {
         "id": spa_appt_id,
         "tenant_id": tenant_id,
+        "package_booking_id": booking_id,
         "service_id": pkg["spa_service_id"],
         "service_name": pkg["spa_service_name"],
         "therapist_id": payload.spa_therapist_id,
@@ -227,7 +236,6 @@ async def create_package_booking(
         "charge_to_room": payload.charge_to_room,
         "created_at": datetime.now(UTC).isoformat(),
     }
-    await db.spa_appointments.insert_one(spa_appt)
 
     # Create Dining Reservation
     dining_res = {
@@ -242,12 +250,6 @@ async def create_package_booking(
         "created_by": current_user.id,
         "created_at": datetime.now(UTC).isoformat(),
     }
-    await db.table_reservations.insert_one(dining_res)
-
-    # Set table layout status to reserved
-    await db.table_layouts.update_one(
-        {"table_number": payload.dining_table_number, "outlet_id": payload.dining_outlet_id, "tenant_id": tenant_id}, {"$set": {"status": "reserved", "reserved_for": payload.guest_name}}
-    )
 
     # Create linked Cross-Booking
     cross_booking = {
@@ -257,6 +259,9 @@ async def create_package_booking(
         "package_name": pkg["name"],
         "spa_appointment_id": spa_appt_id,
         "dining_reservation_id": dining_res_id,
+        "spa_start": spa_start.isoformat(),
+        "dining_start": dining_start.isoformat(),
+        "status": "confirmed",
         "total_price": pkg["price"],
         "currency": tenant_currency,
         "guest_name": payload.guest_name,
@@ -265,18 +270,46 @@ async def create_package_booking(
         "charge_to_room": payload.charge_to_room,
         "created_at": datetime.now(UTC).isoformat(),
     }
-    await db.spa_dining_package_bookings.insert_one(cross_booking)
+    if payload.charge_to_room and not payload.reservation_id:
+        raise HTTPException(400, "Odaya paket satışı için rezervasyon seçilmelidir")
 
-    # 5. Folio Posting
-    if payload.charge_to_room and payload.reservation_id:
-        booking = await db.bookings.find_one({"id": payload.reservation_id, "tenant_id": tenant_id})
-        if not booking:
-            # Rollback creations to remain fail-closed
-            await db.spa_appointments.delete_one({"id": spa_appt_id})
-            await db.table_reservations.delete_one({"id": dining_res_id})
-            await db.spa_dining_package_bookings.delete_one({"id": booking_id})
-            raise HTTPException(status_code=400, detail="Oda rezervasyonu bulunamadı, folioya yansıtılamıyor")
-        await _post_package_to_folio(tenant_id, cross_booking)
+    await db.spa_locks.create_index([("tenant_id", 1), ("kind", 1), ("resource_id", 1)], unique=True, name="uniq_spa_lock")
+
+    async def reserve(session):
+        for collection, resource_id in ((db.spa_therapists, payload.spa_therapist_id), (db.spa_rooms, payload.spa_room_id)):
+            resource = await collection.find_one({"tenant_id": tenant_id, "id": resource_id}, {"active": 1}, session=session)
+            if not resource or resource.get("active") is False:
+                raise HTTPException(409, "Seçilen terapist veya terapi odası kullanılamıyor")
+        # Check the linked resources under the same locks used to reserve them.
+        spa_err = await _check_spa_conflict(tenant_id=tenant_id, therapist_id=payload.spa_therapist_id, room_id=payload.spa_room_id, start=spa_start, end=spa_end, session=session)
+        if spa_err:
+            raise HTTPException(status_code=409, detail=f"SPA Kaynak Çakışması: {spa_err}")
+
+        # b) Dining table conflict
+        dining_err = await _check_dining_conflict(tenant_id=tenant_id, outlet_id=payload.dining_outlet_id, table_number=payload.dining_table_number, start=dining_start, end=dining_end, session=session)
+        if dining_err:
+            raise HTTPException(status_code=409, detail=f"Restoran Masa Çakışması: {dining_err}")
+
+        posting = None
+        if payload.charge_to_room:
+            posting = await _post_package_to_folio(db, tenant_id, cross_booking, current_user.id, session)
+            spa_appt["package_folio_charge_id"] = posting["folio_charge_id"]
+        await db.spa_appointments.insert_one(dict(spa_appt), session=session)
+        await db.table_reservations.insert_one(dict(dining_res), session=session)
+        await db.spa_dining_package_bookings.insert_one(dict(cross_booking), session=session)
+        # Set table layout status to reserved
+        await db.table_layouts.update_one(
+            {"table_number": payload.dining_table_number, "outlet_id": payload.dining_outlet_id, "tenant_id": tenant_id}, {"$set": {"status": "reserved", "reserved_for": payload.guest_name}}, session=session
+        )
+
+        return posting
+
+    posting = await with_resource_locks(client=db.client, db=db, tenant_id=tenant_id, locks_collection="spa_locks",
+        resources=[("therapist", payload.spa_therapist_id), ("room", payload.spa_room_id),
+                   ("table", f"{payload.dining_outlet_id}:{payload.dining_table_number}"), ("booking", payload.reservation_id)],
+        callback=reserve)
+    if posting:
+        await _publish_package_posting(tenant_id, posting)
 
     return {
         "success": True,

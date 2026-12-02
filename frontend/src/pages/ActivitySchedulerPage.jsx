@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo, useCallback } from "react";
+import { useEffect, useState, useMemo, useCallback, useRef } from "react";
 import api from "@/api/axios";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -21,6 +21,7 @@ import {
   Plus, RefreshCw, Search, Settings2, UserRound, X,
 } from "lucide-react";
 import { useTranslation } from 'react-i18next';
+import { spaWallTimeToUtc } from '@/lib/spaTime';
 import { guestLabel } from '@/utils/displayIdentifiers';
 import ScheduledServiceFolioPanel from '@/components/pms/ScheduledServiceFolioPanel';
 import { cachedTenantCurrency, formatCurrency } from '@/lib/currency';
@@ -68,6 +69,7 @@ export default function ActivitySchedulerPage() {
   const [bkForm, setBkForm] = useState({
     activity_id: "", resource_id: "", guest_id: "", starts_at: "", note: "", request_id: crypto.randomUUID(),
   });
+  const startInput = useRef(null);
   const [submittingBk, setSubmittingBk] = useState(false);
   const [guestQuery, setGuestQuery] = useState("");
   const [guestResults, setGuestResults] = useState([]);
@@ -189,17 +191,15 @@ export default function ActivitySchedulerPage() {
   };
 
   const submitBooking = async () => {
-    if (!bkForm.activity_id || !bkForm.resource_id || !bkForm.guest_id || !bkForm.starts_at) {
+    const selectedStart = startInput.current?.value;
+    if (!bkForm.activity_id || !bkForm.resource_id || !bkForm.guest_id || !selectedStart) {
       toast({ title: "Eksik alan", description: "Aktivite, kaynak, misafir ve saat zorunlu.", variant: "destructive" });
       return;
     }
     setSubmittingBk(true);
     try {
-      const offsetMinutes = -new Date(bkForm.starts_at).getTimezoneOffset();
-      const sign = offsetMinutes >= 0 ? '+' : '-';
-      const offsetHours = String(Math.floor(Math.abs(offsetMinutes) / 60)).padStart(2, '0');
-      const offsetRemainder = String(Math.abs(offsetMinutes) % 60).padStart(2, '0');
-      const startsAt = `${bkForm.starts_at}:00${sign}${offsetHours}:${offsetRemainder}`;
+      const { data } = await api.get("/activities/timezone");
+      const startsAt = spaWallTimeToUtc(selectedStart, data.timezone);
       await api.post("/activities/bookings", { ...bkForm, starts_at: startsAt });
       toast({ title: "Rezervasyon oluşturuldu" });
       setBookingOpen(false);
@@ -316,7 +316,7 @@ export default function ActivitySchedulerPage() {
                   data-testid="button-new-activity-booking"
                   disabled={activities.length === 0 || resources.length === 0}
                   onClick={() => {
-                    setBkForm({ activity_id: "", resource_id: "", guest_id: "", starts_at: "", note: "" });
+                    setBkForm({ activity_id: "", resource_id: "", guest_id: "", starts_at: "", note: "", request_id: crypto.randomUUID() });
                     setGuestQuery("");
                     setGuestResults([]);
                     setBookingOpen(true);
@@ -759,8 +759,8 @@ export default function ActivitySchedulerPage() {
               <Label>{t('cm.pages_ActivitySchedulerPage.baslangic')}</Label>
               <Input
                 type="datetime-local"
-                value={bkForm.starts_at}
-                onChange={(e) => setBkForm({ ...bkForm, starts_at: e.target.value })}
+                ref={startInput}
+                defaultValue={bkForm.starts_at}
                 data-testid="input-booking-start"
               />
             </div>

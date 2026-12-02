@@ -445,3 +445,72 @@ async def test_bulk_qr_exposes_exact_scope_not_first_room(services, monkeypatch,
     response = await qr.all_room_qr_codes(Request({"type": "http", "headers": []}), actor())
     assert response["property_id"] == expected
     assert [row["property_id"] for row in response["items"]] == [p or "t" for p in properties]
+
+
+@pytest.mark.asyncio
+async def test_reception_package_posts_once_through_treatment_completion(wired, monkeypatch):
+    from domains.spa import router as spa
+    from routers import spa_dining_packages as packages
+
+    monkeypatch.setattr(packages, "get_system_db", lambda: wired)
+    monkeypatch.setattr(spa, "get_system_db", lambda: wired)
+    monkeypatch.setattr(packages, "get_tenant_currency", AsyncMock(return_value=("TRY", "₺")))
+    monkeypatch.setattr(packages, "_publish_package_posting", AsyncMock())
+    payload = packages.PackageBookingRequest(
+        package_id="pkg_zen_dine", spa_therapist_id="therapist", spa_room_id="spa-room",
+        dining_outlet_id="dining", dining_table_number="1", starts_at="2026-10-26T10:00:00+03:00",
+        guest_name="Synthetic package guest", reservation_id="b", charge_to_room=True,
+    )
+    receptionist = actor()
+    receptionist.role = "front_desk"
+    await wired.spa_therapists.insert_one({"tenant_id": "t", "id": "therapist", "active": True})
+    await wired.spa_rooms.insert_one({"tenant_id": "t", "id": "spa-room", "active": True})
+    await wired.table_layouts.insert_one({"tenant_id": "t", "table_number": "1", "outlet_id": "dining"})
+    sale = await packages.create_package_booking(payload, receptionist)
+    await spa.change_status(sale["spa_appointment_id"], spa.StatusUpdate(status="completed"), actor())
+    charge = await wired.folio_charges.find_one({"source_spa_package_id": sale["booking_id"]})
+    assert charge["folio_id"] == "actual-folio" and charge["total"] == 3200
+    assert await wired.folio_charges.count_documents({"booking_id": "b"}) == 1
+    assert (await wired.folios.find_one({"id": "actual-folio"}))["balance"] == 3200
+
+
+@pytest.mark.asyncio
+async def test_four_golfers_cart_and_proshop_to_separate_folios(wired, monkeypatch):
+    from core import pos_folio_consumer
+    from domains.golf import router as golf
+    from domains.pms.pos_fnb.pos_fnb_service_v2 import PosFnbServiceV2
+    from tests.test_pos_final_consistency_replica import ctx
+    from common import audit_hook
+
+    monkeypatch.setattr(golf, "get_system_db", lambda: wired)
+    monkeypatch.setattr(pos_folio_consumer, "get_system_db", lambda: wired)
+    monkeypatch.setattr(audit_hook, "_write_audit", AsyncMock())
+    await wired.hotel_settings.update_one({"tenant_id": "t"}, {"$set": {"currency": "TRY"}})
+    course = {"tenant_id": "t", "id": "course", "name": "Test course", "slot_capacity": 4,
+              "tee_interval_minutes": 10, "green_fee": 100, "cart_fee": 30, "currency": "TRY"}
+    await wired.golf_courses.insert_one(course)
+    for i in range(4):
+        bid, fid = f"stay-{i}", f"folio-{i}"
+        await wired.bookings.insert_one({"tenant_id":"t", "id":bid, "status":"checked_in", "currency":"TRY"})
+        await wired.folios.insert_one({"tenant_id":"t", "id":fid, "folio_type":"guest", "booking_id":bid, "status":"open", "currency":"TRY", "balance":0})
+        booking = await golf.create_booking(golf.TeeBookingIn(course_id="course", tee_time="2026-10-26T08:00:00Z",
+            lead_player=f"Player {i}", player_ids=[f"player-{i}"], reservation_id=bid, cart_count=int(i == 0), charge_to_room=True), actor())
+        for status in ("checked_in", "completed"):
+            await golf.change_booking_status(booking["id"], golf.GolfStatusUpdate(status=status), actor())
+    pos = PosFnbServiceV2()
+    pos._db = wired
+    pos._enqueue_kot = AsyncMock()
+    pos._broadcast_kitchen_queue = AsyncMock()
+    await wired.pos_outlets.insert_one({"id":"proshop", "tenant_id":"t", "is_active":True})
+    await wired.pos_menu_items.insert_one({"id":"balls", "tenant_id":"t", "outlet_id":"proshop", "item_name":"Golf balls",
+                                         "unit_price":50, "tax_rate":0.1, "available":True, "category":"retail"})
+    order = await pos.create_order(ctx(), "proshop", items=[{"item_id":"balls", "quantity":1}])
+    assert order.ok, order
+    oid = order.data["order_id"]
+    sale = await pos.close_order(ctx(), oid, payment_method="room_charge", post_to_folio=True, booking_id="stay-1")
+    assert sale.ok, sale.code
+    event = await wired.outbox_events.find_one({"entity_id": oid, "event_type": pos_folio_consumer.POS_CHARGE_POSTED})
+    assert (await pos_folio_consumer.handle_ic_pos_event(event))[0]
+    for i, total in enumerate((130, 155, 100, 100)):
+        folio = await wired.folios.find_one({"id": f"folio-{i}"})
+        assert folio["balance"] == total

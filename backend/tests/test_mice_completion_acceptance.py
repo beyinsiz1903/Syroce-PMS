@@ -33,8 +33,15 @@ async def test_complete_local_event_chain_reconciles_sales_stock_cash_and_group_
     await db.mice_accounts.insert_one({"tenant_id": "A", "id": "client", "name": "Synthetic client", "account_type": "client"})
     await db.users.insert_one({"tenant_id": "A", "id": "u", "role": "admin", "name": "Synthetic operator"})
     await db.mice_opportunities.insert_one({"tenant_id": "A", "id": "opp", "title": "Synthetic conference", "account_id": "client", "currency": "TRY", "stage": "contract", "pax": 8, "estimated_value": 99999, "expected_start": "2026-10-21", "expected_end": "2026-10-21"})
-    await db.group_blocks.insert_one({"tenant_id": "A", "id": "group", "master_folio_id": "master", "status": "definite"})
-    await db.folios.insert_one({"tenant_id": "A", "id": "master", "folio_type": "group_master", "status": "open", "currency": "TRY", "balance": 0, "total_charges": 0})
+    from domains.pms import groups_router
+    from routers.finance import accounting
+    from core import tenant_currency
+    monkeypatch.setattr(tenant_currency, "get_tenant_currency", AsyncMock(return_value=("TRY", "₺")))
+    monkeypatch.setattr(groups_router, "db", db)
+    monkeypatch.setattr(accounting, "db", db)
+    block = await groups_router.create_group_block({"group_name": "Conference", "organization": "Synthetic client", "total_rooms": 4, "check_in": "2026-10-21", "check_out": "2026-10-22"}, USER)
+    group_id = block["block_id"]
+    master = (await db.group_blocks.find_one({"id": group_id}))["master_folio_id"]
     await db.mice_spaces.insert_one({"tenant_id": "A", "id": "hall", "name": "Synthetic hall", "capacity_theatre": 20, "hourly_rate": 50, "currency": "TRY"})
     await db.mice_menus.insert_one({"tenant_id": "A", "id": "menu", "name": "Synthetic menu", "type": "fb", "price_per_person": 5, "currency": "TRY"})
     await db.ingredients.insert_one({"tenant_id": "A", "id": "ingredient", "name": "Synthetic ingredient", "current_stock": 10, "unit_cost": 3, "unit": "kg", "currency": "TRY"})
@@ -45,7 +52,7 @@ async def test_complete_local_event_chain_reconciles_sales_stock_cash_and_group_
     app.dependency_overrides[get_current_user] = lambda: USER
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://local-only") as client:
         draft = (await client.get("/api/mice/sales/opportunities/opp/event-draft")).json()["draft"]
-        draft.update(status="confirmed", group_block_id="group", pricing={"tax_percent": 20}, space_bookings=[{"space_id": "hall", "starts_at": "2026-10-21T10:00", "ends_at": "2026-10-21T12:00"}], resources=[{"menu_id": "menu", "name": "Synthetic menu", "quantity": 8, "quantity_mode": "explicit"}])
+        draft.update(status="confirmed", group_block_id=group_id, pricing={"tax_percent": 20}, space_bookings=[{"space_id": "hall", "starts_at": "2026-10-21T10:00", "ends_at": "2026-10-21T12:00"}], resources=[{"menu_id": "menu", "name": "Synthetic menu", "quantity": 8, "quantity_mode": "explicit"}])
         created = await client.post("/api/mice/events", json=draft)
         assert created.status_code == 200, created.text
         event = created.json()
@@ -55,7 +62,10 @@ async def test_complete_local_event_chain_reconciles_sales_stock_cash_and_group_
         assert (await client.post("/api/mice/events", json=draft)).json()["id"] == eid
         won = await client.post("/api/mice/sales/opportunities/opp/transition", json={"to_stage": "won"})
         assert won.status_code == 200, won.text
-        layout = await client.put(f"/api/mice/events/{eid}/seating-plan", json={"booking_index": 0, "expected_revision": event["created_at"], "width": 10, "height": 10, "tables": [{"label": "Table 1", "seats": 8, "x": 1, "y": 1, "width": 2, "height": 2}]})
+        initial = await client.post(f"/api/mice/events/{eid}/documents", json={"reason": "Initial banquet order", "client_request_id": "initial-document-request", "expected_revision": event["created_at"]})
+        assert initial.status_code == 200, initial.text
+        event = (await client.get(f"/api/mice/events/{eid}")).json()
+        layout = await client.put(f"/api/mice/events/{eid}/seating-plan", json={"booking_index": 0, "expected_revision": event.get("updated_at") or event["created_at"], "width": 10, "height": 10, "tables": [{"label": "Table 1", "seats": 8, "x": 1, "y": 1, "width": 2, "height": 2}]})
         assert layout.status_code == 200, layout.text
         task = await client.post(f"/api/mice/events/{eid}/tasks", json={"title": "Prepare service", "department": "banquet", "owner_name": "Synthetic operator", "owner_user_id": "u", "client_request_id": "local-task-request"})
         assert task.status_code == 200, task.text
@@ -80,7 +90,7 @@ async def test_complete_local_event_chain_reconciles_sales_stock_cash_and_group_
         assert refund.status_code == 200, refund.text
         closed = await client.post(f"/api/mice/events/{eid}/status", json={"status": "completed"})
         assert closed.status_code == 200, closed.text
-        assert (await db.folios.find_one({"id": "master"}))["balance"] == 78
+        assert (await db.folios.find_one({"id": master}))["balance"] == 78
         totals = (await client.get(f"/api/mice/events/{eid}/settlements")).json()["totals"]
         assert totals["outstanding"] == 78 and totals["net_collected"] == 90
         costs = (await client.get(f"/api/mice/events/{eid}/actuals")).json()
@@ -95,9 +105,16 @@ async def test_complete_local_event_chain_reconciles_sales_stock_cash_and_group_
         assert not {"actuals", "generated_costs", "operations_tasks", "stock_consumption_jobs", "document_history"} & replay.json().keys()
         ingredient_usage = await db.stock_consumptions.find_one({"mice_event_id": eid, "ingredient_id": "ingredient"})
         assert ingredient_usage["consumed_quantity"] == 4
-        frozen = (await db.mice_events.find_one({"id": eid}))["document_history"][0]["snapshot"]
+        history = (await db.mice_events.find_one({"id": eid}))["document_history"]
+        assert len(history) == 2 and not history[0]["snapshot"]["seating_plans"]
+        frozen = history[1]["snapshot"]
         assert frozen["event"]["totals"]["grand_total"] == 168 and len(frozen["seating_plans"]) == 1
         assert await db.folio_charges.count_documents({"mice_event_id": eid}) == 1
+        invoice = await accounting.generate_invoice_from_folio(accounting.GenerateInvoiceFromFolioRequest(folio_id=master, include_efatura=False), USER)
+        invoice = invoice["invoice"]
+        assert invoice["customer_name"] == "Synthetic client" and invoice["group_block_id"] == group_id
+        assert (invoice["subtotal"], invoice["total_vat"], invoice["total"]) == (140, 28, 168)
+
 
 
 @pytest.mark.asyncio
