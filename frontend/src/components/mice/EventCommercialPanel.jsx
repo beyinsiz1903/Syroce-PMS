@@ -8,7 +8,7 @@ import { promptDialog } from '@/lib/dialogs';
 import apiErrorText from '@/utils/apiErrorText';
 import EventConsumption from './EventConsumption';
 
-const emptyActuals = { actual_pax: 0, guaranteed_pax: 0, budget_cost: 0, costs: [], costs_complete: false, notes: '' };
+const emptyActuals = { actual_pax: '', guaranteed_pax: '', budget_cost: 0, costs: [], costs_complete: false, notes: '' };
 export default function EventCommercialPanel({ eventId, canManage, canFinance, canActuals, refreshKey, onChanged }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
@@ -94,9 +94,15 @@ export default function EventCommercialPanel({ eventId, canManage, canFinance, c
     {actuals && <form onSubmit={e => { e.preventDefault(); saveActuals(); }} className="space-y-3 border-t pt-3">
       <p className="text-xs text-muted-foreground">{report?.notice}</p>
       <div className="grid gap-2 sm:grid-cols-3">
-        {[['actual_pax', 'Gerçek katılım'], ['guaranteed_pax', 'Garanti kişi (bilgi)'], ['budget_cost', 'Bütçe maliyeti (net)']].map(([key, label]) => <label key={key} className="text-xs">{label}<Input required type="number" min="0" step={key === 'budget_cost' ? '0.01' : '1'} value={actuals[key]} onChange={e => setActuals({ ...actuals, [key]: Number(e.target.value) })} /></label>)}
+        {[['actual_pax', 'Gerçek katılım / servis edilen kuver'], ['guaranteed_pax', 'Sözleşmedeki asgari kuver'], ['budget_cost', 'Bütçe maliyeti (net)']].map(([key, label]) => <label key={key} className="text-xs">{label}<Input readOnly={Boolean(report?.cover_settlement) && key !== 'budget_cost'} required type="number" min="0" step={key === 'budget_cost' ? '0.01' : '1'} value={actuals[key] ?? ''} onChange={e => setActuals({ ...actuals, [key]: e.target.value === '' ? '' : Number(e.target.value) })} /></label>)}
       </div>
-      <p className="text-xs">Bu bilgiler satış fiyatını veya müşteri onayını değiştirmez. Eksik tüketim kalemleri kârı olduğundan yüksek gösterebilir.</p>
+      {report?.legacy_menus?.map(row => <label key={row.index} className="block text-xs">{row.name} ({row.quantity} adet) · Faturalama türü
+        <select required value={actuals.legacy_menu_modes?.[row.index] || ''} onChange={e => setActuals({ ...actuals, legacy_menu_modes: { ...actuals.legacy_menu_modes, [row.index]: e.target.value } })}>
+          <option value="" disabled>Tür seçin</option><option value="event_pax">Kuver üzerinden</option><option value="explicit">Sabit adet</option>
+        </select>
+      </label>)}
+      {report?.cover_settlement && <p className="text-sm">Kapanışta servis edilen {report.cover_settlement.actual_pax}, asgari {report.cover_settlement.guaranteed_pax} kuver. Grup folyosuna aktarılan tutar {formatCurrency(report.cover_settlement.totals.grand_total, report.currency)}.</p>}
+      <p className="text-xs">Grup folyosunda kuver üzerinden fiyatlanan menüler, servis edilen kuver ile sözleşme asgarisinden yüksek olanı üzerinden hesaplanır. Eksik tüketim kalemleri kârı olduğundan yüksek gösterebilir.</p>
       {report?.generated_costs?.map(c => <p className="rounded border p-2 text-xs" key={c.id}>Otomatik, değişmez maliyet: {c.name} · {formatCurrency(c.unit_cost * c.quantity, report.currency)}. Bu tutarı aşağıya tekrar elle eklemeyin.</p>)}
       {actuals.costs.map((line, index) => <div key={index} className="grid grid-cols-2 gap-2 rounded border p-2 sm:grid-cols-5">
         <label className="text-xs">Maliyet kalemi<Input required value={line.name} onChange={e => setActuals({ ...actuals, costs: actuals.costs.map((r, i) => i === index ? { ...r, name: e.target.value } : r) })} /></label>
