@@ -47,7 +47,11 @@ class _MockCollection:
             if d.get("tenant_id") == flt.get("tenant_id"):
                 match = True
                 for k, v in flt.items():
-                    if k != "tenant_id" and d.get(k) != v:
+                    if isinstance(v, dict) and "$in" in v:
+                        match = match and d.get(k) in v["$in"]
+                    elif isinstance(v, dict) and "$gte" in v:
+                        match = match and d.get(k, "") >= v["$gte"] and d.get(k, "") < v.get("$lt", "9999")
+                    elif k != "tenant_id" and d.get(k) != v:
                         match = False
                 if match:
                     return dict(d)
@@ -59,7 +63,11 @@ class _MockCollection:
             if d.get("tenant_id") == flt.get("tenant_id"):
                 match = True
                 for k, v in flt.items():
-                    if k != "tenant_id" and d.get(k) != v:
+                    if isinstance(v, dict) and "$in" in v:
+                        match = match and d.get(k) in v["$in"]
+                    elif isinstance(v, dict) and "$gte" in v:
+                        match = match and d.get(k, "") >= v["$gte"] and d.get(k, "") < v.get("$lt", "9999")
+                    elif k != "tenant_id" and d.get(k) != v:
                         match = False
                 if match:
                     matching.append(dict(d))
@@ -75,7 +83,11 @@ class _MockCollection:
             if d.get("tenant_id") == flt.get("tenant_id"):
                 match = True
                 for k, v in flt.items():
-                    if k != "tenant_id" and d.get(k) != v:
+                    if isinstance(v, dict) and "$in" in v:
+                        match = match and d.get(k) in v["$in"]
+                    elif isinstance(v, dict) and "$gte" in v:
+                        match = match and d.get(k, "") >= v["$gte"] and d.get(k, "") < v.get("$lt", "9999")
+                    elif k != "tenant_id" and d.get(k) != v:
                         match = False
                 if match:
                     target = d
@@ -97,7 +109,11 @@ class _MockCollection:
             if d.get("tenant_id") == flt.get("tenant_id"):
                 match = True
                 for k, v in flt.items():
-                    if k != "tenant_id" and d.get(k) != v:
+                    if isinstance(v, dict) and "$in" in v:
+                        match = match and d.get(k) in v["$in"]
+                    elif isinstance(v, dict) and "$gte" in v:
+                        match = match and d.get(k, "") >= v["$gte"] and d.get(k, "") < v.get("$lt", "9999")
+                    elif k != "tenant_id" and d.get(k) != v:
                         match = False
                 if match:
                     to_delete = d["id"]
@@ -114,6 +130,9 @@ class _FakeDB:
     client = None
     def __init__(self):
         self.spa_locks = _MockCollection("spa_locks")
+        self.hotel_settings = _MockCollection("hotel_settings")
+        self.pos_outlets = _MockCollection("pos_outlets", [{"id": _OUTLET_ID, "tenant_id": TENANT_ID, "outlet_name": "Teras"}])
+        self.pos_table_reservations = _MockCollection("pos_table_reservations")
         self.spa_therapists = _MockCollection("spa_therapists", [{"id": _THERAPIST_ID, "tenant_id": TENANT_ID}])
         self.spa_rooms = _MockCollection("spa_rooms", [{"id": _ROOM_ID, "tenant_id": TENANT_ID}])
         self.spa_appointments = _MockCollection("spa_appointments")
@@ -230,14 +249,15 @@ def test_create_package_booking_happy_path(env, role):
     assert spa_appt["currency"] == "EUR"
 
     # Verify Table Res created
-    assert len(env.db.table_reservations.docs) == 1
-    table_res = list(env.db.table_reservations.docs.values())[0]
+    assert len(env.db.pos_table_reservations.docs) == 1
+    table_res = list(env.db.pos_table_reservations.docs.values())[0]
     assert table_res["guest_name"] == "Alice Smith"
     # Massages ends at 17:00. Gap 30 min. Dining starts at 17:30.
     assert table_res["reservation_time"] == "2026-06-28T17:30:00+00:00"
 
-    # Verify Table Layout status is reserved
-    assert env.db.table_layouts.docs["tbl-5"]["status"] == "reserved"
+    assert table_res["table_id"] == "tbl-5" and table_res["res_time"] == "20:30"
+    assert table_res["id"] == res["dining_reservation_id"]
+    assert env.db.table_layouts.docs["tbl-5"]["status"] == "available"
 
     # Verify Folio charge created
     assert len(env.db.folio_postings.docs) == 1
