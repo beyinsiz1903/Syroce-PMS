@@ -7,10 +7,12 @@ performs cross-departmental conflict checking, and handles room folio posting.
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
+from pymongo.errors import DuplicateKeyError
 
 from core.booking_atomicity import with_resource_locks
 from core.department_folio import post_source_charge
@@ -22,9 +24,10 @@ from core.tenant_currency import get_tenant_currency
 from core.tenant_db import get_system_db
 from domains.pms.pos_fnb.reservation_store import ensure_calendar, reserve_table
 from domains.pms.pos_fnb_router.kitchen_locations import booking_room_numbers
+from domains.spa.package_tax import active_tariff, package_breakdown, tariff_key
 from domains.spa.router import _check_conflict as _check_spa_conflict
 from models.schemas import User
-from modules.pms_core.role_permission_service import require_module_role, require_op
+from modules.pms_core.role_permission_service import require_module_role, require_op, require_role
 from security.encrypted_lookup import decrypt_booking_doc, decrypt_guest_doc
 
 router = APIRouter(prefix="/api/spa-dining", tags=["SPA & Dining Scheduler"])
@@ -65,14 +68,26 @@ class PackageBookingRequest(BaseModel):
     guest_name: str = Field(..., min_length=1, max_length=200)
     guest_phone: str | None = Field(None, max_length=50)
     reservation_id: str | None = Field(None, max_length=100)  # hotel booking reference
+    folio_id: str | None = Field(None, max_length=100)
+    expected_tariff_id: str | None = Field(None, max_length=100)
     charge_to_room: bool = False
+
+
+class PackageTariffIn(BaseModel):
+    valid_from: date
+    currency: str = Field(pattern=r"^[A-Z]{3}$")
+    spa_gross: Decimal = Field(gt=0, decimal_places=2)
+    spa_vat_rate: Decimal = Field(ge=0, le=100, decimal_places=2)
+    dining_vat_rate: Decimal = Field(ge=0, le=100, decimal_places=2)
+    reference: str = Field(min_length=10, max_length=240)
 
 
 async def _post_package_to_folio(db, tenant_id, booking, actor_id, session):
     result = await post_source_charge(db, tenant_id, {
         "kind": "spa_package", "id": booking["id"], "booking_id": booking["reservation_id"],
         "description": f"Paket: {booking['package_name']}", "gross": booking["total_price"],
-        "currency": booking["currency"],
+        "currency": booking["currency"], "folio_id": booking.get("folio_id"),
+        "tax": booking["package_tax"]["vat"], "package_tax": booking["package_tax"],
     }, actor_id, session=session)
     charge = result["charge"]
     posting = {
@@ -128,7 +143,40 @@ async def list_packages(current_user: User = Depends(get_current_user), _feat=De
     """Returns available SPA & Dining packages."""
     currency, _ = await get_tenant_currency(current_user.tenant_id)
     currency = str(currency or "TRY").upper()
-    return {"packages": [{**package, "currency": currency} for package in DEFAULT_PACKAGES], "currency": currency}
+    db = get_system_db()
+    state = await db.tenant_settings.find_one({"tenant_id": current_user.tenant_id}, {"business_date": 1}) or {}
+    day = state.get("business_date")
+    packages = [{**package, "currency": currency,
+                 "tax_tariff": await active_tariff(db, current_user.tenant_id, package, currency, day)}
+                for package in DEFAULT_PACKAGES]
+    role = getattr(current_user.role, "value", current_user.role)
+    from core.security import _is_super_admin
+    admin = _is_super_admin(current_user) or role == "admin"
+    return {"packages": packages, "currency": currency, "business_date": day,
+            "can_manage_tariffs": admin or role == "finance", "can_schedule": admin or role in {"front_desk", "supervisor"}}
+
+
+@router.post("/packages/{package_id}/tax-tariffs", status_code=201)
+async def add_package_tariff(package_id: str, payload: PackageTariffIn, current_user: User = Depends(get_current_user),
+                             _role=Depends(require_role("admin", "finance")),
+                             _feat=Depends(require_feature("spa", "cross_department_packages"))):
+    pkg = next((row for row in DEFAULT_PACKAGES if row["id"] == package_id), None)
+    if not pkg:
+        raise HTTPException(404, "Paket bulunamadı")
+    currency, _ = await get_tenant_currency(current_user.tenant_id)
+    if payload.currency != str(currency or "TRY").upper() or len(payload.reference.strip()) < 10:
+        raise HTTPException(422, "Paket para birimini ve tarifenin dayanağını kontrol edin")
+    breakdown = package_breakdown(pkg["price"], payload.spa_gross, payload.spa_vat_rate, payload.dining_vat_rate)
+    key = tariff_key(current_user.tenant_id, package_id, payload.currency, payload.valid_from)
+    row = {**breakdown, "id": key, "tenant_id": current_user.tenant_id, "package_id": package_id,
+           "currency": payload.currency, "valid_from": payload.valid_from.isoformat(),
+           "reference": payload.reference.strip(), "approved_by": current_user.id,
+           "created_at": datetime.now(UTC).isoformat()}
+    try:
+        await get_system_db().spa_package_tariffs.insert_one({"_id": key, **row})
+    except DuplicateKeyError:
+        raise HTTPException(409, "Bu paket, para birimi ve başlangıç tarihi için kayıtlı tarife var") from None
+    return row
 
 
 @router.get("/resources")
@@ -288,12 +336,25 @@ async def create_package_booking(
         "charge_to_room": payload.charge_to_room,
         "created_at": datetime.now(UTC).isoformat(),
     }
+    if payload.folio_id and not payload.charge_to_room:
+        raise HTTPException(422, "Folyo seçimi yalnız odaya yansıtmada kullanılabilir")
     if payload.charge_to_room and not payload.reservation_id:
         raise HTTPException(400, "Odaya paket satışı için rezervasyon seçilmelidir")
 
     await ensure_calendar(db)
 
     async def reserve(session):
+        state = await db.tenant_settings.find_one({"tenant_id": tenant_id}, {"business_date": 1}, session=session) or {}
+        tariff = await active_tariff(db, tenant_id, pkg, tenant_currency, state.get("business_date"), session)
+        if payload.expected_tariff_id and (not tariff or tariff["id"] != payload.expected_tariff_id):
+            raise HTTPException(409, "Paket tarifesi değişti. Güncel tarifeyi görüp satışı tekrar onaylayın")
+        if tariff:
+            cross_booking["package_tax"] = tariff
+            spa_appt["price"] = tariff["lines"][0]["gross"]
+        elif payload.charge_to_room:
+            raise HTTPException(409, "Bu iş günü için spa ve restoran KDV tarifesini muhasebeden tanımlayın")
+        if payload.folio_id:
+            cross_booking["folio_id"] = payload.folio_id
         for collection, resource_id in ((db.spa_therapists, payload.spa_therapist_id), (db.spa_rooms, payload.spa_room_id)):
             resource = await collection.find_one({"tenant_id": tenant_id, "id": resource_id}, {"active": 1}, session=session)
             if not resource or resource.get("active") is False:
@@ -318,6 +379,7 @@ async def create_package_booking(
         if payload.charge_to_room:
             posting = await _post_package_to_folio(db, tenant_id, cross_booking, current_user.id, session)
             spa_appt["package_folio_charge_id"] = posting["folio_charge_id"]
+            cross_booking.update(folio_charge_id=posting["folio_charge_id"], posted_folio_id=posting["folio_id"])
         await db.spa_appointments.insert_one(dict(spa_appt), session=session)
         await db.spa_dining_package_bookings.insert_one(dict(cross_booking), session=session)
         return posting

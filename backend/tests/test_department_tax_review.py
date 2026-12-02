@@ -133,3 +133,78 @@ async def test_transfer_review_matches_vehicle_source_and_preserves_inclusive_gr
     await db.transport_bookings.update_one({'id': 'parking'}, {'$set': {'kind': 'parking_spot'}})
     with pytest.raises(HTTPException):
         await review.preview(db, 'hotel', 'run', SOURCE['id'], '20', REF)
+
+
+@pytest.mark.asyncio
+async def test_historical_spa_package_review_uses_sale_day_tariff_and_posts_closed_day_once(ledger_db, monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    from core import audit_chain
+    from core.integrations import operational_gl_bridge as bridge
+    from routers import spa_dining_packages as packages
+    from routers.finance.accounting import folio_charge_to_invoice_items
+
+    db = ledger_db
+    day = '2026-11-15'
+    scope = {'tenant_id': 'hotel'}
+    monkeypatch.setattr(audit_chain, '_system_db', lambda: db)
+    monkeypatch.setattr(packages, 'get_system_db', lambda: db)
+    monkeypatch.setattr(packages, 'get_tenant_currency', AsyncMock(return_value=('TRY', '₺')))
+    actor = SimpleNamespace(tenant_id='hotel', id='accounting')
+    await db.tenant_settings.insert_one({**scope, 'business_date': '2026-11-16'})
+    await db.night_audit_runs.insert_one({**scope, 'id': 'closed', 'business_date': day, 'status': 'completed'})
+    await db.gl_operational_mappings.insert_one({**scope, **bridge.DEFAULT_MAPPING, 'enabled': True})
+    await db.gl_accounts.insert_many([{**scope, 'code': code, 'name': code, 'active': True} for code in ('120', '600', '391')])
+    await db.folios.insert_one({**scope, 'id': 'folio', 'balance': 3332})
+    await db.folio_charges.insert_many([
+        {**scope, 'id': 'spa-charge', 'business_date': day, 'booking_id': 'stay', 'folio_id': 'folio',
+         'source_spa_package_id': 'package', 'charge_category': 'spa_package', 'total': 3200, 'amount': 3200, 'currency': 'TRY'},
+        {**scope, 'id': 'pos-charge', 'business_date': day, 'booking_id': 'stay', 'folio_id': 'folio',
+         'source_pos_order_id': 'order', 'charge_category': 'food', 'currency': 'TRY', 'total': 132, 'amount': 120,
+         'vat_amount': 12, 'tax_amount': 0, 'tax_breakdown': {'vat': 12}}])
+    await db.spa_dining_package_bookings.insert_one({**scope, 'id': 'package', 'package_id': 'pkg_zen_dine',
+        'reservation_id': 'stay', 'charge_to_room': True, 'status': 'confirmed', 'currency': 'TRY',
+        'spa_appointment_id': 'appt', 'total_price': 3200})
+    await db.spa_appointments.insert_one({**scope, 'id': 'appt', 'package_booking_id': 'package', 'reservation_id': 'stay',
+        'package_folio_charge_id': 'spa-charge', 'price': 1920, 'currency': 'TRY'})
+    await db.folio_postings.insert_one({**scope, 'reference': 'package', 'source': 'spa_dining_package_module',
+        'posting_type': 'CHARGE', 'reservation_id': 'stay', 'folio_id': 'folio', 'folio_charge_id': 'spa-charge',
+        'amount': 3200, 'currency': 'TRY'})
+    async def approved_tariff(valid_from, spa_gross, spa_rate, dining_rate):
+        return await packages.add_package_tariff('pkg_zen_dine', packages.PackageTariffIn(valid_from=valid_from,
+            currency='TRY', spa_gross=spa_gross, spa_vat_rate=spa_rate, dining_vat_rate=dining_rate, reference=REF), actor)
+
+    with pytest.raises(bridge.SourceValuationRequired, match='Unknown source tax'):
+        await bridge.post_night_audit_daily_to_gl(db, 'hotel', day, run_id='closed')
+    assert await db.gl_journal_entries.count_documents({}) == 0
+    await approved_tariff('2026-11-16', 2000, 1, 0)
+    with pytest.raises(HTTPException, match='satış günü'):
+        await review.preview(db, 'hotel', 'closed', 'spa-charge', None, REF)
+    original = await approved_tariff('2026-11-01', 1920, 20, 10)
+    with pytest.raises(HTTPException, match='kayıtlı tarife'):
+        await approved_tariff('2026-11-01', 1920, 0, 0)
+    with pytest.raises(HTTPException, match='satış gününün'):
+        await review.preview(db, 'hotel', 'closed', 'spa-charge', '0', REF)
+    plan, _ = await review.preview(db, 'hotel', 'closed', 'spa-charge', None, REF)
+    assert plan['patch']['package_tax']['id'] == original['id']
+    assert (plan['net'], plan['vat'], plan['gross']) == (2763.64, 436.36, 3200)
+    payload = {'source_id': 'spa-charge', 'reference': REF, 'expected_preview_hash': plan['preview_hash']}
+    await db.spa_appointments.update_one({'id': 'appt'}, {'$set': {'price': 2000}})
+    with pytest.raises(HTTPException, match='özgün spa'):
+        await review.apply(db, 'hotel', 'closed', payload, 'finance')
+    await db.spa_appointments.update_one({'id': 'appt'}, {'$set': {'price': 1920}})
+    assert (await review.apply(db, 'hotel', 'closed', payload, 'finance'))['status'] == 'applied'
+    assert (await review.apply(db, 'hotel', 'closed', payload, 'finance'))['status'] == 'already_applied'
+    charge = await db.folio_charges.find_one({'id': 'spa-charge'})
+    assert [row['vat_amount'] for row in folio_charge_to_invoice_items(charge)] == [320, 116.36]
+    for _ in range(2):
+        result = await bridge.post_night_audit_daily_to_gl(db, 'hotel', day, run_id='closed')
+        assert result['charge_total'] == 3332 and result['entry']['total_debit'] == result['entry']['total_credit'] == 3332
+    entry = result['entry']
+    assert {row['account_code']: row.get('credit', 0) for row in entry['lines']} == {'120': 0, '600': 2883.64, '391': 448.36}
+    assert await db.gl_journal_entries.count_documents({}) == await db.department_tax_reviews.count_documents({}) == 1
+    assert await db.folio_charges.count_documents({}) == 2
+    assert (await db.folios.find_one({'id': 'folio'}))['balance'] == 3332
+    assert (await db.tenant_settings.find_one(scope))['business_date'] == '2026-11-16'
+    assert await db.payments.count_documents({}) == 0

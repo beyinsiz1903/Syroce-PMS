@@ -214,6 +214,9 @@ def folio_charge_to_invoice_items(
     accommodation_vat_rate: float = ACCOMMODATION_VAT_RATE,
 ) -> list[dict[str, Any]]:
     """Convert one folio charge to fiscal lines while preserving its total."""
+    if charge.get("charge_category") == "spa_package":
+        from domains.spa.package_tax import package_invoice_items
+        return package_invoice_items(charge)
     if charge.get("allocation_id") and charge.get("charge_category") == "split_adjustment":
         raise HTTPException(409, "Bu folyoda yalnız borç paylaştırması var; fatura için önce asıl masraf/vergi kalemlerini paylaştırın")
     category = str(charge.get("charge_category") or "other").lower()
@@ -2504,7 +2507,8 @@ async def generate_invoice_from_folio(
 
     # Calculate totals
     subtotal = sum(item["unit_price"] * item["quantity"] for item in invoice_items)
-    total_vat = sum(item["unit_price"] * item["quantity"] * (item["vat_rate"] / 100) for item in invoice_items)
+    total_vat = sum(item["vat_amount"] if "vat_amount" in item else item["unit_price"] * item["quantity"] * (item["vat_rate"] / 100)
+                    for item in invoice_items)
 
     # Currency conversion if needed
     if request.invoice_currency != "TRY":

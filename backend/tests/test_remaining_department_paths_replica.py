@@ -467,10 +467,29 @@ async def test_reception_package_posts_once_through_treatment_completion(wired, 
     await wired.spa_rooms.insert_one({"tenant_id": "t", "id": "spa-room", "active": True})
     await wired.pos_outlets.insert_one({"tenant_id": "t", "id": "dining", "outlet_name": "Teras"})
     await wired.table_layouts.insert_one({"tenant_id": "t", "id": "table-1", "table_number": "1", "outlet_id": "dining"})
+    with pytest.raises(HTTPException, match="KDV tarifesini"):
+        await packages.create_package_booking(payload, receptionist)
+    assert await wired.spa_appointments.count_documents({}) == 0
+    assert await wired.pos_table_reservations.count_documents({}) == 0
+    tariff = await packages.add_package_tariff("pkg_zen_dine", packages.PackageTariffIn(
+        valid_from="2026-01-01", currency="TRY", spa_gross=1920, spa_vat_rate=20, dining_vat_rate=10,
+        reference="Synthetic branch acceptance tariff"), actor())
+    await wired.folios.insert_one({"tenant_id": "t", "booking_id": "b", "id": "other-window", "status": "open", "currency": "TRY"})
+    payload.folio_id = "actual-folio"
+    payload.expected_tariff_id = "expired"
+    with pytest.raises(HTTPException, match="tarifesi değişti"):
+        await packages.create_package_booking(payload, receptionist)
+    payload.expected_tariff_id = tariff["id"]
     sale = await packages.create_package_booking(payload, receptionist)
     await spa.change_status(sale["spa_appointment_id"], spa.StatusUpdate(status="completed"), actor())
     charge = await wired.folio_charges.find_one({"source_spa_package_id": sale["booking_id"]})
     assert charge["folio_id"] == "actual-folio" and charge["total"] == 3200
+    assert charge["amount"] == 2763.64 and charge["vat_amount"] == 436.36
+    from core.integrations.operational_gl_valuation import source_tax_components
+    from routers.finance.accounting import folio_charge_to_invoice_items
+    assert source_tax_components(charge) == (43636, 0)
+    items = folio_charge_to_invoice_items(charge)
+    assert [(row["unit_price"], row["vat_amount"], row["total"]) for row in items] == [(1600, 320, 1920), (1163.64, 116.36, 1280)]
     assert await wired.folio_charges.count_documents({"booking_id": "b"}) == 1
     assert (await wired.folios.find_one({"id": "actual-folio"}))["balance"] == 3200
 

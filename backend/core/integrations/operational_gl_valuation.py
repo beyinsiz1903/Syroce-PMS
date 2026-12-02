@@ -22,6 +22,10 @@ class OperationalValuationError(ValueError):
     pass
 
 
+class DepartmentTaxRequired(OperationalValuationError):
+    """A supported source is waiting for an auditable finance review."""
+
+
 def digest(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(",", ":"), default=str).encode()).hexdigest()
 
@@ -89,7 +93,8 @@ def source_tax_components(source):
                 "id", "booking_id", "folio_id", "description", "charge_category",
                 "category", "date", "charge_date", "currency", "amount", "total",
                 "vat_amount", "tax_amount", "tax_breakdown") if source.get(key) is not None}
-            raise OperationalValuationError(
+            error = DepartmentTaxRequired if source.get("charge_category") in {"parking", "transfer", "concierge", "spa_package"} else OperationalValuationError
+            raise error(
                 "Unknown source tax must be resolved, not assumed zero: "
                 + json.dumps(context, ensure_ascii=False, sort_keys=True, default=str))
     else:
