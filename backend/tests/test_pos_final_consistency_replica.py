@@ -441,3 +441,38 @@ async def test_malformed_old_order_cannot_close_as_zero_or_negative(service, db,
     result = await service.close_order(ctx(), 'old')
     assert not result.ok and result.code == 'ORDER_PRICING_INVALID'
     assert await db.pos_transactions.count_documents({}) == 0
+
+
+@pytest.mark.asyncio
+async def test_restaurant_room_charge_flows_through_night_audit_to_trial_balance(service, db, monkeypatch):
+    from core import night_audit_hardened as audit
+    from shared_kernel.gl_posting import compute_trial_balance
+
+    day = "2026-10-18"
+    monkeypatch.setattr(pos_folio_consumer, "get_system_db", lambda: db)
+    monkeypatch.setattr(audit, "db", db)
+    monkeypatch.setattr(audit, "client", db.client)
+    await audit.ensure_night_audit_indexes()
+    await db.hotel_settings.update_one({"tenant_id": "t"}, {"$set": {"currency": "TRY"}})
+    await db.gl_operational_mappings.insert_one({"tenant_id": "t", "enabled": True, "accommodation_tax_account_code": "392"})
+    for code, kind in (("120", "asset"), ("600", "revenue"), ("391", "liability"), ("392", "liability")):
+        await db.gl_accounts.insert_one({"tenant_id": "t", "code": code, "name": code, "type": kind, "active": True})
+    await db.bookings.insert_one({"tenant_id": "t", "id": "city", "guest_name": "City guest", "status": "checked_in",
+        "currency": "TRY", "check_in": day, "check_out": "2026-10-20", "room_rate": 250, "room_id": "r", "folio_id": "f"})
+    await db.rooms.insert_one({"tenant_id": "t", "id": "r", "room_number": "100", "status": "occupied"})
+    await db.folios.insert_one({"tenant_id": "t", "id": "f", "booking_id": "city", "status": "open", "currency": "TRY",
+        "folio_type": "guest", "balance": 0})
+    await menu(db)
+    order = await service.create_order(ctx(), "bar", items=[{"item_id": "tea", "quantity": 1}])
+    oid = order.data["order_id"]
+    sale = await service.close_order(ctx(), oid, payment_method="room_charge", post_to_folio=True, booking_id="city")
+    assert sale.ok, sale.code
+    event = await db.outbox_events.find_one({"entity_id": oid, "event_type": POS_CHARGE_POSTED})
+    assert (await pos_folio_consumer.handle_ic_pos_event(event))[0]
+    assert (await db.folios.find_one({"id": "f"}))["balance"] == 110
+    run = await audit.start_night_audit("t", "default", day, "manual", {"id": "manager"})
+    assert run["success"], run
+    assert (await db.tenant_settings.find_one({"tenant_id": "t"}))["business_date"] == "2026-10-19"
+    assert (await db.folios.find_one({"id": "f"}))["balance"] == 360
+    trial = await compute_trial_balance(db, "t", day)
+    assert trial["totals"]["debit_balance_minor"] == trial["totals"]["credit_balance_minor"] == 36000
