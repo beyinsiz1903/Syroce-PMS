@@ -354,7 +354,7 @@ export default function RevenueMobile({ user }) {
                   type="button"
                   variant={days === period ? 'default' : 'outline'}
                   aria-pressed={days === period}
-                  className="h-11 whitespace-normal px-2 leading-tight"
+                  className="h-11 whitespace-normal px-1.5 text-xs leading-tight min-[420px]:text-sm"
                   onClick={() => setDays(period)}
                 >
                   {t('mobileRevenue.periodDays', { days: period })}
@@ -367,7 +367,11 @@ export default function RevenueMobile({ user }) {
         <Tabs value={activeView} onValueChange={setActiveView} activationMode="manual">
           <TabsList aria-label={t('mobileDashboard.revenueManagement')} className="grid h-auto w-full grid-cols-3 gap-1 sm:grid-cols-6">
             {Object.entries(views).map(([value, { label }]) => (
-              <TabsTrigger key={value} value={value} className="min-h-11 min-w-0 whitespace-normal px-1.5 text-center leading-tight">
+              <TabsTrigger
+                key={value}
+                value={value}
+                className="min-h-11 min-w-0 whitespace-normal px-1.5 text-center leading-tight data-[state=active]:bg-primary data-[state=active]:font-semibold data-[state=active]:text-primary-foreground data-[state=active]:shadow-none"
+              >
                 {t(label)}
               </TabsTrigger>
             ))}
