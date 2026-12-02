@@ -113,6 +113,7 @@ const EventFormModal = ({
               setForm(previous => ({
                 ...previous,
                 expected_pax: pax,
+                resources: previous.resources.map(row => row.quantity_mode === 'event_pax' ? { ...row, quantity: pax } : row),
                 // Keep inherited hall attendance in sync. Separate breakout
                 // counts remain explicit and are validated independently.
                 space_bookings: previous.space_bookings.map(sb =>
@@ -184,6 +185,7 @@ const EventFormModal = ({
               const m = menus.find(x => x.id === e.target.value);
               setRes(i, {
                 menu_id: e.target.value,
+                quantity_mode: m?.price_per_person > 0 ? 'event_pax' : 'explicit',
                 inventory_id: '',
                 name: m?.name || r.name,
                 type: m?.type || r.type,
@@ -199,6 +201,7 @@ const EventFormModal = ({
               const inv = resources.find(x => x.id === e.target.value);
               setRes(i, {
                 inventory_id: e.target.value,
+                quantity_mode: 'explicit',
                 menu_id: '',
                 name: inv?.name || r.name,
                 type: inv?.type || r.type,
@@ -208,11 +211,16 @@ const EventFormModal = ({
                   <option value="">— Envanter —</option>
                   {resources.filter(x => x.active !== false).map(x => <option key={x.id} value={x.id}>{x.name} (stok {x.total_stock})</option>)}
                 </select>
+                {r.menu_id && r.unit === 'pax' && <label className="col-span-12 text-xs">Menü faturalama türü
+                  <select required value={r.quantity_mode} onChange={e => setRes(i, { quantity_mode: e.target.value, quantity: e.target.value === 'event_pax' ? form.expected_pax : r.quantity })}>
+                    <option value="" disabled>Tür seçin</option><option value="event_pax">Kuver üzerinden</option><option value="explicit">Sabit adet</option>
+                  </select>
+                </label>}
                 <Input className="col-span-2 text-xs" placeholder="Ad" value={r.name} onChange={e => setRes(i, {
               name: e.target.value
             })} />
                 <Input className="col-span-1 text-xs" type="number" min="0" step="0.01" placeholder="Adet" value={r.quantity} onChange={e => setRes(i, {
-              quantity: +e.target.value
+              quantity_mode: 'explicit', quantity: +e.target.value
             })} />
                 <Input disabled={Boolean(r.menu_id || r.inventory_id)} title={r.menu_id || r.inventory_id ? 'Katalog fiyatı sunucuda uygulanır; serbest satır dışında doğrudan değiştirilemez' : ''} className="col-span-2 text-xs" type="number" min="0" step="0.01" placeholder={`Birim ${form.currency || cachedTenantCurrency()}`} value={r.unit_price} onChange={e => setRes(i, {
               unit_price: +e.target.value
