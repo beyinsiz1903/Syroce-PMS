@@ -62,7 +62,8 @@ describe('Complete active report workspace', () => {
     expect(screen.getByTestId('report-active-content')).toHaveAttribute('data-report-section', 'forecast_reports');
     expect(screen.getByTestId('report-nav-forecast_reports')).toHaveTextContent('Doluluk / Forecast');
     expect(screen.queryByTestId('report-nav-occupancy')).not.toBeInTheDocument();
-    await screen.findByTestId('section-forecast-reports');
+    await act(() => vi.dynamicImportSettled());
+    expect(screen.getByTestId('section-forecast-reports')).toBeInTheDocument();
   });
   it('renders the unassigned revenue bucket with a human-readable name and no invented bookings', async () => {
     fetchJson.mockResolvedValue({ ...payload('2026-10-07'), booking_sources: {
