@@ -463,6 +463,9 @@ const ProcurementPage = ({
       const { data } = await axios.post('/procurement/post-invoice-to-gl', {
         purchase_order_id: po.id
       });
+      setSelectedPo(current => current?.id === po.id
+        ? { ...current, gl_journal_entry_id: data.journal_entry_id }
+        : current);
       toast.success(`Muhasebe fişi doğrulandı · ${data.journal_entry_id}`);
       refresh();
     } catch (e) {
@@ -1307,7 +1310,7 @@ const ProcurementPage = ({
                 </li>)}
             </ul>
           </>}
-          {selectedPo.matched_invoice && <p>{selectedPo.matched_invoice.invoice_no} · {money(selectedPo.matched_invoice.total_amount, selectedPo.matched_invoice.currency)} · {selectedPo.matched_invoice.gl_journal_entry_id ? 'Muhasebeleşti' : 'Muhasebe aktarımı bekliyor'}</p>}
+          {selectedPo.matched_invoice && <p>{selectedPo.matched_invoice.invoice_no} · {money(selectedPo.matched_invoice.total_amount, selectedPo.matched_invoice.currency)} · {(selectedPo.gl_journal_entry_id || selectedPo.matched_invoice.gl_journal_entry_id) ? 'Muhasebeleşti' : 'Muhasebe aktarımı bekliyor'}</p>}
           {selectedPo.status === 'received' && !selectedPo.gl_journal_entry_id && !selectedPo.matched_invoice && <SupplierInvoiceMatch key={selectedPo.id} po={selectedPo} suppliers={suppliers} onMatched={() => openPo(selectedPo.id)} />}
           <div className="mt-4 text-right space-x-2">
             {(selectedPo.status === 'sent' || selectedPo.status === 'partially_received') && <Button onClick={() => {
@@ -1315,7 +1318,7 @@ const ProcurementPage = ({
           }}>
                 <FileCheck2 className="w-4 h-4 mr-1" /> {t('procurement.poDetail.receiveGoods')}
               </Button>}
-            {selectedPo.status === 'received' && <Button color="success" onClick={() => handlePostToGL(selectedPo)}>
+            {selectedPo.status === 'received' && !selectedPo.gl_journal_entry_id && !selectedPo.matched_invoice?.gl_journal_entry_id && <Button color="success" onClick={() => handlePostToGL(selectedPo)}>
                 <FileCheck2 className="w-4 h-4 mr-1" /> Faturayı Muhasebeleştir
               </Button>}
             <Button variant="ghost" onClick={() => setHistory({

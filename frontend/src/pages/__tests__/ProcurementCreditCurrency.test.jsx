@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import axios from 'axios';
 import ProcurementPage, { comparableOpenCommitment } from '../ProcurementPage';
 
-vi.mock('axios', () => ({ default: { get: vi.fn() } }));
+vi.mock('axios', () => ({ default: { get: vi.fn(), post: vi.fn() } }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: key => key, i18n: { language: 'tr' } }) }));
 vi.mock('@/components/EntityHistoryDrawer', () => ({ default: () => null }));
 vi.mock('../ProcurementB2BTab', () => ({ default: () => null }));
@@ -39,4 +39,22 @@ it('opens a new purchase order before a supplier credit lookup exists', async ()
   await employee.click(await screen.findByRole('tab', { name: 'procurement.tabs.pos' }));
   await employee.click(await screen.findByText('procurement.poList.newPO'));
   expect(await screen.findByRole('option', { name: 'procurement.poModal.supplierOptionCredit' })).toBeInTheDocument();
+});
+
+it('shows a confirmed supplier journal on the open order immediately', async () => {
+  const { default: userEvent } = await import('@testing-library/user-event');
+  const employee = userEvent.setup();
+  const po = { id: 'po-1', po_no: 'PO-1', status: 'received', currency: 'TRY', total_amount: 1100, lines: [],
+    matched_invoice: { invoice_no: 'BILL-1', total_amount: 1100, currency: 'TRY' } };
+  axios.get.mockImplementation(async url => ({
+    data: url === '/procurement/purchase-orders/po-1' ? po : { items: url.startsWith('/procurement/purchase-orders') ? [po] : [] }
+  }));
+  axios.post.mockResolvedValue({ data: { journal_entry_id: 'journal-1' } });
+  render(<MemoryRouter><ProcurementPage user={{ role: 'admin' }} tenant={{ currency: 'TRY' }} /></MemoryRouter>);
+  await employee.click(await screen.findByRole('tab', { name: 'procurement.tabs.pos' }));
+  await employee.click(await screen.findByText('procurement.poList.actions.details'));
+  expect(await screen.findByText(/BILL-1.*Muhasebe aktarımı bekliyor/)).toBeInTheDocument();
+  await employee.click(screen.getByRole('button', { name: 'Faturayı Muhasebeleştir' }));
+  expect(await screen.findByText(/BILL-1.*Muhasebeleşti/)).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Faturayı Muhasebeleştir' })).not.toBeInTheDocument();
 });
