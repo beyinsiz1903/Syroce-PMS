@@ -2267,7 +2267,8 @@
     "cancellationsByChannel": "Kanallara Göre",
     "noShow": "No-Show",
     "cancellationTiming": "İptal Zamanlaması",
-    "loadError": "Bu rapor yüklenemedi.",
+    "reportsUnavailable": "{{reports}} yüklenemedi.",
+    "revparOccupancy": "RevPAR ve doluluk",
     "retry": "Tekrar dene",
     "categories": {
       "room": "Oda",

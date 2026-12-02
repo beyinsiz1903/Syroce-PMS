@@ -448,7 +448,7 @@ async def test_bulk_qr_exposes_exact_scope_not_first_room(services, monkeypatch,
 
 
 @pytest.mark.asyncio
-async def test_reception_package_posts_once_through_treatment_completion(wired, monkeypatch):
+async def test_reception_package_posts_once_through_treatment_completion(wired, monkeypatch):  # noqa: F811
     from domains.spa import router as spa
     from routers import spa_dining_packages as packages
 
@@ -465,22 +465,42 @@ async def test_reception_package_posts_once_through_treatment_completion(wired, 
     receptionist.role = "front_desk"
     await wired.spa_therapists.insert_one({"tenant_id": "t", "id": "therapist", "active": True})
     await wired.spa_rooms.insert_one({"tenant_id": "t", "id": "spa-room", "active": True})
-    await wired.table_layouts.insert_one({"tenant_id": "t", "table_number": "1", "outlet_id": "dining"})
+    await wired.pos_outlets.insert_one({"tenant_id": "t", "id": "dining", "outlet_name": "Teras"})
+    await wired.table_layouts.insert_one({"tenant_id": "t", "id": "table-1", "table_number": "1", "outlet_id": "dining"})
+    with pytest.raises(HTTPException, match="KDV tarifesini"):
+        await packages.create_package_booking(payload, receptionist)
+    assert await wired.spa_appointments.count_documents({}) == 0
+    assert await wired.pos_table_reservations.count_documents({}) == 0
+    tariff = await packages.add_package_tariff("pkg_zen_dine", packages.PackageTariffIn(
+        valid_from="2026-01-01", currency="TRY", spa_gross=1920, spa_vat_rate=20, dining_vat_rate=10,
+        reference="Synthetic branch acceptance tariff"), actor())
+    await wired.folios.insert_one({"tenant_id": "t", "booking_id": "b", "id": "other-window", "status": "open", "currency": "TRY"})
+    payload.folio_id = "actual-folio"
+    payload.expected_tariff_id = "expired"
+    with pytest.raises(HTTPException, match="tarifesi değişti"):
+        await packages.create_package_booking(payload, receptionist)
+    payload.expected_tariff_id = tariff["id"]
     sale = await packages.create_package_booking(payload, receptionist)
     await spa.change_status(sale["spa_appointment_id"], spa.StatusUpdate(status="completed"), actor())
     charge = await wired.folio_charges.find_one({"source_spa_package_id": sale["booking_id"]})
     assert charge["folio_id"] == "actual-folio" and charge["total"] == 3200
+    assert charge["amount"] == 2763.64 and charge["vat_amount"] == 436.36
+    from core.integrations.operational_gl_valuation import source_tax_components
+    from routers.finance.accounting import folio_charge_to_invoice_items
+    assert source_tax_components(charge) == (43636, 0)
+    items = folio_charge_to_invoice_items(charge)
+    assert [(row["unit_price"], row["vat_amount"], row["total"]) for row in items] == [(1600, 320, 1920), (1163.64, 116.36, 1280)]
     assert await wired.folio_charges.count_documents({"booking_id": "b"}) == 1
     assert (await wired.folios.find_one({"id": "actual-folio"}))["balance"] == 3200
 
 
 @pytest.mark.asyncio
-async def test_four_golfers_cart_and_proshop_to_separate_folios(wired, monkeypatch):
+async def test_four_golfers_cart_and_proshop_to_separate_folios(wired, monkeypatch):  # noqa: F811
+    from common import audit_hook
     from core import pos_folio_consumer
     from domains.golf import router as golf
     from domains.pms.pos_fnb.pos_fnb_service_v2 import PosFnbServiceV2
     from tests.test_pos_final_consistency_replica import ctx
-    from common import audit_hook
 
     monkeypatch.setattr(golf, "get_system_db", lambda: wired)
     monkeypatch.setattr(pos_folio_consumer, "get_system_db", lambda: wired)
@@ -489,14 +509,44 @@ async def test_four_golfers_cart_and_proshop_to_separate_folios(wired, monkeypat
     course = {"tenant_id": "t", "id": "course", "name": "Test course", "slot_capacity": 4,
               "tee_interval_minutes": 10, "green_fee": 100, "cart_fee": 30, "currency": "TRY"}
     await wired.golf_courses.insert_one(course)
+    from uuid import uuid4
+
+    # Another window on the same stay must not receive this player's retail purchase.
+    await wired.folios.insert_one({"tenant_id": "t", "id": "other-window", "booking_id": "stay-1", "status": "open",
+                                   "folio_type": "guest", "currency": "TRY", "balance": 0})
+    accounts = []
     for i in range(4):
-        bid, fid = f"stay-{i}", f"folio-{i}"
-        await wired.bookings.insert_one({"tenant_id":"t", "id":bid, "status":"checked_in", "currency":"TRY"})
-        await wired.folios.insert_one({"tenant_id":"t", "id":fid, "folio_type":"guest", "booking_id":bid, "status":"open", "currency":"TRY", "balance":0})
-        booking = await golf.create_booking(golf.TeeBookingIn(course_id="course", tee_time="2026-10-26T08:00:00Z",
-            lead_player=f"Player {i}", player_ids=[f"player-{i}"], reservation_id=bid, cart_count=int(i == 0), charge_to_room=True), actor())
-        for status in ("checked_in", "completed"):
-            await golf.change_booking_status(booking["id"], golf.GolfStatusUpdate(status=status), actor())
+        bid, fid, pid, guest = f"stay-{i}", f"folio-{i}", f"player-{i}", f"guest-{i}"
+        await wired.golf_players.insert_one({"tenant_id": "t", "id": pid, "name": f"Player {i}", "guest_id": guest})
+        await wired.bookings.insert_one({"tenant_id": "t", "id": bid, "guest_id": guest, "status": "checked_in", "currency": "TRY"})
+        await wired.folios.insert_one({"tenant_id": "t", "id": fid, "folio_type": "guest", "booking_id": bid,
+                                       "status": "open", "currency": "TRY", "balance": 0})
+        accounts.append(golf.PlayerAccount(player_id=pid, reservation_id=bid, folio_id=fid, cart_count=int(i == 0)))
+
+    payload = golf.TeeBookingIn(course_id="course", tee_time="2026-10-26T07:10:00+03:00", lead_player="Player 0",
+        party_size=4, cart_count=1, charge_to_room=True, request_id=uuid4(), payer_accounts=accounts)
+    with pytest.raises(HTTPException) as price_error:
+        await golf.create_booking(payload.model_copy(update={"expected_price": 400}), actor())
+    assert price_error.value.status_code == 409
+    payload.expected_price = 430
+    booking = await golf.create_booking(payload, actor())
+    assert booking["price"] == 430 and booking["tee_time"] == "2026-10-26T04:10:00+00:00"
+    assert (await golf.create_booking(payload, actor()))["id"] == booking["id"]
+    sheet = await golf.tee_sheet("course", "2026-10-26", actor())
+    slot = next(slot for slot in sheet["slots"] if slot["tee_time"] == booking["tee_time"])
+    assert slot["booked"] == 4 and len(slot["bookings"]) == 1
+
+    await golf.change_booking_status(booking["id"], golf.GolfStatusUpdate(status="checked_in"), actor())
+    await wired.folios.update_one({"id": "folio-3"}, {"$set": {"status": "closed"}})
+    with pytest.raises(HTTPException) as exc:
+        await golf.change_booking_status(booking["id"], golf.GolfStatusUpdate(status="completed"), actor())
+    assert exc.value.status_code == 409
+    assert await wired.folio_postings.count_documents({"reference": booking["id"]}) == 0
+    assert await wired.folio_charges.count_documents({"charge_type": "golf"}) == 0
+    assert (await wired.golf_tee_bookings.find_one({"id": booking["id"]}))["status"] == "checked_in"
+    await wired.folios.update_one({"id": "folio-3"}, {"$set": {"status": "open"}})
+    await golf.change_booking_status(booking["id"], golf.GolfStatusUpdate(status="completed"), actor())
+    assert await wired.folio_postings.count_documents({"reference": booking["id"]}) == 4
     pos = PosFnbServiceV2()
     pos._db = wired
     pos._enqueue_kot = AsyncMock()
@@ -507,10 +557,130 @@ async def test_four_golfers_cart_and_proshop_to_separate_folios(wired, monkeypat
     order = await pos.create_order(ctx(), "proshop", items=[{"item_id":"balls", "quantity":1}])
     assert order.ok, order
     oid = order.data["order_id"]
-    sale = await pos.close_order(ctx(), oid, payment_method="room_charge", post_to_folio=True, booking_id="stay-1")
+    from domains.pms.pos_fnb.checkout_benefits import quote_checkout
+
+    order_doc = await wired.pos_orders.find_one({"id": oid})
+    quote = await quote_checkout(wired, "t", order_doc, {"post_to_folio": True, "booking_id": "stay-1", "folio_id": "folio-1"})
+    sale = await pos.close_order(ctx(), oid, payment_method="room_charge", post_to_folio=True, booking_id="stay-1",
+                                 checkout_options={"quote_id": quote["quote_id"], "folio_id": "folio-1"})
     assert sale.ok, sale.code
     event = await wired.outbox_events.find_one({"entity_id": oid, "event_type": pos_folio_consumer.POS_CHARGE_POSTED})
     assert (await pos_folio_consumer.handle_ic_pos_event(event))[0]
+    assert (await wired.folios.find_one({"id": "other-window"}))["balance"] == 0
     for i, total in enumerate((130, 155, 100, 100)):
         folio = await wired.folios.find_one({"id": f"folio-{i}"})
         assert folio["balance"] == total
+
+
+async def test_stay_extension_preserves_closed_rate_and_claims_only_committed_nights(wired, monkeypatch):  # noqa: F811
+    from uuid import uuid4
+
+    from starlette.requests import Request
+
+    from core import atomic_booking
+    from modules.reservations import repository
+    from modules.reservations.services import update_reservation_service as service
+
+    for module in (atomic_booking, repository, service):
+        monkeypatch.setattr(module, "db", wired)
+    monkeypatch.setattr(service, "audit_log", AsyncMock())
+    monkeypatch.setattr("domains.channel_manager.availability_auto_sync.sync_availability_after_booking", AsyncMock())
+    monkeypatch.setattr("core.afsadakat_outbound.emit_event", AsyncMock())
+    await wired.tenant_settings.update_one({"tenant_id": "t"}, {"$set": {"business_date": "2026-11-14"}})
+    await wired.room_night_locks.create_index([("tenant_id", 1), ("room_id", 1), ("night_date", 1)], unique=True)
+    await wired.bookings.insert_one({"tenant_id":"t", "id":"legacy-stay", "room_id":"R", "check_in":"2026-11-12",
+        "check_out":"2026-11-14", "status":"checked_in", "total_amount":2000})
+    await wired.folio_charges.insert_one({"tenant_id":"t", "booking_id":"legacy-stay", "charge_type":"room_charge",
+        "charge_category":"room", "date":"2026-11-12", "total":1000})
+    rates = [{"date": f"2026-11-{day}", "rate": 1000 if day < 14 else 300} for day in range(12, 19)]
+    payload = {"check_out":"2026-11-19", "total_amount":3500, "stay_rates": rates}
+
+    def request():
+        return Request({"type": "http", "headers": [(b"idempotency-key", str(uuid4()).encode())]})
+
+    ops = service.UpdateReservationService()
+    user = actor()
+    user.hotel_id = "t"
+    with pytest.raises(HTTPException) as wrong:
+        bad_rates = [{**r, "rate": 900 if i == 0 else r["rate"]} for i, r in enumerate(rates)]
+        await ops.update("legacy-stay", {**payload, "total_amount":3400, "stay_rates":bad_rates}, user, request())
+    assert wrong.value.status_code == 409, wrong.value.detail
+    await wired.room_night_locks.insert_one({"tenant_id":"t", "room_id":"R", "night_date":"2026-11-18", "booking_id":"other"})
+    with pytest.raises(HTTPException) as conflict:
+        await ops.update("legacy-stay", payload, user, request())
+    assert conflict.value.status_code == 409
+    old = await wired.bookings.find_one({"id":"legacy-stay"})
+    assert (old["check_out"], old["total_amount"]) == ("2026-11-14", 2000)
+    assert not await wired.room_night_locks.count_documents({"booking_id":"legacy-stay"})
+    assert not await wired.daily_rates.count_documents({"booking_id":"legacy-stay"})
+
+    await wired.room_night_locks.delete_one({"booking_id":"other"})
+    same_request = request()
+    saved = await ops.update("legacy-stay", payload, user, same_request)
+    replay = await ops.update("legacy-stay", payload, user, same_request)
+    assert replay["check_out"] == saved["check_out"]
+    assert (saved["check_out"][:10], saved["total_amount"]) == ("2026-11-19", 3500)
+    stored = await wired.daily_rates.find({"booking_id":"legacy-stay"}, {"date":1,"rate":1,"_id":0}).sort("date",1).to_list(None)
+    assert stored == rates
+    assert await wired.room_night_locks.count_documents({"booking_id":"legacy-stay"}) == 7
+    assert await wired.folio_charges.count_documents({"booking_id":"legacy-stay"}) == 1
+
+
+@pytest.mark.asyncio
+async def test_spa_dining_and_pos_share_a_calendar_and_identifiable_choices(services, monkeypatch):
+    from domains.pms.pos_fnb.reservation_store import create, list_reservations
+    from domains.pms.pos_fnb_router import reservations
+    from routers import spa_dining_packages as packages
+
+    monkeypatch.setattr(packages, "get_system_db", lambda: services)
+    monkeypatch.setattr("domains.spa.router.get_system_db", lambda: services)
+    monkeypatch.setattr(packages, "get_tenant_currency", AsyncMock(return_value=("TRY", "₺")))
+    monkeypatch.setattr(reservations, "db", services)
+    await services.pos_outlets.insert_many([
+        {"tenant_id": "t", "id": "outlet", "outlet_name": "QA Teras"},
+        {"tenant_id": "t", "id": "retired", "outlet_name": "Kapalı restoran", "status": "deleted"},
+        {"tenant_id": "other", "id": "outlet", "outlet_name": "Foreign outlet"},
+    ])
+    await services.table_layouts.insert_many([
+        {"tenant_id": "t", "id": "table", "outlet_id": "outlet", "table_number": "1", "status": "occupied"},
+        {"tenant_id": "t", "id": "old", "outlet_id": "retired", "table_number": "1"},
+    ])
+    await services.spa_therapists.insert_one({"tenant_id": "t", "id": "therapist", "active": True})
+    await services.spa_rooms.insert_one({"tenant_id": "t", "id": "spa-room", "active": True})
+    resources = await packages.package_resources(actor())
+    assert [(t["outlet_name"], t["table_number"]) for t in resources["tables"]] == [("QA Teras", "1")]
+    guest = next(row for row in resources["stays"] if row["id"] == "b")
+    assert guest["guest_name"] == "QA Synthetic" and guest["room_number"] == "101"
+
+    operator = actor()
+    day = "2026-12-03"
+    pos = {"outlet_id": "outlet", "table_id": "table", "guest_name": "QA restaurant", "pax": 2, "res_date": day, "res_time": "14:45"}
+    spa = packages.PackageBookingRequest(package_id="pkg_zen_dine", guest_name="QA spa", spa_therapist_id="therapist",
+        spa_room_id="spa-room", dining_outlet_id="outlet", dining_table_number="1", starts_at=day + "T13:00:00+03:00")
+    meal = await create(services, "t", "restaurant", **pos)
+    with pytest.raises(HTTPException) as conflict:
+        await packages.create_package_booking(spa, operator)
+    assert conflict.value.status_code == 409
+    assert not await services.spa_dining_package_bookings.count_documents({})
+    await reservations.update_reservation_status(meal["id"], "cancelled", current_user=operator)
+    sale = await packages.create_package_booking(spa, operator)
+    calendar = await list_reservations(services, "t", "outlet", day)
+    booked = next(row for row in calendar if row["id"] == sale["dining_reservation_id"])
+    assert (booked["table_id"], booked["res_time"], booked["pax"]) == ("table", "14:30", 2)
+    assert (await services.table_layouts.find_one({"id": "table"}))["status"] == "occupied"
+    with pytest.raises(HTTPException) as conflict:
+        await create(services, "t", "restaurant", **pos)
+    assert conflict.value.status_code == 409
+    assert (await create(services, "t", "restaurant", **{**pos, "res_time": "16:30"}))["status"] == "confirmed"
+
+    await services.table_reservations.insert_one({"id": "legacy", "tenant_id": "t", "outlet_id": "outlet", "table_number": "1",
+        "reservation_time": "2026-12-03T21:30:00Z", "guest_name": "QA legacy", "party_size": 2, "status": "confirmed"})
+    tomorrow = await list_reservations(services, "t", "outlet", "2026-12-04")
+    assert [(r["id"], r["res_time"]) for r in tomorrow] == [("legacy", "00:30")]
+    await reservations.update_reservation_status("legacy", "cancelled", current_user=operator)
+    overlap = {**pos, "res_date": "2026-12-04", "res_time": "14:55"}
+    next_spa = spa.model_copy(update={"starts_at": "2026-12-04T13:00:00+03:00"})
+    concurrent = await asyncio.gather(create(services, "t", "restaurant", **overlap),
+        packages.create_package_booking(next_spa, operator), return_exceptions=True)
+    assert sum(isinstance(result, dict) for result in concurrent) == 1
+    assert sum(isinstance(result, HTTPException) and result.status_code == 409 for result in concurrent) == 1

@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { useTranslation } from 'react-i18next';
+import ScheduleInput from '@/components/ScheduleInput';
+import SpaResidentTarget from '@/components/spa/SpaResidentTarget';
+import PackageTariffForm from '@/components/spa/PackageTariffForm';
 import axios from 'axios';
 import { toast } from 'sonner';
 import { Sparkles, Utensils, CalendarPlus, Loader2, Clock, CheckCircle } from 'lucide-react';
@@ -13,7 +15,8 @@ import MaybeLayout from '@/components/MaybeLayout';
 import { cachedTenantCurrency, formatCurrency } from '@/lib/currency';
 
 const SpaDiningPackages = ({ user, tenant, onLogout, embedded = false }) => {
-  const { t } = useTranslation();
+  const [catalog, setCatalog] = useState({});
+  const [target, setTarget] = useState(null);
   const currency = tenant?.currency || cachedTenantCurrency();
   const [loading, setLoading] = useState(false);
   const [packages, setPackages] = useState([]);
@@ -43,17 +46,18 @@ const SpaDiningPackages = ({ user, tenant, onLogout, embedded = false }) => {
   const fetchData = async () => {
     try {
       setLoading(true);
-      const [pkgRes, bkRes, resourceRes] = await Promise.all([
-        axios.get('/spa-dining/packages'),
-        axios.get('/spa-dining/bookings'),
-        axios.get('/spa-dining/resources')
-      ]);
+      const pkgRes = await axios.get('/spa-dining/packages');
       setPackages(pkgRes.data.packages || []);
-      setResources(resourceRes.data);
-      setFormData(prev => ({ ...prev, starts_at: prev.starts_at || spaDateTimeInput(new Date(), resourceRes.data.timezone) }));
-      setBookings(bkRes.data.bookings || []);
+      setCatalog(pkgRes.data);
+      if (pkgRes.data.can_schedule !== false) {
+        const [bkRes, resourceRes] = await Promise.all([axios.get('/spa-dining/bookings'), axios.get('/spa-dining/resources')]);
+        setResources(resourceRes.data);
+        setFormData(prev => ({ ...prev, starts_at: prev.starts_at || spaDateTimeInput(new Date(), resourceRes.data.timezone) }));
+        setBookings(bkRes.data.bookings || []);
+      }
       if (pkgRes.data.packages?.length > 0) {
-        setFormData(prev => ({ ...prev, package_id: pkgRes.data.packages[0].id }));
+        setFormData(prev => ({ ...prev, package_id: pkgRes.data.packages.some(pkg => pkg.id === prev.package_id)
+          ? prev.package_id : pkgRes.data.packages[0].id }));
       }
     } catch (err) {
       console.error(err);
@@ -62,6 +66,9 @@ const SpaDiningPackages = ({ user, tenant, onLogout, embedded = false }) => {
       setLoading(false);
     }
   };
+
+  const chosen = packages.find(pkg => pkg.id === formData.package_id);
+  const roomSaleReady = Boolean(chosen?.tax_tariff && target);
 
   const handleInputChange = (e) => {
     const { name, value, type, checked } = e.target;
@@ -73,6 +80,7 @@ const SpaDiningPackages = ({ user, tenant, onLogout, embedded = false }) => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (formData.charge_to_room && !roomSaleReady) return;
     if (!formData.guest_name) {
       toast.error('Misafir adı zorunludur.');
       return;
@@ -82,6 +90,9 @@ const SpaDiningPackages = ({ user, tenant, onLogout, embedded = false }) => {
       setSubmitting(true);
       const payload = {
         ...formData,
+        reservation_id: formData.charge_to_room ? target.reservation_id : (formData.reservation_id || null),
+        folio_id: formData.charge_to_room ? target.folio_id : null,
+        expected_tariff_id: formData.charge_to_room ? chosen.tax_tariff.id : null,
         starts_at: spaWallTimeToUtc(formData.starts_at, resources.timezone)
       };
       await axios.post('/spa-dining/bookings', payload);
@@ -122,7 +133,7 @@ const SpaDiningPackages = ({ user, tenant, onLogout, embedded = false }) => {
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* New Booking Form */}
-          <div className="lg:col-span-1">
+          {catalog.can_schedule !== false && <div className="lg:col-span-1">
             <Card>
               <CardHeader>
                 <CardTitle className="text-lg flex items-center gap-2">
@@ -170,40 +181,47 @@ const SpaDiningPackages = ({ user, tenant, onLogout, embedded = false }) => {
                       <option value="">Seçin</option>
                       {resources.tables.map(table => {
                         const value = JSON.stringify([table.outlet_id, String(table.table_number)]);
-                        return <option key={value} value={value}>{table.outlet_id} · Masa {table.table_number}</option>;
+                        return <option key={value} value={value} disabled={!table.outlet_name}>
+                          {table.outlet_name || 'İsimsiz satış noktası'} · Masa {table.table_number}
+                        </option>;
                       })}
                     </select>
                   </label>
-                  <label className="block">Konaklama
+                  {!formData.charge_to_room && <label className="block">Konaklama
                     <select className="block w-full" name="reservation_id" required={formData.charge_to_room} value={formData.reservation_id} onChange={handleInputChange}>
                       <option value="">Seçin</option>
-                      {resources.stays.map(stay => <option key={stay.id} value={stay.id}>{stay.room_number || 'Oda'} · {stay.booking_number || stay.id}</option>)}
+                      {resources.stays.map(stay => <option key={stay.id} value={stay.id} disabled={!stay.guest_name && !stay.room_number && !stay.booking_number}>
+                        {[stay.room_number && `Oda ${stay.room_number}`, stay.guest_name, stay.booking_number].filter(Boolean).join(' · ') || 'Konaklama bilgileri eksik'}
+                      </option>)}
                     </select>
-                  </label>
+                  </label>}
 
                   <div className="space-y-2">
-                    <Label>Başlangıç Zamanı (SPA)</Label>
-                    <Input type="datetime-local" name="starts_at" value={formData.starts_at} onChange={handleInputChange} required />
+                    <Label htmlFor="package_spa_start">Başlangıç Zamanı (SPA)</Label>
+                    <ScheduleInput id="package_spa_start" type="datetime-local" value={formData.starts_at} onValueChange={value => setFormData(prev => ({ ...prev, starts_at: value }))} required />
                   </div>
 
                   <div className="flex items-center justify-between pt-2 border-t mt-4">
                     <Label className="text-sm font-medium cursor-pointer" htmlFor="charge_to_room">Ücreti Odaya Yansıt (Folyo)</Label>
-                    <Switch id="charge_to_room" name="charge_to_room" checked={formData.charge_to_room} onCheckedChange={(checked) => handleInputChange({ target: { name: 'charge_to_room', type: 'checkbox', checked }})} />
+                    <Switch id="charge_to_room" name="charge_to_room" checked={formData.charge_to_room} onCheckedChange={checked => { setTarget(null); setFormData(prev => ({ ...prev, charge_to_room: checked })); }} />
                   </div>
+                  {formData.charge_to_room && (chosen?.tax_tariff
+                    ? <SpaResidentTarget currency={chosen.currency} onTargetChange={setTarget} />
+                    : <p role="alert">Bu iş günü için spa ve restoran KDV tarifesini muhasebeden tanımlayın.</p>)}
                 </CardContent>
                 <CardFooter>
-                  <Button type="submit" className="w-full bg-indigo-600 hover:bg-indigo-700 text-white" disabled={submitting || packages.length === 0}>
+                  <Button type="submit" className="w-full bg-indigo-600 hover:bg-indigo-700 text-white" disabled={submitting || !chosen || (formData.charge_to_room && !roomSaleReady)}>
                     {submitting ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
                     Rezervasyonu Tamamla
                   </Button>
                 </CardFooter>
               </form>
             </Card>
-          </div>
+          </div>}
 
           {/* Bookings & Packages Info */}
           <div className="lg:col-span-2 space-y-6">
-            <Card>
+            {catalog.can_schedule !== false && <Card>
               <CardHeader>
                 <CardTitle className="text-lg flex items-center gap-2">
                   <Utensils className="w-5 h-5 text-gray-500" /> Yaklaşan Paket Rezervasyonları
@@ -246,7 +264,7 @@ const SpaDiningPackages = ({ user, tenant, onLogout, embedded = false }) => {
                   </div>
                 )}
               </CardContent>
-            </Card>
+            </Card>}
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {packages.map(pkg => (
@@ -254,7 +272,8 @@ const SpaDiningPackages = ({ user, tenant, onLogout, embedded = false }) => {
                   <h4 className="font-bold text-gray-900 mb-1">{pkg.name}</h4>
                   <p className="text-xs text-gray-600 mb-3 line-clamp-2">{pkg.description}</p>
                   <div className="text-lg font-extrabold text-indigo-700">{formatCurrency(pkg.price, pkg.currency || currency)}</div>
-                  <Sparkles className="w-16 h-16 text-white absolute -bottom-4 -right-4 opacity-50" />
+                  {catalog.can_manage_tariffs && <PackageTariffForm pkg={pkg} day={catalog.business_date} onSaved={fetchData} />}
+                  <Sparkles aria-hidden className="pointer-events-none w-16 h-16 text-white absolute -bottom-4 -right-4 opacity-50" />
                 </div>
               ))}
             </div>

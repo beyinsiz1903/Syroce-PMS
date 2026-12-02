@@ -5,7 +5,7 @@ import { enqueueOrder, readQueue, sendQueuedOrder } from '../lib/posOfflineQueue
 import { useTranslation } from "react-i18next";
 import { toast } from 'sonner';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
 import { Button } from '../components/ui/button';
@@ -49,6 +49,8 @@ const POSWaiterTerminal = ({ user }) => {
     t
   } = useTranslation();
   const navigate = useNavigate();
+  const location = useLocation();
+  const [golfPayer, setGolfPayer] = useState(() => location.state?.golfPayer || null);
   const canCorrectCheck = canManagePosChecks(user);
   const [step, setStep] = useState(STEPS.OUTLET);
   const [outlets, setOutlets] = useState([]);
@@ -177,7 +179,8 @@ const POSWaiterTerminal = ({ user }) => {
     setItemSplitOpen(false); setItemSplitQuantities({}); setItemSplitTarget(''); itemSplitRequest.current = null;
     setTable(t);
     setCart([]);
-    setRoomBooking(null);
+    clearSignature();
+    setRoomBooking(t.counterSale ? golfPayer : null);
     setTransferTarget('');
     if (t.current_order_id) {
       try {
@@ -292,11 +295,15 @@ const POSWaiterTerminal = ({ user }) => {
   };
   const clearSignature = () => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
-    canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
     hasSignatureRef.current = false;
+    drawingRef.current = false;
+    if (canvas) canvas.getContext('2d')?.clearRect(0, 0, canvas.width, canvas.height);
   };
   const resetForNext = () => {
+    if (golfPayer) {
+      setGolfPayer(null);
+      navigate(location.pathname, { replace: true, state: null });
+    }
     setCart([]);
     setActiveOrder(null);
     setRoomBooking(null);
@@ -328,7 +335,7 @@ const POSWaiterTerminal = ({ user }) => {
     let orderId = activeOrder?.id;
     const path = orderId ? `/pos/v2/orders/${orderId}/items` : '/pos/v2/orders';
     const body = {
-      ...(orderId ? {} : { outlet_id: outlet.id, table_number: String(table.table_number), order_type: 'dine_in' }),
+      ...(orderId ? {} : { outlet_id: outlet.id, table_number: table.counterSale ? null : String(table.table_number), order_type: table.counterSale ? 'takeaway' : 'dine_in' }),
       items: buildOrderItems().map(({ item_id, quantity, station }) => ({ item_id, quantity, station })),
       idempotency_key: pendingKeyRef.current,
     };
@@ -375,7 +382,7 @@ const POSWaiterTerminal = ({ user }) => {
         });
         return;
       }
-      if (!hasSignatureRef.current) {
+      if (!hasSignatureRef.current || !canvasRef.current) {
         alertDialog({
           message: 'Odaya yazma işlemi için misafir imzası gereklidir.'
         });
@@ -384,9 +391,12 @@ const POSWaiterTerminal = ({ user }) => {
     }
     setLoading(true);
     try {
+      // Saving a new check temporarily unmounts the cart and its signature pad.
+      const signature = paymentMethod === 'room_charge' ? canvasRef.current.toDataURL('image/png') : null;
       const order = await ensureOpenOrder();
       if (queueScope && readQueue(queueScope).length) throw new Error('Bekleyen siparişler çözülmeden tahsilat yapılamaz.');
-      const options = { coupon_code: couponCode || null, guest_id: loyaltyGuest || null,
+      const options = { ...(paymentMethod === 'room_charge' && roomBooking?.folio_id ? { folio_id: roomBooking.folio_id } : {}),
+        coupon_code: couponCode || null, guest_id: loyaltyGuest || null,
         loyalty_points: Number(loyaltyPoints || 0), currency_code: paymentCurrency || currency };
       const quote = (await axios.post('/pos/v2/checkout/quote', {
         ...options, order_id: order.id, tip_amount: Number(tipAmount || 0),
@@ -395,15 +405,17 @@ const POSWaiterTerminal = ({ user }) => {
       })).data;
       if (!quote?.quote_id) throw new Error('Ödeme özeti alınamadı.');
       const confirmation = paymentMethod === 'room_charge'
-        ? `Oda hesabına aktarım: ${formatCurrency(quote.payable, quote.base_currency, { decimals: 2 })}${quote.is_complimentary ? `\nTam ikram kapsamında: ${formatCurrency(quote.complimentary_discount, quote.base_currency, { decimals: 2 })}. Misafire borç yazılmayacak.` : ''}\nOnaylıyor musunuz?`
+        ? `Oda hesabına aktarım: ${formatCurrency(quote.payable, quote.base_currency, { decimals: 2 })}${quote.is_complimentary ? `\nTam ikram kapsamında: ${formatCurrency(quote.complimentary_discount, quote.base_currency, { decimals: 2 })}. Misafire borç yazılmayacak.` : ''}\n${roomBooking?.folio_id ? `Folyo: ${roomBooking.folio_number || roomBooking.folio_id} · ${roomBooking.guest_name}\n` : ''}Onaylıyor musunuz?`
         : `Tahsilat: ${formatCurrency(quote.payable, quote.base_currency, { decimals: 2 })}\nKupon indirimi: ${quote.coupon_discount} · Puan indirimi: ${quote.loyalty_discount}\nÖdeme: ${formatCurrency(quote.amount_foreign, quote.currency_code, { decimals: 2 })} (kur: ${quote.rate_used}; döviz yuvarlama farkı: ${quote.fx_rounding_base || 0} ${quote.base_currency}). Onaylıyor musunuz?`;
-      if (!await confirmDialog({ message: confirmation })) return;
+      if (!await confirmDialog({ message: confirmation })) {
+        if (signature) clearSignature();
+        return;
+      }
       if (payments) {
         const cents = Math.round(quote.payable * 100), part = Math.floor(cents / payments.length);
         payments = payments.map((row, index) => ({ ...row, amount: (part + (index === payments.length - 1 ? cents - part * payments.length : 0)) / 100 }));
       }
       const closeKey = `pos-close:${order.id}:${quote.quote_id}:${paymentMethod}`;
-      const signature = paymentMethod === 'room_charge' && hasSignatureRef.current ? canvasRef.current.toDataURL('image/png') : null;
       const res = await axios.post('/pos/v2/orders/close', {
           order_id: order.id,
           booking_id: paymentMethod === 'room_charge' ? roomBooking?.id || null : null,
@@ -598,7 +610,7 @@ const POSWaiterTerminal = ({ user }) => {
         title={t("cm.pages_POSWaiterTerminal.garson_terminali")}
         subtitle={<>
           {outlet ? outlet.outlet_name || outlet.name : 'Satış noktası seçin'}
-          {table ? ` • Masa ${table.table_number}` : ''}
+          {table?.counterSale ? ' • Pro-shop' : table ? ` • Masa ${table.table_number}` : ''}
         </>}
         className="mb-0"
         actions={
@@ -657,6 +669,9 @@ const POSWaiterTerminal = ({ user }) => {
             <Button variant="ghost" size="sm" onClick={() => setStep(STEPS.OUTLET)}>
               <ArrowLeft className="w-4 h-4 mr-1" />{t("cm.pages_POSWaiterTerminal.satis_noktasi")}</Button>
           </div>
+              {golfPayer && <Button variant="outline" onClick={() => pickTable({ counterSale: true })}>
+                {golfPayer.guest_name} · Pro-shop tezgâh satışı
+              </Button>}
           {loadingTables ? <Card><CardContent className="p-8 flex items-center justify-center gap-2 text-gray-500"><Loader2 className="w-5 h-5 animate-spin" /> Masalar yükleniyor…</CardContent></Card> : tables.length === 0 ? <Card><CardContent className="p-8 text-center text-gray-500">{t("cm.pages_POSWaiterTerminal.bu_satis_noktasinda_masa_bulun")}</CardContent></Card> : <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
               {tables.map(tbl => <button key={tbl.id} onClick={() => pickTable(tbl)} data-testid={`table-${tbl.table_number}`} className={`rounded-lg border-2 p-4 text-center transition-shadow hover:shadow-md ${statusColor(tbl.status)}`}>
                   <div className="text-xl font-bold">{tbl.table_number}</div>
@@ -850,7 +865,7 @@ const POSWaiterTerminal = ({ user }) => {
                           </span>
                           {(roomBooking.room?.room_number || roomBooking.room_number) && <span className="text-gray-600">{t("cm.pages_POSWaiterTerminal._oda")}{roomBooking.room?.room_number || roomBooking.room_number}</span>}
                         </span>
-                        <Button size="sm" variant="ghost" onClick={() => setRoomBooking(null)}>{t("cm.pages_POSWaiterTerminal.degistir")}</Button>
+                        <Button size="sm" variant="ghost" onClick={() => { clearSignature(); setRoomBooking(null); }}>{t("cm.pages_POSWaiterTerminal.degistir")}</Button>
                       </div>}
 
                     {roomBooking && <div className="space-y-1">

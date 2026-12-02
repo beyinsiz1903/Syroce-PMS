@@ -53,11 +53,13 @@ const HousekeepingDashboard = ({ user, tenant, onLogout }) => {
     return () => { cancelled = true; };
   }, []);
 
-  const totalRooms = roomStatus?.total_rooms ?? roomStatus?.summary?.total_rooms ?? '-';
-  const vacantClean = roomStatus?.status_counts?.available ?? roomStatus?.summary?.vacant_clean ?? '-';
-  const vacantDirty = roomStatus?.status_counts?.dirty ?? roomStatus?.summary?.vacant_dirty ?? '-';
-  const oooCount = (roomStatus?.status_counts?.out_of_order ?? roomStatus?.summary?.out_of_order ?? 0)
-    + (roomStatus?.status_counts?.maintenance ?? roomStatus?.summary?.out_of_service ?? 0);
+  const counts = roomStatus?.status_counts;
+  const summary = roomStatus?.summary;
+  const totalRooms = summary?.total_rooms ?? roomStatus?.total_rooms ?? '-';
+  const vacantClean = summary?.vacant_clean ?? (counts ? (counts.available ?? 0) + (counts.inspected ?? 0) : '-');
+  const vacantDirty = summary?.vacant_dirty ?? counts?.dirty ?? '-';
+  const oooCount = (summary?.out_of_order ?? counts?.out_of_order ?? 0)
+    + (summary?.out_of_service ?? (counts?.maintenance ?? 0) + (counts?.out_of_service ?? 0));
 
   return (
     <>

@@ -117,6 +117,13 @@ async def quote_checkout(db, tenant_id, order, options, session=None):
         "amount_foreign": money(Decimal(str(payable)) / Decimal(str(rate))),
         "tax_amount": money(Decimal(str(order.get("effective_tax_amount", order.get("tax_amount", 0)) or 0)) * Decimal(str(net)) / Decimal(str(gross))) if gross else 0,
     }
+    if booking_id and options.get("folio_id"):
+        target = await db.folios.find_one({"tenant_id": tenant_id, "id": options["folio_id"],
+            "booking_id": booking_id, "status": "open", "folio_type": {"$in": ["guest", None]}},
+            {"_id": 0, "id": 1, "currency": 1}, **kw)
+        if not target or target.get("currency") != base:
+            raise HTTPException(409, "Seçilen oyuncu folyosu kapalı veya para birimi uyumsuz")
+        quote["folio_id"] = target["id"]
     if booking_id:
         quote.update(post_to_folio=True, booking_id=booking_id,
                      is_complimentary=full_comp, complimentary_discount=complimentary_discount)
@@ -139,6 +146,11 @@ async def commit_benefits(db, tenant_id, order, txn, session):
     fresh = await quote_checkout(db, tenant_id, order, quote, session=session)
     if fresh["quote_id"] != quote["quote_id"]:
         raise HTTPException(409, "Fiyat, kur veya avantajlar değişti. Ödeme özetini yeniden onaylayın.")
+    if quote.get("folio_id"):
+        guard = await db.folios.update_one({"tenant_id": tenant_id, "id": quote["folio_id"],
+            "booking_id": quote["booking_id"], "status": "open"}, {"$inc": {"pos_checkout_revision": 1}}, session=session)
+        if guard.matched_count != 1:
+            raise HTTPException(409, "Seçilen folyo değişti; ödeme özetini yenileyin.")
     if quote.get("post_to_folio"):
         # Touch the booking inside the sale transaction, so a concurrent
         # checkout/comp edit conflicts instead of committing a stale policy.

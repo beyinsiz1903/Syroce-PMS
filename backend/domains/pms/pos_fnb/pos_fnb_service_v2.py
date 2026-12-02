@@ -526,7 +526,10 @@ class PosFnbServiceV2:
                     "Oda hesabına yalnızca giriş yapmış misafirlerin adisyonu aktarılabilir",
                     "BOOKING_NOT_IN_HOUSE",
                 )
-            folio = await self._db.folios.find_one({"booking_id": booking_id, "folio_type": "guest", "status": "open", "tenant_id": ctx.tenant_id})
+            folio_query = {"booking_id": booking_id, "folio_type": "guest", "status": "open", "tenant_id": ctx.tenant_id}
+            if (checkout_options or {}).get("folio_id"):
+                folio_query.update(id=checkout_options["folio_id"], folio_type={"$in": ["guest", None]})
+            folio = await self._db.folios.find_one(folio_query)
             if not folio:
                 return ServiceResult.fail("Open guest folio not found", "FOLIO_NOT_OPEN")
         if checkout_options is not None or post_to_folio:
