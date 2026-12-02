@@ -8,6 +8,14 @@ import OperationsPanel from '../OperationsPanel';
 import QuoteTotals from '../QuoteTotals';
 import { STATUS, SETUPS, EVENT_TYPES, EVENT_TYPE_LABELS, AGENDA_KINDS } from './constants';
 import { cachedTenantCurrency, formatCurrency } from '@/lib/currency';
+function ScheduleInput({ value, onValueChange, ...props }) {
+  const display = value || '';
+  const read = event => {
+    if (event.currentTarget.value !== display) onValueChange(event.currentTarget.value);
+  };
+  return <Input {...props} value={display} onInput={read} onChange={read} onBlur={read} />;
+}
+
 const EventFormModal = ({
   editing,
   form,
@@ -130,14 +138,8 @@ const EventFormModal = ({
             })} /></Field>
             <Field label="Grup oda bloğu / ana folyo"><select className="w-full rounded border px-2 py-1.5" disabled={Boolean(editing)} value={form.group_block_id || ''} onChange={e => setForm({ ...form, group_block_id: e.target.value, reservation_id: e.target.value ? '' : form.reservation_id })}><option value="">— Seçilmedi —</option>{groupBlocks.map(g => <option key={g.id} value={g.id}>{g.group_name} · {g.currency || 'Para birimi tanımsız'}</option>)}{form.group_block_id && !groupBlocks.some(g => g.id === form.group_block_id) && <option value={form.group_block_id}>Bağlı grup: {form.group_block_id}</option>}</select></Field>
             {form.sales_opportunity_id && <p className="text-xs text-muted-foreground">Satış fırsatından dönüştürülüyor. Tahmini fırsat tutarı satışa otomatik eklenmez.</p>}
-            <Field label="Başlangıç Tarihi"><Input type="date" required value={form.start_date} onChange={e => setForm({
-              ...form,
-              start_date: e.target.value
-            })} />{!form.start_date && <span className="text-xs text-muted-foreground">Başlangıç tarihi seçilmedi.</span>}</Field>
-            <Field label="Bitiş Tarihi"><Input type="date" min={form.start_date} required value={form.end_date} onChange={e => setForm({
-              ...form,
-              end_date: e.target.value
-            })} />{!form.end_date && <span className="text-xs text-muted-foreground">Bitiş tarihi seçilmedi.</span>}</Field>
+            <Field label="Başlangıç Tarihi"><ScheduleInput type="date" required value={form.start_date} onValueChange={value => setForm({ ...form, start_date: value })} />{!form.start_date && <span className="text-xs text-muted-foreground">Başlangıç tarihi seçilmedi.</span>}</Field>
+            <Field label="Bitiş Tarihi"><ScheduleInput type="date" min={form.start_date} required value={form.end_date} onValueChange={value => setForm({ ...form, end_date: value })} />{!form.end_date && <span className="text-xs text-muted-foreground">Bitiş tarihi seçilmedi.</span>}</Field>
           </div>
           <Field label="Notlar">
             <textarea className="w-full border rounded px-2 py-1.5 text-sm min-h-[60px]" value={form.notes} onChange={e => setForm({
@@ -163,12 +165,8 @@ const EventFormModal = ({
                   <option value="">Mekan…</option>
                   {spaces.filter(s => s.active !== false || s.id === sb.space_id).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
                 </select>
-                <Input className="col-span-3 text-xs" aria-label={`Salon ${i + 1} başlangıç tarihi ve saati`} type="datetime-local" value={sb.starts_at?.slice(0, 16) || ''} onChange={e => setSb(i, {
-              starts_at: e.target.value
-            })} />
-                <Input className="col-span-2 text-xs" aria-label={`Salon ${i + 1} bitiş tarihi ve saati`} type="datetime-local" min={sb.starts_at?.slice(0, 16)} value={sb.ends_at?.slice(0, 16) || ''} onChange={e => setSb(i, {
-              ends_at: e.target.value
-            })} />
+                <ScheduleInput className="col-span-3 text-xs" aria-label={`Salon ${i + 1} başlangıç tarihi ve saati`} type="datetime-local" value={sb.starts_at?.slice(0, 16)} onValueChange={value => setSb(i, { starts_at: value })} />
+                <ScheduleInput className="col-span-2 text-xs" aria-label={`Salon ${i + 1} bitiş tarihi ve saati`} type="datetime-local" min={sb.starts_at?.slice(0, 16)} value={sb.ends_at?.slice(0, 16)} onValueChange={value => setSb(i, { ends_at: value })} />
                 <select className="col-span-2 border rounded px-1 py-1 text-xs" value={sb.setup_style} onChange={e => setSb(i, {
               setup_style: e.target.value
             })}>
@@ -246,12 +244,8 @@ const EventFormModal = ({
               Karşılama, açılış, ana yemek, AV testi gibi kalemleri ekleyerek tam fonksiyon sheet oluşturun.
             </p>}
           {form.agenda.map((a, i) => <div key={a.id || i} className="grid grid-cols-12 gap-1 mb-1.5 items-center">
-              <Input className="col-span-2 text-xs" type="datetime-local" value={a.starts_at?.slice(0, 16) || ''} onChange={e => setAg(i, {
-            starts_at: e.target.value
-          })} required />
-              <Input className="col-span-2 text-xs" type="datetime-local" value={a.ends_at?.slice(0, 16) || ''} onChange={e => setAg(i, {
-            ends_at: e.target.value
-          })} required />
+              <ScheduleInput className="col-span-2 text-xs" type="datetime-local" value={a.starts_at?.slice(0, 16)} onValueChange={value => setAg(i, { starts_at: value })} required />
+              <ScheduleInput className="col-span-2 text-xs" type="datetime-local" value={a.ends_at?.slice(0, 16)} onValueChange={value => setAg(i, { ends_at: value })} required />
               <Input className="col-span-3 text-xs" placeholder="Başlık" value={a.title} onChange={e => setAg(i, {
             title: e.target.value
           })} required />
