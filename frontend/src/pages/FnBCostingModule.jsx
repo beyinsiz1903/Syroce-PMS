@@ -29,10 +29,13 @@ const emptyVariance = () => ({
 const normalizeVariance = (data) => ({
   start: data?.period?.start || defaultPeriod().start,
   end: data?.period?.end || defaultPeriod().end,
+  outlet_id: data?.outlet_id || '',
   theoretical_cost: Number(data?.totals?.theoretical_cost || 0),
   actual_cost: Number(data?.totals?.actual_cost || 0),
   variance_amount: Number(data?.totals?.variance_cost || 0),
   missingCosts: (data?.rows || []).some(row => row.cost_known === false),
+  hasConsumption: (data?.rows || []).some(row => row.actual_qty > 0),
+  unmatched: Number(data?.totals?.unmatched_order_lines || 0),
   details: (data?.rows || []).map((row) => ({
     name: row.name,
     unit: row.unit,
@@ -49,16 +52,26 @@ export default function FnBCostingModule() {
   
   const [variance, setVariance] = useState(emptyVariance);
   const [recipes, setRecipes] = useState([]);
+  const [outlets, setOutlets] = useState([]);
+  const [filter, setFilter] = useState(null);
   
   const [postDialog, setPostDialog] = useState(false);
   const [posting, setPosting] = useState(false);
   const [alertMsg, setAlertMsg] = useState(null);
 
-  const fetchData = useCallback(async () => {
+  const fetchData = useCallback(async requested => {
     try {
       setLoading(true);
-      const { data: hotel } = await axios.get('/night-audit/business-date').catch(() => ({ data: {} }));
-      const period = defaultPeriod(hotel?.business_date?.slice(0, 10));
+      let period = requested;
+      if (!period) {
+        const [hotel, list] = await Promise.all([
+          axios.get('/night-audit/business-date').catch(() => ({ data: {} })),
+          axios.get('/pos/outlets').catch(() => ({ data: {} })),
+        ]);
+        period = defaultPeriod(hotel.data?.business_date?.slice(0, 10));
+        setOutlets(list.data?.outlets || []);
+        setFilter(period);
+      }
       const [varianceResponse, recipesResponse] = await Promise.all([
         axios.get('/fnb-cost/variance', { params: period }),
         axios.get('/fnb-cost/recipes')
@@ -80,7 +93,7 @@ export default function FnBCostingModule() {
     try {
       setPosting(true);
       const res = await axios.post('/fnb-cost/post-to-gl', null, {
-        params: { start: variance.start, end: variance.end }
+        params: { start: variance.start, end: variance.end, ...(variance.outlet_id && { outlet_id: variance.outlet_id }), expected_cost: postingAmount }
       });
       setAlertMsg({ type: 'success', text: res.data.message || 'Maliyet Yevmiye Fişi (740/150) başarıyla kesildi.' });
       setPostDialog(false);
@@ -91,14 +104,17 @@ export default function FnBCostingModule() {
     }
   };
 
+  const postingBasis = variance.hasConsumption ? 'Fiilî stok çıkışı' : 'Reçeteden hesaplanan teorik tüketim';
+  const postingAmount = variance.hasConsumption ? variance.actual_cost : variance.theoretical_cost;
+  const displayedFilter = filter && filter.start === variance.start && filter.end === variance.end && (filter.outlet_id || '') === variance.outlet_id;
   return (
     <div className="p-6 max-w-7xl mx-auto space-y-6">
       <div className="flex justify-between items-center">
         <h1 className="text-2xl font-bold text-gray-900">F&B Maliyet ve Reçete (Costing)</h1>
         {activeTab === 0 && (
           <button 
-            onClick={fetchData}
-            disabled={loading}
+            onClick={() => fetchData(filter)}
+            disabled={loading || (filter && (!filter.start || !filter.end || filter.start > filter.end))}
             className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 disabled:opacity-50"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
@@ -107,6 +123,18 @@ export default function FnBCostingModule() {
         )}
       </div>
 
+      {activeTab === 0 && filter && <div className="flex flex-wrap items-end gap-3">
+        <label>Başlangıç <input type="date" value={filter.start} disabled={loading} max={filter.end}
+          onChange={event => setFilter({ ...filter, start: event.target.value })} /></label>
+        <label>Bitiş <input type="date" value={filter.end} disabled={loading} min={filter.start}
+          onChange={event => setFilter({ ...filter, end: event.target.value })} /></label>
+        <label>Satış noktası <select value={filter.outlet_id || ''} disabled={loading}
+          onChange={event => setFilter({ ...filter, outlet_id: event.target.value || undefined })}>
+          <option value="">Tüm satış noktaları</option>
+          {outlets.map(outlet => <option key={outlet.id} value={outlet.id}>{outlet.outlet_name}</option>)}
+        </select></label>
+        {!displayedFilter && <span>Seçimi uygulamak için Analizi Yenile düğmesini kullanın.</span>}
+      </div>}
       {alertMsg && (
         <div className={`p-4 rounded-md flex items-center justify-between ${alertMsg.type === 'success' ? 'bg-green-50 text-green-800 border border-green-200' : 'bg-red-50 text-red-800 border border-red-200'}`}>
           <div className="flex items-center gap-2">
@@ -164,6 +192,7 @@ export default function FnBCostingModule() {
               <h2 className="text-lg font-bold text-gray-800">Kalem Bazlı Maliyet Sapmaları</h2>
               <button 
                 onClick={() => setPostDialog(true)}
+                disabled={loading || !displayedFilter || variance.missingCosts || !postingAmount || (!variance.hasConsumption && variance.unmatched > 0)}
                 className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 text-sm font-medium"
               >
                 <Wallet className="w-4 h-4" />
@@ -251,13 +280,13 @@ export default function FnBCostingModule() {
             </div>
             <div className="p-4">
               <p className="mb-4 text-sm text-gray-700">
-                Seçili döneme ({variance.start} - {variance.end}) ait gerçekleşen F&B maliyeti 
-                <strong> {money(variance.actual_cost)}</strong>.
+                {postingBasis} ({variance.start} – {variance.end})
+                <strong> {money(postingAmount)}</strong>.
                 Bu tutarı Genel Muhasebe sistemine (Satılan Malın Maliyeti / 740 & 150) aktarmak istiyor musunuz?
               </p>
               <div className="bg-indigo-50 border border-indigo-200 text-indigo-800 p-3 rounded text-sm flex gap-2">
                 <AlertCircle className="w-5 h-5 shrink-0" />
-                <p>Not: Stok değerlemesi "Gerçekleşen Sayım" baz alınarak fişe işlenecektir.</p>
+                <p>{outlets.find(outlet => outlet.id === variance.outlet_id)?.outlet_name || 'Tüm satış noktaları'}</p>
               </div>
             </div>
             <div className="p-4 border-t flex justify-end gap-2 bg-gray-50">

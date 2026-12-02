@@ -45,6 +45,30 @@ const HotelInventory = ({
   const [newItem, setNewItem] = useState(null);
   const [saving, setSaving] = useState(false);
   const [movement, setMovement] = useState(null); // { item, type, quantity, reference, notes }
+  const [issueOrders, setIssueOrders] = useState([]);
+  const [issueOrdersError, setIssueOrdersError] = useState(false);
+  const linkKitchenIssue = movement?.type === 'out' && movement?.reference === 'fnb';
+  useEffect(() => {
+    if (!linkKitchenIssue) return;
+    let cancelled = false;
+    setIssueOrders([]);
+    setIssueOrdersError(false);
+    const loadOrders = async () => {
+      try {
+        const { data: hotel } = await axios.get('/night-audit/business-date');
+        const { data } = await axios.get('/pos/orders', { params: { date: hotel.business_date, limit: 100 } });
+        const byOrder = new Map();
+        for (const row of data.orders || []) {
+          if (row.status === 'completed' && row.order_id && row.order_number) byOrder.set(row.order_id, row.order_number);
+        }
+        if (!cancelled) setIssueOrders([...byOrder]);
+      } catch {
+        if (!cancelled) setIssueOrdersError(true);
+      }
+    };
+    loadOrders();
+    return () => { cancelled = true; };
+  }, [linkKitchenIssue]);
   const [transfer, setTransfer] = useState(null); // { source_item_id, destination_item_id, quantity, reference, notes }
   const [bulkTransfer, setBulkTransfer] = useState(null); // { source_location, destination_location, reference, notes, lines:[{source_item_id, quantity}] }
   const [kits, setKits] = useState([]);
@@ -327,7 +351,7 @@ const HotelInventory = ({
           movement_type: movement.type,
           quantity: qty,
           unit_cost: movement.item.unit_cost || 0,
-          reference: movement.reference || undefined,
+          reference: (linkKitchenIssue && movement.orderId) || movement.reference || undefined,
           notes: movement.notes || undefined
         }
       });
@@ -1120,6 +1144,15 @@ const HotelInventory = ({
                     </>}
                   </select>
                 </div>
+                {linkKitchenIssue && <div>
+                  <Label htmlFor="kitchen-issue-order">Tüketimin ait olduğu adisyon</Label>
+                  <select id="kitchen-issue-order" className="w-full border rounded-md p-2 text-sm"
+                    value={movement.orderId || ''} onChange={e => setMovement({ ...movement, orderId: e.target.value })}>
+                    <option value="">Genel mutfak kullanımı</option>
+                    {issueOrders.map(([id, number]) => <option key={id} value={id}>{number}</option>)}
+                  </select>
+                  {issueOrdersError && <p role="alert">İş gününün adisyonları yüklenemedi.</p>}
+                </div>}
                 <div>
                   <Label>Açıklama</Label>
                   <Input value={movement.notes} placeholder="Örn: 5 oda hazırlığı için" onChange={e => setMovement({

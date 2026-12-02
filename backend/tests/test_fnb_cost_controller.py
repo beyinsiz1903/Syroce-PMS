@@ -95,6 +95,7 @@ class _FakeDB:
         self.inventory_items = _Coll()
         self.pos_orders = _Coll()
         self.inventory_movements = _Coll()
+        self.stock_movements = _Coll()
 
     def __getitem__(self, name):
         return getattr(self, name)
