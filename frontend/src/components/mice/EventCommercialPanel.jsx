@@ -49,7 +49,7 @@ export default function EventCommercialPanel({ eventId, canManage, canFinance, c
     await action(async () => {
       await axios.post(`/mice/events/${eventId}/amendment`, { reason, expected_revision: data.event.updated_at || data.event.created_at });
       await onChanged?.();
-      toast.success('Revizyon açıldı. Etkinlik listesini yenileyip düzenleyin; ardından yeni onay isteyin.');
+      toast.success('Revizyon açıldı. Etkinliği düzenledikten sonra yeni onay isteyin.');
     });
   };
   const download = document => action(async () => {

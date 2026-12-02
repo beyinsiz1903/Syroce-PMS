@@ -120,6 +120,29 @@ describe('mobile revenue workspace', () => {
     expect(screen.getByRole('heading', { name: 'Mobil Yönetim' })).toBeInTheDocument();
   });
 
+  it('keeps valid overview figures when ADR fails and retries only the failed report', async () => {
+    let adrUnavailable = true;
+    axios.get.mockImplementation((url) => url.endsWith('/adr') && adrUnavailable
+      ? Promise.reject(new Error('ADR unavailable'))
+      : Promise.resolve({ data: responses[url] }));
+    const user = openRevenue();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('ADR yüklenemedi.');
+    expect(await screen.findByRole('heading', { name: 'Gelir Dağılımı' })).toBeInTheDocument();
+    const panel = screen.getByRole('tabpanel', { name: 'Genel Bakış' });
+    expect(within(panel).getByText('270,00 €')).toBeInTheDocument();
+    expect(within(panel).getByText('1.285,42 €')).toBeInTheDocument();
+    expect(within(panel).getByText('—')).toBeInTheDocument();
+    expect(within(panel).queryByText('0,00 €')).not.toBeInTheDocument();
+
+    adrUnavailable = false;
+    const requestsBeforeRetry = axios.get.mock.calls.length;
+    await user.click(screen.getByRole('button', { name: 'Tekrar dene' }));
+    expect(await within(panel).findByText('570,00 €')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(axios.get.mock.calls.slice(requestsBeforeRetry).map(([url]) => url)).toEqual(['/revenue-mobile/adr']);
+  });
+
   it('retries a failed channel report without showing fake zero totals', async () => {
     let fails = true;
     axios.get.mockImplementation((url) => url.endsWith('channel-distribution') && fails
@@ -129,7 +152,7 @@ describe('mobile revenue workspace', () => {
     expect(await screen.findByRole('heading', { name: 'Gelir Dağılımı' })).toBeInTheDocument();
 
     await user.click(screen.getByRole('tab', { name: 'Kanal' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Bu rapor yüklenemedi.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Kanal yüklenemedi.');
     expect(screen.queryByRole('heading', { name: 'Kanal Özeti' })).not.toBeInTheDocument();
     expect(screen.queryByText('0,00 €')).not.toBeInTheDocument();
 

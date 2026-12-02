@@ -3,7 +3,7 @@
 import math
 from typing import Any
 
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, Field, field_validator
 
 
 def _finite_positive(v: float, field: str = "value", *, allow_zero: bool = False) -> float:
@@ -258,6 +258,9 @@ class GenerateInvoiceFromFolioRequest(BaseModel):
     folio_id: str
     invoice_currency: str = "TRY"
     include_efatura: bool = True
+    expected_total: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+    expected_customer: str | None = None
+    expected_charge_ids: list[str] | None = None
 
 
 class ConvertCurrencyRequest(BaseModel):

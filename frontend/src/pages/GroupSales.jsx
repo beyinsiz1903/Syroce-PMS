@@ -14,6 +14,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Users, Plus, Mail, Phone, Home, Trash2, UploadCloud, UnlockKeyhole } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { cachedTenantCurrency, formatCurrency } from '@/lib/currency';
+import GroupInvoicePanel from '@/components/mice/GroupInvoicePanel';
+import { hasEffectivePermission } from '@/utils/moduleAccess';
 
 const StatusBadge = ({ status }) => {
   const { t } = useTranslation();
@@ -51,6 +53,14 @@ const emptyRoomingRow = () => ({
   special_requests: '',
 });
 
+function pickupPercent(group) {
+  return group.total_rooms > 0 ? 100 * (group.rooms_picked_up || 0) / group.total_rooms : null;
+}
+
+function displayPercent(percent) {
+  return percent == null ? '—' : Math.round(percent) + '%';
+}
+
 const GroupSales = ({ user, tenant, onLogout }) => {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -59,6 +69,8 @@ const GroupSales = ({ user, tenant, onLogout }) => {
 
   const [loading, setLoading] = useState(false);
   const [groups, setGroups] = useState([]);
+  const pickupRates = groups.map(pickupPercent).filter(rate => rate != null);
+  const averagePickup = pickupRates.length ? pickupRates.reduce((sum, rate) => sum + rate, 0) / pickupRates.length : null;
   const [statusFilter, setStatusFilter] = useState('all');
   const [dateFilter, setDateFilter] = useState('this_month');
   const [customStart, setCustomStart] = useState('');
@@ -536,7 +548,7 @@ const GroupSales = ({ user, tenant, onLogout }) => {
                   
                   <div className="text-right">
                     <div className="text-3xl font-bold text-indigo-600">
-                      {Math.round((group.rooms_picked_up / group.total_rooms) * 100)}%
+                      {displayPercent(pickupPercent(group))}
                     </div>
                     <div className="text-xs text-gray-500">Pickup Oranı</div>
                   </div>
@@ -774,10 +786,13 @@ const GroupSales = ({ user, tenant, onLogout }) => {
                 </Card>
               </TabsContent>
 
-              <TabsContent value="folio">
+              <TabsContent value="folio" forceMount={false} className="space-y-3">
+                {hasEffectivePermission(user, 'view_folio') && (
+                  <GroupInvoicePanel key={selectedGroup} blockId={selectedGroup} canIssue={hasEffectivePermission(user, 'post_charge')} />
+                )}
                 <Card>
                   <CardHeader>
-                    <CardTitle>Master Folio Özeti</CardTitle>
+                    <CardTitle>Gruba bağlı oda rezervasyonları</CardTitle>
                   </CardHeader>
                   <CardContent>
                     {(() => {
@@ -797,7 +812,7 @@ const GroupSales = ({ user, tenant, onLogout }) => {
                         <div className="space-y-4">
                           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                             <div className="bg-indigo-50 border border-indigo-100 rounded p-3">
-                              <div className="text-xs text-indigo-700">Toplam Folio Tutarı</div>
+                              <div className="text-xs text-indigo-700">Oda rezervasyonları toplamı</div>
                               <div className="text-2xl font-bold text-indigo-900">{money(total, groupDetails.block.currency)}</div>
                             </div>
                             <div className="bg-blue-50 border border-blue-100 rounded p-3">
@@ -851,11 +866,6 @@ const GroupSales = ({ user, tenant, onLogout }) => {
                                 <div className="col-span-2 text-right text-indigo-700">{money(total, groupDetails.block.currency)}</div>
                               </div>
                             )}
-                          </div>
-
-                          <div className="text-xs text-gray-400">
-                            * Master folio: Gruba bağlı tüm rezervasyonların konsolide finansal özeti.
-                            Ödeme tahsilatı ana otelin folio modülünden takip edilir.
                           </div>
                         </div>
                       );
@@ -914,9 +924,7 @@ const GroupSales = ({ user, tenant, onLogout }) => {
               <div className="text-center">
                 <p className="text-sm text-gray-500">Ort. Pickup</p>
                 <p className="text-3xl font-bold text-amber-600">
-                  {groups.length > 0 
-                    ? Math.round(groups.reduce((sum, g) => sum + ((g.rooms_picked_up || 0) / g.total_rooms * 100), 0) / groups.length)
-                    : 0}%
+                  {displayPercent(averagePickup)}
                 </p>
               </div>
             </CardContent>

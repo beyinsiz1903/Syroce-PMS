@@ -407,19 +407,14 @@ describe('ReservationDetailModal operation URLs', () => {
         check_in: '2026-08-13',
         check_out: '2026-08-15',
         total_amount: 450,
-      },
-      { headers: { 'Idempotency-Key': expect.any(String) } },
-    ));
-    await waitFor(() => expect(axiosMock.put).toHaveBeenNthCalledWith(
-      2,
-      '/pms/reservations/booking-test/daily-rates',
-      {
-        rates: [
+        stay_rates: [
           { date: '2026-08-13', rate: 200 },
           { date: '2026-08-14', rate: 250 },
         ],
       },
+      { headers: { 'Idempotency-Key': expect.any(String) } },
     ));
+    expect(axiosMock.put).toHaveBeenCalledTimes(1);
   });
 
   it('gece sayısı değişince çıkış tarihini otomatik hesaplar ve elle seçilen tarihten geceyi günceller', async () => {
@@ -459,14 +454,11 @@ describe('ReservationDetailModal operation URLs', () => {
     await waitFor(() => expect(axiosMock.put).toHaveBeenNthCalledWith(
       1,
       '/pms/bookings/booking-test',
-      { check_in: '2026-08-13', check_out: '2026-08-15', total_amount: 0 },
+      { check_in: '2026-08-13', check_out: '2026-08-15', total_amount: 0,
+        stay_rates: [{ date: '2026-08-13', rate: 0 }, { date: '2026-08-14', rate: 0 }] },
       { headers: { 'Idempotency-Key': expect.any(String) } },
     ));
-    expect(axiosMock.put).toHaveBeenNthCalledWith(
-      2,
-      '/pms/reservations/booking-test/daily-rates',
-      { rates: [{ date: '2026-08-13', rate: 0 }, { date: '2026-08-14', rate: 0 }] },
-    );
+    expect(axiosMock.put).toHaveBeenCalledTimes(1);
     expect(get).not.toHaveBeenCalledWith(expect.stringContaining('/unified-rate-manager/grid'));
   });
 

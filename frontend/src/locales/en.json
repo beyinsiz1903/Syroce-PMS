@@ -2218,7 +2218,8 @@
     "cancellationsByChannel": "By Channel",
     "noShow": "No-Show",
     "cancellationTiming": "Cancellation Lead Time",
-    "loadError": "This report could not be loaded.",
+    "reportsUnavailable": "Could not load {{reports}}.",
+    "revparOccupancy": "RevPAR and occupancy",
     "retry": "Try again",
     "categories": {
       "room": "Room",

@@ -891,7 +891,7 @@ class OperationalValuationIn(BaseModel):
 
 class DepartmentTaxReviewIn(BaseModel):
     source_id: str = Field(min_length=1, max_length=80)
-    vat_rate: Decimal = Field(ge=0, le=100, max_digits=5, decimal_places=2)
+    vat_rate: Decimal | None = Field(default=None, ge=0, le=100, max_digits=5, decimal_places=2)
     reference: str = Field(min_length=10, max_length=240)
 
 

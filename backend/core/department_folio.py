@@ -44,6 +44,8 @@ async def post_source_charge(db, tenant_id, source, actor_id, *, session):
     folio = await select_booking_folio(db, tenant_id, bid, source.get("folio_id"), session=session)
     if not folio:
         raise HTTPException(409, "Hizmet için açık folyo seçilmelidir")
+    if kind == "spa_package" and (booking.get("status") not in {"checked_in", "in_house"} or folio.get("invoice_id")):
+        raise HTTPException(409, "Spa paket satışı için konaklayan misafir ve faturasız açık hesap seçin")
     code = str(source["currency"]).upper()
     if code != str(booking.get("currency") or "").upper() or code != str(folio.get("currency") or "").upper():
         raise HTTPException(409, "Hizmet, rezervasyon ve folyo para birimleri farklı")
@@ -126,6 +128,8 @@ async def post_source_charge(db, tenant_id, source, actor_id, *, session):
                 "net_amount": float(original - original_tax), "vat_amount": float(original_tax), "tax_amount": 0.0,
                 "basis": "department_source_tax", "currency": code,
             }
+    if kind == "spa_package" and source.get("package_tax"):
+        charge["package_tax"] = source["package_tax"]
     if kind in {"transfer", "parking"}:
         charge["line_no"] = 0
     if kind == "mice":

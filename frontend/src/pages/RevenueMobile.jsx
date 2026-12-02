@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQueries } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import axios from 'axios';
@@ -111,12 +111,14 @@ function OverviewReport({ adr, revpar, revenue, money }) {
           ]}
         />
       </ReportCard>
-      <ReportCard title={t('mobileRevenue.revenueBreakdown')}>
-        <ReportRows items={categories.map(([category, amount]) => [
-          t(`mobileRevenue.categories.${category}`, { defaultValue: category }),
-          money(amount),
-        ])} />
-      </ReportCard>
+      {revenue && (
+        <ReportCard title={t('mobileRevenue.revenueBreakdown')}>
+          <ReportRows items={categories.map(([category, amount]) => [
+            t(`mobileRevenue.categories.${category}`, { defaultValue: category }),
+            money(amount),
+          ])} />
+        </ReportCard>
+      )}
     </>
   );
 }
@@ -307,16 +309,29 @@ export default function RevenueMobile({ user }) {
   const view = views[activeView];
   const dates = reportDates(days);
   const params = view.historical ? dates : view.params;
-  const report = useQuery({
-    queryKey: ['mobile-revenue', user?.tenant_id, user?.id, activeView, dates.end_date, params],
-    queryFn: ({ signal }) => Promise.all(view.endpoints.map((endpoint) => (
-      axios.get(`/revenue-mobile/${endpoint}`, { params, signal }).then(({ data }) => data)
-    ))),
-    staleTime: 0,
-    retry: false,
+  const reports = useQueries({
+    queries: view.endpoints.map((endpoint) => ({
+      queryKey: ['mobile-revenue', user?.tenant_id, user?.id, endpoint, dates.end_date, params],
+      queryFn: async ({ signal }) => {
+        const response = await axios.get(`/revenue-mobile/${endpoint}`, { params, signal });
+        return response.data;
+      },
+      staleTime: 0,
+      retry: false,
+    })),
   });
-  const [data, revpar, revenue] = report.data ?? [];
-  const reportPeriod = view.historical ? data?.period : null;
+  const availableReports = reports.map((report) => report.isSuccess ? report.data : null);
+  const [data, revpar, revenue] = availableReports;
+  const reportPeriod = view.historical
+    ? availableReports.find((result) => result?.period)?.period
+    : null;
+  const hasData = reports.some((report) => report.isSuccess);
+  const loading = reports.some((report) => report.isPending);
+  const fetching = reports.some((report) => report.isFetching);
+  const labels = activeView === 'overview'
+    ? ['ADR', t('mobileRevenue.revparOccupancy'), t('reports.totalRevenue')]
+    : [t(view.label)];
+  const failedLabels = labels.filter((_, index) => reports[index].isError);
   const money = (amount) => amount == null ? '—' : format(amount, { compactDecimals: false });
 
   return (
@@ -330,8 +345,14 @@ export default function RevenueMobile({ user }) {
             <Button type="button" variant="outline" className="h-11" onClick={() => navigate(-1)}>
               <ArrowLeft aria-hidden="true" />{t('common.back')}
             </Button>
-            <Button type="button" variant="outline" className="h-11" disabled={report.isFetching} onClick={() => report.refetch()}>
-              <RefreshCw aria-hidden="true" className={cn(report.isFetching && 'animate-spin')} />
+            <Button
+              type="button"
+              variant="outline"
+              className="h-11"
+              disabled={fetching}
+              onClick={() => reports.forEach((report) => report.refetch())}
+            >
+              <RefreshCw aria-hidden="true" className={cn(fetching && 'animate-spin')} />
               {t('common.refresh')}
             </Button>
           </>}
@@ -341,7 +362,7 @@ export default function RevenueMobile({ user }) {
           <CardContent className="space-y-2 p-3 sm:p-4">
             <div className="flex flex-wrap items-baseline justify-between gap-1 text-sm">
               <span className="font-medium">{t(view.historical ? 'reports.dateRange' : 'mobileRevenue.historicalPeriod')}</span>
-              {report.isSuccess && reportPeriod?.start_date && reportPeriod?.end_date && (
+              {reportPeriod?.start_date && reportPeriod?.end_date && (
                 <span className="text-xs tabular-nums text-muted-foreground">
                   {reportPeriod.start_date} – {reportPeriod.end_date}
                 </span>
@@ -377,7 +398,7 @@ export default function RevenueMobile({ user }) {
             ))}
           </TabsList>
           <TabsContent key={activeView} value={activeView} className="mt-4 min-w-0 space-y-3">
-            {report.isPending && (
+            {loading && (
               <Card>
                 <CardContent role="status" className="flex items-center gap-2 p-4 text-sm text-muted-foreground">
                   <RefreshCw aria-hidden="true" className="size-4 shrink-0 animate-spin" />
@@ -385,20 +406,26 @@ export default function RevenueMobile({ user }) {
                 </CardContent>
               </Card>
             )}
-            {report.isError && (
+            {failedLabels.length > 0 && (
               <Card>
                 <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
                   <p role="alert" className="flex items-center gap-2 text-sm">
                     <AlertCircle aria-hidden="true" className="size-4 shrink-0 text-destructive" />
-                    {t('mobileRevenue.loadError')}
+                    {t('mobileRevenue.reportsUnavailable', { reports: failedLabels.join(', ') })}
                   </p>
-                  <Button type="button" variant="outline" className="h-11" disabled={report.isFetching} onClick={() => report.refetch()}>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-11"
+                    disabled={fetching}
+                    onClick={() => reports.filter((report) => report.isError).forEach((report) => report.refetch())}
+                  >
                     {t('mobileRevenue.retry')}
                   </Button>
                 </CardContent>
               </Card>
             )}
-            {report.isSuccess && <>
+            {hasData && <>
               {activeView === 'overview' && <OverviewReport adr={data} revpar={revpar} revenue={revenue} money={money} />}
               {activeView === 'segment' && <SegmentReport data={data} money={money} />}
               {activeView === 'channel' && <ChannelReport data={data} money={money} />}
