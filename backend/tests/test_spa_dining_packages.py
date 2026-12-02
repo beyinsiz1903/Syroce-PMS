@@ -42,7 +42,7 @@ class _MockCollection:
         self.name = name
         self.docs = {d["id"]: dict(d) for d in (initial_docs or [])}
 
-    async def find_one(self, flt, _proj=None):
+    async def find_one(self, flt, _proj=None, session=None):
         for d in self.docs.values():
             if d.get("tenant_id") == flt.get("tenant_id"):
                 match = True
@@ -65,7 +65,7 @@ class _MockCollection:
                     matching.append(dict(d))
         return _FakeCursor(matching)
 
-    async def insert_one(self, doc):
+    async def insert_one(self, doc, session=None):
         self.docs[doc["id"]] = dict(doc)
         return SimpleNamespace(inserted_id=doc["id"])
 
@@ -111,7 +111,11 @@ class _MockCollection:
 
 
 class _FakeDB:
+    client = None
     def __init__(self):
+        self.spa_locks = _MockCollection("spa_locks")
+        self.spa_therapists = _MockCollection("spa_therapists", [{"id": _THERAPIST_ID, "tenant_id": TENANT_ID}])
+        self.spa_rooms = _MockCollection("spa_rooms", [{"id": _ROOM_ID, "tenant_id": TENANT_ID}])
         self.spa_appointments = _MockCollection("spa_appointments")
         self.table_reservations = _MockCollection("table_reservations")
         self.table_layouts = _MockCollection("table_layouts", [{
@@ -137,6 +141,15 @@ def env(monkeypatch):
     async def _mock_tenant_currency(_tenant_id):
         return "EUR", "€"
     monkeypatch.setattr(spa_dining_router, "get_tenant_currency", _mock_tenant_currency)
+
+    async def transaction(*, callback, **kwargs):
+        return await callback(None)
+
+    async def post_charge(db, tenant, source, actor, *, session):
+        return {"charge": {"id": "charge", "folio_id": "actual-folio", "total": source["gross"]}}
+
+    monkeypatch.setattr(spa_dining_router, "with_resource_locks", transaction)
+    monkeypatch.setattr(spa_dining_router, "post_source_charge", post_charge)
 
     # Mock the SPA conflict checking from domains/spa/router.py
     async def _mock_check_spa_conflict(tenant_id, therapist_id, room_id, start, end, **kwargs):
@@ -182,7 +195,14 @@ def test_list_packages(env):
     assert data["currency"] == "EUR"
 
 
-def test_create_package_booking_happy_path(env):
+@pytest.mark.parametrize("role", ["admin", "front_desk"])
+def test_create_package_booking_happy_path(env, role):
+    from core.security import get_current_user
+
+    env.app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(
+        id="u1", username="operator", tenant_id=TENANT_ID, role=role, granted_permissions=None
+    )
+    assert env.client.get("/api/spa-dining/bookings").status_code == 200
     r = env.client.post(
         "/api/spa-dining/bookings",
         json={
@@ -225,6 +245,8 @@ def test_create_package_booking_happy_path(env):
     assert posting["amount"] == 3200.0
     assert posting["reservation_id"] == _RESERVATION_ID
     assert posting["currency"] == "EUR"
+    assert posting["folio_id"] == "actual-folio"
+    assert spa_appt["package_folio_charge_id"] == posting["folio_charge_id"]
 
     cross_booking = list(env.db.spa_dining_package_bookings.docs.values())[0]
     assert cross_booking["currency"] == "EUR"

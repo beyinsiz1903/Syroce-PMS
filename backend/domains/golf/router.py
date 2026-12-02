@@ -27,6 +27,7 @@ from core.booking_atomicity import (
     standalone_fallback_allowed,
     with_resource_locks,
 )
+from core.department_folio import post_source_charge
 from core.security import get_current_user
 from core.spa_mice_authz import require_catalog, require_finance, require_spa_ops
 from core.tenant_db import get_system_db
@@ -595,17 +596,7 @@ async def delete_booking(
 
 
 async def _post_to_folio(tenant_id: str, bk: dict) -> None:
-    """Write a folio posting (idempotent) and emit Xchange POSTING_CHARGE.
-
-    Dedup: a unique partial index on ``(tenant_id, dedup_key)`` makes the
-    posting insert idempotent per booking — a concurrent/retry "completed"
-    transition hits ``DuplicateKeyError`` → no double charge and no
-    duplicate Xchange event. Fail-closed: if the dedup index cannot be
-    ensured, the insert is aborted so completion fails rather than risk a
-    non-idempotent charge.
-    """
-    from pymongo.errors import DuplicateKeyError
-
+    """Post the room charge and its integration reference in one transaction."""
     from shared_kernel.pos_idem import ensure_compound_unique
 
     db = get_system_db()
@@ -630,11 +621,24 @@ async def _post_to_folio(tenant_id: str, bk: dict) -> None:
         "reference": bk.get("id"),
         "dedup_key": f"golf_module:{bk.get('id')}",
     }
-    try:
-        await db.folio_postings.insert_one(posting)
-    except DuplicateKeyError:
-        # Already posted for this booking → idempotent no-op; do not
-        # re-publish the Xchange event.
+    async def post(session):
+        previous = await db.folio_postings.find_one(
+            {"tenant_id": tenant_id, "dedup_key": posting["dedup_key"]}, session=session)
+        if previous:
+            return None
+        result = await post_source_charge(db, tenant_id, {
+            "kind": "golf", "id": bk["id"], "booking_id": bk["reservation_id"],
+            "gross": posting["amount"], "currency": posting["currency"],
+            "description": posting["description"],
+        }, bk.get("created_by") or "golf", session=session)
+        charge = result["charge"]
+        row = {**posting, "folio_id": charge["folio_id"], "folio_charge_id": charge["id"], "amount": charge["total"]}
+        await db.folio_postings.insert_one(row, session=session)
+        return row
+
+    posting = await with_resource_locks(client=db.client, db=db, tenant_id=tenant_id,
+        locks_collection="folio_locks", resources=[("booking", bk["reservation_id"])], callback=post)
+    if posting is None:
         return
     try:
         from integrations.xchange.bus import bus
