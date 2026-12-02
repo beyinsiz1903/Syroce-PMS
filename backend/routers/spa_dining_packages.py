@@ -14,12 +14,18 @@ from pydantic import BaseModel, Field
 
 from core.booking_atomicity import with_resource_locks
 from core.department_folio import post_source_charge
+from core.guest_name_utils import canonical_guest_name
+from core.mice_integrity import local_instant
+from core.scheduled_guest_services import timezone_for
 from core.security import get_current_user
 from core.tenant_currency import get_tenant_currency
 from core.tenant_db import get_system_db
+from domains.pms.pos_fnb.reservation_store import ensure_calendar, reserve_table
+from domains.pms.pos_fnb_router.kitchen_locations import booking_room_numbers
 from domains.spa.router import _check_conflict as _check_spa_conflict
 from models.schemas import User
 from modules.pms_core.role_permission_service import require_module_role, require_op
+from security.encrypted_lookup import decrypt_booking_doc, decrypt_guest_doc
 
 router = APIRouter(prefix="/api/spa-dining", tags=["SPA & Dining Scheduler"])
 
@@ -60,24 +66,6 @@ class PackageBookingRequest(BaseModel):
     guest_phone: str | None = Field(None, max_length=50)
     reservation_id: str | None = Field(None, max_length=100)  # hotel booking reference
     charge_to_room: bool = False
-
-
-async def _check_dining_conflict(tenant_id: str, outlet_id: str, table_number: str, start: datetime, end: datetime, session=None) -> str | None:
-    db = get_system_db()
-    table = await db.table_layouts.find_one({"table_number": table_number, "outlet_id": outlet_id, "tenant_id": tenant_id}, session=session)
-    if not table:
-        return "Masa bulunamadı"
-
-    async for res in db.table_reservations.find({"tenant_id": tenant_id, "outlet_id": outlet_id, "table_number": table_number, "status": "confirmed"}, session=session):
-        try:
-            res_time = datetime.fromisoformat(res["reservation_time"].replace("Z", "+00:00"))
-            res_end = res_time + timedelta(hours=2)  # Assume 2 hours dining reservation hold
-            if res_time < end and res_end > start:
-                return f"Masa çakışması: {res.get('guest_name')} (Saat: {res.get('reservation_time')})"
-        except Exception:
-            if res["reservation_time"] == start.isoformat():
-                return "Masa çakışması (birebir eşleşme)"
-    return None
 
 
 async def _post_package_to_folio(db, tenant_id, booking, actor_id, session):
@@ -147,19 +135,42 @@ async def list_packages(current_user: User = Depends(get_current_user), _feat=De
 async def package_resources(current_user: User = Depends(get_current_user),
                             _perm=Depends(require_module_role("frontdesk")),
                             _feat=Depends(require_feature("spa", "cross_department_packages"))):
-    from core.scheduled_guest_services import timezone_for
-
     db = get_system_db()
     tid = current_user.tenant_id
     active = {"tenant_id": tid, "active": {"$ne": False}}
     projection = {"_id": 0, "id": 1, "name": 1}
+    outlets = await db.pos_outlets.find(
+        {"tenant_id": tid, "status": {"$nin": ["deleted", "inactive"]}, "is_active": {"$ne": False}},
+        {"_id": 0, "id": 1, "outlet_name": 1, "name": 1},
+    ).to_list(None)
+    names = {row["id"]: row.get("outlet_name") or row.get("name") for row in outlets}
+    tables = await db.table_layouts.find(
+        {"tenant_id": tid, "outlet_id": {"$in": list(names)}},
+        {"_id": 0, "id": 1, "outlet_id": 1, "table_number": 1, "outlet_name": 1},
+    ).sort("table_number", 1).to_list(None)
+    for table in tables:
+        table["outlet_name"] = names[table["outlet_id"]] or table.get("outlet_name")
+    stays = await db.bookings.find(
+        {"tenant_id": tid, "status": {"$in": ["checked_in", "in_house"]}},
+        {"_id": 0, "id": 1, "room_id": 1, "room_number": 1, "guest_name": 1, "guest_id": 1, "booking_number": 1},
+    ).to_list(None)
+    room_numbers = await booking_room_numbers(db, tid, stays)
+    guest_ids = {stay["guest_id"] for stay in stays if stay.get("guest_id")}
+    profiles = await db.guests.find({"tenant_id": tid, "id": {"$in": list(guest_ids)}},
+        {"_id": 0, "id": 1, "name": 1, "full_name": 1, "first_name": 1, "last_name": 1}).to_list(len(guest_ids)) if guest_ids else []
+    guests = {row["id"]: canonical_guest_name(decrypt_guest_doc(row)) for row in profiles}
+    stay_options = []
+    for entry in stays:
+        stay = decrypt_booking_doc(entry)
+        stay_options.append({"id": stay["id"], "booking_number": stay.get("booking_number"),
+            "guest_name": guests.get(stay.get("guest_id")) or stay.get("guest_name"),
+            "room_number": room_numbers.get(stay["id"]) or stay.get("room_number")})
     return {
         "timezone": str(await timezone_for(db, tid)),
         "therapists": await db.spa_therapists.find(active, projection).sort("name", 1).to_list(None),
         "rooms": await db.spa_rooms.find(active, projection).sort("name", 1).to_list(None),
-        "tables": await db.table_layouts.find({"tenant_id": tid}, {"_id": 0, "outlet_id": 1, "table_number": 1}).sort("table_number", 1).to_list(None),
-        "stays": await db.bookings.find({"tenant_id": tid, "status": {"$in": ["checked_in", "in_house"]}},
-            {"_id": 0, "id": 1, "room_number": 1, "booking_number": 1}).sort("room_number", 1).to_list(None),
+        "tables": tables,
+        "stays": sorted(stay_options, key=lambda stay: str(stay.get("room_number") or "")),
     }
 
 
@@ -203,8 +214,9 @@ async def create_package_booking(
         raise HTTPException(status_code=404, detail="Paket bulunamadı")
 
     # 2. Parse times
+    zone = await timezone_for(db, tenant_id)
     try:
-        spa_start = datetime.fromisoformat(payload.starts_at.replace("Z", "+00:00"))
+        spa_start = local_instant(payload.starts_at, str(zone)).astimezone(UTC)
     except ValueError:
         raise HTTPException(status_code=400, detail="Geçersiz başlangıç zamanı formatı (ISO 8601 gerekli)")
 
@@ -244,7 +256,13 @@ async def create_package_booking(
         "outlet_id": payload.dining_outlet_id,
         "table_number": payload.dining_table_number,
         "guest_name": payload.guest_name,
-        "party_size": 2,
+        "pax": 2,
+        "source": "spa_package",
+        "package_booking_id": booking_id,
+        "starts_at": dining_start.isoformat(),
+        "duration_minutes": pkg["dining_duration_minutes"],
+        "res_date": dining_start.astimezone(zone).date().isoformat(),
+        "res_time": dining_start.astimezone(zone).strftime("%H:%M"),
         "reservation_time": dining_start.isoformat(),
         "status": "confirmed",
         "created_by": current_user.id,
@@ -273,7 +291,7 @@ async def create_package_booking(
     if payload.charge_to_room and not payload.reservation_id:
         raise HTTPException(400, "Odaya paket satışı için rezervasyon seçilmelidir")
 
-    await db.spa_locks.create_index([("tenant_id", 1), ("kind", 1), ("resource_id", 1)], unique=True, name="uniq_spa_lock")
+    await ensure_calendar(db)
 
     async def reserve(session):
         for collection, resource_id in ((db.spa_therapists, payload.spa_therapist_id), (db.spa_rooms, payload.spa_room_id)):
@@ -285,23 +303,23 @@ async def create_package_booking(
         if spa_err:
             raise HTTPException(status_code=409, detail=f"SPA Kaynak Çakışması: {spa_err}")
 
-        # b) Dining table conflict
-        dining_err = await _check_dining_conflict(tenant_id=tenant_id, outlet_id=payload.dining_outlet_id, table_number=payload.dining_table_number, start=dining_start, end=dining_end, session=session)
-        if dining_err:
-            raise HTTPException(status_code=409, detail=f"Restoran Masa Çakışması: {dining_err}")
+        table = await db.table_layouts.find_one(
+            {"tenant_id": tenant_id, "outlet_id": payload.dining_outlet_id, "table_number": payload.dining_table_number},
+            {"id": 1}, session=session,
+        )
+        outlet = await db.pos_outlets.find_one({"tenant_id": tenant_id, "id": payload.dining_outlet_id},
+                                              {"status": 1, "is_active": 1}, session=session)
+        if not table or not table.get("id") or not outlet or outlet.get("status") in {"deleted", "inactive"} or outlet.get("is_active") is False:
+            raise HTTPException(409, "Seçilen restoran veya masa kullanılamıyor")
+        dining_res["table_id"] = table["id"]
+        await reserve_table(db, tenant_id, dining_res, zone, session)
 
         posting = None
         if payload.charge_to_room:
             posting = await _post_package_to_folio(db, tenant_id, cross_booking, current_user.id, session)
             spa_appt["package_folio_charge_id"] = posting["folio_charge_id"]
         await db.spa_appointments.insert_one(dict(spa_appt), session=session)
-        await db.table_reservations.insert_one(dict(dining_res), session=session)
         await db.spa_dining_package_bookings.insert_one(dict(cross_booking), session=session)
-        # Set table layout status to reserved
-        await db.table_layouts.update_one(
-            {"table_number": payload.dining_table_number, "outlet_id": payload.dining_outlet_id, "tenant_id": tenant_id}, {"$set": {"status": "reserved", "reserved_for": payload.guest_name}}, session=session
-        )
-
         return posting
 
     posting = await with_resource_locks(client=db.client, db=db, tenant_id=tenant_id, locks_collection="spa_locks",

@@ -28,6 +28,7 @@ export default function GolfPartyPanel({ courses, players, timezone }) {
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [revision, setRevision] = useState(0);
+  const dayField = useRef(null);
   const request = useRef(null);
   const busy = useRef(false);
   const course = courses.find(row => row.id === courseId);
@@ -35,8 +36,11 @@ export default function GolfPartyPanel({ courses, players, timezone }) {
 
   useEffect(() => {
     if (!courseId && courses.length) setCourseId(courses[0].id);
-    if (!day && timezone) setDay(spaDateTimeInput(new Date(), timezone).slice(0, 10));
-  }, [courseId, courses, day, timezone]);
+  }, [courseId, courses]);
+
+  useEffect(() => {
+    if (timezone) setDay(spaDateTimeInput(new Date(), timezone).slice(0, 10));
+  }, [timezone]);
 
   useEffect(() => {
     if (!courseId || !day) return;
@@ -55,6 +59,17 @@ export default function GolfPartyPanel({ courses, players, timezone }) {
     return () => { active = false; };
   }, [courseId, day, revision]);
 
+  function selectDay(value) {
+    if (value !== day) {
+      setTee('');
+      setDay(value);
+    }
+  }
+
+  function readDay(event) {
+    selectDay(event.currentTarget.value);
+  }
+
   function updatePlayer(index, values) {
     setGroup(current => current.map((item, n) => n === index ? { ...item, ...values } : item));
   }
@@ -62,6 +77,13 @@ export default function GolfPartyPanel({ courses, players, timezone }) {
   async function reserve(event) {
     event.preventDefault();
     if (busy.current || !course) return;
+    const displayedDay = dayField.current.value;
+    if (!displayedDay || displayedDay !== day || spaDateTimeInput(tee, timezone).slice(0, 10) !== displayedDay) {
+      setTee('');
+      selectDay(displayedDay);
+      toast.error('Seçilen günün çizelgesinden tee saatini yeniden seçin.');
+      return;
+    }
     const payers = group.map(row => ({
       ...row, cart_count: Number(row.cart_count),
       reservation_id: data.accounts.find(account => account.folio_id === row.folio_id)?.reservation_id,
@@ -107,8 +129,8 @@ export default function GolfPartyPanel({ courses, players, timezone }) {
       <div className="grid gap-3 md:grid-cols-3">
         <label>Saha<select className={selectStyle} value={courseId} onChange={e => { setTee(''); setCourseId(e.target.value); }}>
           {courses.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}</select></label>
-        <label>Golf günü<Input type="date" value={day} onChange={e => { setTee(''); setDay(e.target.value); }} /></label>
-        <Button type="button" variant="outline" className="self-end" onClick={refresh}>Çizelgeyi yenile</Button>
+        <label>Golf günü<Input ref={dayField} type="date" value={day} onInput={readDay} onChange={readDay} onBlur={readDay} /></label>
+        <Button type="button" variant="outline" className="self-end" onClick={() => { selectDay(dayField.current.value); refresh(); }}>Çizelgeyi yenile</Button>
       </div>
       {loadError && <p role="alert">{loadError}</p>}
       <form onSubmit={reserve} className="space-y-3">

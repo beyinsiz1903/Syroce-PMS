@@ -53,7 +53,8 @@ const SpaDiningPackages = ({ user, tenant, onLogout, embedded = false }) => {
       setFormData(prev => ({ ...prev, starts_at: prev.starts_at || spaDateTimeInput(new Date(), resourceRes.data.timezone) }));
       setBookings(bkRes.data.bookings || []);
       if (pkgRes.data.packages?.length > 0) {
-        setFormData(prev => ({ ...prev, package_id: pkgRes.data.packages[0].id }));
+        setFormData(prev => ({ ...prev, package_id: pkgRes.data.packages.some(pkg => pkg.id === prev.package_id)
+          ? prev.package_id : pkgRes.data.packages[0].id }));
       }
     } catch (err) {
       console.error(err);
@@ -170,14 +171,18 @@ const SpaDiningPackages = ({ user, tenant, onLogout, embedded = false }) => {
                       <option value="">Seçin</option>
                       {resources.tables.map(table => {
                         const value = JSON.stringify([table.outlet_id, String(table.table_number)]);
-                        return <option key={value} value={value}>{table.outlet_id} · Masa {table.table_number}</option>;
+                        return <option key={value} value={value} disabled={!table.outlet_name}>
+                          {table.outlet_name || 'İsimsiz satış noktası'} · Masa {table.table_number}
+                        </option>;
                       })}
                     </select>
                   </label>
                   <label className="block">Konaklama
                     <select className="block w-full" name="reservation_id" required={formData.charge_to_room} value={formData.reservation_id} onChange={handleInputChange}>
                       <option value="">Seçin</option>
-                      {resources.stays.map(stay => <option key={stay.id} value={stay.id}>{stay.room_number || 'Oda'} · {stay.booking_number || stay.id}</option>)}
+                      {resources.stays.map(stay => <option key={stay.id} value={stay.id} disabled={!stay.guest_name && !stay.room_number && !stay.booking_number}>
+                        {[stay.room_number && `Oda ${stay.room_number}`, stay.guest_name, stay.booking_number].filter(Boolean).join(' · ') || 'Konaklama bilgileri eksik'}
+                      </option>)}
                     </select>
                   </label>
 

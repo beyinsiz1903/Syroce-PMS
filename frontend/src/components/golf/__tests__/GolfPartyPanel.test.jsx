@@ -19,6 +19,9 @@ it('books four individual accounts at the displayed property hour and quoted tot
   axios.post.mockResolvedValue({ data: { id: 'one-tee' } });
   render(<MemoryRouter><GolfPartyPanel courses={[{ id: 'c', name: 'Course', green_fee: 100, cart_fee: 30, currency: 'TRY' }]}
     players={players} timezone="Europe/Istanbul" /></MemoryRouter>);
+  const dateInput = screen.getByLabelText('Golf günü');
+  fireEvent.input(dateInput, { target: { value: '2026-12-03' } });
+  await waitFor(() => expect(axios.get).toHaveBeenCalledWith('/golf/tee-sheet', { params: { course_id: 'c', date: '2026-12-03' } }));
   await screen.findByRole('option', { name: '07:10 · 4 yer' });
   fireEvent.change(screen.getByLabelText(/Tesis saatinde tee saati/), { target: { value: tee } });
   for (let i = 0; i < 4; i++) {
@@ -26,7 +29,17 @@ it('books four individual accounts at the displayed property hour and quoted tot
     fireEvent.change(screen.getByLabelText(new RegExp(`Oyuncu ${i + 1} folyosu`)), { target: { value: accounts[i].folio_id } });
   }
   fireEvent.change(screen.getByLabelText('Oyuncu 1 araba adedi'), { target: { value: '1' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Grup tee saatini kaydet' }));
+  const save = screen.getByRole('button', { name: 'Grup tee saatini kaydet' });
+  // A native date picker can still contain an uncommitted edit when the form submits.
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(dateInput, '2026-12-04');
+  fireEvent.submit(save.closest('form'));
+  expect(axios.post).not.toHaveBeenCalled();
+  await waitFor(() => expect(axios.get).toHaveBeenCalledWith('/golf/tee-sheet', { params: { course_id: 'c', date: '2026-12-04' } }));
+  fireEvent.input(dateInput, { target: { value: '2026-12-03' } });
+  await waitFor(() => expect(dateInput).toHaveAttribute('value', '2026-12-03'));
+  await waitFor(() => expect(screen.getByLabelText(/Tesis saatinde tee saati/)).toBeEnabled());
+  fireEvent.change(screen.getByLabelText(/Tesis saatinde tee saati/), { target: { value: tee } });
+  fireEvent.click(save);
   await waitFor(() => expect(axios.post).toHaveBeenCalledWith('/golf/bookings', expect.objectContaining({
     tee_time: tee, expected_price: 430, party_size: 4, cart_count: 1, request_id: expect.any(String),
     payer_accounts: accounts.map((a, i) => ({ reservation_id: a.reservation_id, folio_id: a.folio_id, player_id: players[i].id, cart_count: i === 0 ? 1 : 0 })),
