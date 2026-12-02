@@ -889,3 +889,42 @@ async def test_fnb_cost_uses_pos_business_day_batch_yield_and_scoped_stock(ledge
         await fnb.post_fnb_cost_to_gl(DAY, DAY, "restaurant", finance)
     assert error.value.status_code == 409
     assert await ledger_db.gl_journal_entries.count_documents(scope) == 0
+
+
+async def test_kitchen_issue_uses_sale_day_outlet_and_historical_issue_cost(ledger_db, monkeypatch):
+    from domains.pms import fnb_cost_router as fnb
+    from routers.finance import accounting
+
+    monkeypatch.setattr(fnb, "db", ledger_db)
+    monkeypatch.setattr(accounting, "db", ledger_db)
+    scope = {"tenant_id": "hotel"}
+    user = SimpleNamespace(**scope, id="fin", role="finance", name="Finance")
+    await ledger_db.inventory_items.insert_one({**scope, "id": "water", "name": "Water", "unit_cost": 20, "quantity": 52})
+    await ledger_db.fnb_recipes.insert_one({**scope, "menu_item_id": "snack", "yield_portions": 4,
+        "ingredients": [{"inventory_item_id": "water", "quantity": 4}]})
+    order = {**scope, "outlet_id": "terrace", "business_date": DAY, "payment_status": "paid",
+             "order_items": [{"item_id": "snack", "quantity": 1, "category": "food"}]}
+    await ledger_db.pos_orders.insert_many([{**order, "id": "sale"}, {**order, "id": "other", "outlet_id": "bar"}])
+    await accounting.create_stock_movement("water", "out", 1, 20, reference="sale", current_user=user, _perm=None)
+    assert (await ledger_db.inventory_items.find_one(scope))["quantity"] == 51
+    await ledger_db.stock_movements.insert_many([
+        {**scope, "item_id": "water", "movement_type": "out", "quantity": 4, "unit_cost": 20, "reference": "other"},
+        {**scope, "item_id": "water", "movement_type": "out", "quantity": 9, "unit_cost": 20, "reference": "housekeeping"},
+        {"tenant_id": "different-hotel", "item_id": "water", "movement_type": "out", "quantity": 8, "unit_cost": 20, "reference": "sale"},
+    ])
+    await ledger_db.inventory_items.update_one(scope, {"$set": {"unit_cost": 25}})
+    report = await fnb.yield_variance(DAY, DAY, "terrace", user)
+    assert report["totals"]["theoretical_cost"] == 25 and report["totals"]["actual_cost"] == 20
+    assert report["rows"][0]["actual_qty"] == 1
+    await ledger_db.gl_accounts.insert_many([{**scope, "code": "740", "type": "expense", "active": True},
+                                             {**scope, "code": "150", "type": "asset", "active": True}])
+    with pytest.raises(HTTPException) as stale:
+        await fnb.post_fnb_cost_to_gl(DAY, DAY, "terrace", user, expected_cost=25)
+    assert stale.value.status_code == 409
+    journal = await fnb.post_fnb_cost_to_gl(DAY, DAY, "terrace", user, expected_cost=20)
+    assert journal == await fnb.post_fnb_cost_to_gl(DAY, DAY, "terrace", user)
+    with pytest.raises(HTTPException) as overlap:
+        await fnb.post_fnb_cost_to_gl(DAY, DAY, None, user)
+    assert overlap.value.status_code == 409
+    entry = await ledger_db.gl_journal_entries.find_one({**scope, "id": journal["journal_entry_id"]})
+    assert entry["total_credit"] == entry["total_debit"] == 20 and verify_journal_entry_hash(entry)

@@ -78,6 +78,12 @@ async def test_mice_gl_uses_tenant_event_total_and_idempotency(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_fnb_gl_uses_computed_cost_and_period_idempotency(monkeypatch):
+    async def transaction(database, client, tenant, resource, callback):
+        return await callback(database)
+
+    monkeypatch.setattr(fnb, "run_atomic", transaction)
+    monkeypatch.setattr(fnb, "_guard_posted_period", AsyncMock())
+    monkeypatch.setattr(fnb, "ensure_gl_idem_index", AsyncMock())
     variance = AsyncMock(
         return_value={"rows": [{"actual_qty": 1, "cost_known": True}],
                       "totals": {"actual_cost": 42.25, "theoretical_cost": 40, "unmatched_order_lines": 0}}
