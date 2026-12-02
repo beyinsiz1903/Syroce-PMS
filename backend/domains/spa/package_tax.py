@@ -1,33 +1,16 @@
 """VAT-inclusive spa and dining allocations, in the native package currency."""
 from datetime import date
-from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from decimal import Decimal
 
 from fastapi import HTTPException
 
+from core.integrations.inclusive_vat import bounded_decimal, inclusive_line
 from core.integrations.operational_gl_valuation import digest
 
 
-def _decimal(value, maximum):
-    try:
-        number = Decimal(str(value))
-        if not number.is_finite() or not 0 <= number <= maximum or number != number.quantize(Decimal(".01")):
-            raise ValueError
-        return number
-    except (ValueError, TypeError, InvalidOperation):
-        raise HTTPException(422, "Tutar veya KDV oranı geçersiz. En fazla iki ondalık hane kullanın.") from None
-
-
-def inclusive_line(kind, gross, rate):
-    gross = _decimal(gross, 10**9)
-    rate = _decimal(rate, 100)
-    net = (gross / (1 + rate / 100)).quantize(Decimal(".01"), rounding=ROUND_HALF_UP)
-    return {"department": kind, "gross": float(gross), "net": float(net),
-            "vat": float(gross - net), "vat_rate": str(rate)}
-
-
 def package_breakdown(total, spa_gross, spa_rate, dining_rate):
-    total = _decimal(total, 10**9)
-    spa_gross = _decimal(spa_gross, 10**9)
+    total = bounded_decimal(total, 10**9)
+    spa_gross = bounded_decimal(spa_gross, 10**9)
     if not 0 < spa_gross < total:
         raise HTTPException(422, "Spa ve restoran brüt bedelleri pozitif olmalı ve paket tutarını karşılamalı")
     lines = [inclusive_line("spa", spa_gross, spa_rate), inclusive_line("dining", total - spa_gross, dining_rate)]

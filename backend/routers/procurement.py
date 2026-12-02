@@ -34,7 +34,6 @@ from modules.pms_core.role_permission_service import (  # v76 Bug DL
     RolePermissionService,
     require_op,
 )
-from shared_kernel.gl_posting import GLPostingError, post_journal_entry
 
 router = APIRouter(prefix="/api/procurement", tags=["procurement"])
 
@@ -596,6 +595,9 @@ async def get_po(po_id: str, current_user: User = Depends(get_current_user)):
         raise HTTPException(404, "PO bulunamadı")
     grns = await db.proc_goods_receipts.find({"tenant_id": current_user.tenant_id, "po_id": po_id}, {"_id": 0}).sort("received_at", -1).to_list(100)
     doc["grns"] = grns
+    doc["matched_invoice"] = await db.ap_invoices.find_one(
+        {"tenant_id": current_user.tenant_id, "active_matched_po": po_id, "status": {"$ne": "void"}},
+        {"_id": 0, "invoice_no": 1, "gl_journal_entry_id": 1, "total_amount": 1, "currency": 1})
     return doc
 
 
@@ -1002,7 +1004,7 @@ async def post_invoice_to_gl(
     current_user: User = Depends(get_current_user),
     _perm=Depends(require_op("view_finance_reports")),
 ):
-    """Post a received PO using server-owned totals; duplicate clicks are idempotent."""
+    """Retrieve the legacy journal or post the matched supplier invoice once through AP."""
     require_procurement(current_user)
     db = get_system_db()
     tenant_id = current_user.tenant_id
@@ -1014,28 +1016,18 @@ async def post_invoice_to_gl(
         raise HTTPException(status_code=404, detail="Satınalma siparişi bulunamadı")
     if po.get("status") != "received":
         raise HTTPException(status_code=409, detail="Yalnız tamamen teslim alınan sipariş muhasebeleştirilebilir")
-    amount = round(float(po.get("grand_total", 0) or 0), 2)
-    if amount <= 0:
-        raise HTTPException(status_code=400, detail="Muhasebeleştirilecek sipariş tutarı bulunamadı")
-    try:
-        entry = await post_journal_entry(
-            db,
-            tenant_id,
-            date=(po.get("last_received_at") or datetime.now(UTC).isoformat())[:10],
-            memo=f"Satınalma siparişi muhasebeleştirme ({po.get('po_no') or po['id']})",
-            lines=[
-                {"account_code": "153", "debit": amount, "memo": "Ticari mal girişi"},
-                {"account_code": "320", "credit": amount, "memo": "Tedarikçi borcu"},
-            ],
-            source="procurement",
-            source_ref=po["id"],
-            actor=str(getattr(current_user, "id", None) or "system"),
-            idempotency_key=f"procurement-po:{po['id']}",
-        )
-    except GLPostingError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    await db.proc_purchase_orders.update_one(
-        {"id": po["id"], "tenant_id": tenant_id},
-        {"$set": {"gl_journal_entry_id": entry["id"], "gl_posted_at": datetime.now(UTC).isoformat()}},
-    )
-    return {"status": "success", "journal_entry_id": entry["id"]}
+    if po.get("gl_journal_entry_id"):
+        return {"status": "success", "journal_entry_id": po["gl_journal_entry_id"]}
+    legacy = await db.gl_journal_entries.find_one({"tenant_id": tenant_id, "source": "procurement",
+        "source_ref": po["id"], "status": "posted"}, {"id": 1})
+    if legacy:
+        return {"status": "success", "journal_entry_id": legacy["id"]}
+    invoice = await db.ap_invoices.find_one({"tenant_id": tenant_id, "active_matched_po": po["id"],
+        "status": {"$ne": "void"}}, {"_id": 0})
+    if not invoice:
+        raise HTTPException(409, "Tedarikçi faturasını sipariş ve mal kabulüyle eşleştirin")
+    from domains.accounting.ap_router import retry_invoice_gl
+    result = await retry_invoice_gl(invoice["id"], current_user)
+    if not result.get("entry"):
+        raise HTTPException(409, result["invoice"].get("gl_error") or "Tedarikçi faturası muhasebe hesap eşlemesi gerekli")
+    return {"status": "success", "journal_entry_id": result["entry"]["id"]}

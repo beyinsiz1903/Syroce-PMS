@@ -28,6 +28,7 @@ const OUTLET_TYPES = [
   { value: 'restaurant', label: 'Restoran',     icon: UtensilsCrossed, color: 'amber'  },
   { value: 'bar',        label: 'Bar',           icon: GlassWater,      color: 'indigo' },
   { value: 'cafe',       label: 'Kafe',          icon: CafeIcon,        color: 'yellow' },
+  { value: 'pro_shop',   label: 'Golf Pro-shop', icon: Store, color: 'emerald' },
   { value: 'spa',        label: 'SPA',           icon: Sparkles,        color: 'emerald'},
   { value: 'room_service',label:'Oda Servisi',   icon: Bed,             color: 'blue'   },
   { value: 'banquet',    label: 'Banket',        icon: ChefHat,         color: 'pink'   },

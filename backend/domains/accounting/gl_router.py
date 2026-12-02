@@ -2239,6 +2239,14 @@ async def operational_reconciliation(
         account = _settlement_account(mapping, payment.get("method") or payment.get("payment_method"))
         payment_by_account[account] = payment_by_account.get(account, 0) + _reconciliation_minor(effective_collection(payment))
     payment_total_minor = sum(payment_by_account.values())
+    for run in night_audits:
+        if run.get("status") in {"completed", "completed_with_exceptions"} and run.get("gl_bridge_status") not in {"posted", "no_activity"}:
+            blockers.append({
+                "code": "night_audit_unposted",
+                "message": "Kapanmış iş gününün muhasebe aktarımı tamamlanmadı.",
+                "run_id": run.get("id"),
+                "gl_bridge_status": run.get("gl_bridge_status"),
+            })
     posted_night_runs = [run for run in night_audits if run.get("gl_bridge_status") == "posted"]
     linked_night_entries: list[dict] = []
     for run in posted_night_runs:

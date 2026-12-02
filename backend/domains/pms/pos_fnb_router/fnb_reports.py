@@ -111,6 +111,7 @@ from enum import Enum
 
 
 class POSCategory(str, Enum):
+    RETAIL = "retail"
     FOOD = "food"
     BEVERAGE = "beverage"
     ALCOHOL = "alcohol"

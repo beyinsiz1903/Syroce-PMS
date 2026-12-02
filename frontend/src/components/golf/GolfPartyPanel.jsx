@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import GolfTaxSettings from './GolfTaxSettings';
 import { formatCurrency } from '@/lib/currency';
 import { spaDateTimeInput } from '@/lib/spaTime';
 
@@ -132,6 +133,7 @@ export default function GolfPartyPanel({ courses, players, timezone }) {
         <label>Golf günü<Input ref={dayField} type="date" value={day} onInput={readDay} onChange={readDay} onBlur={readDay} /></label>
         <Button type="button" variant="outline" className="self-end" onClick={() => { selectDay(dayField.current.value); refresh(); }}>Çizelgeyi yenile</Button>
       </div>
+      {course && <GolfTaxSettings key={course.id} course={course} />}
       {loadError && <p role="alert">{loadError}</p>}
       <form onSubmit={reserve} className="space-y-3">
         <fieldset disabled={saving || loading || Boolean(loadError)} className="space-y-3">

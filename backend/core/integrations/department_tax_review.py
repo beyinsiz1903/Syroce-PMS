@@ -13,13 +13,14 @@ from fastapi import HTTPException
 from core.audit_chain import append_audit_log, compute_record_hash
 from core.booking_atomicity import with_resource_locks
 from core.integrations.operational_gl_valuation import digest, minor
+from domains.golf.tax import historical_breakdown
 from domains.spa.package_tax import active_tariff, package_breakdown
 from modules.pms_core.reporting_financials import report_payment_period_match
 
 
 def tax_plan(source, rate, reference, *, package_tax=None):
     field = {'parking': 'source_transport_booking_id', 'transfer': 'source_transport_booking_id', 'concierge': 'source_concierge_request_id',
-             'spa_package': 'source_spa_package_id'}.get(source.get('charge_category'))
+             'spa_package': 'source_spa_package_id', 'golf': 'source_golf_booking_id'}.get(source.get('charge_category'))
     if not field or not source.get(field):
         raise HTTPException(409, 'Yalnız desteklenen hizmetin kaynak bağlantısı olan masrafı incelenebilir')
     if source.get('tax_amount') is not None or source.get('vat_amount') is not None or source.get('tax_breakdown'):
@@ -29,9 +30,11 @@ def tax_plan(source, rate, reference, *, package_tax=None):
         raise HTTPException(409, 'Kaynak tutarı veya durumu değişti')
     if len(reference.strip()) < 10:
         raise HTTPException(422, 'Vergi kararının dayanağını en az 10 karakterle belirtin')
-    if source.get('charge_category') == 'spa_package':
+    if source.get('charge_category') in {'spa_package', 'golf'}:
         if rate is not None or not package_tax:
-            raise HTTPException(422, 'Spa ve restoran için satış gününün onaylı paket tarifesi gerekir')
+            if source['charge_category'] == 'spa_package':
+                raise HTTPException(422, 'Spa ve restoran için satış gününün onaylı paket tarifesi gerekir')
+            raise HTTPException(422, 'Saha ve araç için satış gününün onaylı golf tarifesi gerekir')
         net = minor(package_tax['net'])
     else:
         if rate is None:
@@ -44,7 +47,7 @@ def tax_plan(source, rate, reference, *, package_tax=None):
     patch = {'amount': net / 100, 'subtotal': net / 100, 'vat_amount': vat / 100,
              'tax_amount': 0, 'tax_breakdown': {'vat': vat / 100, 'accommodation_tax': 0}}
     if package_tax:
-        patch['package_tax'] = package_tax
+        patch['golf_tax' if source['charge_category'] == 'golf' else 'package_tax'] = package_tax
     return {'source_id': source['id'], 'source_hash': digest(source), 'gross': gross / 100,
             'net': net / 100, 'vat': vat / 100, 'currency': source['currency'],
             'vat_rate': str(rate) if rate is not None else None, 'reference': reference.strip(), 'patch': patch}
@@ -83,7 +86,16 @@ async def _historical_package_tax(db, tenant, day, source, kw):
 
 async def preview(db, tenant, run_id, source_id, rate, reference, session=None):
     kw = {'session': session} if session is not None else {}
-    run = await db.night_audit_runs.find_one({'tenant_id': tenant, 'id': run_id, 'status': 'completed'}, {'_id': 0}, **kw)
+    open_day = run_id.startswith("open:")
+    if open_day:
+        day = run_id.removeprefix("open:")
+        run = await db.tenant_settings.find_one({"tenant_id": tenant, "business_date": day}, {"business_date": 1}, **kw)
+        closing = await db.night_audit_runs.find_one({"tenant_id": tenant, "business_date": day,
+            "status": {"$in": ["running", "completed", "completed_with_exceptions"]}}, {"id": 1}, **kw)
+        if not run or closing:
+            raise HTTPException(409, "İş günü açık olmalı ve kapanış başlamamış olmalı")
+    else:
+        run = await db.night_audit_runs.find_one({'tenant_id': tenant, 'id': run_id, 'status': 'completed'}, {'_id': 0}, **kw)
     if not run:
         raise HTTPException(404, 'Tamamlanmış iş günü bulunamadı')
     period = await db.gl_periods.find_one({'tenant_id': tenant, 'start_date': {'$lte': run['business_date']},
@@ -100,7 +112,11 @@ async def preview(db, tenant, run_id, source_id, rate, reference, session=None):
         raise HTTPException(409, 'Muhasebeleşmiş kaynak için bağlı mali düzeltme gerekir')
     category = source.get('charge_category')
     package_tax = None
-    if category == 'spa_package':
+    if open_day and category != 'golf':
+        raise HTTPException(409, 'Açık günde yalnız doğrulanmış golf masrafı incelenebilir')
+    if category == 'golf':
+        package_tax, linked = await historical_breakdown(db, tenant, run['business_date'], source, session)
+    elif category == 'spa_package':
         package_tax, linked = await _historical_package_tax(db, tenant, run['business_date'], source, kw)
     elif category == 'concierge':
         linked = await db.concierge_requests.find_one({'tenant_id': tenant, '_id': source.get('source_concierge_request_id')}, **kw)
@@ -139,6 +155,11 @@ async def apply(db, tenant, run_id, payload, actor):
         plan, source = await preview(db, tenant, run_id, payload['source_id'], payload.get('vat_rate'), payload['reference'], session)
         if plan['preview_hash'] != payload['expected_preview_hash']:
             raise HTTPException(409, 'Kaynak değişti; yeniden önizleyin')
+        if run_id.startswith("open:"):
+            lock = await db.tenant_settings.update_one({"tenant_id": tenant, "business_date": plan["business_date"]},
+                {"$inc": {"department_post_revision": 1}}, **kw)
+            if lock.matched_count != 1:
+                raise HTTPException(409, "İş günü değişti; vergi ayrımı kaydedilmedi")
         after = {**source, **plan['patch'], 'tax_review_id': key}
         changed = await db.folio_charges.update_one({'tenant_id': tenant, 'id': source['id'], 'tax_amount': None},
             {'$set': {**plan['patch'], 'tax_review_id': key}}, **kw)

@@ -13,6 +13,7 @@ Değişmezler:
     fatura void edilemez. Fail-closed.
 """
 
+import json
 import logging
 import uuid
 from datetime import UTC, date, datetime
@@ -23,6 +24,7 @@ from pymongo.errors import DuplicateKeyError
 
 from core.database import db
 from core.security import get_current_user
+from domains.accounting.purchase_invoice_match import SupplierInvoiceLine, invoice_line_snapshot, verify_invoice
 from models.schemas import User
 from shared_kernel.gl_posting import GLPostingError, post_journal_entry
 from shared_kernel.pos_idem import ensure_compound_unique
@@ -130,8 +132,9 @@ class InvoiceIn(BaseModel):
     issue_date: str | None = Field(None, max_length=40)
     due_date: str = Field(..., max_length=40)
     currency: str = Field("TRY", min_length=3, max_length=3)
-    subtotal: float = Field(..., ge=0)
-    tax: float = Field(0, ge=0)
+    lines: list[SupplierInvoiceLine] = Field(default_factory=list, max_length=500)
+    subtotal: float = Field(..., ge=0, allow_inf_nan=False)
+    tax: float = Field(0, ge=0, allow_inf_nan=False)
     memo: str | None = Field(None, max_length=500)
 
 
@@ -146,6 +149,7 @@ class PaymentIn(BaseModel):
 class APGLMappingIn(BaseModel):
     enabled: bool = False
     expense_account_code: str = Field("770", min_length=1, max_length=40)
+    inventory_account_code: str | None = Field(None, min_length=1, max_length=40)
     input_vat_account_code: str = Field("191", min_length=1, max_length=40)
     payable_account_code: str = Field("320", min_length=1, max_length=40)
     bank_account_code: str = Field("102", min_length=1, max_length=40)
@@ -158,6 +162,11 @@ async def _get_gl_mapping(tenant_id: str) -> dict:
 
 
 async def _post_invoice_to_gl(tenant_id: str, invoice: dict, actor: str) -> dict | None:
+    if invoice.get("po_id") and not invoice.get("three_way_match"):
+        if invoice.get("gl_journal_entry_id"):
+            return await db.gl_journal_entries.find_one({"tenant_id": tenant_id, "id": invoice["gl_journal_entry_id"],
+                                                         "source_ref": invoice["id"], "status": "posted"}, {"_id": 0})
+        raise HTTPException(409, "Önce tedarikçi faturasını sipariş ve mal kabulüyle eşleştirin")
     mapping = await _get_gl_mapping(tenant_id)
     if not mapping.get("enabled"):
         return None
@@ -175,6 +184,14 @@ async def _post_invoice_to_gl(tenant_id: str, invoice: dict, actor: str) -> dict
             "memo": "Tedarikçi faturası gider/maliyet",
         },
     ]
+    stock = (invoice.get("three_way_match") or {}).get("inventory_subtotal", 0)
+    if stock:
+        expense = round(invoice["subtotal"] - stock, 2)
+        lines = [{"account_code": mapping.get("inventory_account_code") or "153", "debit": stock, "credit": 0,
+                  "memo": "Mal kabulüyle eşleşen tedarikçi faturası"}]
+        if expense:
+            lines.append({"account_code": mapping["expense_account_code"], "debit": expense, "credit": 0,
+                          "memo": "Tedarikçi faturası gider/maliyet"})
     if float(invoice.get("tax", 0) or 0) > _EPS:
         lines.append(
             {
@@ -335,17 +352,35 @@ async def create_invoice(payload: InvoiceIn, current_user: User = Depends(get_cu
     supplier = await db.proc_suppliers.find_one({"tenant_id": tenant_id, "id": payload.supplier_id}, {"_id": 0})
     if not supplier:
         raise HTTPException(status_code=404, detail="Tedarikçi bulunamadı")
+    if not payload.invoice_no.strip():
+        raise HTTPException(422, "Fatura numarası gerekli")
+    existing = await db.ap_invoices.find_one(
+        {"tenant_id": tenant_id, "supplier_id": payload.supplier_id, "invoice_no": payload.invoice_no.strip()}, {"_id": 0})
+    match = None
     if payload.po_id:
         po = await db.proc_purchase_orders.find_one({"tenant_id": tenant_id, "id": payload.po_id}, {"_id": 0})
         if not po:
-            raise HTTPException(status_code=404, detail="Satınalma siparişi bulunamadı")
-
-    dup = await db.ap_invoices.find_one(
-        {"tenant_id": tenant_id, "supplier_id": payload.supplier_id, "invoice_no": payload.invoice_no},
-        {"_id": 0},
-    )
-    if dup:
-        raise HTTPException(status_code=400, detail="Bu tedarikçi için aynı fatura no zaten kayıtlı")
+            raise HTTPException(404, "Satınalma siparişi bulunamadı")
+        if existing:
+            if (existing.get("po_id") not in (None, payload.po_id) or existing.get("currency") != payload.currency.upper()
+                or existing.get("subtotal") != payload.subtotal or existing.get("tax") != payload.tax
+                or existing.get("due_date") != payload.due_date or existing.get("issue_date") != (payload.issue_date or _today())
+                or existing.get("status") == "void"):
+                raise HTTPException(409, "Mevcut fatura ile girilen belge bilgileri farklı")
+            if existing.get("three_way_match"):
+                expected = existing["three_way_match"]
+                if expected["po_id"] == payload.po_id and expected["lines"] == invoice_line_snapshot(payload.lines):
+                    return {"invoice": existing}
+                raise HTTPException(409, "Fatura daha önce farklı kalemlerle eşleştirildi")
+            if existing.get("gl_journal_entry_id") or existing.get("paid_amount") or existing.get("status") != "open":
+                raise HTTPException(409, "Ödenmiş veya muhasebeleşmiş faturanın eşlemesi değiştirilemez")
+            if await db.gl_journal_entries.find_one({"tenant_id": tenant_id, "source": "ap_invoice", "source_ref": existing["id"]}):
+                raise HTTPException(409, "Mevcut faturanın yevmiyesi var")
+        match = await verify_invoice(db, tenant_id, po, payload, existing["id"] if existing else None)
+        await ensure_compound_unique(db.ap_invoices, [("tenant_id", 1), ("active_matched_po", 1)],
+            partial_filter={"active_matched_po": {"$type": "string"}}, name="ux_ap_active_matched_po")
+    elif existing:
+        raise HTTPException(400, "Bu tedarikçi için aynı fatura no zaten kayıtlı")
 
     total = round(float(payload.subtotal) + float(payload.tax), 2)
     now = _now_iso()
@@ -371,7 +406,25 @@ async def create_invoice(payload: InvoiceIn, current_user: User = Depends(get_cu
         "updated_at": now,
         "created_by": _actor_id(current_user),
     }
-    await db.ap_invoices.insert_one(dict(doc))
+    if match:
+        doc.update(three_way_match=match, active_matched_po=payload.po_id)
+    try:
+        if existing:
+            update = {"po_id": payload.po_id, "active_matched_po": payload.po_id, "three_way_match": match,
+                      "matched_by": _actor_id(current_user), "updated_at": now}
+            result = await db.ap_invoices.update_one(
+                {"tenant_id": tenant_id, "id": existing["id"], "status": "open", "gl_journal_entry_id": None,
+                 "paid_amount": existing.get("paid_amount"), "updated_at": existing.get("updated_at"), "three_way_match": None},
+                {"$set": update})
+            if result.modified_count != 1:
+                raise HTTPException(409, "Fatura değişti; güncel kaydı açın")
+            doc = {**existing, **update}
+        else:
+            identity = json.dumps([tenant_id, payload.supplier_id, doc["invoice_no"]])
+            key = str(uuid.uuid5(uuid.NAMESPACE_URL, identity))
+            await db.ap_invoices.insert_one({"_id": key, **doc})
+    except DuplicateKeyError:
+        raise HTTPException(409, "Fatura numarası veya sipariş başka bir faturada kayıtlı") from None
     await _post_invoice_to_gl(tenant_id, doc, _actor_id(current_user))
     stored = await db.ap_invoices.find_one({"tenant_id": tenant_id, "id": doc["id"]}, {"_id": 0})
     return {"invoice": stored or doc}
@@ -437,6 +490,7 @@ async def void_invoice(invoice_id: str, current_user: User = Depends(get_current
         {
             "$set": {
                 "status": "void",
+                "active_matched_po": None,
                 "updated_at": _now_iso(),
                 "voided_by": _actor_id(current_user),
                 "gl_reversal_entry_id": reversal.get("id") if reversal else None,
