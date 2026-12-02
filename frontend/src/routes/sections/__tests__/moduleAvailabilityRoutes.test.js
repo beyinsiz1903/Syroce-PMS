@@ -4,6 +4,7 @@ import { channelManagerRoutes } from "../channelManager";
 import { hotelFeaturesAiRoutes } from "../hotelFeaturesAi";
 import { marketplaceLoyaltyRoutes } from "../marketplaceLoyalty";
 import { revenueRmsRoutes } from "../revenueRms";
+import { AnalitikRaporlarPage } from "../lazyPages";
 import { coreOperationsRoutes } from "../coreOperations";
 import { getRouteConfigs } from "../../routeDefinitions";
 
@@ -60,9 +61,33 @@ describe("module availability route gates", () => {
     });
   });
 
+  it("opens advanced analytics with the session, tenant entitlement and reporting scope", () => {
+    const path = "/app/analitik";
+    const route = revenueRmsRoutes({ p, pm }).find((item) => item.path === path);
+    expect(route).toMatchObject({
+      type: "module",
+      moduleKey: "advanced_analytics",
+      component: AnalitikRaporlarPage,
+    });
+
+    const session = {
+      user: { role: "manager", module_scopes: ["reports"] },
+      tenant: { id: "demo" },
+      modules: { advanced_analytics: true },
+      isAuthenticated: true,
+    };
+    const composed = getRouteConfigs(session).find((item) => item.path === path);
+    expect(composed.moduleScopes).toEqual(["reports"]);
+    expect(composed.props).toMatchObject({
+      user: session.user,
+      tenant: session.tenant,
+      modules: session.modules,
+    });
+  });
+
   it("preserves feature route type after composing protected props", () => {
     const revenueHub = channelManagerRoutes({ p, pa }).find((route) => route.path === "/app/revenue-hub");
-    const rms = revenueRmsRoutes({ p }).find((route) => route.path === "/app/rms");
+    const rms = revenueRmsRoutes({ p, pm }).find((route) => route.path === "/app/rms");
     const marketplace = marketplaceLoyaltyRoutes({ p }).find((route) => route.path === "/app/marketplace");
 
     expect(revenueHub).toMatchObject({ type: "feature", featureKey: "hidden_rms" });
