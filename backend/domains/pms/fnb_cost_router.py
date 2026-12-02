@@ -16,8 +16,9 @@ Tasarım:
 
 import logging
 import math
+import re
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, time
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
@@ -26,7 +27,8 @@ from core.database import db
 from core.security import get_current_user
 from models.schemas import User
 from modules.pms_core.reporting_financials import report_payment_period_match
-from shared_kernel.gl_posting import GLPostingError, post_journal_entry
+from shared_kernel.atomic_workflow import run_atomic
+from shared_kernel.gl_posting import GLPostingError, ensure_gl_idem_index, post_journal_entry
 
 logger = logging.getLogger("domains.pms.fnb_cost")
 
@@ -283,8 +285,8 @@ async def yield_variance(
     }
     if outlet_id:
         order_filter["outlet_id"] = outlet_id
-    projection = {"_id": 0, "items": 1, "order_items": 1, "status": 1, "payment_status": 1}
-    orders = await db.pos_orders.find(order_filter, projection).to_list(50000)
+    projection = {"_id": 0, "id": 1, "items": 1, "order_items": 1, "status": 1, "payment_status": 1}
+    orders = await db.pos_orders.find(order_filter, projection).to_list(None)
 
     # Teorik tüketim: satılan menü × reçete bileşeni.
     theoretical: dict[str, float] = {}
@@ -323,7 +325,7 @@ async def yield_variance(
     }
     if outlet_id:
         mv_filter["outlet_id"] = outlet_id
-    movements = await db.inventory_movements.find(mv_filter, {"_id": 0}).to_list(100000)
+    movements = await db.inventory_movements.find(mv_filter, {"_id": 0}).to_list(None)
     actual: dict[str, float] = {}
     for mv in movements:
         iid = mv.get("product_id") or mv.get("item_id")
@@ -331,7 +333,36 @@ async def yield_variance(
             continue
         actual[iid] = actual.get(iid, 0.0) + abs(float(mv.get("quantity", 0) or 0))
 
-    all_ids = sorted(set(theoretical) | set(actual))
+    # Hotel Inventory issues can reference a POS order. Its business date and
+    # outlet identify the sale even when the issue is entered after midnight.
+    order_ids = sorted({order["id"] for order in orders if order.get("id")})
+    issued_qty: dict[str, float] = {}
+    issued_cost: dict[str, float] = {}
+    unvalued_issues = set()
+    for offset in range(0, len(order_ids), 500):
+        issues = await db.stock_movements.find({
+            "tenant_id": tenant_id, "movement_type": "out",
+            "reference": {"$in": order_ids[offset:offset + 500]},
+        }, {"_id": 0, "item_id": 1, "quantity": 1, "unit_cost": 1}).to_list(None)
+        for issue in issues:
+            iid = issue.get("item_id")
+            try:
+                quantity = float(issue["quantity"])
+            except (KeyError, TypeError, ValueError):
+                quantity = 0
+            if not iid or not math.isfinite(quantity) or quantity <= 0:
+                raise HTTPException(409, "Adisyona bağlı stok çıkışının ürün ve miktar bilgisi doğrulanamadı")
+            issued_qty[iid] = issued_qty.get(iid, 0.0) + quantity
+            try:
+                price = float(issue["unit_cost"])
+                if not math.isfinite(price) or price < 0:
+                    raise ValueError
+            except (KeyError, TypeError, ValueError):
+                unvalued_issues.add(iid)
+                continue
+            issued_cost[iid] = issued_cost.get(iid, 0.0) + quantity * price
+
+    all_ids = sorted(set(theoretical) | set(actual) | set(issued_qty))
     cost_map = await _unit_cost_map(tenant_id, all_ids)
 
     rows = []
@@ -340,10 +371,11 @@ async def yield_variance(
         info = cost_map.get(iid, {})
         unit_cost = float(info.get("unit_cost", 0) or 0)
         theo_qty = round(theoretical.get(iid, 0.0), 4)
-        act_qty = round(actual.get(iid, 0.0), 4)
+        legacy_qty = actual.get(iid, 0.0)
+        act_qty = round(legacy_qty + issued_qty.get(iid, 0.0), 4)
         var_qty = round(act_qty - theo_qty, 4)
         theo_cost = round(theo_qty * unit_cost, 2)
-        act_cost = round(act_qty * unit_cost, 2)
+        act_cost = round(legacy_qty * unit_cost + issued_cost.get(iid, 0.0), 2)
         tot_theo_cost += theo_cost
         tot_act_cost += act_cost
         rows.append(
@@ -358,7 +390,7 @@ async def yield_variance(
                 "theoretical_cost": theo_cost,
                 "actual_cost": act_cost,
                 "variance_cost": round(act_cost - theo_cost, 2),
-                "cost_known": iid in cost_map,
+                "cost_known": iid not in unvalued_issues and (iid in cost_map or not (theo_qty or legacy_qty)),
             }
         )
 
@@ -381,12 +413,35 @@ async def yield_variance(
 # ─────────────────────────────────────────────────────────────────────
 # Maliyet Yansıtma (Cost to GL)
 # ─────────────────────────────────────────────────────────────────────
+def _interval_bound(value, *, end=False):
+    bound = datetime.fromisoformat(value)
+    if len(value) == 10 and end:
+        bound = datetime.combine(bound.date(), time.max)
+    return bound.astimezone(UTC) if bound.tzinfo else bound.replace(tzinfo=UTC)
+
+
+async def _guard_posted_period(database, tenant_id, start, end, outlet, source_ref):
+    left, right = _interval_bound(start), _interval_bound(end, end=True)
+    query = {"tenant_id": tenant_id, "source": "fnb_cost", "status": "posted", "source_ref": {"$ne": source_ref}}
+    async for entry in database.gl_journal_entries.find(query, {"source_ref": 1, "entry_no": 1}):
+        # Prior releases stored ISO dates or full ISO timestamps in source_ref.
+        try:
+            period, other_outlet = entry["source_ref"].rsplit(":", 1)
+            other_start, other_end = re.split(r":(?=\d{4}-\d{2}-\d{2})", period, maxsplit=1)
+            overlaps = _interval_bound(other_start) <= right and left <= _interval_bound(other_end, end=True)
+        except (AttributeError, KeyError, ValueError):
+            raise HTTPException(409, "Önceki F&B maliyet fişinin dönemi doğrulanamadı") from None
+        if overlaps and (outlet == "all" or other_outlet in {outlet, "all"}):
+            raise HTTPException(409, f"Bu dönem ve satış noktası için çakışan maliyet fişi var: {entry.get('entry_no', '')}")
+
+
 @router.post("/post-to-gl")
 async def post_fnb_cost_to_gl(
     start: str = Query(..., description="ISO başlangıç (gte)"),
     end: str = Query(..., description="ISO bitiş (lte)"),
     outlet_id: str | None = Query(None),
     current_user: User = Depends(get_current_user),
+    expected_cost: float | None = None,
 ):
     """
     Belirli bir tarih aralığındaki toplam 'Satılan Malın Maliyetini' (Teorik veya Fiili)
@@ -405,9 +460,20 @@ async def post_fnb_cost_to_gl(
 
     if total_cost <= 0:
         raise HTTPException(status_code=400, detail="Yansıtılacak bir maliyet bulunamadı")
+    if expected_cost is not None and expected_cost != total_cost:
+        raise HTTPException(409, "Maliyet önizlemeden sonra değişti. Analizi yenileyin.")
     try:
+        if _interval_bound(start) > _interval_bound(end, end=True):
+            raise ValueError
+    except ValueError:
+        raise HTTPException(422, "Geçerli bir maliyet dönemi girin") from None
+    outlet = outlet_id or "all"
+    source_ref = f"{start}:{end}:{outlet}"
+
+    async def post(scoped):
+        await _guard_posted_period(scoped, tenant_id, start, end, outlet, source_ref)
         entry = await post_journal_entry(
-            db,
+            scoped,
             tenant_id,
             date=end[:10],
             memo=f"F&B maliyet yansıtma ({start[:10]} - {end[:10]})",
@@ -416,10 +482,14 @@ async def post_fnb_cost_to_gl(
                 {"account_code": "150", "credit": total_cost, "memo": "Malzeme çıkışı"},
             ],
             source="fnb_cost",
-            source_ref=f"{start}:{end}:{outlet_id or 'all'}",
+            source_ref=source_ref,
             actor=_actor_id(current_user),
-            idempotency_key=f"fnb-cost:{start}:{end}:{outlet_id or 'all'}",
+            idempotency_key=f"fnb-cost:{source_ref}",
         )
+        return {"status": "success", "journal_entry_id": entry["id"]}
+
+    try:
+        await ensure_gl_idem_index(db)
+        return await run_atomic(db, db.client, tenant_id, "fnb_cost_posting", post)
     except GLPostingError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return {"status": "success", "journal_entry_id": entry["id"]}
