@@ -29,6 +29,8 @@ DEFAULT_MAPPING = {
     "auto_pos": True,
     "receivable_account_code": "120",
     "revenue_account_code": "600",
+    "spa_package_spa_account_code": None,
+    "spa_package_dining_account_code": None,
     "tax_account_code": "391",
     "cash_account_code": "100",
     "card_account_code": "108",
@@ -157,10 +159,30 @@ async def post_night_audit_daily_to_gl(
     payments = await _require_try_source_rows(db, tenant_id, payments)
 
     charge_total = sum((_minor(row.get("total", row.get("amount"))) for row in charges), 0)
-    from core.integrations.operational_gl_valuation import DepartmentTaxRequired, OperationalValuationError, resolve_laundry_tax_evidence, source_tax_components
+    from core.integrations.operational_gl_valuation import (
+        PACKAGE_REVENUE_MEMOS,
+        DepartmentTaxRequired,
+        OperationalValuationError,
+        posted_package_accounts,
+        resolve_laundry_tax_evidence,
+        revenue_allocations,
+        source_tax_components,
+    )
+    if any(row.get("charge_category") == "spa_package" for row in charges):
+        prior = await db.gl_journal_entries.find_one(
+            {"tenant_id": tenant_id, "idempotency_key": f"operational-daily:{business_date}"},
+            {"_id": 0, "lines": 1, "source_manifest.mapping": 1},
+        )
+        if prior:
+            mapping = {**mapping, **posted_package_accounts(prior)}
     try:
         charges = await resolve_laundry_tax_evidence(db, tenant_id, charges)
         components = [source_tax_components(row) for row in charges]
+        revenues = {}
+        for row, (tax, _) in zip(charges, components, strict=True):
+            net = _minor(row.get("total", row.get("amount"))) - tax
+            for account, value in revenue_allocations(row, net, mapping).items():
+                revenues[account] = revenues.get(account, 0) + value
     except DepartmentTaxRequired as exc:
         raise SourceValuationRequired(str(exc)) from exc
     except OperationalValuationError as exc:
@@ -174,9 +196,11 @@ async def post_night_audit_daily_to_gl(
     lines: list[dict] = []
     if charge_total:
         lines.append(_signed_line(mapping["receivable_account_code"], charge_total, "debit", "Günlük folio tahakkukları"))
-        net_revenue = charge_total - tax_total
-        if net_revenue:
-            lines.append({"account_code": mapping["revenue_account_code"], "credit": _amount(net_revenue), "memo": "Günlük oda/PMS geliri"})
+    memos = {mapping[key]: memo for key, memo in PACKAGE_REVENUE_MEMOS.items() if mapping.get(key)}
+    for account, value in sorted(revenues.items()):
+        if value:
+            lines.append(_signed_line(account, value, "credit", memos.get(account, "Günlük oda/PMS geliri")))
+    if charge_total:
         if tax_total - accommodation_total:
             lines.append(_signed_line(mapping["tax_account_code"], tax_total - accommodation_total, "credit", "Günlük hesaplanan vergi"))
         if accommodation_total:
