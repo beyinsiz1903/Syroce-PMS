@@ -7,6 +7,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 import routers.wbe_public as wbe
+from core.tenant_db import get_current_tenant_id, tenant_context
 
 
 class FakeCursor:
@@ -26,6 +27,7 @@ class FakeCollection:
         return next((row for row in self.rows if all(row.get(k) == v for k, v in query.items())), None)
 
     def find(self, query, _projection=None):
+        assert query["tenant_id"] == get_current_tenant_id()
         rows = [row for row in self.rows if all(row.get(k) == v for k, v in query.items())]
         return FakeCursor(rows)
 
@@ -33,6 +35,7 @@ class FakeCollection:
         return 0
 
     async def insert_one(self, document):
+        assert document["tenant_id"] == get_current_tenant_id()
         self.inserted.append(document)
 
     async def delete_one(self, _query):
@@ -105,3 +108,15 @@ def test_wbe_unknown_tenant_is_not_public(client):
     check_in = date.today()
     response = http.get(f"/api/wbe/unknown/availability?check_in={check_in}&check_out={check_in + timedelta(days=1)}")
     assert response.status_code == 404
+
+
+def test_public_scope_requires_published_hotel_and_restores_context(client):
+    http, store = client
+    params = {"check_in": "2027-01-10", "check_out": "2027-01-12"}
+    with tenant_context("other_hotel"):
+        assert http.get("/api/wbe/test_hotel/availability", params=params).status_code == 403
+        assert get_current_tenant_id() == "other_hotel"
+    store.tenants.rows[0]["modules"]["booking_engine"] = False
+    assert http.get("/api/wbe/test_hotel/availability", params=params).status_code == 404
+    assert not store.guests.inserted
+    assert get_current_tenant_id() is None
