@@ -22,6 +22,7 @@ from modules.pms_core.stay_night_metrics import (
     booking_nights,
     booking_occupies_night,
     calculate_stay_night_metrics,
+    is_physical_room,
     room_block_overlap_match,
     stay_overlap_match,
 )
@@ -187,7 +188,20 @@ async def forecast(
     """
     try:
         db = get_system_db()
-        rooms = await db.rooms.find({"tenant_id": user.tenant_id, "is_active": {"$ne": False}}, {"_id": 0, "id": 1, "room_number": 1, "is_active": 1}).to_list(None)
+        inventory = await db.rooms.find(
+            {"tenant_id": user.tenant_id},
+            {"_id": 0, "id": 1, "room_number": 1, "is_active": 1, "is_virtual": 1},
+        ).to_list(None)
+        rooms = [room for room in inventory if is_physical_room(room)]
+        virtual_ids = {str(room["id"]) for room in inventory if room.get("is_virtual") and room.get("id")}
+        virtual_numbers = {str(room["room_number"]) for room in inventory if room.get("is_virtual") and room.get("room_number") is not None}
+        virtual_numbers.difference_update(str(room["room_number"]) for room in rooms if room.get("room_number") is not None)
+
+        def virtual_stay(booking):
+            if booking.get("room_id"):
+                return str(booking["room_id"]) in virtual_ids
+            return str(booking.get("room_number")) in virtual_numbers
+
         total_rooms = len(rooms)
         default_currency, _ = await get_tenant_currency(user.tenant_id)
         default_currency = currency_code(default_currency)
@@ -203,6 +217,8 @@ async def forecast(
             daily[d] = {"rooms": 0.0, "revenue": 0.0}
 
         async for booking in _iter_bookings_in_range(db, user.tenant_id, today, horizon, segment):
+            if virtual_stay(booking):
+                continue
             _allocate_booking(booking, today, horizon, daily, preserve_currencies=True, default_currency=default_currency)
 
         history_start = today - timedelta(days=364)
@@ -212,6 +228,8 @@ async def forecast(
             historical_daily[cursor.strftime("%Y-%m-%d")] = {"rooms": 0.0, "revenue": 0.0}
             cursor += timedelta(days=1)
         async for booking in _iter_bookings_in_range(db, user.tenant_id, history_start, today, segment, actual_only=True):
+            if virtual_stay(booking):
+                continue
             _allocate_booking(booking, history_start, today, historical_daily, preserve_currencies=True, default_currency=default_currency, actual_only=True)
 
         out, data_quality = _build_forecast_rows(daily, historical_daily, total_rooms, today, capacity_by_day=capacity, default_currency=default_currency)

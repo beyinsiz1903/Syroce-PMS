@@ -49,6 +49,23 @@ async def test_forecast_uses_per_night_sellable_capacity_and_exclusive_block_end
     assert rows[0]["revpar_by_currency"] == {"EUR": 100}
 
 
+async def test_forecast_excludes_virtual_inventory_and_stays_but_keeps_unassigned_demand(ledger_db):
+    await ledger_db.rooms.insert_many([
+        {"tenant_id": "A", "id": "r1", "room_number": "101"},
+        {"tenant_id": "A", "id": "pm", "room_number": "901", "is_virtual": True},
+    ])
+    await booking(ledger_db, room_id="pm")
+    await booking(ledger_db, room_number="901", check_in="2026-10-11", check_out="2026-10-12", status="checked_out")
+    await booking(ledger_db)
+    report = await forecast()
+    row = report["daily"][0]
+    assert row["available_rooms"] == report["total_rooms"] == 1
+    assert row["rooms_otb"] == row["rooms_forecast"] == 1
+    assert row["occupancy_pct"] == 100
+    assert row["revenue_forecast_by_currency"] == {"EUR": 100}
+    assert report["data_quality"]["historical_room_nights"] == 0
+
+
 async def test_forecast_does_not_remove_committed_rooms_or_inflate_adr_when_oversold(ledger_db):
     await ledger_db.rooms.insert_one({"tenant_id": "A", "id": "r"})
     await booking(ledger_db)
