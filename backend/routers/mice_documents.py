@@ -28,6 +28,48 @@ def snapshot_changes(before, after, path=""):
     return [] if before == after else [{"field": path, "before": before, "after": after}]
 
 
+@router.get("/document-deliveries/{notification_id}")
+async def recipient_document(notification_id: str, current_user: User = Depends(get_current_user)):
+    db = get_system_db()
+    notice = await db.notifications.find_one({
+        "id": notification_id, "tenant_id": current_user.tenant_id,
+        "type": "mice_document", "target_user_ids": current_user.id,
+    })
+    if not notice:
+        raise HTTPException(404, "Teslim kaydı bulunamadı")
+    event = await db.mice_events.find_one(
+        {"id": notice["event_id"], "tenant_id": current_user.tenant_id},
+        {"active_document_id": 1, "document_deliveries": 1, "document_history": 1},
+    ) or {}
+    doc_id = notice["document_id"]
+    delivery = next((item for item in event.get("document_deliveries", [])
+                     if item["document_id"] == doc_id and item["user_id"] == current_user.id
+                     and notification_id == f"mice-document:{item['id']}"), None)
+    history = event.get("document_history", [])
+    document = next((item for item in history if item["id"] == doc_id), None)
+    if not delivery or not document:
+        raise HTTPException(404, "Teslim kaydı bulunamadı")
+
+    def operational_snapshot(snapshot):
+        info = snapshot.get("event", {})
+        return {
+            "name": info.get("name"), "start_date": info.get("start_date"), "end_date": info.get("end_date"),
+            "pax": info.get("expected_pax"),
+            "resources": [{k: row.get(k) for k in ("name", "quantity", "unit")} for row in snapshot.get("resources", [])],
+            "spaces": [{k: row.get(k) for k in ("space_name", "starts_at", "ends_at", "setup_style")}
+                       for row in snapshot.get("spaces", [])],
+        }
+
+    previous = next((item for item in history if item["number"] == document["number"] - 1), None)
+    current = operational_snapshot(document["snapshot"])
+    return {
+        "event_id": notice["event_id"], "document_id": doc_id, "number": document["number"],
+        "department": delivery["department"], "reason": document.get("reason"),
+        "current": event.get("active_document_id") == doc_id, "acknowledged_at": delivery.get("acknowledged_at"),
+        "order": current, "changes": snapshot_changes(operational_snapshot(previous["snapshot"]), current) if previous else [],
+    }
+
+
 @router.get("/events/{event_id}/document-changes")
 async def document_changes(event_id: str, to_id: str = Query(...), from_id: str | None = None, current_user: User = Depends(get_current_user)):
     event = await get_system_db().mice_events.find_one({"tenant_id": current_user.tenant_id, "id": event_id}, {"_id": 0})
