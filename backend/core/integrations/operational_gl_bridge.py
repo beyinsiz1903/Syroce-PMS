@@ -159,7 +159,22 @@ async def post_night_audit_daily_to_gl(
     payments = await _require_try_source_rows(db, tenant_id, payments)
 
     charge_total = sum((_minor(row.get("total", row.get("amount"))) for row in charges), 0)
-    from core.integrations.operational_gl_valuation import DepartmentTaxRequired, OperationalValuationError, resolve_laundry_tax_evidence, revenue_allocations, source_tax_components
+    from core.integrations.operational_gl_valuation import (
+        PACKAGE_REVENUE_MEMOS,
+        DepartmentTaxRequired,
+        OperationalValuationError,
+        posted_package_accounts,
+        resolve_laundry_tax_evidence,
+        revenue_allocations,
+        source_tax_components,
+    )
+    if any(row.get("charge_category") == "spa_package" for row in charges):
+        prior = await db.gl_journal_entries.find_one(
+            {"tenant_id": tenant_id, "idempotency_key": f"operational-daily:{business_date}"},
+            {"_id": 0, "lines": 1, "source_manifest.mapping": 1},
+        )
+        if prior:
+            mapping = {**mapping, **posted_package_accounts(prior)}
     try:
         charges = await resolve_laundry_tax_evidence(db, tenant_id, charges)
         components = [source_tax_components(row) for row in charges]
@@ -181,9 +196,10 @@ async def post_night_audit_daily_to_gl(
     lines: list[dict] = []
     if charge_total:
         lines.append(_signed_line(mapping["receivable_account_code"], charge_total, "debit", "Günlük folio tahakkukları"))
+    memos = {mapping[key]: memo for key, memo in PACKAGE_REVENUE_MEMOS.items() if mapping.get(key)}
     for account, value in sorted(revenues.items()):
         if value:
-            lines.append(_signed_line(account, value, "credit", "Günlük oda/PMS geliri"))
+            lines.append(_signed_line(account, value, "credit", memos.get(account, "Günlük oda/PMS geliri")))
     if charge_total:
         if tax_total - accommodation_total:
             lines.append(_signed_line(mapping["tax_account_code"], tax_total - accommodation_total, "credit", "Günlük hesaplanan vergi"))

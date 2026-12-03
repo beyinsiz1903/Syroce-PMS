@@ -334,7 +334,7 @@ async def test_package_and_room_revenue_agree_in_both_day_close_paths(monkeypatc
                "total": 3200, "amount": 2763.64, "vat_amount": 436.36, "tax_amount": 0,
                "package_tax": {"currency": "TRY", **package_breakdown(3200, 1920, 20, 10)}}
     sources = [package, {"id": "room", "total": 110, "tax_amount": 10, "currency": "TRY"}]
-    db = SimpleNamespace(gl_operational_mappings=_collection(one=mapping), folio_charges=_collection(rows=sources),
+    db = SimpleNamespace(gl_journal_entries=_collection(), gl_operational_mappings=_collection(one=mapping), folio_charges=_collection(rows=sources),
                          payments=_collection(), night_audit_runs=_collection())
     post = AsyncMock(return_value={"id": "j", "entry_no": "1"})
     monkeypatch.setattr(bridge, "post_journal_entry", post)
