@@ -6,6 +6,7 @@ Extracted from legacy_routes.py — Phase B Domain Separation
 from __future__ import annotations
 
 import logging
+import math
 import uuid
 from datetime import UTC, datetime, timedelta
 from datetime import date as DateType
@@ -543,7 +544,7 @@ async def get_revenue_forecast_mobile(days_ahead: int = 30, credentials: HTTPAut
 
 
 @router.get("/revenue-mobile/channel-distribution")
-@cached(ttl=300, key_prefix="rev_mob_channel_dist")  # 5dk (Tur 2 timeout fix)
+@cached(ttl=300, key_prefix="rev_mob_channel_dist_v2")  # 5dk (Tur 2 timeout fix)
 async def get_channel_distribution_mobile(start_date: str | None = None, end_date: str | None = None, credentials: HTTPAuthorizationCredentials = Depends(security)):
     """Get revenue distribution by booking channel for mobile app"""
     current_user = await get_current_user(credentials)
@@ -571,43 +572,47 @@ async def get_channel_distribution_mobile(start_date: str | None = None, end_dat
 
         booking_revenue = sum(float(safe_amount(c.get("total"))) for c in charges)
 
-        # Get OTA commission if applicable (None-safe)
-        commission_pct = booking.get("commission_pct") or 0
+        bucket = channel_data.setdefault(source, {
+            "gross_revenue": 0, "commission": 0, "bookings_count": 0, "room_nights": 0, "missing_rate_count": 0,
+        })
+        bucket["gross_revenue"] += booking_revenue
+        bucket["bookings_count"] += 1
+        rate = booking.get("commission_pct")
         try:
-            commission_pct = float(commission_pct)
-        except (TypeError, ValueError):
-            commission_pct = 0.0
-        commission_amount = booking_revenue * (commission_pct / 100)
-        net_revenue = booking_revenue - commission_amount
-
-        if source not in channel_data:
-            channel_data[source] = {"gross_revenue": 0, "commission": 0, "net_revenue": 0, "bookings_count": 0, "room_nights": 0}
-
-        channel_data[source]["gross_revenue"] += booking_revenue
-        channel_data[source]["commission"] += commission_amount
-        channel_data[source]["net_revenue"] += net_revenue
-        channel_data[source]["bookings_count"] += 1
+            rate = None if isinstance(rate, bool) else float(rate)
+        except (TypeError, ValueError, OverflowError):
+            rate = None
+        if rate is None or not math.isfinite(rate) or not 0 <= rate <= 100:
+            bucket["missing_rate_count"] += 1
+        else:
+            bucket["commission"] += booking_revenue * rate / 100
 
         # Calculate room nights
         channel_data[source]["room_nights"] += _room_nights(booking)
 
     # Calculate percentages and format
     total_gross_revenue = sum(c["gross_revenue"] for c in channel_data.values())
-    total_net_revenue = sum(c["net_revenue"] for c in channel_data.values())
     total_commission = sum(c["commission"] for c in channel_data.values())
+    missing_rate_count = sum(c["missing_rate_count"] for c in channel_data.values())
 
     channels = []
     for channel, data in channel_data.items():
-        percentage = round((data["gross_revenue"] / total_gross_revenue * 100), 2) if total_gross_revenue > 0 else 0
-        avg_booking_value = round(data["net_revenue"] / data["bookings_count"], 2) if data["bookings_count"] > 0 else 0
-        commission_pct = round((data["commission"] / data["gross_revenue"] * 100), 2) if data["gross_revenue"] > 0 else 0
+        gross = data["gross_revenue"]
+        percentage = round(gross / total_gross_revenue * 100, 2) if total_gross_revenue > 0 else 0
+        net = commission = avg_booking_value = commission_pct = None
+        if not data["missing_rate_count"]:
+            commission = round(data["commission"], 2)
+            net = round(gross - data["commission"], 2)
+            avg_booking_value = round(net / data["bookings_count"], 2)
+            commission_pct = round(data["commission"] / gross * 100, 2) if gross > 0 else 0
 
         channels.append(
             {
                 "channel": channel,
                 "gross_revenue": round(data["gross_revenue"], 2),
-                "commission": round(data["commission"], 2),
-                "net_revenue": round(data["net_revenue"], 2),
+                "commission": commission,
+                "net_revenue": net,
+                "missing_rate_count": data["missing_rate_count"],
                 "percentage": percentage,
                 "bookings_count": data["bookings_count"],
                 "room_nights": data["room_nights"],
@@ -616,19 +621,20 @@ async def get_channel_distribution_mobile(start_date: str | None = None, end_dat
             }
         )
 
-    # Sort by net revenue descending
-    channels.sort(key=lambda x: x["net_revenue"], reverse=True)
+    rank_by = "gross_revenue" if missing_rate_count else "net_revenue"
+    channels.sort(key=lambda row: row[rank_by], reverse=True)
 
     return {
         "period": {"start_date": start.strftime("%Y-%m-%d"), "end_date": end.strftime("%Y-%m-%d")},
         "summary": {
             "total_gross_revenue": round(total_gross_revenue, 2),
-            "total_commission": round(total_commission, 2),
-            "total_net_revenue": round(total_net_revenue, 2),
-            "effective_commission_pct": round((total_commission / total_gross_revenue * 100), 2) if total_gross_revenue > 0 else 0,
+            "total_commission": None if missing_rate_count else round(total_commission, 2),
+            "total_net_revenue": None if missing_rate_count else round(total_gross_revenue - total_commission, 2),
+            "missing_rate_count": missing_rate_count,
+            "effective_commission_pct": None if missing_rate_count else (round(total_commission / total_gross_revenue * 100, 2) if total_gross_revenue > 0 else 0),
         },
         "channels": channels,
-        "top_channel": channels[0]["channel"] if channels else None,
+        "top_channel": channels[0]["channel"] if channels and not missing_rate_count else None,
     }
 
 

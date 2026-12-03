@@ -2190,6 +2190,8 @@
     "grossRevenue": "Gross Revenue",
     "netRevenue": "Net Revenue",
     "commission": "Commission",
+    "unverified": "Unverified",
+    "missingRates": "A valid commission rate is missing for {{count}} reservation(s). Gross revenue is shown.",
     "effectiveCommission": "Effective Commission",
     "channelSummary": "Channel Summary",
     "pickupAnalysis": "Pickup Analysis",
