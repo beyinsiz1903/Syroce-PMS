@@ -928,3 +928,47 @@ async def test_kitchen_issue_uses_sale_day_outlet_and_historical_issue_cost(ledg
     assert overlap.value.status_code == 409
     entry = await ledger_db.gl_journal_entries.find_one({**scope, "id": journal["journal_entry_id"]})
     assert entry["total_credit"] == entry["total_debit"] == 20 and verify_journal_entry_hash(entry)
+
+
+async def test_package_gl_accounts_authorization_mapping_and_unique_day_entry(ledger_db, monkeypatch):
+    from core.integrations.operational_gl_bridge import post_night_audit_daily_to_gl
+    from domains.accounting import gl_router as gl
+    from domains.spa.package_tax import package_breakdown
+
+    db = ledger_db
+    await seed(db, original=False)
+    await db.gl_accounts.update_one({"tenant_id": "hotel", "code": "340"}, {"$set": {"type": "liability"}})
+    monkeypatch.setattr(gl, "db", db)
+    monkeypatch.setattr(gl, "log_audit_event", AsyncMock())
+    user = SimpleNamespace(tenant_id="hotel", role="finance", id="tester")
+    for code, name in (("600.01", "Spa"), ("600.02", "Restoran")):
+        await gl.create_account(gl.AccountIn(code=code, name=name, type="revenue", parent_code="600"), user)
+    mapping = {"spa_package_spa_account_code": "600.01", "spa_package_dining_account_code": "600.02"}
+    for invalid in (None, "600.01", "100", "600", "missing"):
+        with pytest.raises(HTTPException) as exc:
+            await gl.update_operational_gl_mapping(gl.OperationalMappingIn(**{**mapping, "spa_package_dining_account_code": invalid}), user)
+        assert exc.value.status_code == 409
+    await gl.update_operational_gl_mapping(gl.OperationalMappingIn(**mapping), user)
+    sale_day = "2026-11-16"
+    await db.folio_charges.insert_one({"tenant_id": "hotel", "id": "zen", "business_date": sale_day,
+        "folio_id": "guest", "currency": "TRY", "charge_category": "spa_package", "amount": 2763.64,
+        "total": 3200, "vat_amount": 436.36, "tax_amount": 0,
+        "package_tax": {"currency": "TRY", **package_breakdown(3200, 1920, 20, 10)}})
+    for _ in range(2):
+        result = await post_night_audit_daily_to_gl(db, "hotel", sale_day, run_id="new-close")
+        assert result["charge_total"] == 3200
+    query = {"tenant_id": "hotel", "source_ref": "new-close"}
+    assert await db.gl_journal_entries.count_documents(query) == 1
+    posted = await db.gl_journal_entries.find_one(query)
+    assert {row["account_code"]: row["credit"] for row in posted["lines"] if row["credit"]} == {
+        "600.01": 1600, "600.02": 1163.64, "391": 436.36}
+    assert await db.folio_charges.count_documents({"tenant_id": "hotel", "folio_id": "guest"}) == 1
+    await db.night_audit_runs.insert_one({"tenant_id": "hotel", "id": "new-close", "business_date": sale_day, "status": "completed"})
+    rates = {**RATES, "business_date": sale_day}
+    await gl.update_operational_gl_mapping(gl.OperationalMappingIn(
+        spa_package_spa_account_code=None, spa_package_dining_account_code=None), user)
+    previous = await v.preview_daily_valuation(db, "hotel", "new-close", rates)
+    assert previous["manifest"]["mapping"]["spa_package_spa_account_code"] == "600.01"
+    assert previous["manifest"]["mapping"]["spa_package_dining_account_code"] == "600.02"
+    replay = await post_night_audit_daily_to_gl(db, "hotel", sale_day, run_id="new-close")
+    assert replay["entry"]["id"] == posted["id"]

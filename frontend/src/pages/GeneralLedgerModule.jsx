@@ -69,7 +69,7 @@ export function toOperationalMappingPayload(current = {}) {
   for (const [key, fallback] of Object.entries({ receivable: '120', revenue: '600', tax: '391', cash: '100', card: '108', bank: '102' })) {
     payload[`${key}_account_code`] = current[`${key}_account_code`]?.trim() || fallback;
   }
-  for (const key of ['security_deposit_account_code', 'accommodation_tax_account_code', 'adjustment_account_code', 'tip_account_code']) {
+  for (const key of ['security_deposit_account_code', 'accommodation_tax_account_code', 'adjustment_account_code', 'tip_account_code', 'spa_package_spa_account_code', 'spa_package_dining_account_code']) {
     payload[key] = current[key]?.trim() || null;
   }
   return payload;
@@ -426,6 +426,9 @@ const GeneralLedgerModule = () => {
   const [activeTab, setActiveTab] = useState(GL_TABS.includes(requestedTab) ? requestedTab : 'overview');
   
   const [accounts, setAccounts] = useState([]);
+  const [canCreateAccount, setCanCreateAccount] = useState(false);
+  const [subAccount, setSubAccount] = useState({ parent: '', code: '', name: '' });
+  const [creatingAccount, setCreatingAccount] = useState(false);
   const [journals, setJournals] = useState([]);
   const [journalReversalControls, setJournalReversalControls] = useState({});
   const [vouchers, setVouchers] = useState([]);
@@ -540,12 +543,35 @@ const GeneralLedgerModule = () => {
         axios.get(GL_ENDPOINTS.accounts),
         axios.get(GL_ENDPOINTS.trialBalance),
       ]);
+      setCanCreateAccount(accountsRes.data?.can_create === true);
       setAccounts(mergeAccountBalances(accountsRes.data?.accounts || [], balanceRes.data));
       setTrialBalance(normalizeTrialBalance(balanceRes.data));
       setOverviewLoaded((current) => ({ ...current, accounts: true, trialBalance: true }));
     } catch {
       setOverviewFailed((current) => ({ ...current, accounts: true, trialBalance: true }));
       toast.error('Hesap planı yüklenemedi.');
+    }
+  };
+
+  const createRevenueAccount = async (event) => {
+    event.preventDefault();
+    const code = subAccount.code.trim();
+    if (!code.startsWith(subAccount.parent + '.') || code === subAccount.parent + '.') {
+      toast.error('Alt hesap kodunu ana hesap kodu ve nokta ile başlatın.');
+      return;
+    }
+    setCreatingAccount(true);
+    try {
+      await axios.post(GL_ENDPOINTS.accounts, {
+        code, name: subAccount.name.trim(), parent_code: subAccount.parent, type: 'revenue', normal_balance: 'credit',
+      });
+      setSubAccount({ parent: subAccount.parent, code: '', name: '' });
+      await fetchAccounts();
+      toast.success('Gelir alt hesabı oluşturuldu.');
+    } catch (error) {
+      toast.error(error.response?.data?.detail || 'Gelir alt hesabı oluşturulamadı.');
+    } finally {
+      setCreatingAccount(false);
     }
   };
 
@@ -1254,6 +1280,21 @@ const GeneralLedgerModule = () => {
               </Button>
             </CardHeader>
             <CardContent>
+              {canCreateAccount && <form onSubmit={createRevenueAccount} className="mb-4 flex flex-wrap items-end gap-2">
+                <label>Ana gelir hesabı
+                  <select required className="block h-10 rounded border px-2" value={subAccount.parent}
+                    onChange={(event) => setSubAccount({ ...subAccount, parent: event.target.value })}>
+                    <option value="">Hesap seçin</option>
+                    {accounts.filter((a) => a.active && a.type === 'revenue' && a.normal_balance !== 'debit').map((a) =>
+                      <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}
+                  </select>
+                </label>
+                <label>Alt hesap kodu<Input required maxLength={40} value={subAccount.code}
+                  onChange={(event) => setSubAccount({ ...subAccount, code: event.target.value })} /></label>
+                <label>Alt hesap adı<Input required maxLength={200} value={subAccount.name}
+                  onChange={(event) => setSubAccount({ ...subAccount, name: event.target.value })} /></label>
+                <Button type="submit" disabled={creatingAccount || !subAccount.name.trim()}>Gelir alt hesabı ekle</Button>
+              </form>}
               <div className="overflow-x-auto">
               <table className="min-w-[680px] w-full text-sm text-left">
                 <thead className="bg-gray-50 text-gray-600">
@@ -1957,7 +1998,7 @@ const GeneralLedgerModule = () => {
             />
           )}
           <Card className="mt-4">
-            <CardHeader><CardTitle>Güvence, Vergi, İkram ve Bahşiş Hesapları</CardTitle></CardHeader>
+            <CardHeader><CardTitle>Operasyonel Muhasebe Hesapları</CardTitle></CardHeader>
             <CardContent className="space-y-3">
               <p className="text-sm text-slate-600">Güvence gelir değildir; ikram/indirim tahsilat değildir. Bahşişler satış gelirinden ayrı bir yükümlülük hesabına kaydedilir. Ayrı hesaplar seçilmeden bu hareketler için kaynak değerlemesi tamamlanamaz. Vergi düzeltmesi ayrı mali belge akışındadır.</p>
               <div className="grid md:grid-cols-3 gap-3">
@@ -1966,6 +2007,8 @@ const GeneralLedgerModule = () => {
                   ['accommodation_tax_account_code', 'Konaklama vergisi hesabı'],
                   ['adjustment_account_code', 'İkram/indirim muhasebe hesabı'],
                   ['tip_account_code', 'Bahşiş yükümlülük hesabı'],
+                  ['spa_package_spa_account_code', 'Paket spa gelir hesabı'],
+                  ['spa_package_dining_account_code', 'Paket restoran gelir hesabı'],
                 ].map(([key, label]) => (
                   <label key={key} className="space-y-1 text-sm">
                     <span>{label}</span>
