@@ -963,3 +963,12 @@ async def test_package_gl_accounts_authorization_mapping_and_unique_day_entry(le
     assert {row["account_code"]: row["credit"] for row in posted["lines"] if row["credit"]} == {
         "600.01": 1600, "600.02": 1163.64, "391": 436.36}
     assert await db.folio_charges.count_documents({"tenant_id": "hotel", "folio_id": "guest"}) == 1
+    await db.night_audit_runs.insert_one({"tenant_id": "hotel", "id": "new-close", "business_date": sale_day, "status": "completed"})
+    rates = {**RATES, "business_date": sale_day}
+    await gl.update_operational_gl_mapping(gl.OperationalMappingIn(
+        spa_package_spa_account_code=None, spa_package_dining_account_code=None), user)
+    previous = await v.preview_daily_valuation(db, "hotel", "new-close", rates)
+    assert previous["manifest"]["mapping"]["spa_package_spa_account_code"] == "600.01"
+    assert previous["manifest"]["mapping"]["spa_package_dining_account_code"] == "600.02"
+    replay = await post_night_audit_daily_to_gl(db, "hotel", sale_day, run_id="new-close")
+    assert replay["entry"]["id"] == posted["id"]

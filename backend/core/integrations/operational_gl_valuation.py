@@ -71,6 +71,20 @@ def full_comp_net(source):
     return net, snapshot
 
 
+PACKAGE_REVENUE_MEMOS = {
+    "spa_package_spa_account_code": "Paket spa net geliri",
+    "spa_package_dining_account_code": "Paket restoran net geliri",
+}
+
+
+def posted_package_accounts(journal):
+    """Recover the original classification when revaluing an already posted day."""
+    sealed = (journal.get("source_manifest") or {}).get("mapping", {})
+    return {key: sealed.get(key) or next((row["account_code"] for row in journal.get("lines", [])
+                                          if row.get("memo") == memo), None)
+            for key, memo in PACKAGE_REVENUE_MEMOS.items()}
+
+
 def revenue_allocations(source, net, mapping):
     common = mapping["revenue_account_code"]
     accounts = [mapping.get(f"spa_package_{dept}_account_code") for dept in ("spa", "dining")]
@@ -534,7 +548,6 @@ async def preview_daily_valuation(db, tenant_id, run_id, valuation):
             if not account or (account.get("type"), account.get("normal_balance")) != expected:
                 raise OperationalValuationError("Active correctly typed realised FX gain/loss account required: " + code)
     charges, payments, security = await daily_sources(db, tenant_id, run["business_date"])
-    plan = build_plan(charges, payments, mapping, normalized, security)
     by_key = await db.gl_journal_entries.find_one({"tenant_id": tenant_id, "idempotency_key": "operational-daily:" + run["business_date"]}, {"_id": 0})
     candidates = await db.gl_journal_entries.find({"tenant_id": tenant_id, "source": "night_audit", "source_ref": run_id}, {"_id": 0}).to_list(2)
     if len(candidates) > 1:
@@ -545,6 +558,9 @@ async def preview_daily_valuation(db, tenant_id, run_id, valuation):
     if run.get("gl_journal_entry_id") and (not original or original["id"] != run["gl_journal_entry_id"]):
         raise OperationalValuationError("Source run has a different or dangling journal link")
     correction = await db.gl_journal_entries.find_one({"tenant_id": tenant_id, "idempotency_key": "operational-correction:" + run_id}, {"_id": 0})
+    if correction or original:
+        mapping = {**mapping, **posted_package_accounts(correction or original)}
+    plan = build_plan(charges, payments, mapping, normalized, security)
     if original and (original.get("source") != "night_audit" or original.get("source_ref") != run_id or not verify_journal_entry_hash(original)):
         raise OperationalValuationError("Original source journal link/integrity mismatch")
     if original and not plan["manifest"]["sources"]:
