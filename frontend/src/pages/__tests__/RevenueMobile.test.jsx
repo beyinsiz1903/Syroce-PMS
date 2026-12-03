@@ -165,6 +165,21 @@ describe('mobile revenue workspace', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
+  it('keeps gross visible when source rates are missing and labels the dependent values', async () => {
+    const incomplete = {
+      summary: { total_gross_revenue: 125, total_net_revenue: null, total_commission: null, missing_rate_count: 1 },
+      channels: [{ channel: 'exely', gross_revenue: 125, commission: null, net_revenue: null, missing_rate_count: 1 }],
+    };
+    axios.get.mockImplementation((url) => Promise.resolve({ data: url.endsWith('channel-distribution') ? incomplete : responses[url] }));
+    const user = openRevenue();
+    await user.click(screen.getByRole('tab', { name: 'Kanal' }));
+    const panel = await screen.findByRole('tabpanel', { name: 'Kanal' });
+    expect(await within(panel).findByText(/1 rezervasyonda geçerli komisyon oranı eksik/)).toBeInTheDocument();
+    expect(within(panel).getAllByText('Doğrulanamadı')).toHaveLength(5);
+    expect(within(panel).getAllByText('125,00 €')).toHaveLength(2);
+    expect(within(panel).queryByText('0,00 €')).not.toBeInTheDocument();
+  });
+
   it('refreshes the selected period and labels a successful empty result', async () => {
     axios.get.mockImplementation((url, { params } = {}) => {
       if (url.endsWith('channel-distribution')) {
