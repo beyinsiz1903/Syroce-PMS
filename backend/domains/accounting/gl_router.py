@@ -631,7 +631,7 @@ async def list_accounts(
     if type:
         q["type"] = type
     rows = await db.gl_accounts.find(q, {"_id": 0}).sort("code", 1).to_list(5000)
-    return {"accounts": rows}
+    return {"accounts": rows, "can_create": bool(getattr(current_user, "is_super_admin", False) or _role_of(current_user) in _GL_ROLES)}
 
 
 @router.post("/accounts")
@@ -879,6 +879,8 @@ class OperationalMappingIn(BaseModel):
     accommodation_tax_account_code: str | None = Field(None, min_length=1, max_length=40)
     adjustment_account_code: str | None = Field(None, min_length=1, max_length=40)
     tip_account_code: str | None = Field(None, min_length=1, max_length=40)
+    spa_package_spa_account_code: str | None = Field(None, min_length=1, max_length=40)
+    spa_package_dining_account_code: str | None = Field(None, min_length=1, max_length=40)
 
 
 class OperationalValuationIn(BaseModel):
@@ -1993,6 +1995,13 @@ async def update_operational_gl_mapping(
     if missing:
         raise HTTPException(status_code=409, detail=f"Operasyonel köprü için eksik hesap kodları: {', '.join(missing)}")
     types = {row["code"]: row.get("type") for row in accounts}
+    dept_keys = ("spa_package_spa_account_code", "spa_package_dining_account_code")
+    departments = [effective.get(key) for key in dept_keys]
+    if any(departments):
+        other = {value for key, value in effective.items() if key.endswith("_account_code") and key not in dept_keys}
+        revenue = {row["code"] for row in accounts if row.get("type") == "revenue" and (row.get("normal_balance") or "credit") == "credit"}
+        if len(set(departments)) != 2 or not set(departments) <= revenue or set(departments) & other:
+            raise HTTPException(409, "Spa ve restoran için diğer eşlemelerden ayrı iki aktif alacak yönlü gelir hesabı seçin")
     tip = effective.get("tip_account_code")
     if tip:
         if types.get(tip) != "liability":
