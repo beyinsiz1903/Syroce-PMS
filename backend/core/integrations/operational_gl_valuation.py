@@ -76,7 +76,7 @@ def revenue_allocations(source, net, mapping):
     accounts = [mapping.get(f"spa_package_{dept}_account_code") for dept in ("spa", "dining")]
     if source.get("charge_category") != "spa_package" or not any(accounts):
         return {common: net}
-    if not all(accounts) or len(set([common, *accounts])) != 3:
+    if not all(accounts) or len({common, *accounts}) != 3:
         raise OperationalValuationError("Spa ve restoran için ayrı gelir hesapları seçin")
     from fastapi import HTTPException
 
