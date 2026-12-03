@@ -27,6 +27,42 @@ def parse_stay_rates(payload, user):
         raise HTTPException(422, "Günlük fiyat planı geçersiz") from exc
 
 
+async def _verified_prior_room_comp(db, booking, charge, arrival, session):
+    """Verify the exact settled pre-arrival item; never move it to a new night."""
+    from routers.reservation_detail import _money_cents, _reservation_calendar_date
+
+    dates = [_reservation_calendar_date(charge[key]) for key in ("date", "business_date", "night_audit_date") if charge.get(key)]
+    if not dates or any(day is None or day >= arrival for day in dates):
+        return False
+    charge_id, folio_id = charge.get("id"), charge.get("folio_id")
+    gross = _money_cents(charge.get("total", charge.get("amount", 0)))
+    if not charge_id or not folio_id or gross <= 0 or charge.get("invoice_id"):
+        return False
+    scope = {"tenant_id": booking["tenant_id"], "booking_id": booking["id"], "folio_id": folio_id}
+    concessions = await db.billing_concessions.find({
+        **scope, "status": "applied", "kind": {"$in": ["room_comp", "selected_services_comp"]},
+        "charge_ids": [charge_id], "amount_minor": gross,
+    }, session=session).to_list(2)
+    if len(concessions) != 1:
+        return False
+    comp = concessions[0]
+    if not comp.get("id") or not comp.get("payment_id"):
+        return False
+    allocation = comp.get("allocated_charge_minor")
+    if allocation is not None and allocation != {charge_id: gross}:
+        return False
+    currency = charge.get("currency") or booking.get("currency")
+    if not currency or currency != comp.get("currency"):
+        return False
+    payments = await db.payments.find({
+        **scope, "charge_ids": [charge_id], "method": "discount", "payment_type": "comp_adjustment",
+        "status": "paid", "voided": {"$ne": True},
+    }, session=session).to_list(2)
+    return (len(payments) == 1 and payments[0].get("id") == comp["payment_id"]
+            and payments[0].get("concession_id") == comp["id"] and payments[0].get("currency") == currency
+            and _money_cents(payments[0].get("amount", 0)) == gross)
+
+
 async def update_priced_stay(db, original, changes, entries, actor):
     from routers.reservation_detail import (
         _complete_daily_rates_for_stay,
@@ -74,8 +110,16 @@ async def update_priced_stay(db, original, changes, entries, actor):
 
         charges = await db.folio_charges.find({**scope, "voided": {"$ne": True}, "$or": [{"charge_category": "room"}, {"charge_type": "room_charge"}]}, session=session).to_list(None)
         submitted = {day: cents / 100 for day, cents in rates.items()}
-        if any(str(row.get("date"))[:10] not in rates for row in charges if is_base_room_charge(row)) or (_room_charge_rate_mismatches(charges, submitted)):
-            raise HTTPException(409, "İşlenmiş oda tahakkukları ile konaklama planı uyuşmuyor")
+        mismatch = "İşlenmiş oda tahakkukları ile konaklama planı uyuşmuyor"
+        if _room_charge_rate_mismatches(charges, submitted):
+            raise HTTPException(409, mismatch)
+        arrival = _reservation_calendar_date(booking["check_in"])
+        extension = (booking["status"] == "checked_in" and arrival == _reservation_calendar_date(check_in)
+                     and _reservation_calendar_date(check_out) > _reservation_calendar_date(booking["check_out"]))
+        for row in charges:
+            if is_base_room_charge(row) and str(row.get("date"))[:10] not in rates:
+                if not extension or not await _verified_prior_room_comp(db, booking, row, arrival, session):
+                    raise HTTPException(409, mismatch)
         folios = await db.folios.find(scope, {"id": 1}, session=session).to_list(None)
         invoice_filter = {"tenant_id": tid, "folio_id": {"$in": [row["id"] for row in folios]}, "status": {"$nin": ["draft", "cancelled", "voided"]}}
         if changes and folios and (await db.invoices.find_one(invoice_filter, session=session) or await db.accounting_invoices.find_one(invoice_filter, session=session)):
