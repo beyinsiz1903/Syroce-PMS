@@ -59,13 +59,26 @@ describe('historical receipt refund', () => {
       refunded_amount: refunded, items: [], footer: 'Mali belge değildir.',
     } : { printers: [] } }));
   });
-  const openRefund = async () => {
+  const openRefund = async (amount) => {
     render(<POSReceipt orderId="historical-order" />);
     fireEvent.click(screen.getByRole('button', { name: /Müşteri fişi/ }));
     await waitFor(() => expect(screen.getByLabelText('İade nedeni')).toBeEnabled());
     fireEvent.change(screen.getByLabelText('İade nedeni'), { target: { value: 'Sentetik karma ödeme kabulü' } });
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Kalan tutarı iade et' })); });
+    if (amount) fireEvent.change(screen.getByLabelText('İade tutarı (TRY)'), { target: { value: amount } });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: amount ? 'Girilen tutarı iade et' : 'Kalan tutarı iade et' })); });
   };
+  it('posts only the selected partial amount and refreshes the remaining balance', async () => {
+    axios.post.mockImplementationOnce(() => { refunded = 13.25; return Promise.resolve({ data: {} }); });
+    await openRefund('13,25');
+    expect(axios.post).toHaveBeenCalledWith('/pos/v2/orders/historical-order/refund', expect.objectContaining({ amount: 13.25 }));
+    expect(await screen.findByText(/İade edilebilir bakiye: ₺52,75/)).toBeInTheDocument();
+  });
+  it('blocks a partial refund above the remaining balance', async () => {
+    refunded = 50;
+    await openRefund('16,01');
+    expect(screen.getByRole('button', { name: 'Girilen tutarı iade et' })).toBeDisabled();
+    expect(axios.post).not.toHaveBeenCalled();
+  });
   it('refunds the original historical order without sending a print job', async () => {
     axios.post.mockImplementation(() => { refunded = 66; return Promise.resolve({ data: { refund_id: 'r' } }); });
     await openRefund();
