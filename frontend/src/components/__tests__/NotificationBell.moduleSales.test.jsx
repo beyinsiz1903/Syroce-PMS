@@ -29,6 +29,24 @@ describe('Platform sales notifications', () => {
     expect(screen.getByTestId('location')).toHaveTextContent('/admin/module-requests?request=q');
   });
 
+  it('opens a staff recipient’s saved order and rereads the receipt after explicit acknowledgement', async () => {
+    const notification = { id: 'mice-document:d', type: 'mice_document', title: 'Banket BEO v2', action_url: '/app/mice?event_id=e' };
+    const order = { name: 'QA banket', pax: 10, resources: [], spaces: [] };
+    axios.get.mockImplementation(async url => url.startsWith('/notifications/list')
+      ? { data: { notifications: [notification], unread_count: 0 } }
+      : { data: { order, changes: [], current: true, number: 2, event_id: 'e', document_id: 'v2',
+        acknowledged_at: axios.post.mock.calls.length ? '2026-12-03T16:00:00Z' : null } });
+    render(<MemoryRouter><NotificationBell user={{ role: 'staff' }} /><Location /></MemoryRouter>);
+    fireEvent.click(screen.getByRole('button', { name: 'Bildirimleri aç' }));
+    fireEvent.click(await screen.findByTestId('notification-item-mice-document:d'));
+    expect(await screen.findByText('Banket emri v2 · QA banket')).toBeInTheDocument();
+    expect(axios.get).toHaveBeenCalledWith('/mice/document-deliveries/mice-document%3Ad');
+    expect(axios.post).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Belgeyi inceledim / teslim aldım' }));
+    expect(await screen.findByText(/Teslim alındı ·/)).toBeInTheDocument();
+    expect(axios.post).toHaveBeenCalledWith('/mice/events/e/documents/v2/acknowledge');
+  });
+
   it('never requests platform sales data for hotel users', async () => {
     render(<MemoryRouter><NotificationBell user={{ id: 'hotel', role: 'admin' }} /></MemoryRouter>);
     await waitFor(() => expect(axios.get).toHaveBeenCalledWith('/notifications/list?limit=20', expect.anything()));
