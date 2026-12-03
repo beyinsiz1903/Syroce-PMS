@@ -1,3 +1,4 @@
+import BanquetDeliveryDialog from '@/components/mice/BanquetDeliveryDialog';
 import ReservationChanges from '@/components/ReservationChanges';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -40,6 +41,7 @@ const NotificationBell = ({ user } = {}) => {
   const [notifications, setNotifications] = useState(cached?.notifications || []);
   const [unreadCount, setUnreadCount] = useState(cached?.unread_count || 0);
   const [isOpen, setIsOpen] = useState(false);
+  const [deliveryId, setDeliveryId] = useState(null);
   const markingRef = useRef(false);
   const sales = useModuleSalesInbox(user);
   const markingSalesRef = useRef(false);
@@ -159,6 +161,11 @@ const NotificationBell = ({ user } = {}) => {
       || null;
   };
   const handleNotificationClick = notification => {
+    if (notification.type === 'mice_document') {
+      setIsOpen(false);
+      setDeliveryId(notification.id);
+      return;
+    }
     const bookingId = getRelatedBookingId(notification);
     if (bookingId) {
       setIsOpen(false);
@@ -187,6 +194,7 @@ const NotificationBell = ({ user } = {}) => {
         </Button>
       </div>
 
+      {deliveryId && <BanquetDeliveryDialog key={deliveryId} notificationId={deliveryId} onClose={() => setDeliveryId(null)} />}
       <Dialog open={isOpen} onOpenChange={setIsOpen}>
         <DialogContent className="max-w-md max-h-[80vh] overflow-y-auto" data-testid="notification-dialog">
           <DialogHeader>
@@ -207,7 +215,7 @@ const NotificationBell = ({ user } = {}) => {
                 <p className="text-sm">Bildirim yok</p>
               </div> : visibleNotifications.map(notif => {
               const relatedBookingId = getRelatedBookingId(notif);
-              const canOpen = Boolean(relatedBookingId || notif.action_url?.startsWith('/'));
+              const canOpen = Boolean(notif.type === 'mice_document' || relatedBookingId || notif.action_url?.startsWith('/'));
               return <div key={notif.id} className={`p-3 rounded-lg transition-all ${notif.read ? 'bg-gray-50' : getPriorityColor(notif.priority)} ${canOpen ? 'cursor-pointer hover:shadow-sm focus-within:ring-2 focus-within:ring-blue-400' : ''}`} data-testid={`notification-item-${notif.id}`} role={canOpen ? 'button' : undefined} tabIndex={canOpen ? 0 : undefined} onClick={() => canOpen && handleNotificationClick(notif)} onKeyDown={event => {
                 if (canOpen && (event.key === 'Enter' || event.key === ' ')) {
                   event.preventDefault();

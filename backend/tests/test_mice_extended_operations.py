@@ -96,11 +96,20 @@ async def test_document_distribution_is_idempotent_and_only_recipient_can_acknow
     await mice_documents.distribute_document("event", "doc", USER)
     await mice_documents.distribute_document("event", "doc", USER)
     assert await wired.notifications.count_documents({}) == 1
+    notice = await wired.notifications.find_one({"type": "mice_document"})
+    receipt = await mice_documents.recipient_document(notice["id"], recipient)
+    assert receipt["order"]["name"] == "Synthetic"
+    assert receipt["current"] and not receipt["acknowledged_at"]
+    for unauthorized in (outsider, SimpleNamespace(tenant_id="B", id="recipient")):
+        with pytest.raises(HTTPException) as denied:
+            await mice_documents.recipient_document(notice["id"], unauthorized)
+        assert denied.value.status_code == 404
     with pytest.raises(HTTPException): await mice_documents.acknowledge_document("event", "doc", outsider)
     await mice_documents.acknowledge_document("event", "doc", recipient)
     result = await mice_documents.document_changes("event", "doc", None, recipient)
     assert result["deliveries"][0]["acknowledged_at"]
     assert not result["can_acknowledge"]
+    assert (await mice_documents.recipient_document(notice["id"], recipient))["acknowledged_at"] == result["deliveries"][0]["acknowledged_at"]
 
 
 @pytest.mark.parametrize("tables,capacity,pax,status", [
