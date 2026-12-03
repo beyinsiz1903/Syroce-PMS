@@ -10,10 +10,12 @@ const sourceValue = (booking = {}) => {
     || source.name || primitiveSource || '';
 };
 
+export const isWebsiteChannel = (channel) => ['web_booking_engine', 'web', 'website'].includes(channel);
+
 const exactLabels = {
   direct: 'Doğrudan', direct_booking: 'Doğrudan', phone: 'Telefon', telephone: 'Telefon',
-  walkin: 'Walk-in', walk_in: 'Walk-in', 'walk-in': 'Walk-in', website: 'Web Sitesi',
-  web: 'Web Sitesi', online: 'Online', hotelrunner: 'HotelRunner', exely: 'Exely',
+  walkin: 'Walk-in', walk_in: 'Walk-in', 'walk-in': 'Walk-in',
+  online: 'Online', hotelrunner: 'HotelRunner', exely: 'Exely',
   agency: 'Acente', acente: 'Acente', corporate: 'Kurumsal',
 };
 
@@ -41,6 +43,7 @@ export const bookingSourceLabel = (booking = {}) => {
   if (raw && typeof raw === 'object') return cleanSource(raw.name || raw.label || raw.code) || 'Belirtilmemiş';
   const normalized = cleanSource(raw).toLocaleLowerCase('tr-TR').replace(/[\s.-]+/g, '_');
   if (!normalized) return 'Belirtilmemiş';
+  if (isWebsiteChannel(normalized)) return 'Web Sitesi';
   if (exactLabels[normalized]) return exactLabels[normalized];
 
   const compact = normalized.replace(/[^a-z0-9çğıöşü]/g, '');

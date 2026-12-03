@@ -4,11 +4,13 @@ import logging
 import uuid
 from datetime import UTC, date, datetime
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from core.atomic_booking import BookingConflictError, create_booking_atomic, release_booking_nights
 from core.database import db
+from core.stay_overlap import stay_overlap_filter
+from core.tenant_db import get_current_tenant_id, tenant_context
 from core.utils import generate_folio_number
 from models.schemas import Folio, FolioType
 from security.guest_write import encrypt_guest_insert
@@ -67,6 +69,15 @@ async def _public_tenant(tenant_id: str) -> dict:
     return tenant
 
 
+async def _booking_page_tenant(tenant_id: str):
+    current = get_current_tenant_id()
+    if current and current != tenant_id:
+        raise HTTPException(status_code=403, detail="Yetkisiz işlem")
+    tenant = await _public_tenant(tenant_id)
+    with tenant_context(tenant_id):
+        yield tenant
+
+
 async def _sellable_rooms(tenant_id: str, room_type: str | None = None) -> list[dict]:
     query = {"tenant_id": tenant_id}
     if room_type:
@@ -84,17 +95,18 @@ async def _has_conflict(tenant_id: str, room_id: str, start: str, end: str) -> b
         "tenant_id": tenant_id,
         "room_id": room_id,
         "status": {"$in": ACTIVE_STATUSES},
-        "check_in": {"$lt": end},
-        "check_out": {"$gt": start},
+        **stay_overlap_filter(start, end),
     }))
 
 
 @router.get("/{tenant_id}/availability", response_model=list[RoomAvailabilityOut])
-async def get_availability(tenant_id: str, check_in: date, check_out: date, adults: int = 1, children: int = 0):
+async def get_availability(
+    tenant_id: str, check_in: date, check_out: date, adults: int = 1, children: int = 0,
+    tenant: dict = Depends(_booking_page_tenant),
+):
     start, end, nights = _stay_bounds(check_in, check_out)
     if adults < 1 or children < 0 or adults + children > 20:
         raise HTTPException(status_code=400, detail="Misafir sayısı geçersiz.")
-    tenant = await _public_tenant(tenant_id)
     currency = tenant.get("currency") or "TRY"
     party_size = adults + children
     grouped: dict[str, dict] = {}
@@ -128,9 +140,10 @@ async def get_availability(tenant_id: str, check_in: date, check_out: date, adul
 
 
 @router.post("/{tenant_id}/book", response_model=WBEBookingResponse)
-async def create_booking(tenant_id: str, req: WBEBookingRequest):
+async def create_booking(
+    tenant_id: str, req: WBEBookingRequest, tenant: dict = Depends(_booking_page_tenant),
+):
     start, end, nights = _stay_bounds(req.check_in, req.check_out)
-    tenant = await _public_tenant(tenant_id)
     rooms = [room for room in await _sellable_rooms(tenant_id, req.room_type_id)
              if int(room.get("capacity") or 2) >= req.adults + req.children and float(room.get("base_price") or 0) > 0]
     if not rooms:
