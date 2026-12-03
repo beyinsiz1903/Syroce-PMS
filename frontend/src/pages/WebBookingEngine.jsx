@@ -121,6 +121,11 @@ export default function WebBookingEngine() {
             <p className="text-sm text-slate-500 mt-6 px-4">
               Rezervasyonunuz <b>Ön Rezervasyon</b> statüsündedir. Otel yetkilileri sizinle en kısa sürede iletişime geçecektir.
             </p>
+            <p className="text-sm text-slate-600">
+              {bookingResult.receipt_submitted
+                ? 'Teyit e-postanız gönderim için kabul edildi.'
+                : 'Teyit e-postasının gönderimi doğrulanamadı. Rezervasyon kodunuzu saklayın.'}
+            </p>
             <Button variant="outline" className="mt-4 w-full" onClick={() => window.location.reload()}>
               Yeni Bir Arama Yap
             </Button>
