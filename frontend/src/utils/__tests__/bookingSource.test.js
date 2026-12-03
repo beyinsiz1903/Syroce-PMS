@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import { bookingSourceLabel } from '../bookingSource';
 
+import { getSourceColor } from '../../pages/calendar/calendarHelpers';
+
 describe('bookingSourceLabel', () => {
   it.each([
     ['agodaycs5', 'Agoda'],
@@ -12,6 +14,15 @@ describe('bookingSourceLabel', () => {
     ['hotels.com', 'Hotels.com'],
   ])('turns technical agency code %s into %s', (channel, label) => {
     expect(bookingSourceLabel({ channel })).toBe(label);
+  });
+
+  it.each([
+    [{ channel: 'web', source_channel: 'web_booking_engine', origin: 'wbe' }, 'Web Sitesi'],
+    [{ channel: 'web' }, 'Web Sitesi'],
+    [{ channel: 'web', ota_channel: 'booking_com' }, 'Booking.com'],
+  ])('agrees across the calendar and reservation detail for %o', (booking, label) => {
+    expect(bookingSourceLabel(booking)).toBe(label);
+    expect(getSourceColor(booking).label).toBe(label);
   });
 
   it('prefers the configured agency name for agency reservations', () => {

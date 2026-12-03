@@ -3,6 +3,8 @@
  * Pure functions with no React dependency
  */
 
+import { isWebsiteChannel } from '../../utils/bookingSource';
+
 // Convert any date value to YYYY-MM-DD string (timezone-safe)
 export const toDateStringUTC = (value) => {
   if (typeof value === 'string') {
@@ -483,6 +485,7 @@ export const getSourceColor = (booking) => {
     return { bg: '#0F766E', border: '#115E59', label: booking.agency_name };
   }
   if (channel === 'agency') return { bg: '#0F766E', border: '#115E59', label: 'Acente' };
+  if (isWebsiteChannel(channel)) return { bg: '#374151', border: '#1F2937', label: 'Web Sitesi' };
   if (channel.includes('expedia')) return { bg: '#F97316', border: '#EA580C', label: 'Expedia' };
   if (channel.includes('booking')) return { bg: '#1D4ED8', border: '#1E40AF', label: 'Booking.com' };
   if (channel.includes('tatilbudur')) return { bg: '#2563EB', border: '#1D4ED8', label: 'Tatilbudur.com' };
