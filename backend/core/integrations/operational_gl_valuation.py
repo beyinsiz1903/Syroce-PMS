@@ -71,6 +71,27 @@ def full_comp_net(source):
     return net, snapshot
 
 
+def revenue_allocations(source, net, mapping):
+    common = mapping["revenue_account_code"]
+    accounts = [mapping.get(f"spa_package_{dept}_account_code") for dept in ("spa", "dining")]
+    if source.get("charge_category") != "spa_package" or not any(accounts):
+        return {common: net}
+    if not all(accounts) or len(set([common, *accounts])) != 3:
+        raise OperationalValuationError("Spa ve restoran için ayrı gelir hesapları seçin")
+    from fastapi import HTTPException
+
+    from domains.spa.package_tax import package_invoice_items
+
+    try:
+        package_invoice_items(source)
+        values = [minor(item["net"]) for item in source["package_tax"]["lines"]]
+    except (HTTPException, KeyError, TypeError, AttributeError, ArithmeticError) as exc:
+        raise DepartmentTaxRequired("Paketin spa ve restoran vergi ayrımı doğrulanamadı: " + str(source.get("id"))) from exc
+    if sum(values) != net:
+        raise DepartmentTaxRequired("Paketin departman netleri kaynak net geliriyle uyuşmuyor")
+    return dict(zip(accounts, values, strict=True))
+
+
 def source_tax_components(source):
     """Validate both stored tax schemas without rewriting source evidence.
 
@@ -269,6 +290,7 @@ def build_plan(charges, payments, mapping, valuation, security=()):
     rates = valuation["rates_to_try"]
     rows, charge_groups, payment_groups = [], {}, {}
     payment_base_groups, adjustment_groups, fx_groups, full_comp_groups = {}, {}, {}, {}
+    revenue_groups = {}
     for kind, sources in (("charge", charges), ("payment", payments)):
         for source in sources:
             code = "TRY" if source["currency"] in {"TL", "TRL"} else source["currency"]
@@ -313,7 +335,16 @@ def build_plan(charges, payments, mapping, valuation, security=()):
                     row.update(complimentary_original_net_minor=net,
                                complimentary_original_gross_minor=minor(source['complimentary_original_amount']),
                                complimentary_original_tax_snapshot=original)
-                    full_comp_groups[code] = full_comp_groups.get(code, 0) + net
+                    comp_group = full_comp_groups.setdefault(code, {})
+                    group = comp_group
+                else:
+                    net = gross - tax
+                    group = revenue_groups.setdefault(code, {})
+                allocations = revenue_allocations(source, net, mapping)
+                if len(allocations) > 1:
+                    row["department_revenue_minor"] = allocations
+                for account, value in allocations.items():
+                    group[account] = group.get(account, 0) + value
                 if accommodation and not mapping.get("accommodation_tax_account_code"):
                     raise OperationalValuationError("An explicit accommodation-tax account is required; do not merge it into VAT")
                 row.update(gross_minor=gross, tax_minor=tax, accommodation_tax_minor=accommodation)
@@ -384,13 +415,26 @@ def build_plan(charges, payments, mapping, valuation, security=()):
             value.update(currency=code, foreign_amount=amount(abs(native)), exchange_rate=rates[code])
         lines.append(value)
 
+    def revenue_lines(group, code, base_total, memo):
+        # Round cumulative native amounts so the last line absorbs only the
+        # difference to the already valued gross less its source taxes.
+        native_sum = base_sum = 0
+        entries = [(account, value) for account, value in sorted(group.items()) if value]
+        for index, (account, value) in enumerate(entries):
+            native_sum += value
+            cumulative = int((Decimal(native_sum) * Decimal(rates[code])).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+            if index == len(entries) - 1:
+                cumulative = base_total
+            line(account, value, code, "credit", memo, cumulative - base_sum)
+            base_sum = cumulative
+
     charge_total, payment_total, adjustment_total = 0, 0, 0
     payment_by_account, security_by_account = {}, {}
     for code, (gross, tax, accommodation) in sorted(charge_groups.items()):
         rate = Decimal(rates[code])
         base_gross, base_tax, base_accommodation = [int((Decimal(n) * rate).quantize(Decimal("1"), rounding=ROUND_HALF_UP)) for n in (gross, tax, accommodation)]
         line(mapping["receivable_account_code"], gross, code, "debit", "Günlük folyo tahakkuku", base_gross)
-        line(mapping["revenue_account_code"], gross - tax, code, "credit", "Günlük PMS net geliri", base_gross - base_tax)
+        revenue_lines(revenue_groups.get(code, {}), code, base_gross - base_tax, "Günlük PMS net geliri")
         line(mapping["tax_account_code"], tax - accommodation, code, "credit", "Kaynakta kayıtlı KDV / genel vergi", base_tax - base_accommodation)
         if accommodation:
             line(mapping["accommodation_tax_account_code"], accommodation, code, "credit", "Kaynakta kayıtlı konaklama vergisi", base_accommodation)
@@ -414,8 +458,10 @@ def build_plan(charges, payments, mapping, valuation, security=()):
     # A fully waived source has no receivable, cash or output tax. Retain its
     # proven original NET as gross sales and a matching contra-sales entry so
     # the source report's concession remains auditable without taxing list price.
-    for code, value in sorted(full_comp_groups.items()):
-        line(mapping['revenue_account_code'], value, code, 'credit', 'Tam ikram öncesi kanıtlı net tutar')
+    for code, group in sorted(full_comp_groups.items()):
+        value = sum(group.values())
+        base = int((Decimal(value) * Decimal(rates[code])).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+        revenue_lines(group, code, base, 'Tam ikram öncesi kanıtlı net tutar')
         line(mapping['adjustment_account_code'], value, code, 'debit', 'Tam ikram; tahsilat ve vergi değildir')
     # Folio offsets are not receipts or a fiscal credit note. Preserve the
     # original charge/tax rows; post a distinct contra-sales/receivable pair.
@@ -457,8 +503,10 @@ def build_plan(charges, payments, mapping, valuation, security=()):
     # An optional new mapping must not invalidate previously sealed days that
     # contain no adjustment. Include it only when this source batch uses it.
     # Direct POS tips are posted separately, never by this folio-day plan.
+    has_package_allocation = any("department_revenue_minor" in row for row in rows)
     manifest = {"version": 1, "valuation": valuation, "mapping": {k: mapping[k] for k in sorted(mapping)
                 if k.endswith("_account_code") and k != "tip_account_code"
+                and (not k.startswith("spa_package_") or has_package_allocation)
                 and (k != "adjustment_account_code" or adjustment_groups or full_comp_groups)},
                 "sources": sorted(rows, key=lambda r: (r["kind"], r["id"]))}
     manifest["source_hash"] = digest(manifest)

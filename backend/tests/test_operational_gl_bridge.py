@@ -318,3 +318,38 @@ async def test_night_audit_matrix_splits_cash_and_card_and_excludes_voids(monkey
     assert charge_filter["tenant_id"] == payment_filter["tenant_id"] == "tenant-a"
     assert charge_filter["voided"] == payment_filter["voided"] == {"$ne": True}
     assert charge_filter["$or"][0] == payment_filter["$or"][0] == {"business_date": {"$gte": "2026-09-09", "$lt": "2026-09-10"}}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("configured", [True, False])
+async def test_package_and_room_revenue_agree_in_both_day_close_paths(monkeypatch, configured):
+    from core.integrations import operational_gl_valuation as valuation
+    from domains.spa.package_tax import package_breakdown
+
+    day = "2026-11-15"
+    mapping = {**bridge.DEFAULT_MAPPING, "enabled": True}
+    if configured:
+        mapping.update(spa_package_spa_account_code="600.01", spa_package_dining_account_code="600.02")
+    package = {"id": "pkg", "currency": "TRY", "charge_category": "spa_package",
+               "total": 3200, "amount": 2763.64, "vat_amount": 436.36, "tax_amount": 0,
+               "package_tax": {"currency": "TRY", **package_breakdown(3200, 1920, 20, 10)}}
+    sources = [package, {"id": "room", "total": 110, "tax_amount": 10, "currency": "TRY"}]
+    db = SimpleNamespace(gl_operational_mappings=_collection(one=mapping), folio_charges=_collection(rows=sources),
+                         payments=_collection(), night_audit_runs=_collection())
+    post = AsyncMock(return_value={"id": "j", "entry_no": "1"})
+    monkeypatch.setattr(bridge, "post_journal_entry", post)
+    await bridge.post_night_audit_daily_to_gl(db, "hotel", day, run_id="run")
+    rates = valuation.normalized_valuation(day, {"business_date": day, "base_currency": "TRY", "rates_to_try": {}, "reference": "pilot"})
+    plan = valuation.build_plan(sources, [], mapping, rates)
+    expected = {"391": 446.36, "600": 2863.64}
+    if configured:
+        expected.update({"600": 100, "600.01": 1600, "600.02": 1163.64})
+    for lines in (post.await_args.kwargs["lines"], plan["lines"]):
+        assert {row["account_code"]: row["credit"] for row in lines if row.get("credit")} == expected
+        assert sum(row.get("debit", 0) for row in lines) == 3310
+    assert post.await_args.kwargs["idempotency_key"] == "operational-daily:" + day
+    if configured:
+        package["package_tax"]["lines"][0]["net"] += 1
+        with pytest.raises(bridge.SourceValuationRequired):
+            await bridge.post_night_audit_daily_to_gl(db, "hotel", day, run_id="run")
+        post.assert_awaited_once()
