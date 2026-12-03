@@ -60,6 +60,7 @@ def client(monkeypatch):
     monkeypatch.setattr(wbe, "release_booking_nights", AsyncMock())
     monkeypatch.setattr(wbe, "generate_folio_number", AsyncMock(return_value="F-2026-0001"))
     monkeypatch.setattr(wbe, "encrypt_guest_insert", lambda value: value)
+    monkeypatch.setattr(wbe, "send_email", AsyncMock(return_value={"sent": True, "id": "receipt-1", "provider": "ses"}))
     app = FastAPI()
     app.include_router(wbe.router)
     return TestClient(app), fake_db
@@ -94,6 +95,15 @@ def test_wbe_booking_creates_guest_booking_folio_and_audit(client):
     assert fake_db.folios.inserted
     assert fake_db.audit_logs.inserted[0]["action"] == "wbe_booking_created"
     wbe.create_booking_atomic.assert_awaited_once()
+    wbe.send_email.assert_awaited_once()
+    args, kwargs = wbe.send_email.await_args
+    assert args[0] == "test@example.com"
+    booking = wbe.create_booking_atomic.await_args.kwargs["booking_doc"]
+    for value in [booking["confirmation_code"], check_in.strftime("%d.%m.%Y"),
+                  check_out.strftime("%d.%m.%Y"), "3.000,00 TRY"]:
+        assert value in kwargs["text"] and value in args[2]
+    assert data["receipt_submitted"]
+    assert fake_db.audit_logs.inserted[0]["details"]["receipt"]["provider_message_id"] == "receipt-1"
 
 
 def test_wbe_invalid_dates(client):
@@ -120,3 +130,31 @@ def test_public_scope_requires_published_hotel_and_restores_context(client):
     assert http.get("/api/wbe/test_hotel/availability", params=params).status_code == 404
     assert not store.guests.inserted
     assert get_current_tenant_id() is None
+
+@pytest.mark.parametrize("failure", [RuntimeError("mail unavailable"), {"sent": False}, {"sent": True, "id": None}])
+def test_mail_failure_preserves_committed_stay(client, failure):
+    http, store = client
+    if isinstance(failure, Exception):
+        wbe.send_email.side_effect = failure
+    else:
+        wbe.send_email.return_value = failure
+    response = http.post("/api/wbe/test_hotel/book", json={
+        "room_type_id": "Standart", "check_in": "2027-02-03", "check_out": "2027-02-05",
+        "guest_name": "Demo Guest", "guest_email": "test@example.com", "guest_phone": "5550000000",
+    })
+    assert response.status_code == 200
+    assert response.json()["receipt_submitted"] is False
+    assert response.json()["confirmation_number"] and len(store.folios.inserted) == 1
+    wbe.release_booking_nights.assert_not_called()
+
+
+def test_no_receipt_when_folio_rolled_back(client):
+    http, store = client
+    store.folios.insert_one = AsyncMock(side_effect=RuntimeError("folio unavailable"))
+    with pytest.raises(RuntimeError, match="folio unavailable"):
+        http.post("/api/wbe/test_hotel/book", json={
+            "room_type_id": "Standart", "check_in": "2027-02-03", "check_out": "2027-02-05",
+            "guest_name": "Demo Guest", "guest_email": "test@example.com", "guest_phone": "5550000000",
+        })
+    wbe.send_email.assert_not_called()
+    wbe.release_booking_nights.assert_awaited_once()
