@@ -66,3 +66,31 @@ async def test_total_revenue_groups_imported_amounts_consistently(monkeypatch):
     report = await revenue_mobile.get_total_revenue_mobile("2026-11-02", "2026-12-02", None)
     assert float(report["total_revenue"]) == report["revenue_by_category"]["room"] == 210.30
     assert report["daily_breakdown"] == [{"date": "2026-11-15", "revenue": 210.30}]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("unknown", [None, "", "broken", -1, "NaN", "inf", 101, True])
+async def test_missing_rate_keeps_gross_and_preserves_other_channels(monkeypatch, unknown):
+    bookings = MagicMock()
+    bookings.find.return_value.to_list = AsyncMock(return_value=[
+        {"id": "explicit-zero", "source": "direct", "commission_pct": "0"},
+        {"id": "known", "source": "agency", "commission_pct": "15"},
+        {"id": "unverified", "source": "agency", "commission_pct": unknown},
+    ])
+    charges = MagicMock()
+    charges.find.return_value.to_list = AsyncMock(return_value=[{"total": 100}])
+    monkeypatch.setattr(revenue_mobile, "db", SimpleNamespace(bookings=bookings, folio_charges=charges))
+    monkeypatch.setattr(revenue_mobile, "get_current_user", AsyncMock(return_value=SimpleNamespace(tenant_id="demo")))
+    result = await revenue_mobile.get_channel_distribution_mobile("2026-11-01", "2026-11-30", None)
+    channels = {row["channel"]: row for row in result["channels"]}
+    assert channels["direct"]["commission"] == channels["direct"]["commission_pct"] == 0
+    assert channels["direct"]["net_revenue"] == 100
+    assert channels["agency"]["missing_rate_count"] == 1
+    assert channels["agency"]["gross_revenue"] == 200
+    for key in ("commission", "commission_pct", "net_revenue", "avg_booking_value"):
+        assert channels["agency"][key] is None
+    assert result["summary"]["total_gross_revenue"] == 300
+    assert result["summary"]["missing_rate_count"] == 1
+    assert result["top_channel"] is None
+    for key in ("total_commission", "effective_commission_pct", "total_net_revenue"):
+        assert result["summary"][key] is None

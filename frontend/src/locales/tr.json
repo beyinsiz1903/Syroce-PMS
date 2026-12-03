@@ -2239,6 +2239,8 @@
     "grossRevenue": "Brüt Gelir",
     "netRevenue": "Net Gelir",
     "commission": "Komisyon",
+    "unverified": "Doğrulanamadı",
+    "missingRates": "{{count}} rezervasyonda geçerli komisyon oranı eksik. Brüt gelir gösterilir.",
     "effectiveCommission": "Efektif Komisyon",
     "channelSummary": "Kanal Özeti",
     "pickupAnalysis": "Pickup Analizi",
