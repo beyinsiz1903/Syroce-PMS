@@ -691,3 +691,48 @@ async def test_spa_dining_and_pos_share_a_calendar_and_identifiable_choices(serv
         packages.create_package_booking(next_spa, operator), return_exceptions=True)
     assert sum(isinstance(result, dict) for result in concurrent) == 1
     assert sum(isinstance(result, HTTPException) and result.status_code == 409 for result in concurrent) == 1
+
+
+@pytest.mark.parametrize("case", ["matched", "voided", "partial", "other-folio", "other-service", "duplicate", "in-stay", "shorten"])
+async def test_forward_stay_extension_respects_settled_prearrival_room_comp(wired, monkeypatch, case):  # noqa: F811
+    from core import atomic_booking
+    from modules.reservations.services.stay_rate_update import update_priced_stay
+
+    monkeypatch.setattr(atomic_booking, "db", wired)
+    scope = {"tenant_id": "t", "booking_id": "comp-stay", "folio_id": "comp-folio"}
+    stay = {"tenant_id": "t", "id": "comp-stay", "room_id": "104", "currency": "TRY", "check_in": "2026-11-13",
+            "check_out": "2026-11-16", "status": "checked_in", "total_amount": 0, "is_complimentary": True}
+    await wired.bookings.insert_one(dict(stay))
+    await wired.tenant_settings.update_one({"tenant_id": "t"}, {"$set": {"business_date": "2026-11-16"}})
+    item = {**scope, "id": "historical", "date": "2026-11-14" if case == "in-stay" else "2026-11-10",
+            "total": 100, "currency": "TRY", "charge_category": "room", "charge_type": "room_charge"}
+    comp = {**scope, "id": "c", "charge_ids": ["historical"], "payment_id": "payment", "currency": "TRY",
+            "status": "applied", "kind": "room_comp", "amount_minor": 10000, "allocated_charge_minor": {"historical": 10000}}
+    payment = {**scope, "id": "payment", "charge_ids": ["historical"], "concession_id": "c", "currency": "TRY",
+               "amount": 100, "method": "discount", "payment_type": "comp_adjustment", "status": "paid"}
+    if case == "voided":
+        payment["voided"] = True
+    if case == "partial":
+        payment["amount"] = 99
+    if case == "other-folio":
+        comp["folio_id"] = "different"
+    if case == "other-service":
+        comp["charge_ids"] = ["dining"]
+    if case == "duplicate":
+        await wired.payments.insert_one({**payment, "id": "second"})
+    await wired.folio_charges.insert_one(dict(item))
+    await wired.payments.insert_one(dict(payment))
+    await wired.billing_concessions.insert_one(dict(comp))
+    end = 15 if case == "shorten" else 17
+    rates = [{"date": f"2026-11-{i}", "rate": 0} for i in range(13, end)]
+    update = {"check_out": f"2026-11-{end}", "total_amount": 0}
+    if case == "matched":
+        await update_priced_stay(wired, stay, update, rates, "tester")
+    else:
+        with pytest.raises(HTTPException) as exc:
+            await update_priced_stay(wired, stay, update, rates, "tester")
+        assert exc.value.status_code == 409
+    saved = await wired.bookings.find_one({"tenant_id": "t", "id": "comp-stay"})
+    assert saved["check_out"] == ("2026-11-17" if case == "matched" else "2026-11-16")
+    for collection, row in ((wired.folio_charges, item), (wired.payments, payment), (wired.billing_concessions, comp)):
+        assert await collection.find_one({"tenant_id": "t", "id": row["id"]}, {"_id": 0}) == row
