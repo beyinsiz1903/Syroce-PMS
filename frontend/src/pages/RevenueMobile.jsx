@@ -154,15 +154,17 @@ function ChannelReport({ data, money }) {
   const gross = t('mobileRevenue.grossRevenue');
   const net = t('mobileRevenue.netRevenue');
   const commission = t('mobileRevenue.commission');
+  const unverified = t('mobileRevenue.unverified');
   return (
     <>
       <ReportCard title={t('mobileRevenue.channelSummary')}>
         <MetricGrid className="md:grid-cols-4" items={[
           [gross, money(summary?.total_gross_revenue)],
-          [net, money(summary?.total_net_revenue)],
-          [commission, money(summary?.total_commission)],
-          [t('mobileRevenue.effectiveCommission'), percent(summary?.effective_commission_pct)],
+          [net, summary?.missing_rate_count ? unverified : money(summary?.total_net_revenue)],
+          [commission, summary?.missing_rate_count ? unverified : money(summary?.total_commission)],
+          [t('mobileRevenue.effectiveCommission'), summary?.missing_rate_count ? unverified : percent(summary?.effective_commission_pct)],
         ]} />
+        {summary?.missing_rate_count > 0 && <p className="mt-3 text-sm text-muted-foreground">{t('mobileRevenue.missingRates', { count: summary.missing_rate_count })}</p>}
         {!data?.channels?.length && <p className="mt-3 text-sm text-muted-foreground">{t('mobileRevenue.emptyPeriod')}</p>}
       </ReportCard>
       {data?.channels?.map((row) => (
@@ -174,8 +176,8 @@ function ChannelReport({ data, money }) {
         >
           <MetricGrid className="sm:grid-cols-3" items={[
             [gross, money(row.gross_revenue)],
-            [net, money(row.net_revenue)],
-            [commission, money(row.commission), percent(row.commission_pct)],
+            [net, row.missing_rate_count ? unverified : money(row.net_revenue)],
+            [commission, row.missing_rate_count ? unverified : money(row.commission), row.missing_rate_count ? null : percent(row.commission_pct)],
           ]} />
         </ReportCard>
       ))}
