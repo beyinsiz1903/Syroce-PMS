@@ -3,12 +3,14 @@
 import logging
 import uuid
 from datetime import UTC, date, datetime
+from html import escape
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from core.atomic_booking import BookingConflictError, create_booking_atomic, release_booking_nights
 from core.database import db
+from core.email import send_email
 from core.stay_overlap import stay_overlap_filter
 from core.tenant_db import get_current_tenant_id, tenant_context
 from core.utils import generate_folio_number
@@ -42,7 +44,7 @@ class WBEBookingRequest(BaseModel):
     adults: int = Field(1, ge=1, le=20)
     children: int = Field(0, ge=0, le=20)
     guest_name: str = Field(min_length=2, max_length=160)
-    guest_email: str = Field(min_length=3, max_length=254)
+    guest_email: str = Field(min_length=3, max_length=254, pattern=r"^[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]+$")
     guest_phone: str = Field(min_length=5, max_length=40)
     special_requests: str | None = Field(None, max_length=1000)
 
@@ -53,6 +55,28 @@ class WBEBookingResponse(BaseModel):
     status: str
     total_price: float
     currency: str = "TRY"
+    receipt_submitted: bool
+
+
+async def _submit_booking_receipt(booking: dict, hotel_name: str) -> dict:
+    pnr = booking["confirmation_code"]
+    amount = format(booking["total_amount"], ",.2f").translate(str.maketrans(",.", ".,"))
+    lines = [
+        f"{hotel_name} — Ön rezervasyon talebiniz alındı.",
+        f"PNR: {pnr}",
+        f"Giriş: {date.fromisoformat(booking['check_in'][:10]):%d.%m.%Y}",
+        f"Çıkış: {date.fromisoformat(booking['check_out'][:10]):%d.%m.%Y}",
+        f"Toplam: {amount} {booking['currency']}",
+    ]
+    result = await send_email(
+        booking["guest_email"], f"Ön rezervasyon teyidi — {pnr}",
+        "".join(f"<p>{escape(line)}</p>" for line in lines),
+        text="\n".join(lines), sensitive=True,
+    )
+    return {
+        "submitted": bool(result.get("sent") and result.get("id")),
+        "provider": result.get("provider"), "provider_message_id": result.get("id"),
+    }
 
 
 def _stay_bounds(check_in: date, check_out: date) -> tuple[str, str, int]:
@@ -229,12 +253,19 @@ async def create_booking(
         await db.guests.delete_one({"id": guest_id, "tenant_id": tenant_id})
         raise
 
+    # Once the stay and folio exist, a mail outage must not prompt a second booking.
+    try:
+        receipt = await _submit_booking_receipt(booking_doc, tenant.get("property_name") or "Otel")
+    except Exception:
+        logger.exception("WBE receipt submission failed booking=%s", booking_id)
+        receipt = {"submitted": False}
+
     try:
         await db.audit_logs.insert_one({
             "tenant_id": tenant_id,
             "action": "wbe_booking_created",
             "target_id": booking_id,
-            "details": {"confirmation": confirmation, "room_type": req.room_type_id},
+            "details": {"confirmation": confirmation, "room_type": req.room_type_id, "receipt": receipt},
             "created_at": now,
         })
     except Exception:
@@ -245,6 +276,7 @@ async def create_booking(
     return WBEBookingResponse(
         booking_id=booking_id,
         confirmation_number=confirmation,
+        receipt_submitted=receipt["submitted"],
         status="pending",
         total_price=total_price,
         currency=currency,
