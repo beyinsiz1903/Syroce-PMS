@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 
 from core.atomic_booking import BookingConflictError, create_booking_atomic, release_booking_nights
 from core.database import db
+from core.stay_overlap import stay_overlap_filter
 from core.tenant_db import get_current_tenant_id, tenant_context
 from core.utils import generate_folio_number
 from models.schemas import Folio, FolioType
@@ -94,8 +95,7 @@ async def _has_conflict(tenant_id: str, room_id: str, start: str, end: str) -> b
         "tenant_id": tenant_id,
         "room_id": room_id,
         "status": {"$in": ACTIVE_STATUSES},
-        "check_in": {"$lt": end},
-        "check_out": {"$gt": start},
+        **stay_overlap_filter(start, end),
     }))
 
 
