@@ -20,9 +20,11 @@ import math
 import uuid
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+from pymongo import ReturnDocument
 
 from core.database import db
 from core.security import get_current_user
@@ -262,6 +264,52 @@ async def cleanup_empty_staff_tasks(
     return {"deleted_count": result.deleted_count}
 
 
+class StaffTaskHandoff(BaseModel):
+    department: Literal["engineering", "housekeeping", "maintenance", "frontdesk", "fb"]
+    assigned_to: str = Field(min_length=1, max_length=150)
+    previous_department: str
+    previous_assignee: str | None
+    previous_revision: int = Field(ge=0)
+
+
+@router.post("/pms/staff-tasks/{task_id}/handoff")
+async def handoff_staff_task(
+    task_id: str,
+    body: StaffTaskHandoff,
+    current_user: User = Depends(get_current_user),
+    _module=Depends(require_module_scope("tasks")),
+):
+    owner = body.assigned_to.strip()
+    if not owner or body.department == body.previous_department:
+        raise HTTPException(422, "Farklı bir departman ve teslim alacak personeli seçin.")
+
+    now = datetime.now(UTC).isoformat(timespec="microseconds")
+    match = {
+        "id": task_id, "tenant_id": current_user.tenant_id, "source": {"$ne": "guest_qr"},
+        "status": {"$in": ["pending", "in_progress"]},
+        "department": body.previous_department, "assigned_to": body.previous_assignee,
+        "$expr": {"$eq": [{"$ifNull": ["$handoff_revision", 0]}, body.previous_revision]},
+    }
+    receipt = {
+        "kind": "handoff", "at": now, "by": current_user.id,
+        "by_name": getattr(current_user, "name", None) or current_user.id,
+        "from_department": body.previous_department, "from_assignee": body.previous_assignee,
+        "department": body.department, "assigned_to": owner,
+    }
+    # Capture the deadline from the same document version as the transfer.
+    event = {"$mergeObjects": [{"$literal": receipt}, {"due_at": {"$ifNull": ["$due_at", None]}}]}
+    task = await db.staff_tasks.find_one_and_update(
+        match, [{"$set": {
+            "department": body.department, "assigned_to": {"$literal": owner}, "updated_at": now,
+            "handoff_revision": body.previous_revision + 1,
+            "activity": {"$concatArrays": [{"$ifNull": ["$activity", []]}, [event]]},
+        }}], projection={"_id": 0}, return_document=ReturnDocument.AFTER,
+    )
+    if task is None:
+        raise HTTPException(409, "Görev devredilemedi. Güncel görev durumunu ve sorumluyu kontrol edin.")
+    return task
+
+
 @router.put("/pms/staff-tasks/{task_id}")
 async def update_staff_task(
     task_id: str,
@@ -320,6 +368,19 @@ async def update_staff_task(
             {"$eq": [{"$type": values.get("due_at", "$due_at")}, "string"]},
             {"$ifNull": ["$deadline_closed_at", datetime.now(UTC).isoformat(timespec="microseconds")]},
             "$$REMOVE",
+        ]}
+        close_event = {
+            "kind": safe["status"], "at": safe["updated_at"], "by": current_user.id,
+            "by_name": getattr(current_user, "name", None) or current_user.id,
+        }
+        activity = {"$ifNull": ["$activity", []]}
+        receipt = {"$mergeObjects": [{"$literal": close_event}, {
+            "department": "$department", "assigned_to": values.get("assigned_to", "$assigned_to"),
+            "due_at": values.get("due_at", "$due_at"),
+        }]}
+        values["activity"] = {"$cond": [
+            {"$in": ["$status", ["pending", "in_progress"]]},
+            {"$concatArrays": [activity, [receipt]]}, activity,
         ]}
         update = [{"$set": values}]
     elif safe.get("status") in ("pending", "in_progress"):
