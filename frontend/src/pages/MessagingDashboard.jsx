@@ -1728,6 +1728,15 @@ function MessagingSetupDetails() {
   const [evidence, setEvidence] = useState('');
   const [saving, setSaving] = useState(false);
   useEffect(() => { safe(() => get('/messaging-center/hotel-info')).then((r) => { if (r.ok) setInfo(r.data); }); }, []);
+  const [permission, setPermission] = useState(null);
+  const lookupConsent = async () => {
+    setSaving(true);
+    setPermission(null);
+    const r = await safe(() => post('/messaging-center/consent/whatsapp-status', { recipient: phone }));
+    if (r.ok) setPermission({ phone, status: r.data.status });
+    else toast.error(r.error || 'İzin durumu okunamadı.');
+    setSaving(false);
+  };
   const consent = async (status) => {
     if (!phone.trim() || (status === 'opt_in' && !evidence.trim())) {
       toast.error('Telefon ve izin kaynağını doldurun.'); return;
@@ -1735,7 +1744,7 @@ function MessagingSetupDetails() {
     if (!await confirmDialog({ message: status === 'opt_in' ? 'Misafirin WhatsApp mesajları için gerçekten izin verdiğini doğruluyor musunuz?' : 'Bu numaraya WhatsApp gönderimleri durdurulsun mu?' })) return;
     setSaving(true);
     const r = await safe(() => post('/messaging-center/consent', { recipient: phone.replace(/[^+0-9]/g, ''), channel: 'whatsapp', status, evidence }));
-    if (r.ok) toast.success('İletişim izni kaydedildi.');
+    if (r.ok) { setPermission(null); toast.success('İletişim izni kaydedildi.'); }
     else toast.error(r.error || 'İzin kaydedilemedi.');
     setSaving(false);
   };
@@ -1747,6 +1756,8 @@ function MessagingSetupDetails() {
       <h4 className="font-medium">Misafirin WhatsApp ileti izni</h4>
       <Label htmlFor="consent-phone">Telefon (ülke koduyla)</Label>
       <Input id="consent-phone" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+905551234567" />
+      <Button disabled={saving || !phone.trim()} variant="outline" onClick={lookupConsent}>Kayıtlı izni sorgula</Button>
+      {permission?.phone === phone && <p role="status">{{opt_in: 'İşlem bildirimi izni var', opt_out: 'Gönderimler reddedilmiş', unconfirmed: 'Kayıtlı işlem bildirimi izni yok'}[permission.status]}</p>}
       <Label htmlFor="consent-evidence">İzin kaynağı ve tarihi</Label>
       <Input id="consent-evidence" value={evidence} onChange={(e) => setEvidence(e.target.value)} placeholder="Örnek: İmzalı giriş formu, 12.10.2026" maxLength={500} />
       <div className="flex gap-2"><Button disabled={saving} onClick={() => consent('opt_in')}>Verilen izni kaydet</Button><Button disabled={saving} variant="outline" onClick={() => consent('opt_out')}>Gönderimleri durdur</Button></div>

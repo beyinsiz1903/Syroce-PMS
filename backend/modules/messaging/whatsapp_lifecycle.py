@@ -105,6 +105,23 @@ async def validate_mapping(db, tenant_id, mapping):
     return selected
 
 
+async def recipient_consent_status(db, tenant_id: str, phone: str) -> str:
+    """Transactional WhatsApp status for the exact recipient, including legacy rows."""
+    from modules.messaging.recipient_crypto import recipient_hash
+
+    digits = normalize_phone(phone)
+    aliases = [digits, "+" + digits]
+    query = {"tenant_id": tenant_id, "channel": "whatsapp",
+             "$or": [{"recipient_hash": {"$in": [recipient_hash(v) for v in aliases]}},
+                     {"recipient": {"$in": aliases}}]}
+    records = await db.messaging_consents.find(query, {"_id": 0, "status": 1, "source": 1}).to_list(None)
+    if any(row.get("status") == "opt_out" for row in records):
+        return "opt_out"
+    if any(row.get("status") == "opt_in" and row.get("source") != "wa_inbound" for row in records):
+        return "opt_in"
+    return "unconfirmed"
+
+
 class WhatsAppDelivery:
     def __init__(self, db):
         self.db = db
@@ -163,13 +180,7 @@ class WhatsAppDelivery:
                 if not rule or not booking or booking.get("status") not in allowed_statuses.get(doc.get("use_case"), ()):
                     raise ValueError("Kural kapalı veya rezervasyon artık bu olay için uygun değil.")
             if not config.get("is_sandbox"):
-                from modules.messaging.recipient_crypto import recipient_hash
-                aliases = [recipient, "+" + recipient]
-                consents = await self.db.messaging_consents.find(
-                    {"tenant_id": tenant_id, "channel": "whatsapp",
-                     "$or": [{"recipient_hash": {"$in": [recipient_hash(v) for v in aliases]}},
-                             {"recipient": {"$in": aliases}}]}).to_list(None)
-                if not any(c.get("status") == "opt_in" and c.get("source") != "wa_inbound" for c in consents):
+                if await recipient_consent_status(self.db, tenant_id, recipient) != "opt_in":
                     raise ValueError("Misafirin WhatsApp ileti izni kaydedilmemiş.")
             creds = await self.service._load_credentials(tenant_id, config)
             components = json.loads(get_field_encryption_service().decrypt_value(doc["template_components_enc"]))
