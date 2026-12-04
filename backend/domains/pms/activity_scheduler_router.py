@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field, field_validator
+from pydantic import AwareDatetime, BaseModel, Field, field_validator
 
 from core.scheduled_guest_services import (
     ScheduledFolioInput,
@@ -18,6 +18,7 @@ from core.scheduled_guest_services import (
     create_tennis_series,
     day_bookings,
     post_scheduled_folio,
+    postpone_tennis_series,
     scheduled_quote,
     timezone_for,
 )
@@ -125,6 +126,14 @@ class ActivityBookingCreate(BaseModel):
 class TennisSeriesCreate(ActivityBookingCreate):
     instructor_id: str = Field(min_length=1)
     weeks: int = Field(ge=1, le=52)
+    request_id: str = Field(min_length=8, max_length=128)
+
+
+class TennisSeriesPostponement(BaseModel):
+    booking_id: str
+    expected_start: AwareDatetime
+    days: int = Field(ge=1, le=365)
+    reason: str = Field(min_length=2, max_length=250, pattern=r"\S")
     request_id: str = Field(min_length=8, max_length=128)
 
 
@@ -276,6 +285,12 @@ async def reserve_tennis_series(body: TennisSeriesCreate, user: User = Depends(g
                                 _perm=Depends(require_op("manage_guests"))):
     await _ensure_indexes()
     return await create_tennis_series(get_system_db(), body.model_dump(), user)
+
+
+@router.post("/tennis-series/{series_id}/postpone")
+async def postpone_series(series_id: str, body: TennisSeriesPostponement, user: User = Depends(get_current_user),
+                          _perm=Depends(require_op("manage_guests"))):
+    return await postpone_tennis_series(get_system_db(), series_id, body, user)
 
 
 @router.post("/bookings/{booking_id}/cancel")
