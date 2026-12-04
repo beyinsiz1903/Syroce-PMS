@@ -59,11 +59,13 @@ const StaffTaskManager = ({ currentUser }) => {
   });
   const [taskToDelete, setTaskToDelete] = useState(null);
   const [taskToComplete, setTaskToComplete] = useState(null);
+  const [deadlineTask, setDeadlineTask] = useState(null);
+  const [deadlineInput, setDeadlineInput] = useState('');
   const [resolutionNote, setResolutionNote] = useState('');
   const [cleanupConfirmOpen, setCleanupConfirmOpen] = useState(false);
   const emptyForm = {
     task_type: 'maintenance', department: 'engineering', title: '', room_id: '',
-    priority: 'normal', description: '', assigned_to: ''
+    priority: 'normal', description: '', assigned_to: '', due_at: ''
   };
   const [formData, setFormData] = useState(emptyForm);
 
@@ -93,7 +95,9 @@ const StaffTaskManager = ({ currentUser }) => {
     if (formData.title.trim().length < 3) { toast.error(ts('titleRequired')); return; }
     if (!formData.room_id.trim()) { toast.error(ts('roomRequired')); return; }
     try {
-      await axios.post('/pms/staff-tasks', formData);
+      const { due_at, ...task } = formData;
+      if (due_at) task.due_at = new Date(due_at).toISOString();
+      await axios.post('/pms/staff-tasks', task);
       toast.success(ts('taskCreated'));
       loadTasks();
       setShowDialog(false);
@@ -101,6 +105,25 @@ const StaffTaskManager = ({ currentUser }) => {
     } catch (err) {
       const msg = err?.response?.data?.detail || ts('createError');
       toast.error(msg);
+    }
+  };
+
+  const editDeadline = (task) => {
+    const time = task.due_at && new Date(task.due_at);
+    const local = time && new Date(time.getTime() - time.getTimezoneOffset() * 60000);
+    setDeadlineInput(local ? local.toISOString().slice(0, 16) : '');
+    setDeadlineTask(task);
+  };
+
+  const saveDeadline = async () => {
+    try {
+      await axios.put(`/pms/staff-tasks/${deadlineTask.id}`, {
+        due_at: deadlineInput ? new Date(deadlineInput).toISOString() : null,
+      });
+      setDeadlineTask(null);
+      await loadTasks();
+    } catch (err) {
+      toast.error(err.response?.data?.detail || ts('updateError'));
     }
   };
 
@@ -371,6 +394,12 @@ const StaffTaskManager = ({ currentUser }) => {
                       <span className="font-medium">{ts('assigned')}</span>
                       <span className={assignedLabel === dash ? 'text-gray-400 italic' : ''}>{assignedLabel}</span>
                     </div>
+                    {task.due_at && <p className="text-sm">Son tarih · {new Date(task.due_at).toLocaleString()}</p>}
+                    {task.source !== 'guest_qr' && ['pending', 'in_progress'].includes(task.status) && (
+                      <Button size="sm" variant="outline" onClick={() => editDeadline(task)}>
+                        {task.due_at ? 'Son tarihi değiştir' : 'Son tarih ekle'}
+                      </Button>
+                    )}
                     {task.created_at && (
                       <p className="text-xs text-gray-400">{new Date(task.created_at).toLocaleString()}</p>
                     )}
@@ -471,6 +500,11 @@ const StaffTaskManager = ({ currentUser }) => {
               </div>
             </div>
             <div>
+              <Label htmlFor="new-task-due">Son tarih ({Intl.DateTimeFormat().resolvedOptions().timeZone})</Label>
+              <Input id="new-task-due" type="datetime-local" value={formData.due_at}
+                onChange={e => setFormData({ ...formData, due_at: e.target.value })} />
+            </div>
+            <div>
               <Label>{ts('assignedStaff')}</Label>
               <Input value={formData.assigned_to} onChange={(e) => setFormData({ ...formData, assigned_to: e.target.value })} placeholder={ts('staffPlaceholder')} />
             </div>
@@ -480,6 +514,15 @@ const StaffTaskManager = ({ currentUser }) => {
             </div>
             <Button onClick={createTask} className="w-full">{ts('createTask')}</Button>
           </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={Boolean(deadlineTask)} onOpenChange={open => { if (!open) setDeadlineTask(null); }}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>{deadlineTask?.title} · Son tarih</DialogTitle></DialogHeader>
+          <Label htmlFor="edit-task-due">Son tarih ({Intl.DateTimeFormat().resolvedOptions().timeZone})</Label>
+          <Input id="edit-task-due" type="datetime-local" value={deadlineInput} onChange={e => setDeadlineInput(e.target.value)} />
+          <Button onClick={saveDeadline}>Kaydet</Button>
         </DialogContent>
       </Dialog>
 
