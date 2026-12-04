@@ -190,6 +190,76 @@ async def create_tennis_series(db, payload, user):
                                      resources=[*resources, ("tennis_series", series_id)], callback=reserve)
 
 
+async def postpone_tennis_series(db, series_id, body, user):
+    scope = {"tenant_id": user.tenant_id, "series_id": series_id}
+    anchor = await db.activity_bookings.find_one({**scope, "id": body.booking_id})
+    if not anchor:
+        raise HTTPException(404, "Tenis serisi bulunamadı")
+    court, coach = anchor["resource_id"], anchor["instructor_id"]
+    change_id = str(uuid5(NAMESPACE_URL, f"tennis-move:{user.tenant_id}:{series_id}:{body.request_id}"))
+    fingerprint = _fingerprint(body.model_dump())
+
+    async def move(session):
+        changes = db.activity_series_changes
+        previous = await changes.find_one({"_id": change_id, **scope}, session=session)
+        if previous:
+            if previous["fingerprint"] != fingerprint:
+                raise HTTPException(409, "Erteleme anahtarı farklı bir işlemde kullanıldı")
+            return previous["result"]
+
+        zone = await timezone_for(db, user.tenant_id, session)
+        lessons = await db.activity_bookings.find(scope, session=session).sort("occurrence", 1).to_list(53)
+        if (len(lessons) != anchor["weeks"] or any(
+            lesson["status"] != "booked" or lesson.get("folio_charge_id")
+            or lesson["resource_id"] != court or lesson["instructor_id"] != coach
+            for lesson in lessons
+        )):
+            raise HTTPException(409, "Serideki tüm dersler planlanmış ve ücretlendirilmemiş olmalı")
+        current = next(lesson for lesson in lessons if lesson["id"] == body.booking_id)
+        if window(current, zone)[0] != body.expected_start:
+            raise HTTPException(409, "Ders tarihi değişti. Takvimi yenileyin")
+        for rid in (court, coach):
+            if not await db.activity_resources.find_one({"tenant_id": user.tenant_id, "id": rid, "active": True}, session=session):
+                raise HTTPException(409, "Kort ve antrenör etkin olmalı")
+
+        occupied = []
+        for rid in (court, coach):
+            calendar = await day_bookings(db, "activity", user.tenant_id, resource_id=rid, session=session)
+            occupied.extend(window(row, zone) for row in calendar
+                            if row.get("series_id") != series_id and row["status"] != "cancelled")
+        settings = await db.tenant_settings.find_one({"tenant_id": user.tenant_id}, {"business_date": 1}, session=session) or {}
+        business_day = settings.get("business_date") or datetime.now(zone).date().isoformat()
+        moves = []
+        for lesson in lessons:
+            old_start, old_end = window(lesson, zone)
+            if old_start.astimezone(zone).date().isoformat() < business_day:
+                raise HTTPException(409, "Geçmiş iş gününe ait ders ertelenemez")
+            wall_time = old_start.astimezone(zone).replace(tzinfo=None) + timedelta(days=body.days)
+            try:
+                start = local_instant(wall_time.isoformat(), str(zone)).astimezone(UTC)
+            except ValueError as exc:
+                raise HTTPException(422, "Yeni ders saati tesis saat diliminde belirsiz veya geçersiz") from exc
+            end = start + (old_end - old_start)
+            if any(left < end and start < right for left, right in occupied):
+                raise HTTPException(409, f"{wall_time:%d.%m.%Y %H:%M} için kort veya antrenör dolu")
+            occupied.append((start, end))
+            moves.append({"id": lesson["id"], "previous_start": old_start.isoformat(),
+                          "starts_at": start.isoformat(), "ends_at": end.isoformat()})
+
+        for entry in moves:
+            await db.activity_bookings.update_one({**scope, "id": entry["id"]},
+                {"$set": {"starts_at": entry["starts_at"], "ends_at": entry["ends_at"]}}, session=session)
+        result = {"series_id": series_id, "lessons": moves}
+        await changes.insert_one({"_id": change_id, **scope, "fingerprint": fingerprint, "result": result}, session=session)
+        await _audit(db, user, "activity", series_id, "tennis_series_postponed",
+                     {"reason": body.reason, "lessons": moves}, session)
+        return result
+
+    resources = [("activity_resource", court), ("activity_resource", coach), ("tennis_series", series_id)]
+    return await with_resource_locks(client=db.client, db=db, tenant_id=user.tenant_id,
+                                     locks_collection="folio_locks", resources=resources, callback=move)
+
+
 async def cancel_scheduled_booking(db, kind, record_id, user):
     collection = db.activity_bookings if kind == "activity" else db.function_bookings
 
