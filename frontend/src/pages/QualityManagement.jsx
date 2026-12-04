@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
+import { format } from 'date-fns';
 import { AlertTriangle, BarChart3, Bell, CheckCircle2, ClipboardCheck, Download, FileText, Paperclip, Plus, RefreshCw, ShieldCheck } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -15,6 +16,8 @@ const statusLabels = { draft: 'Taslak', open: 'Açık', in_progress: 'İşlemde'
 const nextStatus = { draft: 'open', open: 'in_progress', in_progress: 'pending_verification', pending_verification: 'closed', closed: 'open', cancelled: 'open' };
 const emptyForm = { id: '', kind: 'audit', title: '', description: '', department: 'Ön Büro', severity: 'medium', owner_id: '', due_at: '', recurrence: 'none', recurrence_until: '', root_cause: '', corrective_action: '', preventive_action: '', verification_note: '', checklistText: '', checklist: [], evidence_urls: [], evidence: [] };
 const emptyDocument = { title: '', document_type: 'procedure', document_no: '', revision: '1', issued_at: '', expires_at: '', owner_id: '', notes: '' };
+
+const localDeadline = instant => instant ? format(new Date(instant), "yyyy-MM-dd'T'HH:mm") : '';
 
 export default function QualityManagement() {
   const [dashboard, setDashboard] = useState(null);
@@ -72,7 +75,9 @@ export default function QualityManagement() {
         department: form.department.trim(),
         severity: form.severity,
         owner_id: form.owner_id || null,
-        due_at: form.due_at ? new Date(form.due_at).toISOString() : null,
+        due_at: form.due_at === localDeadline(form.originalDueAt)
+          ? form.originalDueAt || null
+          : form.due_at ? new Date(form.due_at).toISOString() : null,
         root_cause: form.root_cause || null,
         corrective_action: form.corrective_action || null,
         preventive_action: form.preventive_action || null,
@@ -100,7 +105,8 @@ export default function QualityManagement() {
       ...emptyForm,
       ...record,
       kind: record._kind?.replace('quality_', '') || 'audit',
-      due_at: record.due_at ? new Date(record.due_at).toISOString().slice(0, 16) : '',
+      originalDueAt: record.due_at,
+      due_at: localDeadline(record.due_at),
       checklist: record.checklist || [],
     });
     setDialogOpen(true);
