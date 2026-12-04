@@ -104,6 +104,7 @@ const MinibarWorkspace = ({ user }) => {
   const pendingKeyRef = useRef(restored.request || null);
   const [pendingRetry, setPendingRetry] = useState(Boolean(restored.request));
   const consumptionRequestRef = useRef(0);
+  const inventoryRequestRef = useRef(0);
   const setLoadError = (name, message = '') => setLoadErrors(previous => ({ ...previous, [name]: message }));
 
   const activeItems = items.filter((i) => i.active);
@@ -164,12 +165,15 @@ const MinibarWorkspace = ({ user }) => {
   }, []);
 
   const loadInventoryProducts = useCallback(async () => {
+    const request = ++inventoryRequestRef.current;
     if (!canManageCatalog) return;
     try {
       const response = await axios.get('/minibar/inventory-products');
+      if (request !== inventoryRequestRef.current) return;
       setInventoryProducts(response.data?.items || []);
       setLoadError('inventory');
     } catch {
+      if (request !== inventoryRequestRef.current) return;
       setLoadError('inventory', 'Merkezî stok ürünleri yüklenemedi; stok bağlantısını değiştirmeyin.');
     }
   }, [canManageCatalog]);
@@ -334,6 +338,7 @@ const MinibarWorkspace = ({ user }) => {
       loadConsumptions(selectedRoom);
       loadLateCharges();
       loadItems();
+      loadInventoryProducts();
     } catch (e) {
       // Anahtarı KORU: kullanıcı tekrar denerse aynı key gider, backend çift yazmaz.
       if ([400, 403, 404, 409, 422].includes(e.response?.status)) {

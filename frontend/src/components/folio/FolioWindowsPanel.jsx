@@ -86,6 +86,10 @@ export default function FolioWindowsPanel({
       .catch(() => { if (active) setAccountError('Cari hesaplar alınamadı. Yeniden açıp deneyin.'); });
     return () => { active = false; };
   }, [showAdd, newPayor]);
+  const refreshFolios = async () => {
+    await fetchWindows();
+    await onChanged?.();
+  };
   const openWindow = async () => {
     if (readOnly || (['company', 'agency'].includes(newPayor) && !accountId)) return;
     setAdding(true);
@@ -96,8 +100,7 @@ export default function FolioWindowsPanel({
       toast.success(editingId ? 'Ödeyen güncellendi' : 'Yeni folyo açıldı');
       setShowAdd(false);
       setEditingId(''); setAccountId('');
-      await fetchWindows();
-      onChanged?.();
+      await refreshFolios();
     } catch (e) {
       toast.error(e.response?.data?.detail || "Folyo hesabı açılamadı");
     } finally {
@@ -116,7 +119,7 @@ export default function FolioWindowsPanel({
             </h3>
           </div>
           <div className="flex gap-2">
-            <Button variant="outline" size="sm" onClick={fetchWindows} disabled={loading} aria-label="Folyo hesaplarını yenile">
+            <Button variant="outline" size="sm" onClick={refreshFolios} disabled={loading} aria-label="Folyo hesaplarını yenile">
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
             </Button>
             {!readOnly && <Button size="sm" onClick={() => { setEditingId(''); setAccountId(''); setNewPayor('guest'); setShowAdd(v => !v); }} disabled={!canAdd} className="bg-blue-600 hover:bg-blue-700 text-white" data-testid="window-add-btn">
