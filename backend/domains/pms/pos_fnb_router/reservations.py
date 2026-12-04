@@ -87,6 +87,15 @@ async def update_reservation_status(
     if status not in allowed_transitions.get(current_status, set()):
         raise HTTPException(status_code=409, detail=f"Rezervasyon {current_status} durumundan {status} durumuna geçirilemez.")
 
+    if status == "cancelled" and reservation.get("package_booking_id"):
+        posted_package = await db.spa_dining_package_bookings.find_one({
+            "tenant_id": current_user.tenant_id, "id": reservation["package_booking_id"],
+            "dining_reservation_id": reservation_id, "charge_to_room": True,
+            "folio_charge_id": {"$type": "string"},
+        })
+        if posted_package:
+            raise HTTPException(409, "Odaya işlenen yemeği Spa ve Yemek Paketleri ekranından iptal edin.")
+
     updated = await collection.find_one_and_update(
         {"tenant_id": current_user.tenant_id, "id": reservation_id, "status": current_status},
         {"$set": {"status": status, "updated_at": datetime.now(UTC).isoformat(), "updated_by": current_user.id}},

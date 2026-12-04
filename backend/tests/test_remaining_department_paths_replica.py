@@ -736,3 +736,39 @@ async def test_forward_stay_extension_respects_settled_prearrival_room_comp(wire
     assert saved["check_out"] == ("2026-11-17" if case == "matched" else "2026-11-16")
     for collection, row in ((wired.folio_charges, item), (wired.payments, payment), (wired.billing_concessions, comp)):
         assert await collection.find_one({"tenant_id": "t", "id": row["id"]}, {"_id": 0}) == row
+
+
+@pytest.mark.parametrize("busy", ["court", "coach"])
+async def test_tennis_series_all_dates_both_resources_atomic_and_replayable(services, busy):
+    from core.scheduled_guest_services import day_bookings
+
+    await services.activities.update_one({"id": "a"}, {"$set": {"type": "tennis", "capacity": 4}})
+    for rid, kind in [("court", "venue"), ("coach", "instructor")]:
+        await services.activity_resources.insert_one({
+            "tenant_id": "t", "id": rid, "name": rid, "active": True, "kind": kind,
+            "activity_types": ["tennis"], "capacity": 4,
+        })
+    body = activity.TennisSeriesCreate(activity_id="a", resource_id="court", instructor_id="coach",
+        guest_id="g", starts_at="2026-12-07T11:00:00+03:00", weeks=3, request_id="tennis-series-123")
+
+    def single(start):
+        return activity.ActivityBookingCreate(activity_id="a", resource_id=busy, guest_id="g", starts_at=start)
+
+    prior = await activity.create_booking(single("2026-12-14T11:30:00+03:00"), actor())
+    with pytest.raises(HTTPException) as conflict:
+        await activity.reserve_tennis_series(body, actor())
+    assert conflict.value.status_code == 409
+    assert await services.activity_bookings.count_documents({"series_id": {"$exists": True}}) == 0
+    await activity.cancel_booking(prior["id"], actor())
+    series, replay = await asyncio.gather(*(activity.reserve_tennis_series(body, actor()) for _ in range(2)))
+    assert series == replay and len(set(series["booking_ids"])) == 3
+    for index, day in enumerate(["07", "14", "21"]):
+        for rid in ["coach", "court"]:
+            rows = await day_bookings(services, "activity", "t", f"2026-12-{day}", rid)
+            lessons = [row for row in rows if row["status"] == "booked"]
+            assert [(row["id"], row["starts_at"]) for row in lessons] == [
+                (series["booking_ids"][index], f"2026-12-{day}T11:00:00+03:00")]
+    with pytest.raises(HTTPException) as conflict:
+        await activity.create_booking(single("2026-12-21T11:30:00+03:00"), actor())
+    assert conflict.value.status_code == 409
+    await activity.create_booking(single("2026-12-21T12:00:00+03:00"), actor())

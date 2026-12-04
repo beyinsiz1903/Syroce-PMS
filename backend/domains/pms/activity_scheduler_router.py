@@ -11,7 +11,16 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, field_validator
 
-from core.scheduled_guest_services import ScheduledFolioInput, cancel_scheduled_booking, create_scheduled_booking, day_bookings, post_scheduled_folio, scheduled_quote, timezone_for
+from core.scheduled_guest_services import (
+    ScheduledFolioInput,
+    cancel_scheduled_booking,
+    create_scheduled_booking,
+    create_tennis_series,
+    day_bookings,
+    post_scheduled_folio,
+    scheduled_quote,
+    timezone_for,
+)
 from core.security import get_current_user
 from core.spa_mice_authz import require_finance
 from core.tenant_db import get_system_db
@@ -113,7 +122,17 @@ class ActivityBookingCreate(BaseModel):
         return parsed.isoformat()
 
 
+class TennisSeriesCreate(ActivityBookingCreate):
+    instructor_id: str = Field(min_length=1)
+    weeks: int = Field(ge=1, le=52)
+    request_id: str = Field(min_length=8, max_length=128)
+
+
 class ActivityBooking(ActivityBookingCreate):
+    instructor_id: str | None = None
+    series_id: str | None = None
+    occurrence: int | None = None
+    weeks: int | None = None
     id: str
     tenant_id: str
     ends_at: str
@@ -250,6 +269,13 @@ async def list_bookings(
 async def create_booking(body: ActivityBookingCreate, user: User = Depends(get_current_user), _perm=Depends(require_op("manage_guests"))):
     await _ensure_indexes()
     return await create_scheduled_booking(get_system_db(), "activity", body.model_dump(), user)
+
+
+@router.post("/tennis-series", status_code=201)
+async def reserve_tennis_series(body: TennisSeriesCreate, user: User = Depends(get_current_user),
+                                _perm=Depends(require_op("manage_guests"))):
+    await _ensure_indexes()
+    return await create_tennis_series(get_system_db(), body.model_dump(), user)
 
 
 @router.post("/bookings/{booking_id}/cancel")
