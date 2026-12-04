@@ -30,13 +30,13 @@ from core.booking_atomicity import (
     standalone_fallback_allowed,
     with_resource_locks,
 )
-from core.department_folio import post_source_charge
+from core.department_folio import money, post_source_charge
 from core.integrations.operational_gl_valuation import digest
 from core.scheduled_guest_services import timezone_for
 from core.security import get_current_user
 from core.spa_mice_authz import require_catalog, require_finance, require_spa_ops
 from core.tenant_db import get_system_db
-from domains.golf.party import PlayerAccount, price_player_accounts
+from domains.golf.party import PlayerAccount, player_green_fee, price_player_accounts
 from domains.golf.tax import GolfTaxTariff, applicable_tariff, charge_accounts, golf_breakdown
 from models.schemas import User
 from modules.pms_core.role_permission_service import require_role
@@ -76,7 +76,8 @@ class CourseIn(BaseModel):
     slot_capacity: int = Field(4, ge=1, le=8)  # players per tee
     open_time: str = "07:00"
     close_time: str = "18:00"
-    green_fee: float = Field(0, ge=0)
+    green_fee: float = Field(0, ge=0, allow_inf_nan=False)
+    member_green_fee: float | None = Field(default=None, ge=0, allow_inf_nan=False)
     cart_fee: float = Field(0, ge=0)
     currency: str = "TRY"
     description: str | None = None
@@ -206,9 +207,12 @@ async def update_course(
 ) -> dict:
     require_catalog(current_user)
     db = get_system_db()
+    values = body.model_dump()
+    if "member_green_fee" not in body.model_fields_set:
+        values.pop("member_green_fee")
     res = await db.golf_courses.update_one(
         {"id": course_id, "tenant_id": current_user.tenant_id},
-        {"$set": {**body.model_dump(), "updated_at": datetime.now(UTC).isoformat()}},
+        {"$set": {**values, "updated_at": datetime.now(UTC).isoformat()}},
     )
     if not res.matched_count:
         raise HTTPException(404, "Kurs bulunamadı")
@@ -422,7 +426,45 @@ async def tee_sheet(
 
 
 # ─── Tee-time bookings ──────────────────────────────────────────
+class TournamentIn(BaseModel):
+    name: str = Field(min_length=1, max_length=120, pattern=r"\S")
+    day: calendar_date
+    course_ids: list[str] = Field(min_length=1, max_length=64)
+    request_id: uuid.UUID
+
+
+@router.get("/tournaments")
+async def list_tournaments(current_user: User = Depends(get_current_user)):
+    db = get_system_db()
+    rows = db.golf_tournaments.find({"tenant_id": current_user.tenant_id}, {"_id": 0}).sort("day", -1)
+    return {"tournaments": await rows.to_list(500)}
+
+
+@router.post("/tournaments", status_code=201)
+async def create_tournament(body: TournamentIn, current_user: User = Depends(get_current_user)):
+    require_catalog(current_user)
+    db = get_system_db()
+    tid = current_user.tenant_id
+    courses = sorted(set(body.course_ids))
+    if len(courses) != len(body.course_ids):
+        raise HTTPException(422, "Bir saha yalnız bir kez seçilebilir")
+    found = await db.golf_courses.count_documents({"tenant_id": tid, "id": {"$in": courses}, "active": {"$ne": False}})
+    if found != len(courses):
+        raise HTTPException(409, "Turnuva için etkin saha seçin")
+    key = str(uuid.uuid5(uuid.NAMESPACE_URL, f"golf-tournament:{tid}:{body.request_id}"))
+    event = {"id": key, "tenant_id": tid, "name": body.name.strip(), "day": body.day.isoformat(), "course_ids": courses}
+    try:
+        await db.golf_tournaments.update_one({"_id": key}, {"$setOnInsert": event}, upsert=True)
+    except DuplicateKeyError:
+        pass  # A concurrent request inserted the same deterministic key.
+    saved = await db.golf_tournaments.find_one({"_id": key, "tenant_id": tid}, {"_id": 0})
+    if saved != event:
+        raise HTTPException(409, "İşlem numarası başka bir turnuva için kullanıldı")
+    return event
+
+
 class TeeBookingIn(BaseModel):
+    tournament_id: str | None = None
     course_id: str
     tee_time: datetime
     lead_player: str
@@ -446,9 +488,12 @@ async def list_bookings(
     course_id: str | None = Query(None),
     status: str | None = Query(None),
     current_user: User = Depends(get_current_user),
+    tournament_id: str | None = None,
 ) -> dict:
     db = get_system_db()
     q: dict[str, Any] = {"tenant_id": current_user.tenant_id}
+    if tournament_id:
+        q["tournament_id"] = tournament_id
     if course_id:
         q["course_id"] = course_id
     if status:
@@ -535,7 +580,6 @@ async def create_booking(
         raise HTTPException(404, "Kurs bulunamadı")
 
     interval = int(course["tee_interval_minutes"])
-    capacity = int(course["slot_capacity"])
 
     original = body.tee_time
     requested = (original if original.tzinfo else original.replace(tzinfo=UTC)).astimezone(UTC)
@@ -548,7 +592,10 @@ async def create_booking(
     tee_iso = tee.isoformat()
     accounts = body.payer_accounts
     player_ids = [a.player_id for a in accounts] if accounts else body.player_ids
-    fingerprint = hashlib.sha256(body.model_dump_json().encode()).hexdigest() if body.request_id else None
+    fingerprint = None
+    if body.request_id:
+        excluded = set() if body.tournament_id else {"tournament_id"}
+        fingerprint = hashlib.sha256(body.model_dump_json(exclude=excluded).encode()).hexdigest()
     if accounts:
         if (not body.request_id or requested != tee or body.party_size != len(accounts) or
                 not body.charge_to_room or body.price_override is not None or body.reservation_id or
@@ -587,6 +634,14 @@ async def create_booking(
                     raise HTTPException(409, "Aynı işlem numarasıyla farklı golf rezervasyonu gönderildi")
                 return existing
             booking.update(request_id=str(body.request_id), request_fingerprint=fingerprint)
+        current_course = await db.golf_courses.find_one({"id": body.course_id, "tenant_id": tenant_id}, session=session)
+        if not current_course or current_course.get("active") is False or current_course.get("currency") != course.get("currency"):
+            raise HTTPException(409, "Saha bilgileri değişti. Tee çizelgesini yenileyin")
+        capacity = int(current_course["slot_capacity"])
+        current_open, current_close = _course_hours(current_course, requested.astimezone(zone).date(), zone)
+        current_step = timedelta(minutes=int(current_course["tee_interval_minutes"]))
+        if not current_open <= requested < current_close or current_open + ((requested - current_open) // current_step) * current_step != tee:
+            raise HTTPException(409, "Saha çizelgesi değişti. Tee saatini yeniden seçin")
         ok, booked_now = await _slot_has_capacity(
             tenant_id,
             body.course_id,
@@ -607,15 +662,34 @@ async def create_booking(
         )
         if clash:
             raise HTTPException(409, clash)
+        if body.tournament_id:
+            event = await db.golf_tournaments.find_one({"tenant_id": tenant_id, "id": body.tournament_id}, session=session)
+            if not event or body.course_id not in event["course_ids"] or tee.astimezone(zone).date().isoformat() != event["day"]:
+                raise HTTPException(409, "Tee saati turnuvanın gününe ve sahasına ait olmalı")
+            if len(player_ids) != body.party_size or not body.request_id or requested != tee or body.price_override is not None:
+                raise HTTPException(422, "Turnuva için kayıtlı oyuncu ve çizelgedeki kesin tee saati gerekir")
+            booking["tournament_id"] = event["id"]
+        if len(set(player_ids)) != len(player_ids) or len(player_ids) > body.party_size:
+            raise HTTPException(422, "Oyuncu listesi ve grup büyüklüğü uyuşmuyor")
         if accounts:
-            current_course = await db.golf_courses.find_one({"id": body.course_id, "tenant_id": tenant_id}, session=session)
-            if not current_course or current_course.get("active") is False or current_course.get("currency") != course.get("currency"):
-                raise HTTPException(409, "Saha bilgileri değişti. Tee çizelgesini yenileyin")
             rows = await price_player_accounts(db, tenant_id, current_course, accounts, session)
             booking.update(payer_accounts=rows, lead_player=rows[0]["player_name"],
                            price=round(sum(row["amount"] for row in rows), 2))
-            if body.expected_price is not None and round(body.expected_price, 2) != booking["price"]:
-                raise HTTPException(409, "Saha tarifesi değişti. Güncel fiyatı kontrol edin")
+        else:
+            base = money(current_course.get("green_fee", 0))
+            green_total = base * body.party_size
+            cart = money(current_course.get("cart_fee", 0))
+            if player_ids and (current_course.get("member_green_fee") is not None or body.tournament_id):
+                roster = await db.golf_players.find({"tenant_id": tenant_id, "id": {"$in": player_ids}}, session=session).to_list(len(player_ids))
+                if len(roster) != len(player_ids):
+                    raise HTTPException(409, "Seçilen oyuncu saha kataloğunda bulunamadı")
+                green_total += sum(player_green_fee(current_course, player) - base for player in roster)
+                if len(roster) == 1:
+                    booking["lead_player"] = roster[0]["name"]
+            booking.update(green_fee=float(base), green_total=float(green_total), cart_fee=float(cart),
+                           price=body.price_override if body.price_override is not None else float(green_total + cart * body.cart_count))
+        if body.expected_price is not None and money(body.expected_price) != money(booking["price"]):
+            raise HTTPException(409, "Saha tarifesi değişti. Güncel fiyatı kontrol edin")
         await db.golf_tee_bookings.insert_one(dict(booking), session=session)
         return booking
 
@@ -643,18 +717,7 @@ async def create_booking(
                 status_code=503,
                 detail=("Golf rezervasyon servisi şu anda atomik garanti sağlayamıyor (Mongo replica set gerekli)."),
             )
-        ok, booked_now = await _slot_has_capacity(tenant_id, body.course_id, tee_iso, body.party_size, capacity)
-        if not ok:
-            raise HTTPException(409, f"Tee slot dolu ({booked_now}/{capacity} oyuncu kayıtlı)")
-        clash = await _player_double_booked(
-            tenant_id,
-            tee_iso,
-            body.player_ids,
-            body.guest_id,
-        )
-        if clash:
-            raise HTTPException(409, clash)
-        await db.golf_tee_bookings.insert_one(booking)
+        booking = await _do_insert(None)
 
     booking.pop("_id", None)
     return booking

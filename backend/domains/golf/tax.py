@@ -22,7 +22,7 @@ def charge_accounts(booking):
         return booking["payer_accounts"]
     return [{"reservation_id": booking.get("reservation_id"), "amount": booking.get("price"),
              "cart_count": booking.get("cart_count", 0), "party_size": booking.get("party_size", 1),
-             "green_fee": booking.get("green_fee"), "cart_fee": booking.get("cart_fee")}]
+             "green_total": booking.get("green_total"), "green_fee": booking.get("green_fee"), "cart_fee": booking.get("cart_fee")}]
 
 
 def golf_breakdown(account, tariff):
@@ -34,6 +34,8 @@ def golf_breakdown(account, tariff):
             raise HTTPException(409, "Saha ve araç bedelleri için rezervasyonun özgün fiyat dökümü gerekli")
         gross_cart = money(account["cart_fee"]) * carts
         gross_green = money(account["green_fee"]) * account.get("party_size", 1)
+        if account.get("green_total") is not None:
+            gross_green = money(account["green_total"])
         if total and not (gross_cart + gross_green):
             raise HTTPException(409, "Fiyat değişikliği için kaynak bedel dağılımı bulunamadı")
         if total:
