@@ -15,8 +15,7 @@ from routers import cross_property as routes
 @pytest.mark.asyncio
 async def test_profile_merge_retains_stays_preferences_and_recipient_consent(monkeypatch):
     uri = os.getenv("POS_TEST_MONGO_URI")
-    if not uri or urlparse(uri).hostname not in {"localhost", "127.0.0.1"}:
-        pytest.skip("Requires an explicitly configured local replica")
+    assert uri and urlparse(uri).hostname in {"localhost", "127.0.0.1"}, "Explicit local replica required"
     client = AsyncIOMotorClient(uri)
     db = client["qa_guest_merge_" + uuid4().hex]
     scope = {"tenant_id": "demo"}
