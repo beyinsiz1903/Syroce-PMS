@@ -1,8 +1,9 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { axiosDelete, axiosGet, axiosPut } = vi.hoisted(() => ({
+const { axiosDelete, axiosGet, axiosPut, axiosPost } = vi.hoisted(() => ({
   axiosDelete: vi.fn(),
+  axiosPost: vi.fn(),
   axiosGet: vi.fn(),
   axiosPut: vi.fn(),
 }));
@@ -11,7 +12,7 @@ vi.mock('axios', () => ({
   default: {
     delete: axiosDelete,
     get: axiosGet,
-    post: vi.fn(),
+    post: axiosPost,
     put: axiosPut,
   },
 }));
@@ -91,6 +92,35 @@ describe('StaffTaskManager destructive actions', () => {
     fireEvent.click(screen.getByRole('button', { name: 'pmsComponents.staff.cleanupConfirmAction' }));
 
     await waitFor(() => expect(axiosDelete).toHaveBeenCalledWith('/pms/staff-tasks/cleanup-empty'));
+  });
+
+  it('transfers the same task with its observed owner and displays its history', async () => {
+    const task = {
+      id: 'a', title: 'Pilot', status: 'in_progress', department: 'engineering', assigned_to: 'Teknisyen',
+      task_type: 'maintenance', room_id: '118', priority: 'normal', due_at: '2026-12-05T06:00:00Z',
+    };
+    axiosGet.mockResolvedValue({ data: { tasks: [task] } });
+    axiosPost.mockImplementationOnce(async () => {
+      const event = { kind: 'handoff', at: '2026-12-04T17:00:00Z', by_name: 'Vardiya sorumlusu',
+        from_assignee: task.assigned_to, from_department: task.department,
+        department: 'housekeeping', assigned_to: 'Kat görevlisi', due_at: task.due_at };
+      axiosGet.mockResolvedValue({ data: { tasks: [
+        { ...task, department: event.department, assigned_to: event.assigned_to, activity: [event] },
+      ] } });
+      return { data: {} };
+    });
+    render(<StaffTaskManager />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Departmana devret' }));
+    expect(screen.getByRole('button', { name: 'Devri kaydet' })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Teslim alacak departman'), { target: { value: 'housekeeping' } });
+    fireEvent.change(screen.getByLabelText('Teslim alacak personel'), { target: { value: 'Kat görevlisi' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Devri kaydet' }));
+    expect(await screen.findByText('Görev geçmişi')).toBeInTheDocument();
+    expect(axiosPost).toHaveBeenCalledWith('/pms/staff-tasks/a/handoff', {
+      previous_department: 'engineering', previous_assignee: 'Teknisyen', previous_revision: 0,
+      department: 'housekeeping', assigned_to: 'Kat görevlisi',
+    });
+    expect(screen.getByText(/Teknisyen.*→.*Kat görevlisi/)).toBeInTheDocument();
   });
 
   it('keeps guest QR tasks immutable and requires a result when completing', async () => {
