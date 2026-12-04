@@ -15,9 +15,13 @@ export function scheduleCells(rows, day, hours, keyField) {
     const first = Math.max(Math.floor(span.start / 60), hours[0]);
     for (const hour of hours) {
       if (hour * 60 >= span.end || (hour + 1) * 60 <= span.start) continue;
-      const key = `${booking[keyField]}@${hour}`;
-      if (!map.has(key)) map.set(key, []);
-      map.get(key).push({ booking, isStart: hour === first, isFirstVisible: hour === first });
+      const resources = [booking[keyField]];
+      if (keyField === 'resource_id' && booking.instructor_id) resources.push(booking.instructor_id);
+      for (const resource of resources) {
+        const key = `${resource}@${hour}`;
+        if (!map.has(key)) map.set(key, []);
+        map.get(key).push({ booking, isStart: hour === first, isFirstVisible: hour === first });
+      }
     }
   }
   return map;

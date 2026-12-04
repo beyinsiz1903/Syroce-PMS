@@ -31,6 +31,23 @@ def money(value):
         raise HTTPException(409, "Hizmet tutarı geçersiz; kaynak incelemesi gereklidir") from None
 
 
+async def open_posting_day(db, tenant_id, session):
+    state = await db.tenant_settings.find_one({"tenant_id": tenant_id}, session=session) or {}
+    day = state.get("business_date")
+    try:
+        date.fromisoformat(day)
+    except (TypeError, ValueError):
+        raise HTTPException(409, "Açık iş günü doğrulanamadı") from None
+    if await db.night_audit_runs.find_one({"tenant_id": tenant_id, "business_date": day, "status": {"$in": ["completed", "completed_with_exceptions"]}}, session=session):
+        raise HTTPException(409, "Kapalı iş gününe hizmet ücreti işlenemez")
+    # A simultaneous day close changes the same document: conflict + retry,
+    # not a write committed to a day that closed while we were posting.
+    changed = await db.tenant_settings.update_one({"tenant_id": tenant_id, "business_date": day}, {"$inc": {"department_post_revision": 1}}, session=session)
+    if changed.matched_count != 1:
+        raise HTTPException(409, "İş günü değişti; hizmet aktarımı geri alındı")
+    return day
+
+
 async def post_source_charge(db, tenant_id, source, actor_id, *, session):
     bid, kind, sid = source["booking_id"], source["kind"], source["id"]
     source_field = {"concierge": "source_concierge_request_id", "mice": "source_mice_event_id", "transfer": "source_transport_booking_id", "parking": "source_transport_booking_id",
@@ -79,19 +96,7 @@ async def post_source_charge(db, tenant_id, source, actor_id, *, session):
         for legacy in folio.get("charges", []):
             if legacy.get("concierge_request_id") == sid and (money(legacy.get("amount")) != original or legacy.get("currency") != code):
                 raise HTTPException(409, "Eski concierge kaydı kaynakla uyuşmuyor")
-    state = await db.tenant_settings.find_one({"tenant_id": tenant_id}, session=session) or {}
-    day = state.get("business_date")
-    try:
-        date.fromisoformat(day)
-    except (TypeError, ValueError):
-        raise HTTPException(409, "Açık iş günü doğrulanamadı") from None
-    if await db.night_audit_runs.find_one({"tenant_id": tenant_id, "business_date": day, "status": {"$in": ["completed", "completed_with_exceptions"]}}, session=session):
-        raise HTTPException(409, "Kapalı iş gününe hizmet ücreti işlenemez")
-    # A simultaneous day close changes the same document: conflict + retry,
-    # not a write committed to a day that closed while we were posting.
-    changed = await db.tenant_settings.update_one({"tenant_id": tenant_id, "business_date": day}, {"$inc": {"department_post_revision": 1}}, session=session)
-    if changed.matched_count != 1:
-        raise HTTPException(409, "İş günü değişti; hizmet aktarımı geri alındı")
+    day = await open_posting_day(db, tenant_id, session)
     now = datetime.now(UTC).isoformat()
     charge = {
         "_id": f"department:{kind}:{tenant_id}:{sid}",

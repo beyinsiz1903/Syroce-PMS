@@ -214,6 +214,10 @@ def folio_charge_to_invoice_items(
     accommodation_vat_rate: float = ACCOMMODATION_VAT_RATE,
 ) -> list[dict[str, Any]]:
     """Convert one folio charge to fiscal lines while preserving its total."""
+    if charge.get("charge_category") == "spa_package_dining_refund":
+        return [{"description": charge["description"], "category": "dining", "quantity": 1,
+                 "unit_price": charge["amount"], "vat_rate": charge["vat_rate"],
+                 "vat_amount": charge["vat_amount"], "total": charge["total"]}]
     if charge.get("charge_category") == "spa_package":
         from domains.spa.package_tax import package_invoice_items
         return package_invoice_items(charge)

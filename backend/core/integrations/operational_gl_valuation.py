@@ -88,6 +88,10 @@ def posted_package_accounts(journal):
 def revenue_allocations(source, net, mapping):
     common = mapping["revenue_account_code"]
     accounts = [mapping.get(f"spa_package_{dept}_account_code") for dept in ("spa", "dining")]
+    if source.get("charge_category") == "spa_package_dining_refund":
+        if any(accounts) and (not all(accounts) or len({common, *accounts}) != 3):
+            raise OperationalValuationError("Paket gelir hesaplarını doğrulayın")
+        return {accounts[1] or common: net}
     if source.get("charge_category") != "spa_package" or not any(accounts):
         return {common: net}
     if not all(accounts) or len({common, *accounts}) != 3:
@@ -355,7 +359,7 @@ def build_plan(charges, payments, mapping, valuation, security=()):
                     net = gross - tax
                     group = revenue_groups.setdefault(code, {})
                 allocations = revenue_allocations(source, net, mapping)
-                if len(allocations) > 1:
+                if len(allocations) > 1 or source.get("charge_category") == "spa_package_dining_refund":
                     row["department_revenue_minor"] = allocations
                 for account, value in allocations.items():
                     group[account] = group.get(account, 0) + value
