@@ -16,6 +16,8 @@ import { cachedTenantCurrency, formatCurrency } from '@/lib/currency';
 
 const SpaDiningPackages = ({ user, tenant, onLogout, embedded = false }) => {
   const [catalog, setCatalog] = useState({});
+  const [cancelId, setCancelId] = useState(null);
+  const [reason, setReason] = useState('');
   const [target, setTarget] = useState(null);
   const currency = tenant?.currency || cachedTenantCurrency();
   const [loading, setLoading] = useState(false);
@@ -114,6 +116,20 @@ const SpaDiningPackages = ({ user, tenant, onLogout, embedded = false }) => {
       setSubmitting(false);
     }
   };
+
+  async function cancelMeal(booking) {
+    setSubmitting(true);
+    try {
+      await axios.post(`/spa-dining/bookings/${booking.id}/cancel-dining`, { reason: reason.trim() });
+      toast.success('Yemek rezervasyonu iptal edildi. İade misafir folyosuna işlendi.');
+      setCancelId(null);
+      await fetchData();
+    } catch (err) {
+      toast.error(err.response?.data?.detail || 'İade doğrulanamadı. İşlem kaydını yenileyin.');
+    } finally {
+      setSubmitting(false);
+    }
+  }
 
   return (
     <MaybeLayout embedded={embedded} user={user} tenant={tenant} onLogout={onLogout} currentModule="spa_dining_packages">
@@ -237,8 +253,8 @@ const SpaDiningPackages = ({ user, tenant, onLogout, embedded = false }) => {
                   </div>
                 ) : (
                   <div className="space-y-3">
-                    {bookings.map((booking, idx) => (
-                      <div key={idx} className="p-4 border rounded-xl bg-white hover:shadow-md transition-shadow">
+                    {bookings.map(booking => (
+                      <div key={booking.id} className="p-4 border rounded-xl bg-white hover:shadow-md transition-shadow">
                         <div className="flex justify-between items-start">
                           <div>
                             <h4 className="font-semibold text-gray-900">{booking.guest_name}</h4>
@@ -257,7 +273,18 @@ const SpaDiningPackages = ({ user, tenant, onLogout, embedded = false }) => {
                           </div>
                         </div>
                         <div className="mt-3 text-right font-bold text-indigo-700">
-                          {formatCurrency(booking.total_price, booking.currency || currency)}
+                          {formatCurrency(booking.total_price - (booking.dining_cancellation?.gross || 0), booking.currency || currency)}
+                        </div>
+                        <div>
+                          {booking.dining_cancellation ? (
+                            <p>Yemek iptal edildi · İade {formatCurrency(booking.dining_cancellation.gross, booking.currency)}</p>
+                          ) : booking.folio_charge_id && (cancelId === booking.id ? (
+                            <div className="space-y-2">
+                              <label>Yemek iptal nedeni<Input value={reason} maxLength={240} onChange={e => setReason(e.target.value)} /></label>
+                              <Button disabled={submitting || reason.trim().length < 3} onClick={() => cancelMeal(booking)}>Yemeği iptal et ve folyoya iade et</Button>
+                              <Button variant="outline" disabled={submitting} onClick={() => setCancelId(null)}>Vazgeç</Button>
+                            </div>
+                          ) : <Button variant="outline" onClick={() => { setCancelId(booking.id); setReason(''); }}>Yemek bileşenini iptal et</Button>)}
                         </div>
                       </div>
                     ))}

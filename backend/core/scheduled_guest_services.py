@@ -46,7 +46,12 @@ def window(row, zone):
 
 async def day_bookings(db, kind, tenant_id, day=None, resource_id=None, session=None):
     collection, field = (db.activity_bookings, "resource_id") if kind == "activity" else (db.function_bookings, "room_id")
-    query = {"tenant_id": tenant_id, **({field: resource_id} if resource_id else {})}
+    query = {"tenant_id": tenant_id}
+    if resource_id:
+        if kind == "activity":
+            query["$or"] = [{"resource_id": resource_id}, {"instructor_id": resource_id}]
+        else:
+            query[field] = resource_id
     rows = await collection.find(query, {"_id": 0}, session=session).to_list(5001)
     if len(rows) > 5000:
         raise HTTPException(503, "Takvim sorgu sınırına ulaştı; kaynak filtresi kullanın")
@@ -68,6 +73,77 @@ async def _audit(db, user, kind, record_id, action, details, session):
     await append_audit_log(db, build_audit_entry(user.id, user.tenant_id, kind, record_id, action, details), session=session, require_chain=True)
 
 
+async def check_capacity(db, kind, tenant_id, rid, data, zone, capacity, session):
+    start, end = window(data, zone)
+    prior_rows = await day_bookings(db, kind, tenant_id, resource_id=rid, session=session)
+    events = [(start, 1), (end, -1)]
+    for row in prior_rows:
+        if row.get("status") == "cancelled":
+            continue
+        left, right = window(row, zone)
+        if left < end and right > start:
+            if row.get("series_id") or data.get("series_id"):
+                raise HTTPException(409, f"{data['starts_at']}: kort veya antrenör seçilen saatte dolu")
+            events.extend([(max(left, start), 1), (min(right, end), -1)])
+    used = 0
+    for _, delta in sorted(events):
+        used += delta
+        if used > capacity:
+            raise HTTPException(409, "Kaynak seçilen zaman aralığında dolu")
+
+
+async def _insert_booking(db, kind, collection, rid, record_id, request_hash, payload, user, session):
+    instructor_id = payload.get("instructor_id")
+    prior = await collection.find_one({"tenant_id": user.tenant_id, "id": record_id}, session=session)
+    if prior:
+        if prior.get("request_hash") != request_hash:
+            raise HTTPException(409, "Aynı takvim anahtarı farklı içerikle kullanılamaz")
+        prior.pop("_id", None)
+        return prior
+    zone = await timezone_for(db, user.tenant_id, session)
+    data = dict(payload)
+    if kind == "activity":
+        catalogue = await db.activities.find_one({"tenant_id": user.tenant_id, "id": payload["activity_id"], "active": True}, session=session)
+        resource = await db.activity_resources.find_one({"tenant_id": user.tenant_id, "id": rid, "active": True}, session=session)
+        guest = await db.guests.find_one({"tenant_id": user.tenant_id, "id": payload["guest_id"]}, session=session)
+        if not catalogue or not resource or not guest:
+            raise HTTPException(404, "Aynı tesiste aktif aktivite/kaynak/misafir bulunamadı")
+        if resource.get("activity_types") and catalogue.get("type") not in resource["activity_types"]:
+            raise HTTPException(400, "Kaynak bu aktivite tipini desteklemiyor")
+        if instructor_id:
+            instructor = await db.activity_resources.find_one({"tenant_id": user.tenant_id,
+                "id": instructor_id, "kind": "instructor", "active": True}, session=session)
+            if (catalogue.get("type") != "tennis" or resource.get("kind") != "venue" or not instructor
+                or instructor.get("activity_types") and "tennis" not in instructor["activity_types"]):
+                raise HTTPException(409, "Etkin bir tenis kortu ve tenis antrenörü seçin")
+        duration = payload.get("duration_min") or catalogue["duration_min"]
+        data["duration_min"] = duration
+        data["ends_at"] = (local_instant(payload["starts_at"], str(zone)) + timedelta(minutes=duration)).isoformat()
+        capacity = min(resource.get("capacity", 1), catalogue.get("capacity", 1))
+    else:
+        catalogue = await db.function_rooms.find_one({"tenant_id": user.tenant_id, "id": rid, "active": True}, session=session)
+        if not catalogue:
+            raise HTTPException(404, "Aynı tesiste aktif salon bulunamadı")
+        if payload["attendees"] > catalogue["capacity"] or (catalogue.get("supported_setups") and payload["setup_type"] not in catalogue["supported_setups"]):
+            raise HTTPException(400, "Kapasite veya kurulum salon tanımına uygun değil")
+        capacity = 1
+    await check_capacity(db, kind, user.tenant_id, rid, data, zone, capacity, session)
+    if instructor_id:
+        await check_capacity(db, kind, user.tenant_id, instructor_id, data, zone, 1, session)
+    data.update(
+        _id=f"scheduled:{kind}:{user.tenant_id}:{record_id}",
+        id=record_id,
+        tenant_id=user.tenant_id,
+        status="booked",
+        created_by=user.email,
+        created_at=datetime.now(UTC).isoformat(),
+        request_hash=request_hash,
+    )
+    await collection.insert_one(dict(data), session=session)
+    await _audit(db, user, kind, record_id, f"{kind}_booking_created", {"resource_id": rid, "starts_at": data["starts_at"], "ends_at": data["ends_at"], "reason": data.get("note")}, session)
+    data.pop("_id")
+    return data
+
 async def create_scheduled_booking(db, kind, payload, user):
     collection = db.activity_bookings if kind == "activity" else db.function_bookings
     rid = payload.get("resource_id") if kind == "activity" else payload.get("room_id")
@@ -77,62 +153,41 @@ async def create_scheduled_booking(db, kind, payload, user):
     await collection.create_index([("tenant_id", 1), ("id", 1)], unique=True)
 
     async def transaction(session):
-        prior = await collection.find_one({"tenant_id": user.tenant_id, "id": record_id}, session=session)
-        if prior:
-            if prior.get("request_hash") != request_hash:
-                raise HTTPException(409, "Aynı takvim anahtarı farklı içerikle kullanılamaz")
-            prior.pop("_id", None)
-            return prior
-        zone = await timezone_for(db, user.tenant_id, session)
-        data = dict(payload)
-        if kind == "activity":
-            catalogue = await db.activities.find_one({"tenant_id": user.tenant_id, "id": payload["activity_id"], "active": True}, session=session)
-            resource = await db.activity_resources.find_one({"tenant_id": user.tenant_id, "id": rid, "active": True}, session=session)
-            guest = await db.guests.find_one({"tenant_id": user.tenant_id, "id": payload["guest_id"]}, session=session)
-            if not catalogue or not resource or not guest:
-                raise HTTPException(404, "Aynı tesiste aktif aktivite/kaynak/misafir bulunamadı")
-            if resource.get("activity_types") and catalogue.get("type") not in resource["activity_types"]:
-                raise HTTPException(400, "Kaynak bu aktivite tipini desteklemiyor")
-            duration = payload.get("duration_min") or catalogue["duration_min"]
-            data["duration_min"] = duration
-            data["ends_at"] = (local_instant(payload["starts_at"], str(zone)) + timedelta(minutes=duration)).isoformat()
-            capacity = min(resource.get("capacity", 1), catalogue.get("capacity", 1))
-        else:
-            catalogue = await db.function_rooms.find_one({"tenant_id": user.tenant_id, "id": rid, "active": True}, session=session)
-            if not catalogue:
-                raise HTTPException(404, "Aynı tesiste aktif salon bulunamadı")
-            if payload["attendees"] > catalogue["capacity"] or (catalogue.get("supported_setups") and payload["setup_type"] not in catalogue["supported_setups"]):
-                raise HTTPException(400, "Kapasite veya kurulum salon tanımına uygun değil")
-            capacity = 1
-        start, end = window(data, zone)
-        prior_rows = await day_bookings(db, kind, user.tenant_id, resource_id=rid, session=session)
-        events = [(start, 1), (end, -1)]
-        for row in prior_rows:
-            if row.get("status") == "cancelled":
-                continue
-            left, right = window(row, zone)
-            if left < end and right > start:
-                events.extend([(max(left, start), 1), (min(right, end), -1)])
-        used = 0
-        for _, delta in sorted(events):
-            used += delta
-            if used > capacity:
-                raise HTTPException(409, "Kaynak seçilen zaman aralığında dolu")
-        data.update(
-            _id=f"scheduled:{kind}:{user.tenant_id}:{record_id}",
-            id=record_id,
-            tenant_id=user.tenant_id,
-            status="booked",
-            created_by=user.email,
-            created_at=datetime.now(UTC).isoformat(),
-            request_hash=request_hash,
-        )
-        await collection.insert_one(dict(data), session=session)
-        await _audit(db, user, kind, record_id, f"{kind}_booking_created", {"resource_id": rid, "starts_at": data["starts_at"], "ends_at": data["ends_at"], "reason": data.get("note")}, session)
-        data.pop("_id")
-        return data
+        return await _insert_booking(db, kind, collection, rid, record_id, request_hash, payload, user, session)
 
     return await with_resource_locks(client=db.client, db=db, tenant_id=user.tenant_id, locks_collection="folio_locks", resources=[(f"{kind}_resource", rid), (kind, record_id)], callback=transaction)
+
+
+async def create_tennis_series(db, payload, user):
+    tid = user.tenant_id
+    court = payload["resource_id"]
+    coach = payload["instructor_id"]
+    weeks = payload["weeks"]
+    series_id = str(uuid5(NAMESPACE_URL, f"tennis-series:{tid}:{payload['request_id']}"))
+    fingerprint = _fingerprint(payload)
+    await db.activity_bookings.create_index([("tenant_id", 1), ("id", 1)], unique=True)
+
+    async def reserve(session):
+        zone = await timezone_for(db, tid, session)
+        first = local_instant(payload["starts_at"], str(zone)).astimezone(zone)
+        ids = []
+        for index in range(weeks):
+            try:
+                start = first if not index else local_instant(
+                    (first.replace(tzinfo=None) + timedelta(weeks=index)).isoformat(), str(zone))
+            except ValueError as exc:
+                raise HTTPException(422, "Haftalık ders tesis saatinde belirsiz veya geçersiz") from exc
+            occurrence_id = str(uuid5(NAMESPACE_URL, f"{series_id}:{index}"))
+            data = {**payload, "starts_at": start.astimezone(UTC).isoformat(), "series_id": series_id,
+                    "occurrence": index + 1}
+            await _insert_booking(db, "activity", db.activity_bookings, court, occurrence_id,
+                                  fingerprint, data, user, session)
+            ids.append(occurrence_id)
+        return {"series_id": series_id, "booking_ids": ids}
+
+    resources = [("activity_resource", key) for key in sorted({court, coach})]
+    return await with_resource_locks(client=db.client, db=db, tenant_id=tid, locks_collection="folio_locks",
+                                     resources=[*resources, ("tennis_series", series_id)], callback=reserve)
 
 
 async def cancel_scheduled_booking(db, kind, record_id, user):
