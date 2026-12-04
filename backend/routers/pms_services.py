@@ -18,7 +18,7 @@ Routes:
 
 import math
 import uuid
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
@@ -136,6 +136,48 @@ async def get_staff_tasks(
     return {"tasks": tasks, "total": total, "page": page, "page_size": page_size}
 
 
+def _task_due_at(value):
+    if value is None or value == "":
+        return None
+    try:
+        deadline = datetime.fromisoformat(value)
+        if deadline.tzinfo is None:
+            raise ValueError
+        return deadline.astimezone(UTC).isoformat(timespec="microseconds")
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise HTTPException(422, "Son tarih saat dilimi içermelidir") from exc
+
+
+@router.get("/pms/staff-tasks/deadline-alerts")
+async def get_task_deadline_alerts(
+    current_user: User = Depends(get_current_user),
+    _module=Depends(require_module_scope("tasks")),
+):
+    """The shift feed projects each alert from its task, including between polling cycles."""
+    now = datetime.now(UTC)
+    tenant = {"tenant_id": current_user.tenant_id}
+    fields = dict.fromkeys(("id", "title", "room_number", "room_id", "status", "due_at", "deadline_closed_at"), 1)
+    fields["_id"] = 0
+    open_query = {"status": {"$in": ["pending", "in_progress"]}, "due_at": {"$lte": now.isoformat(timespec="microseconds")}}
+    closed_query = {
+        "status": {"$in": ["completed", "cancelled"]},
+        "deadline_closed_at": {"$gte": (now - timedelta(days=1)).isoformat(timespec="microseconds")},
+        "due_at": {"$type": "string"}, "$expr": {"$gte": ["$deadline_closed_at", "$due_at"]},
+    }
+    # Both lists must describe the same read, even if a task is closed while the shift is polling.
+    pipeline = [
+        {"$match": {**tenant, "$or": [open_query, closed_query]}},
+        {"$project": fields},
+        {"$facet": {
+            "active": [{"$match": {"status": {"$in": ["pending", "in_progress"]}}}, {"$sort": {"due_at": 1, "id": 1}}, {"$limit": 51}],
+            "closed": [{"$match": {"status": {"$in": ["completed", "cancelled"]}}}, {"$sort": {"deadline_closed_at": -1, "id": 1}}, {"$limit": 51}],
+        }},
+    ]
+    groups = await db.staff_tasks.aggregate(pipeline).to_list(1)
+    active, closed = groups[0]["active"], groups[0]["closed"]
+    return {"active": active[:50], "closed": closed[:50], "more_active": len(active) > 50, "more_closed": len(closed) > 50}
+
+
 @router.post("/pms/staff-tasks")
 async def create_staff_task(
     task_data: dict,
@@ -167,6 +209,12 @@ async def create_staff_task(
         "created_at": datetime.now(UTC).isoformat(),
     }
 
+    due_at = _task_due_at(task_data.get("due_at"))
+    if due_at:
+        if task["status"] not in ("pending", "in_progress"):
+            raise HTTPException(422, "Son tarih yalnızca açık göreve verilebilir")
+        task["due_at"] = due_at
+
     room = await db.rooms.find_one({"$or": [{"id": room_id}, {"room_number": room_id}], "tenant_id": current_user.tenant_id}, {"_id": 0, "room_number": 1, "id": 1})
     if not room:
         raise HTTPException(status_code=400, detail=f"Oda bulunamadı: {room_id}")
@@ -187,6 +235,7 @@ async def create_staff_task(
         "description": task.get("description"),
         "assigned_to": task.get("assigned_to"),
         "status": task["status"],
+        "due_at": task.get("due_at"),
         "created_by": task["created_by"],
         "created_at": task["created_at"],
     }
@@ -227,6 +276,12 @@ async def update_staff_task(
 
     allowed = {"status", "assigned_to", "priority", "resolution_note"}
     safe = {key: value for key, value in update_data.items() if key in allowed}
+    task_filter = {"id": task_id, "tenant_id": current_user.tenant_id}
+    if "due_at" in update_data:
+        if task.get("source") == "guest_qr" or task["status"] not in ("pending", "in_progress"):
+            raise HTTPException(409, "Son tarih yalnızca açık personel görevinde değiştirilebilir")
+        safe["due_at"] = _task_due_at(update_data["due_at"])
+        task_filter["status"] = {"$in": ["pending", "in_progress"]}
     if not safe:
         raise HTTPException(status_code=400, detail="Güncellenecek izinli alan yok")
     if "status" in safe and safe["status"] not in {"pending", "in_progress", "completed", "cancelled"}:
@@ -257,10 +312,21 @@ async def update_staff_task(
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         safe.update({key: projected.get(key) for key in ("status", "assigned_to", "priority", "completed_at")})
 
-    await db.staff_tasks.update_one(
-        {"id": task_id, "tenant_id": current_user.tenant_id},
-        {"$set": safe},
-    )
+    update = {"$set": safe}
+    if task.get("source") != "guest_qr" and safe.get("status") in ("completed", "cancelled"):
+        # Preserve the first close time even when two staff members finish the same task.
+        values = {key: {"$literal": value} for key, value in safe.items()}
+        values["deadline_closed_at"] = {"$cond": [
+            {"$eq": [{"$type": values.get("due_at", "$due_at")}, "string"]},
+            {"$ifNull": ["$deadline_closed_at", datetime.now(UTC).isoformat(timespec="microseconds")]},
+            "$$REMOVE",
+        ]}
+        update = [{"$set": values}]
+    elif safe.get("status") in ("pending", "in_progress"):
+        update["$unset"] = {"deadline_closed_at": ""}
+    result = await db.staff_tasks.update_one(task_filter, update)
+    if "due_at" in safe and not result.matched_count:
+        raise HTTPException(409, "Görev kapandı. Listeyi yenileyin.")
     updated_task = await db.staff_tasks.find_one({"id": task_id, "tenant_id": current_user.tenant_id}, {"_id": 0})
     return updated_task
 
