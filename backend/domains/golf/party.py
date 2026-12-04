@@ -14,12 +14,18 @@ class PlayerAccount(BaseModel):
     cart_count: int = Field(default=0, ge=0, le=4)
 
 
+def player_green_fee(course, player):
+    member_fee = course.get("member_green_fee")
+    if player.get("member_tier") == "member" and member_fee is not None:
+        return money(member_fee)
+    return money(course.get("green_fee", 0))
+
+
 async def price_player_accounts(db, tenant_id, course, accounts, session):
     if len({a.player_id for a in accounts}) != len(accounts):
         raise HTTPException(422, "Her oyuncu yalnızca bir kez seçilebilir")
     if len({a.folio_id for a in accounts}) != len(accounts):
         raise HTTPException(422, "Her oyuncu için ayrı bir açık folyo seçin")
-    green_fee = money(course.get("green_fee", 0))
     cart_fee = money(course.get("cart_fee", 0))
     rows = []
     for account in accounts:
@@ -32,6 +38,7 @@ async def price_player_accounts(db, tenant_id, course, accounts, session):
         folio = await select_booking_folio(db, tenant_id, stay["id"], account.folio_id, session=session)
         if not folio or folio.get("folio_type") not in (None, "guest") or course["currency"] != stay.get("currency") or course["currency"] != folio.get("currency"):
             raise HTTPException(409, "Saha, konaklama ve açık folyo aynı para biriminde olmalıdır")
+        green_fee = player_green_fee(course, player)
         rows.append(
             {
                 **account.model_dump(),
