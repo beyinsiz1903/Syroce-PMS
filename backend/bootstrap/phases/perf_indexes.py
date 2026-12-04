@@ -22,6 +22,8 @@ async def ensure_performance_indexes():
         # NEEDS_FIXES'ı kapatır).
         ("bookings", [("guest_id", 1)], "idx_booking_guest_global", {}),
         ("bookings", [("tenant_id", 1), ("created_at", -1)], "idx_booking_created", {}),
+        ("staff_tasks", [("tenant_id", 1), ("status", 1), ("due_at", 1), ("id", 1)], "idx_staff_task_deadline", {"partialFilterExpression": {"due_at": {"$type": "string"}}}),
+        ("staff_tasks", [("tenant_id", 1), ("deadline_closed_at", -1), ("id", 1)], "idx_staff_task_deadline_closed", {"partialFilterExpression": {"deadline_closed_at": {"$type": "string"}}}),
         # Rooms
         ("rooms", [("tenant_id", 1), ("is_active", 1), ("room_type", 1)], "idx_room_type_active", {}),
         ("rooms", [("tenant_id", 1), ("status", 1)], "idx_room_status", {}),

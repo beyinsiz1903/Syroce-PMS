@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { Activity, Bell, Radio, Users, Home, Wrench, AlertTriangle, CheckCircle, Clock, Eye, RefreshCw, Shield, MessageSquare, ClipboardList, ArrowRight } from 'lucide-react';
@@ -69,6 +69,8 @@ export default function OperationalEventDashboard({
 }) {
   const navigate = useNavigate();
   const [liveFeed, setLiveFeed] = useState(null);
+  const [deadlines, setDeadlines] = useState(null);
+  const fetchVersion = useRef(0);
   const [stats, setStats] = useState(null);
   const [unread, setUnread] = useState(null);
   const [fdQueue, setFdQueue] = useState(null);
@@ -82,7 +84,13 @@ export default function OperationalEventDashboard({
   // ilk yüklemede `loading` göster. Aksi halde her 30 sn'de bir tüm UI
   // refresh oluyordu (kullanıcı algıladığı yavaşlığın büyük kısmı buydu).
   const fetchAll = useCallback(async (silent = false) => {
+    const version = ++fetchVersion.current;
     if (!silent) setLoading(true);
+    const deadlineRequest = axios.get('/pms/staff-tasks/deadline-alerts')
+      .then(({ data }) => data)
+      .catch(error => ({
+        unavailable: error.response?.status === 403 ? 'Görev uyarıları için erişim yetkiniz yok.' : 'Görev uyarıları alınamadı.',
+      }));
     try {
       const priorityParam = filterPriority ? `&priority=${filterPriority}` : '';
       const [feedRes, statsRes, unreadRes, fdRes, hkRes] = await Promise.all([axios.get(`/event-system/live-feed?limit=50${priorityParam}`, {
@@ -96,6 +104,7 @@ export default function OperationalEventDashboard({
       }), axios.get(`/event-system/housekeeping-board`, {
         headers
       })]);
+      if (version !== fetchVersion.current) return;
       setLiveFeed(feedRes.data);
       setStats(statsRes.data);
       setUnread(unreadRes.data);
@@ -104,7 +113,11 @@ export default function OperationalEventDashboard({
     } catch (err) {
       console.error('Event dashboard error:', err);
     } finally {
-      if (!silent) setLoading(false);
+      const refreshed = await deadlineRequest;
+      if (version === fetchVersion.current) {
+        setDeadlines(refreshed);
+        setLoading(false);
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- mevcut davranış korunuyor; toplu temizlik turunda eklendi, niyet inceleme bekliyor
   }, [filterPriority]);
@@ -218,7 +231,7 @@ export default function OperationalEventDashboard({
           </Card>
           <Card className="border-l-4 border-l-sky-500">
             <CardContent className="p-4">
-              <p className="text-xs text-slate-500 uppercase">Toplam (24s)</p>
+              <p className="text-xs text-slate-500 uppercase">Sistem olayları (24s)</p>
               <p className="text-2xl font-bold" data-testid="stat-total">{stats?.total_events || 0}</p>
             </CardContent>
           </Card>
@@ -264,9 +277,28 @@ export default function OperationalEventDashboard({
                 </CardTitle>
               </CardHeader>
               <CardContent>
+                {(!filterPriority || filterPriority === 'high') && deadlines && (
+                  <section className="mb-4 space-y-2" aria-label="Görev süresi uyarıları">
+                    {deadlines.unavailable && <p role="alert">{deadlines.unavailable}</p>}
+                    {(deadlines.active || []).map(task => (
+                      <div key={task.id} className="rounded border border-amber-400 p-3">
+                        <strong>Görev gecikti</strong> · {task.title}
+                        <p>Oda {task.room_number || task.room_id} · Son tarih {new Date(task.due_at).toLocaleString()}</p>
+                      </div>
+                    ))}
+                    {deadlines.more_active && <p>En eski 50 açık gecikme gösteriliyor.</p>}
+                    {(deadlines.closed || []).map(task => (
+                      <div key={task.id} className="rounded border p-3">
+                        <strong>Gecikme kapandı</strong> · {task.title}
+                        <p>Oda {task.room_number || task.room_id} · {task.status === 'cancelled' ? 'Görev iptal edildi' : 'Görev tamamlandı'} · {new Date(task.deadline_closed_at).toLocaleString()}</p>
+                      </div>
+                    ))}
+                    {deadlines.more_closed && <p>Son 24 saatte kapanan en son 50 gecikme gösteriliyor.</p>}
+                  </section>
+                )}
                 {(liveFeed?.events || []).length === 0 ? <div className="text-center py-12 text-slate-400" data-testid="no-events">
                     <Radio className="w-12 h-12 mx-auto mb-3 opacity-30" />
-                    <p className="font-medium text-slate-600">Son 24 saatte kayıtlı operasyon olayı yok</p>
+                    <p className="font-medium text-slate-600">{(deadlines?.active?.length || deadlines?.closed?.length) ? 'Diğer operasyon olayları bulunmuyor' : 'Kayıtlı operasyon olayı yok'}</p>
                     <p className="mt-1 text-xs">Yeni girişler, geciken işler, oda hareketleri ve misafir talepleri oluştukça burada görünür.</p>
                   </div> : <div className="space-y-2" data-testid="event-list">
                     {(liveFeed?.events || []).map(e => {
