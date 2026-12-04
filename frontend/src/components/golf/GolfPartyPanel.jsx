@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { greenFee } from './golfRates';
 import GolfTaxSettings from './GolfTaxSettings';
 import { formatCurrency } from '@/lib/currency';
 import { spaDateTimeInput } from '@/lib/spaTime';
@@ -96,7 +97,7 @@ export default function GolfPartyPanel({ courses, players, timezone }) {
     }
     const payload = { course_id: courseId, tee_time: tee, party_size: group.length,
       lead_player: players.find(row => row.id === group[0].player_id)?.name,
-      expected_price: Math.round((group.length * course.green_fee + carts * course.cart_fee) * 100) / 100,
+      expected_price: quote,
       charge_to_room: true, cart_count: payers.reduce((n, row) => n + row.cart_count, 0), payer_accounts: payers };
     const signature = JSON.stringify(payload);
     if (request.current?.signature !== signature) request.current = { signature, id: crypto.randomUUID() };
@@ -124,6 +125,8 @@ export default function GolfPartyPanel({ courses, players, timezone }) {
   }
 
   const carts = group.reduce((n, row) => n + Number(row.cart_count), 0);
+  const greenTotal = group.reduce((sum, row) => sum + greenFee(course, players.find(p => p.id === row.player_id)), 0);
+  const quote = Math.round((greenTotal + carts * Number(course?.cart_fee || 0)) * 100) / 100;
   return <Card>
     <CardHeader><CardTitle>Grup tee rezervasyonu ve ayrı folyolar</CardTitle></CardHeader>
     <CardContent className="space-y-5">
@@ -160,14 +163,14 @@ export default function GolfPartyPanel({ courses, players, timezone }) {
               <label>Oyuncu {i + 1} araba adedi<Input type="number" min="0" max="4" value={row.cart_count} onChange={e => updatePlayer(i, { cart_count: e.target.value })}/></label>
             </div>;
           })}
-          {course && <p>Tarife toplamı {formatCurrency(group.length * course.green_fee + carts * course.cart_fee, course.currency)}</p>}
+          {course && <p>Tarife toplamı {formatCurrency(quote, course.currency, { decimals: 2 })}</p>}
           <Button type="submit" disabled={!course || !tee}>Grup tee saatini kaydet</Button>
         </fieldset>
       </form>
       {!loadError && data.bookings.map(booking => <article key={booking.id} className="space-y-2 rounded-md border p-3">
         <h3 className="font-semibold">{spaDateTimeInput(booking.tee_time, timezone).slice(11)} · {booking.lead_player} · {booking.party_size} oyuncu</h3>
         {booking.payer_accounts.map(payer => <div key={payer.player_id} className="flex flex-wrap items-center justify-between gap-2">
-          <span>{payer.player_name} · {payer.room_number && `Oda ${payer.room_number} · `}Folyo {payer.folio_number || payer.folio_id} · {formatCurrency(payer.amount, booking.currency)}</span>
+          <span>{payer.player_name} · {payer.room_number && `Oda ${payer.room_number} · `}Folyo {payer.folio_number || payer.folio_id} · {formatCurrency(payer.amount, booking.currency, { decimals: 2 })}</span>
           {['confirmed','checked_in','completed'].includes(booking.status) && <Button type="button" variant="outline" size="sm" onClick={() =>
             navigate('/pos/terminal', { state: { golfPayer: { id: payer.reservation_id, folio_id: payer.folio_id, guest_name: payer.player_name,
               room_number: payer.room_number, folio_number: payer.folio_number } } })}>{payer.player_name} için pro-shop</Button>}
