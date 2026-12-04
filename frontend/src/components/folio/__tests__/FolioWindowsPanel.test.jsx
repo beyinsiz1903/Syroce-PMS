@@ -25,6 +25,17 @@ describe('folio payee binding', () => {
     expect(screen.getByTestId('window-row-2')).toHaveTextContent('6.000');
   });
 
+  it('refreshes the reservation ledger together with the window balances on demand', async () => {
+    const onChanged = vi.fn();
+    render(<FolioWindowsPanel bookingId="b" onChanged={onChanged} readOnly />);
+    const refresh = screen.getByRole('button', { name: 'Folyo hesaplarını yenile' });
+    await waitFor(() => expect(refresh).toBeEnabled());
+    expect(onChanged).not.toHaveBeenCalled();
+    fireEvent.click(refresh);
+    await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1));
+    expect(get).toHaveBeenCalledTimes(2);
+  });
+
   it('does not keep stale balances selectable when refresh fails', async () => {
     get.mockResolvedValueOnce({ data: [{ folio_id: 'guest', folio_number: 'F-1', window_number: 1, status: 'open', balance: 100 }] });
     const page = render(<FolioWindowsPanel bookingId="b" onSelect={vi.fn()} revision={0} />);
