@@ -67,7 +67,7 @@ async def frontdesk_acceptance(monkeypatch):
     app.dependency_overrides[get_current_user] = lambda: user
     try:
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://local-acceptance") as api:
-            yield SimpleNamespace(db=database, api=api, user=user, webhook=webhook, kbs=kbs)
+            yield SimpleNamespace(db=database, api=api, app=app, user=user, webhook=webhook, kbs=kbs)
     finally:
         # Exact generated test database only; never a shared/default database.
         assert database.name.startswith("frontdesk_acceptance_")
