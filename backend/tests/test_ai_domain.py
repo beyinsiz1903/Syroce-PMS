@@ -5,7 +5,7 @@ Covers K5 critical gap: AI domain had zero test coverage.
 import re
 import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 
 class FakeCursor:
@@ -309,14 +309,20 @@ class TestPredictiveEngine:
 
     @pytest.mark.asyncio
     async def test_predict_demand_returns_30_days(self):
-        result = await self.engine.predict_demand("t1", 30)
-        assert len(result) == 30
+        # Span both occupied nights and dates after the two fixture bookings.
+        start = date(2026, 12, 15)
+        with patch("domains.ai.predictive_engine.date") as clock:
+            clock.today.return_value = start
+            result = await self.engine.predict_demand("t1", 30)
+        assert [day["date"] for day in result] == [(start + timedelta(days=i)).isoformat() for i in range(30)]
+        assert result[0]["occupancy_forecast"] == 50
+        assert result[-1]["occupancy_forecast"] == 0
         for day in result:
             assert "date" in day
             assert "occupancy_forecast" in day
             assert "demand_level" in day
             assert "recommended_price" in day
-            assert 20 <= day["occupancy_forecast"] <= 95
+            assert 0 <= day["occupancy_forecast"] <= 100
 
     @pytest.mark.asyncio
     async def test_predict_demand_levels_valid(self):
