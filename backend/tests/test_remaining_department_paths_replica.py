@@ -772,3 +772,25 @@ async def test_tennis_series_all_dates_both_resources_atomic_and_replayable(serv
         await activity.create_booking(single("2026-12-21T11:30:00+03:00"), actor())
     assert conflict.value.status_code == 409
     await activity.create_booking(single("2026-12-21T12:00:00+03:00"), actor())
+
+    move = activity.TennisSeriesPostponement(booking_id=series["booking_ids"][0],
+        expected_start=body.starts_at, days=1, reason="Yağmur", request_id="rain-series-001")
+    blocker = await activity.create_booking(single("2026-12-15T11:30:00+03:00"), actor())
+    with pytest.raises(HTTPException) as conflict:
+        await activity.postpone_series(series["series_id"], move, actor())
+    assert conflict.value.status_code == 409
+    assert not await services.activity_bookings.count_documents({"series_id": series["series_id"], "starts_at": {"$regex": "2026-12-08"}})
+    await activity.cancel_booking(blocker["id"], actor())
+    changed, replay = await asyncio.gather(*(activity.postpone_series(series["series_id"], move, actor()) for _ in range(2)))
+    assert changed == replay
+    for old, new, lesson_id in zip(["07", "14", "21"], ["08", "15", "22"], series["booking_ids"], strict=True):
+        for rid in ("court", "coach"):
+            old_rows = await day_bookings(services, "activity", "t", f"2026-12-{old}", rid)
+            assert lesson_id not in {r["id"] for r in old_rows}
+            new_rows = await day_bookings(services, "activity", "t", f"2026-12-{new}", rid)
+            lesson = next(r for r in new_rows if r["id"] == lesson_id)
+            assert lesson["starts_at"] == f"2026-12-{new}T11:00:00+03:00"
+            assert lesson["ends_at"] == f"2026-12-{new}T12:00:00+03:00"
+    with pytest.raises(HTTPException) as stale:
+        await activity.postpone_series(series["series_id"], move.model_copy(update={"request_id": "rain-series-002"}), actor())
+    assert stale.value.status_code == 409

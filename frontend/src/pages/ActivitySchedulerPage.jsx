@@ -63,6 +63,32 @@ export default function ActivitySchedulerPage() {
 
   // Booking modal
   const [bookingOpen, setBookingOpen] = useState(false);
+  const [move, setMove] = useState(null);
+  const [moving, setMoving] = useState(false);
+  const [moveError, setMoveError] = useState("");
+  const postpone = async (event) => {
+    event.preventDefault();
+    if (!move || moving) return;
+    setMoving(true);
+    setMoveError("");
+    try {
+      const { lesson, days, reason, requestId } = move;
+      await api.post(`/activities/tennis-series/${lesson.series_id}/postpone`, {
+        booking_id: lesson.id, expected_start: lesson.starts_at, days: Number(days),
+        reason: reason.trim(), request_id: requestId,
+      });
+      const nextDate = new Date(lesson.starts_at.slice(0, 10) + "T00:00:00Z");
+      nextDate.setUTCDate(nextDate.getUTCDate() + Number(days));
+      setDate(nextDate.toISOString().slice(0, 10));
+      setMove(null);
+      toast({ title: "Tenis serisi ertelendi" });
+    } catch (err) {
+      const detail = err.response?.data?.detail;
+      setMoveError(typeof detail === "string" ? detail : "Seri ertelenemedi. Takvimi kontrol edin.");
+    } finally {
+      setMoving(false);
+    }
+  };
   // İptal onay dialog'u (window.confirm yerine)
   const [cancelTarget, setCancelTarget] = useState(null); // {id, label}
   const [cancelling, setCancelling] = useState(false);
@@ -292,6 +318,31 @@ export default function ActivitySchedulerPage() {
         </CardContent></Card>
       </div>
 
+      {bookings.filter(b => b.series_id && b.status === "booked").map(lesson => (
+        <Button key={lesson.id} variant="outline" onClick={() => {
+          setMoveError("");
+          setMove({ lesson, days: 1, reason: "Yağmur", requestId: crypto.randomUUID() });
+        }}>
+          {guestLabel(lesson)} · {lesson.starts_at.slice(11, 16)} · Tenis serisini ertele
+        </Button>
+      ))}
+      <Dialog open={Boolean(move)} onOpenChange={open => { if (!open && !moving) setMove(null); }}>
+        {move && <DialogContent>
+          <DialogHeader><DialogTitle>Tenis serisini ertele</DialogTitle>
+            <DialogDescription>{move.lesson.weeks} dersin tamamı aynı kort, antrenör ve yerel saatle taşınır.</DialogDescription>
+          </DialogHeader>
+          <form className="space-y-3" onSubmit={postpone}>
+            <Label htmlFor="tennis-delay-days">Erteleme süresi (gün)</Label>
+            <Input id="tennis-delay-days" type="number" min="1" max="365" required value={move.days}
+              onChange={e => setMove({ ...move, days: e.target.value })} />
+            <Label htmlFor="tennis-delay-reason">Erteleme gerekçesi</Label>
+            <Input id="tennis-delay-reason" required maxLength={250} value={move.reason}
+              onChange={e => setMove({ ...move, reason: e.target.value })} />
+            {moveError && <p role="alert">{moveError}</p>}
+            <DialogFooter><Button type="submit" disabled={moving || move.reason.trim().length < 2}>Dersleri taşı</Button></DialogFooter>
+          </form>
+        </DialogContent>}
+      </Dialog>
       <ScheduledServiceFolioPanel kind="activity" bookings={bookings} names={Object.fromEntries(activities.map(row => [row.id, row.name]))} onChanged={load} />
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList>
