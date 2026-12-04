@@ -39,6 +39,52 @@ def cents(value):
 
 def partition(row, amount, *, extra=False):
     """Return source remainder and target part with exact component sums."""
+    snapshot = row.get("tax_snapshot")
+    if isinstance(snapshot, dict) and snapshot.get("basis") == "manual_entry":
+        return _partition_manual_charge(row, amount, extra, snapshot)
+    return _partition_components(row, amount, extra=extra)
+
+
+def _partition_manual_charge(row, amount, extra, snapshot):
+    # Manual extras carry a VAT-inclusive unit price. A posted transfer carries
+    # a net line amount. Both keep the same explicit gross/net/VAT evidence.
+    if (snapshot.get("version") != 1 or snapshot.get("inclusive") is not True
+            or snapshot.get("status") != "verified" or not row.get("currency") or snapshot.get("currency") != row["currency"]
+            or row.get("tax_inclusive") is not True or row.get("tax_evidence_status") != "verified"
+            or any(snapshot.get(key) is None for key in ("gross", "net", "vat"))):
+        raise HTTPException(409, "Manuel masrafın vergi kaydı doğrulanamadı")
+    gross, net, vat = (cents(snapshot[key]) for key in ("gross", "net", "vat"))
+    expected = {"total": gross, "charge_amount": gross, "net_amount": net, "subtotal": net,
+                "vat_amount": vat, "tax_amount": 0}
+    if (net + vat != gross or min(net, vat) < 0 or row.get("tax_breakdown") != {"vat": float(vat)}
+            or any(row.get(k) is None or cents(row[k]) != v for k, v in expected.items())):
+        raise HTTPException(409, "Manuel masrafın net, KDV ve brüt tutarları mutabık değil")
+    # Use the recorded line totals even when rounding the unit FX conversion
+    # before multiplying by the quantity would differ by a cent.
+    if extra:
+        quantity = money(row.get("quantity", 1))
+        rate = money(row.get("exchange_rate", 1))
+        # Unit conversion, entered-currency line rounding and final FX
+        # rounding are separate operations in add_reservation_extra_charge.
+        tolerance = Decimal("0.005") * (quantity + rate + 1)
+        if (row.get("amount") is None or quantity <= 0 or rate <= 0
+                or abs(cents(row["amount"]) * quantity - gross) > tolerance):
+            raise HTTPException(409, "Manuel ek ücretin birim fiyatı ve brüt tutarı mutabık değil")
+    elif row.get("amount") is None or cents(row["amount"]) != net:
+        raise HTTPException(409, "Aktarılan hizmetin net tutarı mutabık değil")
+    normalized = {**row, "amount": net, "quantity": 1}
+    if row.get("entered_total") is not None:
+        normalized["entered_amount"] = row["entered_total"]
+    left, right = _partition_components(normalized, amount)
+    for part in (left, right):
+        part["net_amount"] = part["amount"]
+        part["tax_snapshot"] = {**snapshot, "gross": part["total"], "net": part["net_amount"], "vat": part["vat_amount"]}
+    if extra:
+        left["amount"] = left["unit_price"] = left["total"]
+    return left, right
+
+
+def _partition_components(row, amount, *, extra=False):
     # Canonical POS/SPA/minibar lines store VAT separately; tax_amount is
     # non-VAT tax. Older manual lines use tax_amount as the combined tax.
     # Normalize ONLY for the existing cent allocator, then restore the source
@@ -51,7 +97,7 @@ def partition(row, amount, *, extra=False):
         vat = cents(row['vat_amount'])
         if vat and 'vat' in components and vat == cents(components['vat']) and cents(row['tax_amount']) + vat == total_tax:
             combined = {**row, 'tax_amount': float(total_tax)}
-            left, right = partition(combined, amount, extra=extra)
+            left, right = _partition_components(combined, amount, extra=extra)
             for part in (left, right):
                 part['tax_amount'] = float(money(part['tax_amount']) - money(part['vat_amount']))
             return left, right
@@ -172,15 +218,11 @@ async def split_service_charge(database, tenant_id, actor, booking_id, body, ope
     except ValueError:
         raise HTTPException(409, "Masrafın muhasebe günü eksik; tarih tahminiyle aktarım yapılamaz") from None
     left, right = partition(charge, body.split_amount, extra=extra)
-    before = await folio_snapshots(database, tenant_id, [source, target], fallback_currency=code, session=session)
+    before = await folio_snapshots(database, tenant_id, [source, target], fallback_currency=code, session=session, include_booking_extras=True)
     source_snap = before[source["id"]]
     if any(c != code and v for snap in before.values() for c, v in snap["balance_by_currency"].items()):
         raise HTTPException(409, "Kaynak folyo önce para birimi mutabakatına alınmalı")
-    # Extras are outside the folio projection, but remain part of reservation debt.
     available = money(source_snap["balance_by_currency"].get(code, 0))
-    if extra:
-        extras = await database.extra_charges.find({"tenant_id": tenant_id, "booking_id": booking_id, "voided": {"$ne": True}}, {"_id": 0}, session=session).to_list(None)
-        available += sum((money(next((e[k] for k in ("total", "charge_amount", "amount") if e.get(k) is not None), 0)) for e in extras), Decimal(0))
     if money(body.split_amount) > available:
         raise HTTPException(409, "Tahsil edilmiş masraf borç olarak tekrar aktarılamaz")
     now = datetime.now(UTC).isoformat()
@@ -195,12 +237,16 @@ async def split_service_charge(database, tenant_id, actor, booking_id, body, ope
         right['source_line_no'] = charge.get('source_line_no', charge['line_no'])
         right['line_no'] = 'split:' + str(operation_id)
     right.pop("_id", None)
-    changed = await source_collection.update_one(query, {"$set": {key: left[key] for key in ["quantity", "unit_price", "total", "amount", "subtotal", "discount_amount", "tax_amount", "vat_amount", "charge_amount", "tax_breakdown"] if key in left}}, session=session)
+    fields = ("quantity", "unit_price", "total", "amount", "subtotal", "discount_amount", "tax_amount",
+              "vat_amount", "charge_amount", "tax_breakdown", "entered_amount", "entered_total")
+    if isinstance(charge.get("tax_snapshot"), dict) and charge["tax_snapshot"].get("basis") == "manual_entry":
+        fields += ("net_amount", "tax_snapshot")
+    changed = await source_collection.update_one(query, {"$set": {k: left[k] for k in fields if k in left}}, session=session)
     if changed.matched_count != 1:
         raise HTTPException(409, "Masraf değişti; aktarım iptal edildi")
     # Insert a copy: the driver mutates its argument with a private ObjectId.
     await database.folio_charges.insert_one(deepcopy(right), session=session)
-    snapshots = await folio_snapshots(database, tenant_id, [source, target], fallback_currency=code, session=session)
+    snapshots = await folio_snapshots(database, tenant_id, [source, target], fallback_currency=code, session=session, include_booking_extras=True)
     for folio in [source, target]:
         balance = snapshots[folio["id"]]["balance_by_currency"].get(code, 0)
         updated = await database.folios.update_one({"tenant_id": tenant_id, "id": folio["id"], "status": "open"}, {"$set": {"balance": balance}}, session=session)
