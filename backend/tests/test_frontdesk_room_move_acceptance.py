@@ -143,3 +143,70 @@ async def test_two_guests_cannot_concurrently_claim_same_target(acceptance):
     assert sorted(r.status_code for r in responses) == [200, 409], [r.text for r in responses]
     assert await a.db.bookings.count_documents({"room_id": "target"}) == 1
     assert await a.db.room_move_history.count_documents({}) == 1
+
+
+async def test_manual_service_split_partial_cash_and_room_move_on_same_stay(acceptance, monkeypatch):
+    from domains.pms import folio_window_router as windows
+    from shared_kernel import audit_helper
+    from tests.test_frontdesk_acceptance_replica import add_fee
+
+    a = acceptance
+    tenant = {"tenant_id": "qa"}
+    booking_url = "/api/pms/reservations/synthetic-stay"
+    a.user.role = "front_desk"
+    a.user.granted_permissions = ["transfer_folio", "view_financial_reports"]
+    for collection in (a.db.bookings, a.db.folios, a.db.folio_charges):
+        await collection.update_many(tenant, {"$set": {"currency": "TRY"}})
+    await a.db.cashier_shifts.insert_one({
+        **tenant, "id": "qa-open", "status": "open", "business_date": "2026-10-26",
+        "transactions": [], "cash_in": 0, "cash_out": 0,
+    })
+    await a.db.companies.insert_one({**tenant, "id": "qa-company", "name": "QA Şirketi"})
+    monkeypatch.setattr("core.database.client", a.db.client)
+    monkeypatch.setattr(audit_helper, "db", a.db)
+    monkeypatch.setattr(windows, "db", a.db)
+    monkeypatch.setattr(windows, "_INDEX_DONE", False)
+    a.app.include_router(windows.router)
+    await target(a)
+
+    extra = await add_fee(a, category="laundry", description="QA çamaşırhane", input_currency="TRY", amount=50, quantity=2)
+    assert extra.status_code == 200, extra.text
+    company = await a.api.post("/api/folio-windows", json={
+        "booking_id": "synthetic-stay", "payor_type": "company", "payor_id": "qa-company",
+    })
+    assert company.status_code in (200, 201), company.text
+    company_folio = company.json()["folio_id"]
+    charge_id = extra.json()["charge"]["id"]
+    split = await a.api.post(booking_url + "/split-charge", headers={"Idempotency-Key": "demo-allocation"}, json={
+        "charge_id": charge_id, "split_amount": 80, "target_folio_id": company_folio, "reason": "Şirket payı",
+    })
+    assert split.status_code == 200, split.text
+    left = await a.db.extra_charges.find_one({"id": charge_id})
+    right = await a.db.folio_charges.find_one({"id": split.json()["new_charge"]["id"]})
+    for line, gross, net, vat in ((left, 20, 16.67, 3.33), (right, 80, 66.66, 13.34)):
+        assert (line["total"], line["net_amount"], line["vat_amount"], line["tax_amount"]) == (gross, net, vat, 0)
+        assert line["tax_snapshot"] == {**extra.json()["charge"]["tax_snapshot"], "gross": gross, "net": net, "vat": vat}
+        assert line["entered_total"] == line["entered_amount"] == gross
+    assert (left["amount"], right["amount"]) == (20, 66.66)
+
+    async def balances():
+        response = await a.api.get("/api/folio-windows/booking/synthetic-stay")
+        assert response.status_code == 200, response.text
+        return {w["folio_id"]: w["balance"] for w in response.json()}
+
+    assert await balances() == {"synthetic-folio": 580, company_folio: 80}
+    assert (await a.db.folios.find_one({"id": "synthetic-folio"}))["balance"] == 580
+    pay = await a.api.post(booking_url + "/record-payment", json={
+        "amount": 30, "currency": "TRY", "received_currency": "TRY", "method": "cash", "payment_type": "interim",
+        "folio_id": company_folio, "reference": "QA-INTERIM",
+    })
+    assert pay.status_code == 200, pay.text
+    assert pay.json()["payment"]["folio_id"] == company_folio
+    assert await balances() == {"synthetic-folio": 580, company_folio: 50}
+    moved = await move(a, extra_charge=0, transfer_folio=True)
+    assert moved.status_code == 200, moved.text
+    assert (await a.db.bookings.find_one({"id": "synthetic-stay"}))["room_id"] == "target"
+    assert await balances() == {"synthetic-folio": 580, company_folio: 50}
+    assert await a.db.room_move_history.count_documents({**tenant, "booking_id": "synthetic-stay"}) == 1
+    shift = await a.db.cashier_shifts.find_one({"id": "qa-open"})
+    assert shift["cash_in"] == 30 and len(shift["transactions"]) == 1

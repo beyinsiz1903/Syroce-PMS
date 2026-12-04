@@ -205,3 +205,45 @@ def test_ambiguous_or_invalid_legacy_components_fail_closed(row, extra):
     with pytest.raises(HTTPException) as error:
         partition(row, 48, extra=extra)
     assert error.value.status_code == 409
+
+
+def test_manual_fx_extra_can_be_split_again_without_reusing_the_original_tax_snapshot():
+    original = {
+        "currency": "TRY", "total": 100, "charge_amount": 100, "amount": 50, "quantity": 2,
+        "entered_total": 4, "entered_amount": 2, "entered_currency": "EUR", "exchange_rate": 25,
+        "net_amount": 83.33, "subtotal": 83.33, "tax_amount": 0, "vat_amount": 16.67,
+        "tax_breakdown": {"vat": 16.67}, "tax_inclusive": True, "tax_evidence_status": "verified",
+        "tax_snapshot": {"version": 1, "basis": "manual_entry", "inclusive": True, "status": "verified",
+                         "currency": "TRY", "gross": 100, "net": 83.33, "vat": 16.67},
+    }
+    left, posted = partition(original, 80, extra=True)
+    company, transferred = partition(posted, 20)
+    for field in ("net_amount", "vat_amount", "entered_total", "total"):
+        assert round(sum(part[field] for part in (left, company, transferred)), 2) == original[field]
+    for part in (left, company, transferred):
+        assert part["tax_snapshot"]["net"] == part["net_amount"]
+        assert part["tax_snapshot"]["gross"] == part["total"]
+        assert part["tax_snapshot"]["vat"] == part["vat_amount"]
+        assert part["entered_amount"] == part["entered_total"]
+    for mismatch in ({"vat_amount": 0}, {"amount": 500}, {"net_amount": 80}):
+        with pytest.raises(HTTPException) as err:
+            partition({**original, **mismatch}, 80, extra=True)
+        assert err.value.status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_another_windows_unpaid_extra_cannot_fund_a_paid_service_transfer(scenario):
+    charge = scenario.folio_charges.rows.pop()
+    scenario.extra_charges.rows.extend([
+        {**charge, "quantity": 1},
+        {**charge, "id": "different-service", "folio_id": "f2"},
+    ])
+    scenario.folios.rows[1]["booking_id"] = "source"
+    scenario.payments.rows.append({
+        "tenant_id": "hotel", "id": "cash", "booking_id": "source", "folio_id": "f1",
+        "amount": 120, "currency": "TRY", "status": "paid",
+    })
+    with pytest.raises(HTTPException) as err:
+        await run(scenario, body(target_booking_id="source", target_folio_id="f2", split_amount=48))
+    assert err.value.status_code == 409 and "Tahsil edilmiş" in err.value.detail
+    assert not scenario.folio_operations.rows and not scenario.folio_charges.rows
