@@ -122,4 +122,24 @@ describe('ActivitySchedulerPage', () => {
       expect.objectContaining({ starts_at: '2026-11-14T05:30:00.000Z', guest_id: 'guest', resource_id: 'court', instructor_id: 'coach', weeks: 3 })));
   });
 
+  it('keeps the original date on conflict and opens the new date after a successful postponement', async () => {
+    const day = '2026-12-07';
+    const lesson = { id: 'lesson', series_id: 'series', weeks: 3, status: 'booked',
+      guest_name: 'Pilot', starts_at: day + 'T12:30:00+03:00', ends_at: day + 'T13:30:00+03:00' };
+    apiGet.mockImplementation(async url => ({ data: url === '/night-audit/business-date' ? { business_date: day }
+      : url === '/activities/bookings' ? [lesson] : [] }));
+    apiPost.mockRejectedValueOnce({ response: { data: { detail: 'Antrenör dolu' } } }).mockResolvedValueOnce({ data: {} });
+    render(<ActivitySchedulerPage />);
+    await waitFor(() => expect(screen.getByTestId('input-schedule-date')).toHaveValue(day));
+    fireEvent.click(await screen.findByRole('button', { name: /Tenis serisini ertele/ }));
+    const submit = screen.getByRole('button', { name: 'Dersleri taşı' });
+    fireEvent.click(submit);
+    expect(await screen.findByText('Antrenör dolu')).toBeVisible();
+    expect(screen.getByTestId('input-schedule-date')).toHaveValue(day);
+    fireEvent.click(submit);
+    await waitFor(() => expect(screen.getByTestId('input-schedule-date')).toHaveValue('2026-12-08'));
+    expect(apiPost).toHaveBeenLastCalledWith('/activities/tennis-series/series/postpone', expect.objectContaining({
+      booking_id: 'lesson', expected_start: lesson.starts_at, days: 1, reason: 'Yağmur',
+    }));
+  });
 });
