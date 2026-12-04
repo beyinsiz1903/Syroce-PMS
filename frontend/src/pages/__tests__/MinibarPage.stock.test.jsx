@@ -122,6 +122,26 @@ describe('Minibar inventory and recovery', () => {
     await waitFor(() => expect(screen.queryByText(/Son tüketim isteğinin sonucu doğrulanamadı/)).not.toBeInTheDocument());
   });
 
+  it('shows the post-consumption stock even when the initial stock request finishes last', async () => {
+    const user = userEvent.setup();
+    const get = api.get.getMockImplementation();
+    let finishInitial;
+    api.get.mockImplementation((url, ...args) => {
+      if (url !== '/minibar/inventory-products') return get(url, ...args);
+      if (!finishInitial) return new Promise(resolve => { finishInitial = resolve; });
+      return Promise.resolve({ data: { items: [{ ...product, quantity: 49 }] } });
+    });
+    render(<MinibarPage user={staff} />);
+    await fillConsumption();
+    await user.click(screen.getByTestId('minibar-submit'));
+    await user.click(screen.getByTestId('tab-catalog'));
+    await user.click(screen.getByRole('button', { name: 'Maden Suyu ürününü düzenle' }));
+    expect(await screen.findByRole('option', { name: /49 adet/ })).toBeInTheDocument();
+    await act(async () => finishInitial({ data: { items: [product] } }));
+    expect(screen.getByRole('option', { name: /49 adet/ })).toBeInTheDocument();
+    expect(api.post).toHaveBeenCalledTimes(1);
+  });
+
   it('does not hide a pending stock operation behind a successful folio result', async () => {
     api.post.mockResolvedValueOnce({ data: { posted_to_folio: true, stock_complete: false, stock: [{ status: 'insufficient_stock' }] } });
     render(<MinibarPage user={staff} />);
