@@ -281,11 +281,12 @@ class MessagingGateway:
         return result
 
     async def _check_consent(self, tenant_id: str, guest_id: str, channel: str) -> bool:
-        consent = await db.messaging_consents.find_one({"tenant_id": tenant_id, "guest_id": guest_id}, {"_id": 0})
-        if not consent:
-            return True  # Default: opt-in (can be changed per tenant policy)
-        opted_out = consent.get("opted_out_channels", [])
-        return channel not in opted_out
+        # Keep the existing default while respecting every recorded refusal,
+        # including multiple histories retained by a profile merge.
+        denied = await db.messaging_consents.find_one({
+            "tenant_id": tenant_id, "guest_id": guest_id, "opted_out_channels": channel,
+        }, {"_id": 1})
+        return denied is None
 
     # ── Template Management ──
 
@@ -331,7 +332,7 @@ class MessagingGateway:
     # ── Consent Management ──
 
     async def update_consent(self, tenant_id: str, guest_id: str, channel: str, opted_in: bool) -> dict[str, Any]:
-        consent = await db.messaging_consents.find_one({"tenant_id": tenant_id, "guest_id": guest_id})
+        consent = await db.messaging_consents.find_one({"tenant_id": tenant_id, "guest_id": guest_id, "opted_out_channels": {"$exists": True}})
         if not consent:
             doc = {
                 "id": str(uuid.uuid4()),
@@ -342,14 +343,10 @@ class MessagingGateway:
             }
             await db.messaging_consents.insert_one(doc)
         else:
-            opted_out = consent.get("opted_out_channels", [])
-            if opted_in and channel in opted_out:
-                opted_out.remove(channel)
-            elif not opted_in and channel not in opted_out:
-                opted_out.append(channel)
-            await db.messaging_consents.update_one(
-                {"tenant_id": tenant_id, "guest_id": guest_id},
-                {"$set": {"opted_out_channels": opted_out, "updated_at": datetime.now(UTC).isoformat()}},
+            change = "$pull" if opted_in else "$addToSet"
+            await db.messaging_consents.update_many(
+                {"tenant_id": tenant_id, "guest_id": guest_id, "opted_out_channels": {"$exists": True}},
+                {change: {"opted_out_channels": channel}, "$set": {"updated_at": datetime.now(UTC).isoformat()}},
             )
         return {"success": True, "guest_id": guest_id, "channel": channel, "opted_in": opted_in}
 

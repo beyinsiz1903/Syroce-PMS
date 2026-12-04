@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
@@ -34,10 +34,36 @@ const GuestsTab = ({ guests, setOpenDialog, setSelectedGuest360, loadGuest360, s
     extra_towels: false, late_checkout_preferred: false, notes: ''
   });
 
+  const [directoryResult, setDirectoryResult] = useState(null);
+  const [directoryRevision, setDirectoryRevision] = useState(0);
+  const query = searchQuery.trim();
+  useEffect(() => {
+    if (query.length < 2) return;
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const { data } = await axios.get('/pms/guests/profile-search', { params: { q: query }, signal: controller.signal });
+        if (!controller.signal.aborted) setDirectoryResult({ query, rows: data });
+      } catch {
+        if (!controller.signal.aborted) setDirectoryResult({ query, rows: [], failed: true });
+      }
+    }, 250);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [query, directoryRevision]);
+
+  const directoryGuests = useMemo(() => {
+    const byId = new Map(guests.map(guest => [guest.id, guest]));
+    if (query && directoryResult?.query === query) {
+      for (const guest of directoryResult.rows) byId.set(guest.id, guest);
+    }
+    return Array.from(byId.values());
+  }, [guests, query, directoryResult]);
+
   const filteredGuests = useMemo(() => {
     if (!searchQuery) return guests;
     const q = searchQuery.toLowerCase();
-    return guests.filter(g => {
+    return directoryGuests.filter(g => {
+      if (searchField === 'all' && directoryResult?.query === query && directoryResult.rows.some(row => row.id === g.id)) return true;
       if (searchField === 'name' || searchField === 'all') {
         if ((g.name || '').toLowerCase().includes(q)) return true;
       }
@@ -52,7 +78,7 @@ const GuestsTab = ({ guests, setOpenDialog, setSelectedGuest360, loadGuest360, s
       }
       return false;
     });
-  }, [guests, searchQuery, searchField]);
+  }, [guests, searchQuery, searchField, directoryGuests, directoryResult, query]);
 
   const searchFilters = [
     { key: 'all', label: tc('all') },
@@ -67,7 +93,7 @@ const GuestsTab = ({ guests, setOpenDialog, setSelectedGuest360, loadGuest360, s
     setMergeSaving(true);
     const confirmed = await confirmDialog({
       title: tc('mergeTitle'),
-      message: 'İkinci misafir profili arşivlenecek; rezervasyonları ve folyoları ana profile taşınacak. Bu işlem geri alınamaz.',
+      message: 'İkinci misafir profili arşivlenecek; rezervasyonları ve folyoları ana profile taşınacak. Tercihler birleştirilir. İletişim izinleri kayıtlı alıcıda kalır.',
       confirmText: tc('merge'),
       variant: 'danger',
     });
@@ -84,6 +110,8 @@ const GuestsTab = ({ guests, setOpenDialog, setSelectedGuest360, loadGuest360, s
       setShowMergeDialog(false);
       setMergeGuest1('');
       setMergeGuest2('');
+      setDirectoryResult(null);
+      setDirectoryRevision(value => value + 1);
       await onGuestsChanged?.();
     } catch (error) {
       toast.error(error.response?.data?.detail || 'Misafir profilleri birleştirilemedi');
@@ -102,6 +130,8 @@ const GuestsTab = ({ guests, setOpenDialog, setSelectedGuest360, loadGuest360, s
       });
       toast.success('Misafir tercihleri kaydedildi');
       setShowPreferencesDialog(false);
+      setDirectoryResult(null);
+      setDirectoryRevision(value => value + 1);
       await onGuestsChanged?.();
     } catch (error) {
       toast.error(error.response?.data?.detail || 'Misafir tercihleri kaydedilemedi');
@@ -143,6 +173,9 @@ const GuestsTab = ({ guests, setOpenDialog, setSelectedGuest360, loadGuest360, s
         </div>
       </div>
 
+      {directoryResult?.query === query && directoryResult.failed && (
+        <p role="alert">Tesis genelindeki misafir araması yüklenemedi.</p>
+      )}
       {filteredGuests.length === 0 ? (
         <Card className="border-dashed">
           <CardContent className="py-8 text-center text-gray-400">
@@ -235,14 +268,14 @@ const GuestsTab = ({ guests, setOpenDialog, setSelectedGuest360, loadGuest360, s
               <Label>{tc('guest1')}</Label>
               <select className="w-full border rounded-md p-2 text-sm" value={mergeGuest1} onChange={e => setMergeGuest1(e.target.value)}>
                 <option value="">---</option>
-                {guests.map(g => <option key={g.id} value={g.id}>{g.name} - {g.email || g.phone || '-'}</option>)}
+                {directoryGuests.map(g => <option key={g.id} value={g.id}>{g.name} - {g.email || g.phone || '-'}</option>)}
               </select>
             </div>
             <div>
               <Label>{tc('guest2')}</Label>
               <select className="w-full border rounded-md p-2 text-sm" value={mergeGuest2} onChange={e => setMergeGuest2(e.target.value)}>
                 <option value="">---</option>
-                {guests.filter(g => g.id !== mergeGuest1).map(g => <option key={g.id} value={g.id}>{g.name} - {g.email || g.phone || '-'}</option>)}
+                {directoryGuests.filter(g => g.id !== mergeGuest1).map(g => <option key={g.id} value={g.id}>{g.name} - {g.email || g.phone || '-'}</option>)}
               </select>
             </div>
             <Button className="w-full" disabled={!mergeGuest1 || !mergeGuest2 || mergeSaving}

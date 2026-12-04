@@ -387,6 +387,35 @@ def _merge_restore_snapshot(document: dict, requested_fields: set[str]) -> dict[
     return {key: document[key] for key in keys if key in document}
 
 
+def _preference_updates(primary, duplicate, overrides):
+    updates = dict(overrides)
+    for field in ("preferences", "preference_notes"):
+        left, right = primary.get(field), duplicate.get(field)
+        if field in updates or not right or right == left:
+            continue
+        if not left:
+            updates[field] = right
+        elif field == "preference_notes":
+            updates[field] = f"{left}\n{right}"
+        elif isinstance(left, dict) and isinstance(right, dict):
+            combined = dict(left)
+            for key, value in right.items():
+                if value is None or value == "":
+                    continue
+                if key not in combined or combined[key] in (None, ""):
+                    combined[key] = value
+                elif combined[key] != value:
+                    if key == "notes" and isinstance(combined[key], str) and isinstance(value, str):
+                        combined[key] += "\n" + value
+                    else:
+                        raise HTTPException(409, "Çelişen misafir tercihlerini gözden geçirin: " + key)
+            if combined != left:
+                updates[field] = combined
+        else:
+            raise HTTPException(409, "Farklı biçimlerdeki tercihleri birleştirmeden önce gözden geçirin")
+    return updates
+
+
 @router.post("/guests/{primary_id}/merge")
 async def merge_guest_profiles(
     primary_id: str,
@@ -414,112 +443,75 @@ async def merge_guest_profiles(
     )
 
     tenant_ids = await _chain_tenant_ids(current_user)
-    primary = await db.guests.find_one(
-        {"$or": [{"id": primary_id}, {"guest_id": primary_id}], "tenant_id": {"$in": tenant_ids}},
-    )
-    duplicate = await db.guests.find_one(
-        {"$or": [{"id": payload.target_guest_id}, {"guest_id": payload.target_guest_id}], "tenant_id": {"$in": tenant_ids}},
-    )
-    if not primary or not duplicate:
-        raise HTTPException(status_code=404, detail="Primary or duplicate guest not found")
-
-    primary_tenant = primary.get("tenant_id")
-    dup_tenant = duplicate.get("tenant_id")
-
-    # Canonicalize identifiers — guest docs may carry both `id` and `guest_id`,
-    # and dependent records may reference either. Repoint by $in over every
-    # known alias of the duplicate, set canonical primary id (prefer guest.id).
-    dup_aliases = [v for v in {duplicate.get("id"), duplicate.get("guest_id"), payload.target_guest_id} if v]
-    primary_canonical = primary.get("id") or primary.get("guest_id") or primary_id
     merge_id = str(uuid.uuid4())
-    requested_override_fields = set(payload.keep_field_overrides) & _MERGE_OVERRIDE_FIELDS
-    primary_before = _merge_restore_snapshot(primary, requested_override_fields)
-    property_names = await _tenant_name_map([primary_tenant, dup_tenant])
-    await db.guest_profile_merges.insert_one(
-        {
-            "id": merge_id,
-            "tenant_id": current_user.tenant_id,
-            "primary_tenant_id": primary_tenant,
-            "duplicate_tenant_id": dup_tenant,
-            "primary_guest_id": primary_canonical,
-            "duplicate_guest_id": duplicate.get("id") or duplicate.get("guest_id") or payload.target_guest_id,
-            "primary_guest_name": _full_name(primary) or "(isimsiz)",
-            "duplicate_guest_name": _full_name(duplicate) or "(isimsiz)",
-            "primary_property_name": property_names.get(primary_tenant, primary_tenant),
-            "duplicate_property_name": property_names.get(dup_tenant, dup_tenant),
-            "duplicate_aliases": dup_aliases,
-            "override_fields": sorted(requested_override_fields),
-            "primary_before": primary_before,
-            "status": "pending",
-            "bookings_repointed": 0,
-            "folios_repointed": 0,
-            "created_at": datetime.now(UTC).isoformat(),
-            "created_by": getattr(current_user, "id", None) or "",
-        }
-    )
 
-    repoint_q = {
-        "tenant_id": dup_tenant,
-        "guest_id": {"$in": dup_aliases},
-    }
-    booking_res = await db.bookings.update_many(
-        repoint_q,
-        {"$set": {"guest_id": primary_canonical, "merged_from": payload.target_guest_id}},
-    )
-    folio_res = await db.folios.update_many(
-        repoint_q,
-        {"$set": {"guest_id": primary_canonical, "merged_from": payload.target_guest_id}},
-    )
+    async def commit(session):
+        async def active_guest(identifier):
+            return await db.guests.find_one({
+                "tenant_id": {"$in": tenant_ids}, "archived": {"$ne": True}, "status": {"$ne": "deleted"},
+                "$or": [{"id": identifier}, {"guest_id": identifier}],
+            }, session=session)
 
-    # Safety guard: if linked records exist under any alias but nothing was
-    # repointed, abort archive to prevent orphaning.
-    expected_bookings = await db.bookings.count_documents({"tenant_id": dup_tenant, "guest_id": {"$in": dup_aliases}})
-    expected_folios = await db.folios.count_documents({"tenant_id": dup_tenant, "guest_id": {"$in": dup_aliases}})
-    if (expected_bookings > 0 or expected_folios > 0) and booking_res.modified_count == 0 and folio_res.modified_count == 0:
-        raise HTTPException(
-            status_code=409,
-            detail="Repoint produced no updates while linked records exist; aborted",
-        )
-
-    # Archive duplicate (soft delete) — pin to the immutable _id we resolved.
-    # v109 round-9 IDOR DiD: also assert tenant on the update filter.
-    await db.guests.update_one(
-        {"_id": duplicate["_id"], "tenant_id": dup_tenant},
-        {
-            "$set": {
-                "archived": True,
-                "archived_at": datetime.now(UTC).isoformat(),
-                "merged_into": primary_id,
-            }
-        },
-    )
-
-    # Apply optional field overrides on primary — pin to its immutable _id
-    if payload.keep_field_overrides:
+        primary = await active_guest(primary_id)
+        duplicate = await active_guest(payload.target_guest_id)
+        if not primary or not duplicate:
+            raise HTTPException(404, "Primary or duplicate guest not found")
+        if primary["_id"] == duplicate["_id"]:
+            raise HTTPException(400, "Cannot merge a guest into itself")
+        primary_tenant, dup_tenant = primary["tenant_id"], duplicate["tenant_id"]
+        primary_canonical = primary.get("id") or primary_id
+        dup_aliases = list(filter(None, {duplicate.get("id"), duplicate.get("guest_id"), payload.target_guest_id}))
         safe = {k: v for k, v in payload.keep_field_overrides.items() if k in _MERGE_OVERRIDE_FIELDS}
+        safe = _preference_updates(primary, duplicate, safe)
         if safe:
-            # encrypt_guest_update recomputes the plaintext name companions
-            # (normalized + merged _ng_name from `primary`) AND encrypts PII
-            # fields (email/phone) with their _hash_ tokens before persistence.
             from security.guest_write import encrypt_guest_update
 
             safe = encrypt_guest_update(safe, primary)
-            await db.guests.update_one(
-                {"_id": primary["_id"], "tenant_id": primary.get("tenant_id")},
-                {"$set": safe},
-            )
+        # Pin the primary as well as the duplicate during competing merges.
+        await db.guests.update_one(
+            {"_id": primary["_id"], "tenant_id": primary_tenant},
+            {"$set": {**safe, "last_profile_merge_id": merge_id}}, session=session,
+        )
+        now = datetime.now(UTC).isoformat()
+        await db.guests.update_one(
+            {"_id": duplicate["_id"], "tenant_id": dup_tenant},
+            {"$set": {"archived": True, "archived_at": now, "merged_into": primary_canonical}}, session=session,
+        )
+        query = {"tenant_id": dup_tenant, "guest_id": {"$in": dup_aliases}}
+        update = {"$set": {"guest_id": primary_canonical, "merged_from": payload.target_guest_id}}
+        booking_res = await db.bookings.update_many(query, update, session=session)
+        folio_res = await db.folios.update_many(query, update, session=session)
+        # Recipient-bound consents stay with their original address/number.
+        # Profile-scoped records follow the guest, retaining their evidence.
+        for alias in dup_aliases:
+            for collection in (db.messaging_consents, db.kvkk_consents):
+                await collection.update_many(
+                    {"tenant_id": dup_tenant, "guest_id": alias},
+                    {"$set": {"guest_id": primary_canonical},
+                     "$push": {"profile_merge_history": {"id": merge_id, "guest_id": alias}}},
+                    session=session,
+                )
+        names = await _tenant_name_map([primary_tenant, dup_tenant])
+        await db.guest_profile_merges.insert_one({
+            "id": merge_id, "tenant_id": current_user.tenant_id,
+            "primary_tenant_id": primary_tenant, "duplicate_tenant_id": dup_tenant,
+            "primary_guest_id": primary_canonical,
+            "duplicate_guest_id": duplicate.get("id") or payload.target_guest_id,
+            "primary_guest_name": _full_name(primary) or "(isimsiz)",
+            "duplicate_guest_name": _full_name(duplicate) or "(isimsiz)",
+            "primary_property_name": names.get(primary_tenant, primary_tenant),
+            "duplicate_property_name": names.get(dup_tenant, dup_tenant),
+            "duplicate_aliases": dup_aliases, "override_fields": sorted(safe),
+            "primary_before": {k: primary[k] for k in safe if k in primary},
+            "primary_after": safe, "previous_merge_id": primary.get("last_profile_merge_id"),
+            "status": "completed", "bookings_repointed": booking_res.modified_count,
+            "folios_repointed": folio_res.modified_count, "created_at": now, "completed_at": now,
+            "created_by": getattr(current_user, "id", None) or "",
+        }, session=session)
+        return primary_tenant, dup_tenant, booking_res, folio_res
 
-    await db.guest_profile_merges.update_one(
-        {"id": merge_id, "tenant_id": current_user.tenant_id, "status": "pending"},
-        {
-            "$set": {
-                "status": "completed",
-                "bookings_repointed": booking_res.modified_count,
-                "folios_repointed": folio_res.modified_count,
-                "completed_at": datetime.now(UTC).isoformat(),
-            }
-        },
-    )
+    async with await db.client.start_session() as session:
+        primary_tenant, dup_tenant, booking_res, folio_res = await session.with_transaction(commit)
     _invalidate_duplicate_scan(tenant_ids)
 
     try:
@@ -601,70 +593,92 @@ async def undo_guest_profile_merge(
     """Reverse one completed merge without touching post-merge guest activity."""
     require_roles(current_user, {UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.SUPERVISOR})
     tenant_ids = await _chain_tenant_ids(current_user)
-    operation = await db.guest_profile_merges.find_one(
-        {
-            "id": merge_id,
-            "tenant_id": current_user.tenant_id,
-            "primary_tenant_id": {"$in": tenant_ids},
-            "duplicate_tenant_id": {"$in": tenant_ids},
-        },
-        {"_id": 0},
-    )
-    if not operation:
-        raise HTTPException(status_code=404, detail="Birleştirme işlemi bulunamadı")
-    if operation.get("status") == "undone":
-        raise HTTPException(status_code=409, detail="Birleştirme daha önce geri alındı")
-    if operation.get("status") != "completed":
-        raise HTTPException(status_code=409, detail="Birleştirme tamamlanmadığı için otomatik geri alınamaz")
+    async def commit(session):
+        operation = await db.guest_profile_merges.find_one(
+            {
+                "id": merge_id,
+                "tenant_id": current_user.tenant_id,
+                "primary_tenant_id": {"$in": tenant_ids},
+                "duplicate_tenant_id": {"$in": tenant_ids},
+            },
+            {"_id": 0}, session=session,
+        )
+        if not operation:
+            raise HTTPException(status_code=404, detail="Birleştirme işlemi bulunamadı")
+        if operation.get("status") == "undone":
+            raise HTTPException(status_code=409, detail="Birleştirme daha önce geri alındı")
+        if operation.get("status") != "completed":
+            raise HTTPException(status_code=409, detail="Birleştirme tamamlanmadığı için otomatik geri alınamaz")
 
-    primary_id = operation["primary_guest_id"]
-    duplicate_id = operation["duplicate_guest_id"]
-    duplicate_tenant = operation["duplicate_tenant_id"]
-    tagged_query = {
-        "tenant_id": duplicate_tenant,
-        "guest_id": primary_id,
-        "merged_from": {"$in": operation.get("duplicate_aliases") or [duplicate_id]},
-    }
-    guest_result = await db.guests.update_one(
-        {
-            "$or": [{"id": duplicate_id}, {"guest_id": duplicate_id}],
+        primary_id = operation["primary_guest_id"]
+        duplicate_id = operation["duplicate_guest_id"]
+        duplicate_tenant = operation["duplicate_tenant_id"]
+        tagged_query = {
             "tenant_id": duplicate_tenant,
-            "merged_into": primary_id,
-        },
-        {"$set": {"archived": False}, "$unset": {"archived_at": "", "merged_into": ""}},
-    )
-    if guest_result.matched_count == 0:
-        raise HTTPException(status_code=409, detail="Arşivlenen profil değişti; güvenli geri alma yapılamadı")
-    booking_result = await db.bookings.update_many(
-        tagged_query,
-        {"$set": {"guest_id": duplicate_id}, "$unset": {"merged_from": ""}},
-    )
-    folio_result = await db.folios.update_many(
-        tagged_query,
-        {"$set": {"guest_id": duplicate_id}, "$unset": {"merged_from": ""}},
-    )
+            "guest_id": primary_id,
+            "merged_from": {"$in": operation.get("duplicate_aliases") or [duplicate_id]},
+        }
+        guest_result = await db.guests.update_one(
+            {
+                "$or": [{"id": duplicate_id}, {"guest_id": duplicate_id}],
+                "tenant_id": duplicate_tenant,
+                "merged_into": primary_id,
+            },
+            {"$set": {"archived": False}, "$unset": {"archived_at": "", "merged_into": ""}}, session=session,
+        )
+        if guest_result.matched_count == 0:
+            raise HTTPException(status_code=409, detail="Arşivlenen profil değişti; güvenli geri alma yapılamadı")
+        booking_result = await db.bookings.update_many(
+            tagged_query,
+            {"$set": {"guest_id": duplicate_id}, "$unset": {"merged_from": ""}}, session=session,
+        )
+        folio_result = await db.folios.update_many(
+            tagged_query,
+            {"$set": {"guest_id": duplicate_id}, "$unset": {"merged_from": ""}}, session=session,
+        )
 
-    override_fields = set(operation.get("override_fields") or [])
-    primary_before = operation.get("primary_before") or {}
-    if override_fields:
-        restore_set = dict(primary_before)
-        restore_unset = {key: "" for key in override_fields if key not in primary_before}
-        update: dict[str, Any] = {}
-        if restore_set:
-            update["$set"] = restore_set
-        if restore_unset:
-            update["$unset"] = restore_unset
-        if update:
-            await db.guests.update_one(
-                {"$or": [{"id": primary_id}, {"guest_id": primary_id}], "tenant_id": operation["primary_tenant_id"]},
-                update,
-            )
+        if "primary_after" in operation:
+            for alias in operation.get("duplicate_aliases") or [duplicate_id]:
+                for collection in (db.messaging_consents, db.kvkk_consents):
+                    await collection.update_many(
+                        {"tenant_id": duplicate_tenant, "guest_id": primary_id,
+                         "profile_merge_history": {"$elemMatch": {"id": merge_id, "guest_id": alias}}},
+                        {"$set": {"guest_id": alias}, "$pull": {"profile_merge_history": {"id": merge_id}}},
+                        session=session,
+                    )
 
-    undone_at = datetime.now(UTC).isoformat()
-    await db.guest_profile_merges.update_one(
-        {"id": merge_id, "tenant_id": current_user.tenant_id, "status": "completed"},
-        {"$set": {"status": "undone", "undone_at": undone_at, "undone_by": getattr(current_user, "id", None) or ""}},
-    )
+        override_fields = set(operation.get("override_fields") or [])
+        primary_before = operation.get("primary_before") or {}
+        if override_fields or "primary_after" in operation:
+            restore_set = dict(primary_before)
+            restore_unset = {key: "" for key in override_fields if key not in primary_before}
+            query = {"$or": [{"id": primary_id}, {"guest_id": primary_id}], "tenant_id": operation["primary_tenant_id"]}
+            if "primary_after" in operation:
+                query.update(operation["primary_after"])
+                query["last_profile_merge_id"] = merge_id
+                if operation.get("previous_merge_id"):
+                    restore_set["last_profile_merge_id"] = operation["previous_merge_id"]
+                else:
+                    restore_unset["last_profile_merge_id"] = ""
+            update: dict[str, Any] = {}
+            if restore_set:
+                update["$set"] = restore_set
+            if restore_unset:
+                update["$unset"] = restore_unset
+            if update:
+                restored = await db.guests.update_one(query, update, session=session)
+                if not restored.matched_count:
+                    raise HTTPException(409, "Ana profil değişti; birleştirme güvenle geri alınamadı")
+
+        undone_at = datetime.now(UTC).isoformat()
+        await db.guest_profile_merges.update_one(
+            {"id": merge_id, "tenant_id": current_user.tenant_id, "status": "completed"},
+            {"$set": {"status": "undone", "undone_at": undone_at, "undone_by": getattr(current_user, "id", None) or ""}}, session=session,
+        )
+        return primary_id, duplicate_id, booking_result, folio_result
+
+    async with await db.client.start_session() as session:
+        primary_id, duplicate_id, booking_result, folio_result = await session.with_transaction(commit)
     _invalidate_duplicate_scan(tenant_ids)
     try:
         await log_audit_event(

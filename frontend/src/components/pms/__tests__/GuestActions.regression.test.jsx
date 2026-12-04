@@ -15,13 +15,14 @@ class ResizeObserverStub {
 
 vi.stubGlobal('ResizeObserver', ResizeObserverStub);
 
-const { post, patch, confirmDialog } = vi.hoisted(() => ({
+const { get, post, patch, confirmDialog } = vi.hoisted(() => ({
+  get: vi.fn(),
   post: vi.fn(),
   patch: vi.fn(),
   confirmDialog: vi.fn(),
 }));
 
-vi.mock('axios', () => ({ default: { post, patch } }));
+vi.mock('axios', () => ({ default: { get, post, patch } }));
 vi.mock('@/lib/dialogs', () => ({ confirmDialog }));
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 vi.mock('@/components/pms/IDScanner', () => ({ default: () => null }));
@@ -112,6 +113,22 @@ describe('PMS guest action regressions', () => {
     ));
     expect(toast.success).toHaveBeenCalledWith('Misafir tercihleri kaydedildi');
     expect(props.onGuestsChanged).toHaveBeenCalled();
+  });
+
+  it('keeps two separately selectable server profiles beyond the initial directory page', async () => {
+    get.mockResolvedValue({ data: [
+      { id: 'pilot-a', name: 'QA Pilot', email: 'a@example.invalid' },
+      { id: 'pilot-b', name: 'QA Pilot', email: 'b@example.invalid' },
+    ] });
+    renderGuests();
+    fireEvent.change(screen.getByPlaceholderText('pmsComponents.guests.searchPlaceholder'), { target: { value: 'QA Pilot' } });
+    await screen.findByTestId('guest-card-pilot-b');
+    fireEvent.click(screen.getByRole('button', { name: 'Misafir Birleştir' }));
+    const [primary, duplicate] = screen.getAllByRole('combobox');
+    fireEvent.change(primary, { target: { value: 'pilot-a' } });
+    fireEvent.change(duplicate, { target: { value: 'pilot-b' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Birleştir' }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/cross-property/guests/pilot-a/merge', { target_guest_id: 'pilot-b' }));
   });
 
   it('requires confirmation and calls the destructive merge contract once', async () => {

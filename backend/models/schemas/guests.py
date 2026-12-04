@@ -45,6 +45,8 @@ class Guest(BaseModel):
     document_issue_date: str | None = None
     vip_status: bool = False
     loyalty_points: int = 0
+    preferences: dict | list | str | None = None
+    preference_notes: str | None = None
     total_stays: int = 0
     total_spend: float = 0.0
     notes: str | None = None

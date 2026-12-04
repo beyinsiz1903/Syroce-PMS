@@ -5,6 +5,20 @@ import pytest
 from routers import cross_property as module
 
 
+class Session:
+    async def start_session(self):
+        return self
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *args):
+        pass
+
+    async def with_transaction(self, fn):
+        return await fn(self)
+
+
 class UpdateCollection:
     def __init__(self, *, document=None, modified=0, matched=1):
         self.document = document
@@ -12,15 +26,15 @@ class UpdateCollection:
         self.matched = matched
         self.updates = []
 
-    async def find_one(self, query, _projection=None):
+    async def find_one(self, query, _projection=None, **kwargs):
         self.find_query = query
         return dict(self.document) if self.document else None
 
-    async def update_many(self, query, update):
+    async def update_many(self, query, update, **kwargs):
         self.updates.append((query, update))
         return SimpleNamespace(modified_count=self.modified)
 
-    async def update_one(self, query, update):
+    async def update_one(self, query, update, **kwargs):
         self.updates.append((query, update))
         return SimpleNamespace(modified_count=self.modified, matched_count=self.matched)
 
@@ -82,7 +96,7 @@ async def test_merge_undo_restores_only_tagged_records(monkeypatch):
     bookings = UpdateCollection(modified=2)
     folios = UpdateCollection(modified=1)
     guests = UpdateCollection(modified=1, matched=1)
-    monkeypatch.setattr(module, "db", SimpleNamespace(guest_profile_merges=merges, bookings=bookings, folios=folios, guests=guests))
+    monkeypatch.setattr(module, "db", SimpleNamespace(client=Session(), guest_profile_merges=merges, bookings=bookings, folios=folios, guests=guests))
     monkeypatch.setattr(module, "require_roles", lambda *_args, **_kwargs: None)
 
     async def chain_ids(_user):
@@ -118,7 +132,7 @@ async def test_merge_undo_is_idempotency_guarded(monkeypatch):
         "duplicate_tenant_id": "tenant-a",
         "status": "undone",
     }
-    monkeypatch.setattr(module, "db", SimpleNamespace(guest_profile_merges=UpdateCollection(document=operation)))
+    monkeypatch.setattr(module, "db", SimpleNamespace(client=Session(), guest_profile_merges=UpdateCollection(document=operation)))
     monkeypatch.setattr(module, "require_roles", lambda *_args, **_kwargs: None)
 
     async def chain_ids(_user):

@@ -68,7 +68,7 @@ GUEST_DATA_FIELDS: dict[str, dict[str, Any]] = {
         "label": "Misafir notları",
         "description": "Serbest metin notlar, tercihler ve özel istekler",
         "aliases": {
-            "notes", "guest_notes", "special_requests", "preferences",
+            "notes", "guest_notes", "special_requests", "preferences", "preference_notes",
             "pillow_preference", "spa_preference", "minibar_preference",
         },
         "default": "hidden",

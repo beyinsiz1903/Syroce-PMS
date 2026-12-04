@@ -3,7 +3,7 @@ PMS Guests Router — Extracted from routers/pms.py (Stage 1 decomposition)
 Guest CRUD and search with field-level PII encryption.
 """
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 
 from core.database import db
 from core.helpers import require_module
@@ -199,15 +199,7 @@ async def get_guests(
     return guests
 
 
-@router.get("/pms/guests/search")
-async def search_guests(
-    q: str = "",
-    p: PaginationParams = Depends(paginate(default_limit=10, max_limit=100)),
-    current_user: User = Depends(get_current_user),
-    _: None = Depends(require_module("pms")),
-):
-    limit = p.limit
-    """Misafir arama: ad, e-posta, telefon veya kimlik numarasina gore arar."""
+async def _find_guest_matches(tenant_id: str, q: str, limit: int):
     # Null byte ve diger kontrol karakterlerini temizle (MongoDB regex null byte kabul etmez)
     q = q.replace("\x00", "").strip()
     if not q or len(q) < 2:
@@ -216,7 +208,6 @@ async def search_guests(
     if len(q) > 200:
         q = q[:200]
 
-    tenant_id = current_user.tenant_id
     import re as _re
 
     from security.search_normalize import prefix_conditions
@@ -306,6 +297,31 @@ async def search_guests(
             g["id_number"] = g.get("passport_number", "")
         decrypted_results.append(g)
 
+    return decrypted_results
+
+
+@router.get("/pms/guests/profile-search", response_model=list[Guest])
+async def search_guest_profiles(
+    q: str = Query(..., min_length=2, max_length=200),
+    current_user: User = Depends(get_current_user),
+    _: None = Depends(require_module("pms")),
+    _perm=Depends(require_op("view_guest_list")),
+):
+    # A merge picker must keep distinct profile IDs even for the same person.
+    rows = await _find_guest_matches(current_user.tenant_id, q, 100)
+    return [_protect_guest_for_user(row, current_user, model_safe=True) for row in rows]
+
+
+@router.get("/pms/guests/search")
+async def search_guests(
+    q: str = "",
+    p: PaginationParams = Depends(paginate(default_limit=10, max_limit=100)),
+    current_user: User = Depends(get_current_user),
+    _: None = Depends(require_module("pms")),
+):
+    limit = p.limit
+    """Misafir arama: ad, e-posta, telefon veya kimlik numarasina gore arar."""
+    decrypted_results = await _find_guest_matches(current_user.tenant_id, q, limit)
     results = []
     for g in deduplicate_guest_records(decrypted_results)[:limit]:
         results.append(
