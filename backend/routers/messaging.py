@@ -1022,6 +1022,22 @@ class ConsentReq(BaseModel):
     evidence: str = ""
 
 
+class WhatsAppConsentLookup(BaseModel):
+    recipient: str
+
+
+@router.post("/consent/whatsapp-status")
+async def whatsapp_consent_status(req: WhatsAppConsentLookup, current_user: User = Depends(get_current_user),
+                                  _perm=Depends(require_op("manage_sales"))):
+    from modules.messaging.whatsapp_lifecycle import recipient_consent_status
+
+    try:
+        status = await recipient_consent_status(_get_db(), current_user.tenant_id, req.recipient)
+    except ValueError as exc:
+        raise HTTPException(422, "Ülke koduyla geçerli bir telefon numarası girin.") from exc
+    return {"status": status}
+
+
 @router.post("/consent")
 async def update_consent(req: ConsentReq, current_user: User = Depends(get_current_user),
                          _perm=Depends(require_op("manage_sales"))):
