@@ -60,6 +60,8 @@ const StaffTaskManager = ({ currentUser }) => {
   const [taskToDelete, setTaskToDelete] = useState(null);
   const [taskToComplete, setTaskToComplete] = useState(null);
   const [deadlineTask, setDeadlineTask] = useState(null);
+  const [handoff, setHandoff] = useState(null);
+  const [savingHandoff, setSavingHandoff] = useState(false);
   const [deadlineInput, setDeadlineInput] = useState('');
   const [resolutionNote, setResolutionNote] = useState('');
   const [cleanupConfirmOpen, setCleanupConfirmOpen] = useState(false);
@@ -124,6 +126,28 @@ const StaffTaskManager = ({ currentUser }) => {
       await loadTasks();
     } catch (err) {
       toast.error(err.response?.data?.detail || ts('updateError'));
+    }
+  };
+
+  const transferTask = async () => {
+    const { task, department, owner } = handoff;
+    setSavingHandoff(true);
+    try {
+      await axios.post(`/pms/staff-tasks/${task.id}/handoff`, {
+        department, assigned_to: owner.trim(), previous_department: task.department,
+        previous_assignee: task.assigned_to ?? null, previous_revision: task.handoff_revision ?? 0,
+      });
+      setHandoff(null);
+      await loadTasks();
+      toast.success('Görev devredildi');
+    } catch (err) {
+      if (err.response?.status === 409) {
+        setHandoff(null);
+        await loadTasks();
+      }
+      toast.error(err.response?.data?.detail || ts('updateError'));
+    } finally {
+      setSavingHandoff(false);
     }
   };
 
@@ -396,9 +420,30 @@ const StaffTaskManager = ({ currentUser }) => {
                     </div>
                     {task.due_at && <p className="text-sm">Son tarih · {new Date(task.due_at).toLocaleString()}</p>}
                     {task.source !== 'guest_qr' && ['pending', 'in_progress'].includes(task.status) && (
-                      <Button size="sm" variant="outline" onClick={() => editDeadline(task)}>
-                        {task.due_at ? 'Son tarihi değiştir' : 'Son tarih ekle'}
-                      </Button>
+                      <div className="flex flex-wrap gap-2">
+                        <Button size="sm" variant="outline" onClick={() => editDeadline(task)}>
+                          {task.due_at ? 'Son tarihi değiştir' : 'Son tarih ekle'}
+                        </Button>
+                        <Button size="sm" variant="outline" onClick={() => setHandoff({ task, department: '', owner: '' })}>
+                          Departmana devret
+                        </Button>
+                      </div>
+                    )}
+                    {!!task.activity?.length && (
+                      <details className="text-sm">
+                        <summary className="cursor-pointer">Görev geçmişi</summary>
+                        <ol className="space-y-2 pt-2">
+                          {task.activity.map((event, index) => (
+                            <li key={`${event.at}-${index}`}>
+                              <p>{event.kind === 'handoff'
+                                ? `${ts(`departments.${event.from_department}`)} (${event.from_assignee || dash}) → ${ts(`departments.${event.department}`)} (${event.assigned_to})`
+                                : `${event.kind === 'completed' ? 'Tamamlandı' : 'İptal edildi'} · ${ts(`departments.${event.department}`)} (${event.assigned_to || dash})`}</p>
+                              <p>{new Date(event.at).toLocaleString()} · {event.by_name}</p>
+                              {event.due_at && <p>Son tarih · {new Date(event.due_at).toLocaleString()}</p>}
+                            </li>
+                          ))}
+                        </ol>
+                      </details>
                     )}
                     {task.created_at && (
                       <p className="text-xs text-gray-400">{new Date(task.created_at).toLocaleString()}</p>
@@ -514,6 +559,23 @@ const StaffTaskManager = ({ currentUser }) => {
             </div>
             <Button onClick={createTask} className="w-full">{ts('createTask')}</Button>
           </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={Boolean(handoff)} onOpenChange={open => { if (!open && !savingHandoff) setHandoff(null); }}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>{handoff?.task.title} · Departmana devret</DialogTitle></DialogHeader>
+          <Label htmlFor="handoff-department">Teslim alacak departman</Label>
+          <select id="handoff-department" className="rounded-md border p-2" value={handoff?.department || ''}
+            onChange={e => setHandoff({ ...handoff, department: e.target.value })}>
+            <option value="">Departman seçin</option>
+            {DEPT_KEYS.filter(key => key !== handoff?.task.department).map(key =>
+              <option key={key} value={key}>{ts(`departments.${key}`)}</option>)}
+          </select>
+          <Label htmlFor="handoff-owner">Teslim alacak personel</Label>
+          <Input id="handoff-owner" maxLength={150} value={handoff?.owner || ''}
+            onChange={e => setHandoff({ ...handoff, owner: e.target.value })} />
+          <Button disabled={savingHandoff || !handoff?.department || !handoff?.owner.trim()} onClick={transferTask}>Devri kaydet</Button>
         </DialogContent>
       </Dialog>
 
