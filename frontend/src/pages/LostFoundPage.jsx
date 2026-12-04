@@ -76,6 +76,7 @@ const LostFoundPage = ({ user, tenant, onLogout }) => {
     room_number: '', guest_name: '', guest_contact: '', storage_location: '',
   });
   const [matchForm, setMatchForm] = useState({ guest_name: '', guest_contact: '', booking_id: '' });
+  const [recipient, setRecipient] = useState('');
   const [statusUpdatingId, setStatusUpdatingId] = useState(null);
 
   const loadItems = useCallback(async () => {
@@ -121,16 +122,18 @@ const LostFoundPage = ({ user, tenant, onLogout }) => {
       toast.error('Teslimden önce eşyanın sahibiyle eşleştirilmesi gerekir');
       return;
     }
+    if (newStatus === 'returned' && !recipient.trim()) return;
     setStatusUpdatingId(item.id);
     try {
-      await axios.put(`/pms/lost-found/${item.id}`, { status: newStatus });
+      const changes = newStatus === 'returned' ? { status: newStatus, claimed_by: recipient.trim() } : { status: newStatus };
+      const { data } = await axios.put(`/pms/lost-found/${item.id}`, changes);
       toast.success(`Durum "${STATUS_CONFIG[newStatus]?.label}" olarak güncellendi`);
       loadItems();
       if (showDetail?.id === item.id) {
-        setShowDetail(prev => ({ ...prev, status: newStatus }));
+        setShowDetail(prev => prev?.id === item.id ? data.item : prev);
       }
     } catch (e) {
-      toast.error('Güncelleme hatası');
+      toast.error(e.response?.data?.detail || 'Güncelleme hatası');
     } finally {
       setStatusUpdatingId(null);
     }
@@ -247,7 +250,7 @@ const LostFoundPage = ({ user, tenant, onLogout }) => {
                 <Card
                   key={item.id}
                   className="hover:shadow-sm transition cursor-pointer"
-                  onClick={() => setShowDetail(item)}
+                  onClick={() => { setRecipient(''); setShowDetail(item); }}
                   data-testid={`item-card-${item.id}`}
                 >
                   <CardContent className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -373,6 +376,20 @@ const LostFoundPage = ({ user, tenant, onLogout }) => {
                     <div><span className="text-gray-500">Depo Yeri:</span> {showDetail.storage_location || '-'}</div>
                     <div><span className="text-gray-500">Kaydeden:</span> {showDetail.created_by || '-'}</div>
                   </div>
+                  {showDetail.return_receipt && (
+                    <section className="space-y-1 rounded-md border p-3 text-sm">
+                      <h3 className="font-semibold">Teslim tutanağı</h3>
+                      <p>Teslim alan · {showDetail.return_receipt.recipient}</p>
+                      <p>Teslimi işleyen · {showDetail.return_receipt.recorded_by}</p>
+                      <p>Teslim zamanı · <time dateTime={showDetail.return_receipt.returned_at}>
+                        {new Date(showDetail.return_receipt.returned_at).toLocaleString('tr-TR', { timeZone: 'UTC' })} UTC
+                      </time></p>
+                    </section>
+                  )}
+                  {showDetail.status === 'returned' && !showDetail.return_receipt && <p>Bu kayıt için teslim tutanağı bulunmuyor.</p>}
+                  {showDetail.status === 'claimed' && <label className="block">Teslim alan kişi
+                    <Input value={recipient} maxLength={160} onChange={e => setRecipient(e.target.value)} />
+                  </label>}
                   {showDetail.description && (
                     <div className="text-sm bg-gray-50 rounded-lg p-3">
                       <span className="text-gray-500">Açıklama:</span> {showDetail.description}
@@ -402,7 +419,7 @@ const LostFoundPage = ({ user, tenant, onLogout }) => {
                           <Button
                             size="sm"
                             className="bg-emerald-600 hover:bg-emerald-700 text-white"
-                            disabled={Boolean(statusUpdatingId) || !canReturnLostFoundItem(showDetail)}
+                            disabled={Boolean(statusUpdatingId) || !canReturnLostFoundItem(showDetail) || !recipient.trim()}
                             title={canReturnLostFoundItem(showDetail) ? 'Eşyayı misafire teslim et' : 'Teslim için misafir eşleştirin'}
                             onClick={() => handleStatusUpdate(showDetail, 'returned')}
                           >

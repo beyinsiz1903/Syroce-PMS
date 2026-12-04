@@ -299,12 +299,33 @@ async def update_lost_found_item(
     if data.guest_contact:
         updates["guest_contact"] = data.guest_contact
 
-    result = await db.lost_found.update_one({"id": item_id, "tenant_id": tid}, {"$set": updates})
+    scope = {"id": item_id, "tenant_id": tid}
+    query = dict(scope)
+    if data.status == "returned":
+        recipient = (data.claimed_by or "").strip()
+        if not recipient or len(recipient) > 160:
+            raise HTTPException(422, "Teslim alan kişinin adını girin")
+        now = updates["updated_at"]
+        updates["claimed_by"] = recipient
+        updates["return_receipt"] = {
+            "recipient": recipient, "recorded_by": current_user.name, "recorded_by_id": current_user.id,
+            "returned_at": now,
+        }
+        query.update(status="claimed", return_receipt=None)
+        query["$or"] = [{"guest_name": {"$type": "string", "$regex": r"\S"}},
+                        {"booking_id": {"$type": "string", "$regex": r"\S"}}]
+    elif data.status or data.claimed_by or data.claimed_date:
+        query["return_receipt"] = None
 
-    if result.matched_count == 0:
-        raise HTTPException(status_code=404, detail="Kayit bulunamadi")
-
-    updated = await db.lost_found.find_one({"id": item_id}, {"_id": 0})
+    result = await db.lost_found.update_one(query, {"$set": updates})
+    updated = await db.lost_found.find_one(scope, {"_id": 0})
+    if not updated:
+        raise HTTPException(404, "Kayıt bulunamadı")
+    if not result.matched_count:
+        receipt = updated.get("return_receipt") or {}
+        if not (data.status == "returned" and updated.get("status") == "returned" and
+                receipt.get("recipient") == recipient and receipt.get("recorded_by_id") == current_user.id):
+            raise HTTPException(409, "Eşyanın durumunu, misafir eşleşmesini ve teslim kaydını kontrol edin")
     return {"success": True, "item": updated}
 
 
