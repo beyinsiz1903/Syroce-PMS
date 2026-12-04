@@ -69,6 +69,9 @@ export default function ActivitySchedulerPage() {
   const [bkForm, setBkForm] = useState({
     activity_id: "", resource_id: "", guest_id: "", starts_at: "", note: "", request_id: crypto.randomUUID(),
   });
+  const tennis = activities.find(row => row.id === bkForm.activity_id)?.type === 'tennis';
+  const series = tennis && Boolean(bkForm.instructor_id);
+  const tennisResources = resources.filter(row => !row.activity_types?.length || row.activity_types.includes('tennis'));
   const startInput = useRef(null);
   const [submittingBk, setSubmittingBk] = useState(false);
   const [guestQuery, setGuestQuery] = useState("");
@@ -200,7 +203,12 @@ export default function ActivitySchedulerPage() {
     try {
       const { data } = await api.get("/activities/timezone");
       const startsAt = spaWallTimeToUtc(selectedStart, data.timezone);
-      await api.post("/activities/bookings", { ...bkForm, starts_at: startsAt });
+      const { instructor_id, weeks, ...base } = bkForm;
+      if (series) {
+        await api.post("/activities/tennis-series", { ...base, starts_at: startsAt, instructor_id, weeks: Number(weeks || 1) });
+      } else {
+        await api.post("/activities/bookings", { ...base, starts_at: startsAt });
+      }
       toast({ title: "Rezervasyon oluşturuldu" });
       setBookingOpen(false);
       setBkForm({ activity_id: "", resource_id: "", guest_id: "", starts_at: "", note: "", request_id: crypto.randomUUID() });
@@ -686,7 +694,7 @@ export default function ActivitySchedulerPage() {
           <div className="space-y-3 py-2">
             <div>
               <Label>Aktivite</Label>
-              <Select value={bkForm.activity_id} onValueChange={(v) => setBkForm({ ...bkForm, activity_id: v })}>
+              <Select value={bkForm.activity_id} onValueChange={(v) => setBkForm({ ...bkForm, activity_id: v, instructor_id: "", weeks: 1 })}>
                 <SelectTrigger data-testid="select-booking-activity">
                   <SelectValue placeholder={t('cm.pages_ActivitySchedulerPage.aktivite_sec')} />
                 </SelectTrigger>
@@ -698,13 +706,24 @@ export default function ActivitySchedulerPage() {
               </Select>
             </div>
             <div>
-              <Label>Kaynak</Label>
+              {tennis && <label>Tenis antrenörü
+                <select className="block w-full rounded border p-2 mb-3" value={bkForm.instructor_id || ''}
+                  onChange={e => setBkForm({ ...bkForm, instructor_id: e.target.value, resource_id: tennisResources.some(row => row.id === bkForm.resource_id && row.kind === 'venue') ? bkForm.resource_id : '', weeks: 1 })}>
+                  <option value="">Tek kaynak rezervasyonu</option>
+                  {tennisResources.filter(row => row.kind === 'instructor').map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
+                </select>
+              </label>}
+              {series && <label>Haftalık ders sayısı
+                <Input type="number" min="1" max="52" value={bkForm.weeks ?? 1}
+                  onChange={e => setBkForm({ ...bkForm, weeks: e.target.value })} />
+              </label>}
+              <Label>{series ? 'Tenis kortu' : 'Kaynak'}</Label>
               <Select value={bkForm.resource_id} onValueChange={(v) => setBkForm({ ...bkForm, resource_id: v })}>
                 <SelectTrigger data-testid="select-booking-resource">
                   <SelectValue placeholder={t('cm.pages_ActivitySchedulerPage.kaynak_sec')} />
                 </SelectTrigger>
                 <SelectContent>
-                  {resources.map((r) => (
+                  {(series ? tennisResources.filter(row => row.kind === "venue") : resources).map((r) => (
                     <SelectItem key={r.id} value={r.id}>{r.name} [{RESOURCE_KIND_LABELS[r.kind] || r.kind}]</SelectItem>
                   ))}
                 </SelectContent>

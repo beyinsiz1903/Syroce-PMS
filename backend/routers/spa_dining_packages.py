@@ -9,9 +9,10 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
 from pymongo.errors import DuplicateKeyError
 
 from core.booking_atomicity import with_resource_locks
@@ -399,3 +400,16 @@ async def create_package_booking(
         "spa_time": f"{spa_start.isoformat()} -> {spa_end.isoformat()}",
         "dining_time": f"{dining_start.isoformat()} -> {dining_end.isoformat()}",
     }
+
+
+class DiningCancellationRequest(BaseModel):
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=240)]
+
+
+@router.post("/bookings/{booking_id}/cancel-dining")
+async def cancel_package_meal(booking_id: str, payload: DiningCancellationRequest,
+                              current_user: User = Depends(get_current_user),
+                              _perm=Depends(require_op("manage_sales")),
+                              _feat=Depends(require_feature("spa", "cross_department_packages"))):
+    from domains.spa.dining_cancellation import cancel_dining
+    return await cancel_dining(get_system_db(), current_user, booking_id, payload.reason.strip())

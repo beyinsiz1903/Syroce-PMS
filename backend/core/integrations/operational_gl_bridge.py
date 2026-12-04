@@ -168,7 +168,7 @@ async def post_night_audit_daily_to_gl(
         revenue_allocations,
         source_tax_components,
     )
-    if any(row.get("charge_category") == "spa_package" for row in charges):
+    if any(row.get("charge_category") in {"spa_package", "spa_package_dining_refund"} for row in charges):
         prior = await db.gl_journal_entries.find_one(
             {"tenant_id": tenant_id, "idempotency_key": f"operational-daily:{business_date}"},
             {"_id": 0, "lines": 1, "source_manifest.mapping": 1},
@@ -191,8 +191,8 @@ async def post_night_audit_daily_to_gl(
     accommodation_total = sum(accommodation for _, accommodation in components)
     if accommodation_total and not mapping.get("accommodation_tax_account_code"):
         raise SourceValuationRequired("An explicit accommodation-tax account is required")
-    if tax_total < 0 or tax_total > charge_total:
-        raise OperationalGLBridgeError("Night-audit tax total is outside the charge total")
+    # Individual source taxes have already been validated against their signed gross.
+    # Mixed sales and credits can legitimately have opposite net VAT and gross signs.
     lines: list[dict] = []
     if charge_total:
         lines.append(_signed_line(mapping["receivable_account_code"], charge_total, "debit", "Günlük folio tahakkukları"))
@@ -200,7 +200,7 @@ async def post_night_audit_daily_to_gl(
     for account, value in sorted(revenues.items()):
         if value:
             lines.append(_signed_line(account, value, "credit", memos.get(account, "Günlük oda/PMS geliri")))
-    if charge_total:
+    if tax_total or accommodation_total:
         if tax_total - accommodation_total:
             lines.append(_signed_line(mapping["tax_account_code"], tax_total - accommodation_total, "credit", "Günlük hesaplanan vergi"))
         if accommodation_total:

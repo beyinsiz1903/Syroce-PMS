@@ -203,3 +203,52 @@ async def test_concurrent_completion_and_delete_cannot_leave_an_orphan_charge(wi
     appt = await wired.spa_appointments.find_one({'id': 'a'})
     charges = await wired.folio_charges.count_documents({'source_spa_appointment_id': 'a'})
     assert (appt is not None and appt['status'] == 'completed' and charges == 1) or (appt is None and charges == 0)
+
+
+async def test_sold_package_partial_cancellation_credits_only_unserved_meal(wired, monkeypatch):
+    from core.integrations import operational_gl_bridge as bridge
+    from domains.pms.pos_fnb import reservation_store
+    from routers import spa_dining_packages as packages
+    from routers.finance.accounting import folio_charge_to_invoice_items
+
+    monkeypatch.setattr(packages, "get_system_db", lambda: wired)
+    monkeypatch.setattr(packages, "get_tenant_currency", AsyncMock(return_value=("TRY", "₺")))
+    monkeypatch.setattr(packages, "_publish_package_posting", AsyncMock())
+    await wired.spa_therapists.insert_one({"tenant_id": "t", "id": "therapist"})
+    await wired.spa_rooms.insert_one({"tenant_id": "t", "id": "room"})
+    await wired.pos_outlets.insert_one({"tenant_id": "t", "id": "outlet"})
+    await wired.table_layouts.insert_one({"tenant_id": "t", "id": "table", "outlet_id": "outlet", "table_number": "1"})
+    await packages.add_package_tariff("pkg_zen_dine", packages.PackageTariffIn(
+        valid_from="2026-10-25", currency="TRY", spa_gross=1920, spa_vat_rate=20, dining_vat_rate=10,
+        reference="QA sold package tariff"), user())
+    sale = await packages.create_package_booking(packages.PackageBookingRequest(package_id="pkg_zen_dine",
+        spa_therapist_id="therapist", spa_room_id="room", dining_outlet_id="outlet", dining_table_number="1",
+        guest_name="QA", starts_at="2026-10-25T11:00:00+03:00", reservation_id="b", charge_to_room=True), user())
+    async def cancel():
+        return await packages.cancel_package_meal(sale["booking_id"], packages.DiningCancellationRequest(reason="Unused meal"), user())
+
+    with pytest.raises(HTTPException, match="Spa hizmetinin"):
+        await cancel()
+    await spa.change_status(sale["spa_appointment_id"], spa.StatusUpdate(status="completed"), current_user=user())
+    await wired.tenant_settings.update_one({"tenant_id": "t"}, {"$set": {"business_date": "2026-10-26"}})
+    receipt, replay = await asyncio.gather(cancel(), cancel())
+    assert receipt == replay
+    assert (receipt["gross"], receipt["net"], receipt["vat"], receipt["business_date"]) == (1280, 1163.64, 116.36, "2026-10-26")
+    assert await wired.folio_charges.count_documents({}) == 2
+    assert (await wired.folios.find_one({"id": "actual-folio"}))["balance"] == 1920
+    assert (await wired.bookings.find_one({"id": "b"}))["balance"] == 1920
+    assert (await wired.spa_appointments.find_one({"id": sale["spa_appointment_id"]}))["status"] == "completed"
+    table = await wired.pos_table_reservations.find_one({"id": sale["dining_reservation_id"]})
+    assert table["status"] == "cancelled"
+    await reservation_store.create(wired, "t", "manager", outlet_id="outlet", table_id="table",
+        guest_name="Next", pax=2, res_date=table["res_date"], res_time=table["res_time"])
+    credit = await wired.folio_charges.find_one({"id": receipt["charge_id"]})
+    assert folio_charge_to_invoice_items(credit)[0]["total"] == -1280
+    await wired.gl_operational_mappings.insert_one({"tenant_id": "t", **bridge.DEFAULT_MAPPING, "enabled": True,
+        "spa_package_spa_account_code": "600.01", "spa_package_dining_account_code": "600.02"})
+    for code in ["120", "391", "600", "600.01", "600.02"]:
+        await wired.gl_accounts.insert_one({"tenant_id": "t", "code": code, "name": code, "active": True})
+    await bridge.post_night_audit_daily_to_gl(wired, "t", "2026-10-26", run_id="next-day")
+    lines = (await wired.gl_journal_entries.find_one({"source_ref": "next-day"}))["lines"]
+    assert {row["account_code"]: (row["debit"], row["credit"]) for row in lines} == {
+        "600.02": (1163.64, 0), "391": (116.36, 0), "120": (0, 1280)}

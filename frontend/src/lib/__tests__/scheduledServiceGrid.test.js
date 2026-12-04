@@ -9,6 +9,13 @@ describe('hotel-local half-open schedule grid', () => {
     expect([...cells.keys()]).toEqual(['r@9', 'r@10']);
     expect(cells.get('r@9')[0].isStart).toBe(true);
   });
+  it('displays each tennis lesson on both its court and coach calendars', () => {
+    const lesson = row({ instructor_id: 'coach', series_id: 'series' });
+    const cells = scheduleCells([lesson], day, hours, 'resource_id');
+    expect(cells.get('coach@9')).toEqual(cells.get('r@9'));
+    expect(cells.get('coach@10')).toEqual(cells.get('r@10'));
+    expect(cells.get('coach@9')).toHaveLength(1);
+  });
   it('includes an overnight carry-in and clips to the chosen hotel day', () => {
     const item = row({ starts_at: '2026-10-29T23:00:00+03:00', ends_at: `${day}T09:00:00+03:00` });
     expect([...scheduleCells([item], day, hours, 'resource_id').keys()]).toEqual(['r@8']);
