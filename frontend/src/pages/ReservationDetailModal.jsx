@@ -108,7 +108,7 @@ export default function ReservationDetailModal({ bookingId, onClose, allBookings
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('general');
-  const [checkinAlertOpen, setCheckinAlertOpen] = useState(false);
+  const [checkinPrompt, setCheckinPrompt] = useState(null);
   const [checkinPending, setCheckinPending] = useState(false);
   const checkinInFlight = useRef(false);
   const [editLeaseBlocked, setEditLeaseBlocked] = useState(false);
@@ -135,7 +135,7 @@ export default function ReservationDetailModal({ bookingId, onClose, allBookings
     const changed = ({ detail }) => {
       if (detail?.bookingId === bookingId) {
         setEditLeaseBlocked(detail.status !== 'acquired');
-        if (detail.status !== 'acquired') setCheckinAlertOpen(false);
+        if (detail.status !== 'acquired') setCheckinPrompt(null);
       }
     };
     window.addEventListener(RESERVATION_EDIT_LOCK_CHANGED_EVENT, changed);
@@ -390,6 +390,10 @@ export default function ReservationDetailModal({ bookingId, onClose, allBookings
   const hasRoomAssignment = Boolean(booking?.room_id && room?.id);
   const roomNeedsHousekeeping = hasRoomAssignment && ['dirty', 'cleaning'].includes(room.status);
   const canEditStayDates = !readOnly && ['pending', 'confirmed', 'guaranteed', 'checked_in'].includes(bookingStatus);
+  const activeCheckinPrompt = checkinPrompt?.bookingId === bookingId && checkinPrompt.roomId === room?.id ? checkinPrompt : null;
+  const dirtyRoomCheckinWarning = activeCheckinPrompt?.forceClean
+    ? t(activeCheckinPrompt.roomStatus === 'dirty' ? 'pms.roomActions.confirmDirtyCheckin' : 'pms.roomActions.confirmCleanCheckin', 'Oda henüz hazır değil. Temiz olarak işaretleyip misafirin girişini yapalım mı?')
+    : undefined;
   const checkedInStay = bookingStatus === 'checked_in';
 
   const openStayEditor = () => {
@@ -970,7 +974,7 @@ export default function ReservationDetailModal({ bookingId, onClose, allBookings
                 </div>
               </div>
             )}
-            {canCheckIn && !roomNeedsHousekeeping && (
+            {canCheckIn && (
               <div className="border-t bg-white px-4 py-3 shadow-[0_-4px_12px_rgba(0,0,0,0.04)]">
                 <Button
                   size="sm"
@@ -980,7 +984,7 @@ export default function ReservationDetailModal({ bookingId, onClose, allBookings
                       toast.warning('Check-in öncesinde oda atayın');
                       return;
                     }
-                    setCheckinAlertOpen(true);
+                    setCheckinPrompt({ bookingId, roomId: room.id, roomStatus: room.status, forceClean: roomNeedsHousekeeping });
                   }}
                   className={`w-full h-10 text-white font-medium shadow-sm ${
                     hasRoomAssignment
@@ -1354,16 +1358,17 @@ export default function ReservationDetailModal({ bookingId, onClose, allBookings
 
       <GuestAlertModal
         guestId={guest?.id || booking?.guest_id}
-        open={checkinAlertOpen}
-        onClose={() => setCheckinAlertOpen(false)}
-        confirmLabel="Girişi Onayla"
+        open={Boolean(activeCheckinPrompt)}
+        confirmationNotice={dirtyRoomCheckinWarning}
+        onClose={() => setCheckinPrompt(null)}
+        confirmLabel={dirtyRoomCheckinWarning ? t('pms.roomActions.cleanAndCheckIn', 'Temiz yap ve giriş yap') : "Girişi Onayla"}
         onConfirm={async () => {
-          if (readOnly || checkinInFlight.current) return;
+          if (readOnly || !activeCheckinPrompt || checkinInFlight.current) return;
           checkinInFlight.current = true;
           setCheckinPending(true);
-          setCheckinAlertOpen(false);
+          setCheckinPrompt(null);
           try {
-            await confirmReservationCheckIn(bookingId);
+            await confirmReservationCheckIn(bookingId, { forceClean: activeCheckinPrompt.forceClean });
             
             await finishOperation('checked_in');
           } catch (e) {
