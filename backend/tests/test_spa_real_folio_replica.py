@@ -4,9 +4,10 @@ from copy import deepcopy
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
+import httpx
 import pytest
 import pytest_asyncio
-from fastapi import HTTPException
+from fastapi import FastAPI, HTTPException
 
 from domains.spa import router as spa
 from domains.spa.folio import amounts
@@ -39,6 +40,95 @@ async def wired(db, monkeypatch):  # noqa: F811
 
 async def complete():
     return await spa.change_status('a', spa.StatusUpdate(status='completed'), current_user=user())
+
+
+@pytest_asyncio.fixture
+async def scheduled(wired, monkeypatch):
+    monkeypatch.setattr(spa, '_indexes_ready', False)
+    await wired.spa_therapists.insert_many([
+        {'id': 't1', 'tenant_id': 't', 'active': True},
+        {'id': 't2', 'tenant_id': 't', 'active': True, 'specialties': ['massage']},
+        {'id': 'outside', 'tenant_id': 'other', 'active': True},
+    ])
+    await wired.spa_appointments.update_one({'id': 'a'}, {'$set': {
+        'starts_at': '2026-11-08T10:00:00+03:00', 'ends_at': '2026-11-08T11:00:00+03:00',
+        'therapist_id': 't1', 'room_id': 'r1', 'service_category': 'massage', 'folio_id': 'actual-folio',
+    }})
+    return wired
+
+
+async def test_reschedule_preserves_appointment_and_existing_folio(scheduled):
+    scope = {'id': 'a', 'tenant_id': 't'}
+    before = await scheduled.spa_appointments.find_one(scope)
+    app = FastAPI()
+    app.include_router(spa.router)
+    app.dependency_overrides[spa.get_current_user] = user
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test') as client:
+        response = await client.patch('/api/spa/appointments/a/schedule', json={
+            'starts_at': '2026-11-08T14:30:00+03:00', 'therapist_id': 't2',
+        })
+    assert response.status_code == 200
+    moved = response.json()
+
+    assert moved['id'] == 'a' and moved['therapist_id'] == 't2'
+    assert moved['starts_at'] == '2026-11-08T11:30:00Z'
+    assert moved['ends_at'] == '2026-11-08T12:30:00Z'
+    changed = {'starts_at', 'ends_at', 'therapist_id', 'updated_at'}
+    after = await scheduled.spa_appointments.find_one(scope)
+    assert {key: value for key, value in after.items() if key not in changed} == {
+        key: value for key, value in before.items() if key not in changed
+    }
+    assert await scheduled.spa_appointments.count_documents({}) == 1
+    assert await scheduled.folio_charges.count_documents({}) == 0
+
+    # A therapist-only change overlaps the appointment itself and keeps the exact timestamps.
+    await spa.reschedule_appointment('a', spa.AppointmentScheduleUpdate(therapist_id='t1'), current_user=user())
+    result = await scheduled.spa_appointments.find_one(scope)
+    assert result['starts_at'] == after['starts_at'] and result['ends_at'] == after['ends_at']
+    assert result['therapist_id'] == 't1'
+    assert await scheduled.audit_logs.count_documents({'action': 'spa_appointment_rescheduled', 'entity_id': 'a'}) == 2
+
+
+@pytest.mark.parametrize(('resource', 'expected'), [
+    ({'therapist_id': 't2', 'room_id': 'r2'}, 'Terapist çakışması'),
+    ({'therapist_id': 't1', 'room_id': 'r1'}, 'Oda çakışması'),
+])
+async def test_reschedule_checks_therapist_and_room_and_keeps_old_slot(scheduled, resource, expected):
+    await scheduled.spa_appointments.insert_one({
+        'id': 'b', 'tenant_id': 't', 'status': 'scheduled', 'guest_name': 'Test',
+        'starts_at': '2026-11-08T14:00:00+03:00', 'ends_at': '2026-11-08T15:00:00+03:00', **resource,
+    })
+    before = await scheduled.spa_appointments.find_one({'id': 'a'})
+    with pytest.raises(HTTPException) as error:
+        await spa.reschedule_appointment('a', spa.AppointmentScheduleUpdate(
+            starts_at='2026-11-08T14:30:00+03:00', therapist_id='t2'), current_user=user())
+    assert error.value.status_code == 409 and expected in error.value.detail
+    assert await scheduled.spa_appointments.find_one({'id': 'a'}) == before
+
+
+async def test_reschedule_rejects_other_tenant_therapist_and_started_appointment(scheduled):
+    with pytest.raises(HTTPException) as therapist_error:
+        await spa.reschedule_appointment('a', spa.AppointmentScheduleUpdate(therapist_id='outside'), current_user=user())
+    assert therapist_error.value.status_code == 422
+
+    await scheduled.spa_appointments.update_one({'id': 'a'}, {'$set': {'status': 'in_progress'}})
+    with pytest.raises(HTTPException) as status_error:
+        await spa.reschedule_appointment('a', spa.AppointmentScheduleUpdate(therapist_id='t2'), current_user=user())
+    assert status_error.value.status_code == 409
+
+
+async def test_concurrent_reschedules_cannot_claim_same_therapist_slot(scheduled):
+    original = await scheduled.spa_appointments.find_one({'id': 'a'}, {'_id': 0})
+    await scheduled.spa_appointments.insert_one({
+        **original, 'id': 'c', 'room_id': 'r2',
+        'starts_at': '2026-11-08T12:00:00+03:00', 'ends_at': '2026-11-08T13:00:00+03:00',
+    })
+    request = spa.AppointmentScheduleUpdate(starts_at='2026-11-08T14:30:00+03:00', therapist_id='t2')
+    results = await asyncio.gather(*(spa.reschedule_appointment(
+        appt_id, request, current_user=user()) for appt_id in ('a', 'c')), return_exceptions=True)
+    [error] = [result for result in results if not isinstance(result, dict)]
+    assert isinstance(error, HTTPException) and error.status_code == 409
+    assert await scheduled.spa_appointments.count_documents({'therapist_id': 't2'}) == 1
 
 
 async def test_completion_is_actual_receivable_with_known_vat_and_real_folio_identity(wired):
