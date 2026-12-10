@@ -101,6 +101,20 @@ async def _resolve_date(service_date: str | None, tenant_id: str) -> str:
         raise HTTPException(status_code=400, detail="Geçersiz hizmet tarihi (YYYY-MM-DD)") from exc
 
 
+async def _fill_missing_room_numbers(tenant_id: str, records: list[dict]) -> None:
+    missing = [row for row in records if row.get("room_id") and not row.get("room_number")]
+    if not missing:
+        return
+    room_ids = {row["room_id"] for row in missing}
+    rooms = await db.rooms.find(
+        {"tenant_id": tenant_id, "id": {"$in": list(room_ids)}},
+        {"_id": 0, "id": 1, "room_number": 1},
+    ).to_list(len(room_ids))
+    numbers = {room["id"]: room.get("room_number") for room in rooms}
+    for row in missing:
+        row["room_number"] = numbers.get(row["room_id"])
+
+
 @router.post("/schedule")
 async def schedule_turndown(payload: ScheduleIn, current_user: User = Depends(get_current_user)):
     _require_role(current_user, _RESERVATION_SCHEDULER_ROLES if payload.booking_id else _HK_ROLES)
@@ -147,6 +161,7 @@ async def schedule_turndown(payload: ScheduleIn, current_user: User = Depends(ge
         if room_id not in rooms or (is_vip and not rooms[room_id][1]):
             rooms[room_id] = (reservation, is_vip)
 
+    await _fill_missing_room_numbers(tenant_id, [reservation for reservation, _ in rooms.values()])
     created = 0
     skipped = 0
     for room_id, (reservation, is_vip) in rooms.items():
@@ -196,4 +211,5 @@ async def list_turndown_tasks(
     if service_date:
         q["turndown_date"] = await _resolve_date(service_date, tenant_id)
     items = await db.housekeeping_tasks.find(q, {"_id": 0}).sort("created_at", -1).to_list(1000)
+    await _fill_missing_room_numbers(tenant_id, items)
     return {"items": items, "count": len(items)}
