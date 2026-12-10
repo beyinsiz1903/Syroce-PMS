@@ -37,11 +37,13 @@ from core.security import get_current_user
 from core.spa_mice_authz import require_catalog, require_finance, require_spa_ops
 from core.tenant_db import get_system_db
 from domains.golf.party import PlayerAccount, player_green_fee, price_player_accounts
+from domains.golf.scoring import router as scoring_router
 from domains.golf.tax import GolfTaxTariff, applicable_tariff, charge_accounts, golf_breakdown
 from models.schemas import User
 from modules.pms_core.role_permission_service import require_role
 
 router = APIRouter(prefix="/api/golf", tags=["golf"])
+router.include_router(scoring_router)
 
 _indexes_ready = False
 
@@ -55,6 +57,10 @@ async def _ensure_indexes() -> None:
         await db.golf_tee_bookings.create_index([("tenant_id", 1), ("course_id", 1), ("tee_time", 1)], name="golf_book_course_time")
         await db.golf_tee_bookings.create_index([("tenant_id", 1), ("guest_id", 1), ("tee_time", -1)], name="golf_book_guest_time")
         await db.golf_tee_bookings.create_index([("tenant_id", 1), ("status", 1), ("tee_time", 1)], name="golf_book_status_time")
+        await db.golf_tee_bookings.create_index(
+            [("tenant_id", 1), ("tournament_id", 1), ("status", 1)], name="golf_book_tournament_status",
+        )
+        await db.golf_tournament_scores.create_index([("tenant_id", 1), ("tournament_id", 1)])
         await db.golf_courses.create_index([("tenant_id", 1), ("active", 1)])
         await db.golf_players.create_index([("tenant_id", 1), ("guest_id", 1)], name="golf_player_guest")
         await db.golf_locks.create_index([("tenant_id", 1), ("kind", 1), ("resource_id", 1)], unique=True, name="uniq_golf_lock")
@@ -489,11 +495,16 @@ async def list_bookings(
     status: str | None = Query(None),
     current_user: User = Depends(get_current_user),
     tournament_id: str | None = None,
+    individual: bool = False,
 ) -> dict:
     db = get_system_db()
     q: dict[str, Any] = {"tenant_id": current_user.tenant_id}
     if tournament_id:
         q["tournament_id"] = tournament_id
+    if individual:
+        if tournament_id:
+            raise HTTPException(422, "Tekil rezervasyon filtresi turnuvayla birlikte kullanılamaz")
+        q.update({"tournament_id": None, "payer_accounts.0": {"$exists": False}})
     if course_id:
         q["course_id"] = course_id
     if status:

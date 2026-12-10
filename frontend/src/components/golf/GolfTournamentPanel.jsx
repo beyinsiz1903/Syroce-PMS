@@ -6,6 +6,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { formatCurrency } from '@/lib/currency';
 import { spaDateTimeInput } from '@/lib/spaTime';
+import GolfBookingActions from './GolfBookingActions';
+import GolfTournamentResults from './GolfTournamentResults';
 import { greenFee } from './golfRates';
 import { golfDateLabel, golfStatusLabel } from './golfDisplay';
 
@@ -147,12 +149,22 @@ export default function GolfTournamentPanel({ courses, players, timezone }) {
                   <div><dt className="text-xs text-muted-foreground">Saat</dt><dd className="tabular-nums">{spaDateTimeInput(row.tee_time, timezone).slice(11) || '—'}</dd></div>
                   <div><dt className="text-xs text-muted-foreground">Ücret</dt><dd className="tabular-nums">{formatCurrency(row.price, row.currency, { decimals: 2 })}</dd></div>
                 </dl>
-                <Badge variant="secondary" className="justify-self-start">{golfStatusLabel(row.status)}</Badge>
+                <div className="flex flex-col items-start gap-2">
+                  <Badge variant="secondary">{golfStatusLabel(row.status)}</Badge>
+                  <GolfBookingActions booking={row} onChanged={({ status }) => {
+                    setRoster(current => current?.id === eventId
+                      ? { ...current, rows: current.rows.map(booking => booking.id === row.id ? { ...booking, status } : booking) }
+                      : current);
+                    setRevision(value => value + 1);
+                  }} />
+                </div>
               </li>
             ))}
           </ul>
         )}
       </section>
     )}
+    {event && <GolfTournamentResults key={eventId} eventId={eventId}
+      bookings={roster?.id === eventId ? roster.rows : []} players={players} revision={revision} />}
   </CardContent></Card>;
 }
