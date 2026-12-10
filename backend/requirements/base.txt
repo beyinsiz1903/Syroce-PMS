@@ -21,7 +21,8 @@ dnspython==2.9.2
 ecdsa==0.19.2
 email-validator==2.3.0
 fastuuid==0.14.0
-filelock==4.2.1
+# CVE-2026-144352 and related lock ownership and timeout fixes.
+filelock==4.3.1
 h11==0.16.0
 holidays==0.93
 httpcore==1.0.9
