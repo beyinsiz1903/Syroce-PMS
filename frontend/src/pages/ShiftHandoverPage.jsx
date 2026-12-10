@@ -133,7 +133,7 @@ export default function ShiftHandoverPage({ user, tenant, onLogout }) {
           <h1 className="text-2xl font-bold flex items-center gap-2 text-slate-900">
             <ClipboardCheck className="w-6 h-6 text-amber-600" /> {t('cm.pages_ShiftHandoverPage.vardiya_devir_notlari')}
           </h1>
-          <p className="text-sm text-slate-500 mt-1">{t('cm.pages_ShiftHandoverPage.resepsiyon_vardiyalari_arasinda_kritik_n')}</p>
+          <p className="text-sm text-slate-500 mt-1">{t('cm.pages_ShiftHandoverPage.follow_up_description', 'Sonraki vardiyanın takip edeceği işleri kaydedin. Tahsilat, iade ve kasa sayımı için Kasa ekranını kullanın.')}</p>
         </div>
 
         <Button variant="outline" aria-expanded={formOpen} onClick={() => setFormOpen(!formOpen)}><Plus className="mr-2 h-4 w-4" />{t("cm.pages_ShiftHandoverPage.yeni_devir_notu")}</Button>
@@ -227,8 +227,8 @@ export default function ShiftHandoverPage({ user, tenant, onLogout }) {
           {!loading && !loadError && items.length === 0 && (
             <div className="text-center py-12 px-4 border-2 border-dashed border-slate-200 rounded-lg">
               <Inbox className="w-10 h-10 text-slate-300 mx-auto mb-2" />
-              <div className="text-sm font-medium text-slate-700">{t('cm.pages_ShiftHandoverPage.bu_vardiyada_henuz_devir_notu_yok')}</div>
-              <div className="text-xs text-slate-500 mt-1">{t('cm.pages_ShiftHandoverPage.ustteki_formdan_ilk_notu_siz_ekleyin')}</div>
+              <div className="text-sm font-medium text-slate-700">{t('cm.pages_ShiftHandoverPage.no_matching_notes', 'Seçili filtrelere uyan devir notu yok.')}</div>
+              <div className="text-xs text-slate-500 mt-1">{t('cm.pages_ShiftHandoverPage.notes_filter_hint', 'Tüm durumları görüntüleyin, tarihi değiştirin veya yeni bir not ekleyin.')}</div>
             </div>
           )}
 

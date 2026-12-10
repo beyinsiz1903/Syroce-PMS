@@ -857,7 +857,7 @@ const NightAuditDashboard = ({ user, tenant, onLogout }) => {
                   <div className="text-xs text-amber-900">
                     <p className="font-semibold">Kontrollü gün kapatma gerekli</p>
                     <p className="mt-0.5">
-                      PMS iş günü takvimden {previewData.date_drift_days} gün geride. Simülasyon isteğe bağlıdır. Yönetici olarak gerekçe ve onayla yalnızca açık iş gününü kapatabilirsiniz. Toplu kapanış yapılmaz; finansal kontroller uygulanır.
+                      PMS iş günü takvimden {previewData.date_drift_days} gün geride. Geçmiş iş günü kapatılırken gerekçe denetim geçmişine kaydedilir. Yönetici onayıyla yalnızca açık iş günü kapatılır ve finansal kontroller uygulanır. Simülasyonda gerekçe isteğe bağlıdır.
                     </p>
                     {!hasCatchupSimulation && (
                       <p className="mt-1 font-medium">Doğrudan kapatmak için simülasyon seçimini kaldırın, en az 10 karakterlik gerekçe yazın ve kapatmayı onaylayın.</p>
@@ -899,17 +899,20 @@ const NightAuditDashboard = ({ user, tenant, onLogout }) => {
                     className="w-4 h-4 rounded border-gray-300 text-indigo-600"
                   />
                   <div>
-                    <p className="text-sm font-medium text-gray-800">Simülasyon (Dry Run)</p>
+                    <p className="text-sm font-medium text-gray-800">Simülasyon</p>
                     <p className="text-xs text-gray-500">Değişiklik yapmadan test et</p>
                   </div>
                 </label>
 
                 <div>
-                  <label className="text-xs text-gray-600 mb-1 block">Açıklama {businessDateCatchupRequired && !runOptions.dry_run ? "(zorunlu, en az 10 karakter)" : "(opsiyonel)"}</label>
+                  <label htmlFor="night-audit-reason" className="text-xs text-gray-600 mb-1 block">
+                    {businessDateCatchupRequired && !runOptions.dry_run ? 'Geçmiş iş günü kapatma gerekçesi (en az 10 karakter)' : 'Denetim açıklaması (isteğe bağlı)'}
+                  </label>
                   <input
+                    id="night-audit-reason"
                     data-testid="reason-input"
                     type="text"
-                    placeholder="Denetim aciklamasi..."
+                    placeholder="Denetim açıklaması"
                     value={runOptions.reason}
                     onChange={(e) => setRunOptions({ ...runOptions, reason: e.target.value })}
                     className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400"

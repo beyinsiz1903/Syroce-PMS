@@ -46,6 +46,7 @@ async def enforce_business_date_transition(
     operation: str,
     error_cls: type[Exception],
     session=None,
+    allow_early_checkout: bool = False,
 ) -> tuple[date, date]:
     """Ensure business date has reached the booking's transition date.
 
@@ -77,6 +78,13 @@ async def enforce_business_date_transition(
     )
 
     if business_date < scheduled_date:
+        if operation == "check_out" and allow_early_checkout and booking.get("status") == "checked_in":
+            arrival = _parse_date(booking.get("check_in"), label="Booking check-in", error_cls=error_cls)
+            actual_arrival = booking.get("checked_in_business_date")
+            if actual_arrival:
+                arrival = max(arrival, _parse_date(actual_arrival, label="Actual check-in business date", error_cls=error_cls))
+            if business_date >= arrival:
+                return business_date, scheduled_date
         raise error_cls(f"Cannot {verb} before scheduled {display_field} date: business_date={business_date.isoformat()}, {booking_field}={scheduled_date.isoformat()}")
 
     return business_date, scheduled_date

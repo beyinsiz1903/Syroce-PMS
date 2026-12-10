@@ -177,14 +177,9 @@ class FrontdeskService:
                 return ServiceResult.fail('KBS kimlik bilgilerini ve tüm konaklayanları girişten önce tamamlayın.',
                     'KBS_DATA_REQUIRED', readiness=readiness)
 
-        # If room is dirty/cleaning and force_clean requested, clean it first
         room_status = room.get("status")
-        if room_status in ("dirty", "cleaning") and force_clean:
-            await self._db.rooms.update_one(
-                {"id": room["id"], "tenant_id": ctx.tenant_id},
-                {"$set": {"status": "available"}},
-            )
-        elif room_status == "occupied":
+        clean_on_checkin = force_clean and room_status in ("dirty", "cleaning")
+        if room_status == "occupied":
             # Use room's own current_booking_id for authoritative occupancy check
             blocker_id = room.get("current_booking_id")
             if blocker_id and blocker_id != booking_id:
@@ -218,7 +213,7 @@ class FrontdeskService:
                         "ROOM_NOT_READY",
                     )
             # Stale occupied status or no active blocker — allow check-in
-        elif room_status not in ("available", "inspected"):
+        elif room_status not in ("available", "inspected") and not clean_on_checkin:
             return ServiceResult.fail("Room is not ready for check-in", "ROOM_NOT_READY")
 
         if create_folio:
@@ -258,9 +253,12 @@ class FrontdeskService:
         if booking_result.modified_count != 1:
             return ServiceResult.fail("Booking state changed during check-in", "CHECKIN_STATE_CONFLICT")
 
+        room_update = {"status": "occupied", "current_booking_id": booking_id}
+        if clean_on_checkin:
+            room_update.update({"housekeeping_status": "clean", "hk_status": "clean"})
         room_result = await self._db.rooms.update_one(
             {"id": room_id, "tenant_id": ctx.tenant_id},
-            {"$set": {"status": "occupied", "current_booking_id": booking_id}},
+            {"$set": room_update},
         )
         if room_result.matched_count != 1:
             return ServiceResult.fail("Assigned room changed during check-in", "CHECKIN_STATE_CONFLICT")
@@ -298,12 +296,26 @@ class FrontdeskService:
         booking_id: str,
         force: bool = False,
         auto_close_folios: bool = True,
+        early_checkout: bool = False,
     ) -> ServiceResult:
         booking = await self._db.bookings.find_one({"id": booking_id, "tenant_id": ctx.tenant_id}, {"_id": 0})
         if not booking:
             return ServiceResult.fail("Booking not found", "NOT_FOUND")
         if booking["status"] == "checked_out":
             return ServiceResult.fail("Guest already checked out", "ALREADY_CHECKED_OUT")
+
+        early_departure = False
+        if early_checkout:
+            if booking.get("status") != "checked_in":
+                return ServiceResult.fail("Erken çıkış için misafirin girişi yapılmış olmalı.", "INVALID_BOOKING_STATUS")
+            try:
+                checkout_day, scheduled_day = await enforce_business_date_transition(
+                    self._db, tenant_id=ctx.tenant_id, booking=booking, operation="check_out",
+                    error_cls=ValueError, allow_early_checkout=True,
+                )
+            except ValueError:
+                return ServiceResult.fail("Erken çıkış tarihi PMS iş günüyle doğrulanamadı.", "BUSINESS_DATE_MISMATCH")
+            early_departure = checkout_day < scheduled_day
 
         folios = await self._db.folios.find(
             {
@@ -381,11 +393,19 @@ class FrontdeskService:
                 cached_folio_balance=round(cached_folio_balance, 2),
             )
 
-        try:
-            checkout_day, _scheduled_day = await enforce_business_date_transition(
-                self._db, tenant_id=ctx.tenant_id, booking=booking, operation="check_out", error_cls=ValueError)
-        except ValueError as exc:
-            return ServiceResult.fail(str(exc), "BUSINESS_DATE_MISMATCH")
+        if early_checkout and effective_balance < -0.01:
+            return ServiceResult.fail(
+                f"Folyo {abs(effective_balance):.2f} {currency_code(booking.get('currency'))} alacak gösteriyor. "
+                "Çıkıştan önce iade veya folyo düzeltmesini tamamlayın.",
+                "CREDIT_BALANCE",
+            )
+
+        if not early_checkout:
+            try:
+                checkout_day, _scheduled_day = await enforce_business_date_transition(
+                    self._db, tenant_id=ctx.tenant_id, booking=booking, operation="check_out", error_cls=ValueError)
+            except ValueError as exc:
+                return ServiceResult.fail(str(exc), "BUSINESS_DATE_MISMATCH")
 
         # The balance above already includes the unposted confirmed room
         # amount. Only materialize it AFTER departure guards pass. Otherwise
@@ -397,6 +417,7 @@ class FrontdeskService:
             await reconcile_unposted_room_charge(
                 self._db, tenant_id=ctx.tenant_id, booking=booking,
                 posted_by=f"checkout:{ctx.actor_id}",
+                posting_business_date=checkout_day.isoformat() if early_departure else None,
             )
         except ValueError as exc:
             return ServiceResult.fail(str(exc), "ROOM_CHARGE_RECONCILIATION_FAILED")
@@ -409,9 +430,16 @@ class FrontdeskService:
                 )
 
         checked_out_time = datetime.now(UTC)
+        departure = {
+            "status": "checked_out",
+            "checked_out_at": checked_out_time.isoformat(),
+            "checked_out_business_date": checkout_day.isoformat(),
+        }
+        if early_departure:
+            departure["early_checkout"] = True
         await self._db.bookings.update_one(
             {"id": booking_id, "tenant_id": ctx.tenant_id},
-            {"$set": {"status": "checked_out", "checked_out_at": checked_out_time.isoformat(), "checked_out_business_date": checkout_day.isoformat()}},
+            {"$set": departure},
         )
         await self._db.rooms.update_one(
             {"id": booking["room_id"], "tenant_id": ctx.tenant_id},

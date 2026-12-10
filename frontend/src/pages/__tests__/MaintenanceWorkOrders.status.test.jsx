@@ -1,3 +1,4 @@
+import turkish from '@/locales/tr.json';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -11,12 +12,14 @@ const { get, patch, toast } = vi.hoisted(() => ({
 
 vi.mock('axios', () => ({ default: { get, patch } }));
 vi.mock('sonner', () => ({ toast }));
-vi.mock('@/hooks/useMediaCapture', () => ({
-  default: () => ({ uploadMedia: vi.fn(), uploading: false }),
-}));
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (_key, fallback) => (typeof fallback === 'string' ? fallback : _key),
+    i18n: { language: 'tr' },
+    t: (key, options) => {
+      const labels = turkish.maintenance.workOrderPage;
+      const value = key.split('.').reduce((item, part) => item?.[part], labels) ?? options?.defaultValue ?? key;
+      return Object.entries(options || {}).reduce((text, [name, replacement]) => text.replace(`{{${name}}}`, replacement), value);
+    },
   }),
 }));
 
@@ -48,12 +51,12 @@ describe('MaintenanceWorkOrders status actions', () => {
     patch.mockResolvedValue({ data: { updated: true } });
     render(<MaintenanceWorkOrders />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Start' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Başlat' }));
 
     await waitFor(() => expect(patch).toHaveBeenCalledWith(
       '/maintenance/work-orders/work-order-test',
       null,
-      { params: { status: 'in_progress' } },
+      { params: { status: 'in_progress', expected_status: 'open' } },
     ));
     expect(toast.success).toHaveBeenCalledWith('İş emri başlatıldı');
   });
@@ -62,7 +65,7 @@ describe('MaintenanceWorkOrders status actions', () => {
     patch.mockResolvedValue({ data: { updated: false } });
     render(<MaintenanceWorkOrders />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Done' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Tamamla' }));
 
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('İş emri durumu güncellenemedi'));
     expect(toast.success).not.toHaveBeenCalled();

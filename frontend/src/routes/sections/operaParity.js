@@ -63,6 +63,11 @@ export function operaParityRoutes({ p, pm }) {
       wrapLayout: true,
       layoutModule: "settings",
     },
-    { path: "/hurdle-rates", ...p(HurdleRatesPage) },
+    {
+      path: "/hurdle-rates",
+      ...p(HurdleRatesPage),
+      wrapLayout: true,
+      layoutModule: "hurdle_rates",
+    },
   ];
 }

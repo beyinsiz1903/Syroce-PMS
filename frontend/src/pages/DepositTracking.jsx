@@ -275,7 +275,7 @@ export default function DepositTracking({
             <div className="space-y-1">
               <p className="font-semibold text-slate-900">Depozito rezervasyona nasıl yansır?</p>
               <p className="text-sm leading-6 text-slate-600">
-                Yeni depozito, seçtiğiniz rezervasyonun misafir folyosuna ödeme olarak işlenir ve kalan bakiyeyi azaltır. Oda fiyatını değiştirmez. İade edildiğinde ters ödeme kaydı oluşur ve iade tutarı rezervasyon bakiyesine geri eklenir.
+                Rezervasyon için ön ödeme aldığınızda bu ekranı kullanın. Kayıt, rezervasyon kartındaki Depozito sekmesinde ve misafir folyosunda ödeme olarak görünür. İade, folyoda ters ödeme olarak görünür ve kalan bakiyeyi artırır.
               </p>
             </div>
           </div>
