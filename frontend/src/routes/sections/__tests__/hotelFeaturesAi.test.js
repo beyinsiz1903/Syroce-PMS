@@ -78,3 +78,17 @@ describe('multi-property navigation', () => {
     expect(route).toMatchObject({ component: 'QualityManagement', wrapLayout: true });
   });
 });
+
+it('keeps the Autopilot results in the application shell with the same module entitlement', () => {
+  const route = hotelFeaturesAiRoutes({
+    p: (component) => ({ component }),
+    pm: (component, moduleKey) => ({ component, moduleKey }),
+  }).find((item) => item.path === '/revenue-autopilot/monitor');
+
+  expect(route).toMatchObject({
+    component: 'RevenueAutopilotMonitor',
+    moduleKey: 'ai_revenue_autopilot',
+    wrapLayout: true,
+    layoutModule: 'revenue_autopilot_monitor',
+  });
+});
