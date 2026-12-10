@@ -183,7 +183,7 @@ function TurndownWorkspace() {
             {tasks.map(task => (
               <div key={task.id} className="rounded-lg border p-3">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-medium">Oda {task.room_number || task.room_id}</span>
+                  <span className="font-medium">{task.room_number ? `Oda ${task.room_number}` : 'Oda numarası bulunamadı'}</span>
                   <span className="rounded-full border px-2 py-1 text-xs">{TURNDOWN_STATUS[task.status] || 'Durum belirtilmedi'}</span>
                 </div>
                 <div className="mt-1 text-xs text-muted-foreground">

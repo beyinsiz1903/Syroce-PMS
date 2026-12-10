@@ -70,6 +70,7 @@ class _FakeDB:
     def __init__(self):
         self.bookings = _Coll("bookings")
         self.guests = _Coll("guests")
+        self.rooms = _Coll("rooms")
         self.housekeeping_tasks = _Coll(
             "housekeeping_tasks",
             unique_key=("tenant_id", "room_id", "task_type", "turndown_date"),
@@ -120,6 +121,23 @@ async def test_only_checked_in_rooms(_patch):
         td.ScheduleIn(service_date="2026-06-28"), current_user=_user())
     assert out["created"] == 1
     assert out["rooms_considered"] == 1
+
+
+async def test_room_number_is_resolved_for_new_and_existing_tasks(_patch):
+    _seed_res(_patch, res_id="stay", room_id="room-uuid", vip=True)
+    del _patch.bookings.docs[0]["room_number"]
+    _patch.rooms.docs.extend([
+        {"tenant_id": "another-hotel", "id": "room-uuid", "room_number": "999"},
+        {"tenant_id": TENANT, "id": "room-uuid", "room_number": "102"},
+    ])
+    request = td.ScheduleIn(service_date="2026-06-28", vip_only=True)
+    await td.schedule_turndown(request, current_user=_user())
+    task = _patch.housekeeping_tasks.docs[0]
+    assert task["room_number"] == "102"
+    task["room_number"] = None
+    listed = await td.list_turndown_tasks(request.service_date, current_user=_user())
+    assert [(row["id"], row["room_number"]) for row in listed["items"]] == [(task["id"], "102")]
+    assert (await td.schedule_turndown(request, current_user=_user()))["skipped_existing"] == 1
 
 
 async def test_vip_only_filter(_patch):
