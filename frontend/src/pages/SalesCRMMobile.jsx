@@ -51,21 +51,21 @@ const SalesCRMMobile = ({ user }) => {
     return colors[stage] || 'bg-gray-500';
   };
 
-  if (loading) return <div className="min-h-screen bg-gradient-to-br from-cyan-50 to-blue-50 flex items-center justify-center"><RefreshCw className="h-12 w-12 animate-spin text-cyan-600" /></div>;
+  if (loading) return <div className="min-h-screen bg-background flex items-center justify-center"><RefreshCw className="h-12 w-12 animate-spin text-cyan-600" /></div>;
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-cyan-50 to-blue-50 pb-20">
-      <div className="bg-gradient-to-r from-cyan-600 to-blue-600 text-white p-4 sticky top-0 z-10 shadow-lg">
-        <div className="flex items-center justify-between mb-4">
+    <div className="min-h-screen bg-background pb-20">
+      <div className="mobile-module-header p-4 sticky top-0 z-10">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
           <div className="flex items-center gap-3">
-            <button aria-label="Geri" title="Geri" onClick={() => navigate(-1)} className="p-2 hover:bg-white/20 rounded-lg"><ArrowLeft className="h-5 w-5" /></button>
-            <div><h1 className="text-xl font-bold">Satış & CRM</h1><p className="text-cyan-100 text-sm">Müşteri Yönetimi</p></div>
+            <button aria-label="Geri" title="Geri" onClick={() => navigate(-1)} className="p-2 hover:bg-accent rounded-lg"><ArrowLeft className="h-5 w-5" /></button>
+            <div><h1 className="text-xl font-bold">Satış & CRM</h1><p className="text-muted-foreground text-sm">Müşteri Yönetimi</p></div>
           </div>
-          <button aria-label="Yenile" title="Yenile" onClick={loadData} className="p-2 hover:bg-white/20 rounded-lg"><RefreshCw className="h-5 w-5" /></button>
+          <button aria-label="Yenile" title="Yenile" onClick={loadData} className="p-2 hover:bg-accent rounded-lg"><RefreshCw className="h-5 w-5" /></button>
         </div>
         <div className="flex gap-2 overflow-x-auto">
           {['customers', 'leads', 'ota', 'followups'].map(view => (
-            <button key={view} onClick={() => setActiveView(view)} className={`px-3 py-1 rounded-lg text-sm whitespace-nowrap ${activeView === view ? 'bg-white text-cyan-600' : 'bg-white/20'}`}>
+            <button key={view} onClick={() => setActiveView(view)} className={`px-3 py-1 rounded-lg text-sm whitespace-nowrap ${activeView === view ? 'bg-primary text-primary-foreground' : 'bg-muted'}`}>
               {view === 'customers' ? 'Müşteriler' : view === 'leads' ? 'Lead\'ler' : view === 'ota' ? 'OTA Fiyat' : 'Takipler'}
             </button>
           ))}

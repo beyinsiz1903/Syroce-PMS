@@ -212,7 +212,7 @@ const MobileOrderTracking = ({ user }) => {
 
   if (loading && !refreshing) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-amber-50 to-red-50 flex items-center justify-center">
+      <div className="min-h-screen bg-background flex items-center justify-center">
         <div className="text-center">
           <RefreshCw className="h-12 w-12 animate-spin text-amber-600 mx-auto mb-4" />
           <p className="text-gray-600">Siparişler yükleniyor...</p>
@@ -222,17 +222,17 @@ const MobileOrderTracking = ({ user }) => {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-amber-50 to-red-50 pb-20">
+    <div className="min-h-screen bg-background pb-20">
       {/* Header */}
-      <div className="bg-gradient-to-r from-amber-600 to-red-600 text-white p-4 sticky top-0 z-10 shadow-lg">
-        <div className="flex items-center justify-between mb-4">
+      <div className="mobile-module-header p-4 sticky top-0 z-10">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
           <div className="flex items-center gap-3">
-            <button aria-label="Geri" title="Geri" onClick={() => navigate('/mobile/fnb')} className="p-2 hover:bg-white/20 rounded-lg transition">
+            <button aria-label="Geri" title="Geri" onClick={() => navigate('/mobile/fnb')} className="p-2 hover:bg-accent rounded-lg transition">
               <ArrowLeft className="h-5 w-5" />
             </button>
             <div>
               <h1 className="text-xl font-bold">Sipariş Takibi</h1>
-              <p className="text-amber-100 text-sm">F&B Mobil</p>
+              <p className="text-muted-foreground text-sm">F&B Mobil</p>
             </div>
           </div>
           
@@ -241,7 +241,7 @@ const MobileOrderTracking = ({ user }) => {
               aria-label="Yenile"
               title="Yenile"
               onClick={handleRefresh}
-              className="p-2 hover:bg-white/20 rounded-lg transition"
+              className="p-2 hover:bg-accent rounded-lg transition"
               disabled={refreshing}
             >
               <RefreshCw className={`h-5 w-5 ${refreshing ? 'animate-spin' : ''}`} />
@@ -250,7 +250,7 @@ const MobileOrderTracking = ({ user }) => {
               aria-label="Filtrele"
               title="Filtrele"
               onClick={() => setFilterModalOpen(true)}
-              className="p-2 hover:bg-white/20 rounded-lg transition"
+              className="p-2 hover:bg-accent rounded-lg transition"
             >
               <Filter className="h-5 w-5" />
             </button>
@@ -259,7 +259,7 @@ const MobileOrderTracking = ({ user }) => {
 
         {/* Quick Stats */}
         <div className="grid grid-cols-4 gap-2">
-          <div className="bg-white/20 rounded-lg p-2 text-center">
+          <div className="bg-muted rounded-lg p-2 text-center">
             <div className="text-2xl font-bold">{stats.total}</div>
             <div className="text-xs">Toplam</div>
           </div>

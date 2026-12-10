@@ -92,15 +92,15 @@ const HousekeepingMobileApp = ({ user }) => {
 
   if (selectedRoom) {
     return (
-      <div className="max-w-md mx-auto bg-gray-50 min-h-screen">
+      <div className="max-w-md mx-auto bg-background min-h-screen">
         {/* Header */}
-        <div className="bg-blue-600 text-white p-4 sticky top-0 z-10">
-          <div className="flex items-center justify-between">
+        <div className="mobile-module-header p-4 sticky top-0 z-10">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h1 className="text-xl font-bold">Room {selectedRoom.room_number}</h1>
-              <p className="text-sm text-blue-100">{selectedRoom.room_type}</p>
+              <p className="text-sm text-muted-foreground">{selectedRoom.room_type}</p>
             </div>
-            <Badge className="bg-white text-blue-600">Cleaning</Badge>
+            <Badge className="bg-primary text-primary-foreground">Cleaning</Badge>
           </div>
         </div>
 
@@ -165,11 +165,11 @@ const HousekeepingMobileApp = ({ user }) => {
   }
 
   return (
-    <div className="max-w-md mx-auto bg-gray-50 min-h-screen">
+    <div className="max-w-md mx-auto bg-background min-h-screen">
       {/* Header */}
-      <div className="bg-blue-600 text-white p-4 sticky top-0 z-10">
+      <div className="mobile-module-header p-4 sticky top-0 z-10">
         <h1 className="text-xl font-bold">Housekeeping</h1>
-        <p className="text-sm text-blue-100">{user?.name || 'Staff Member'}</p>
+        <p className="text-sm text-muted-foreground">{user?.name || 'Staff Member'}</p>
       </div>
 
       {/* Filter Tabs */}
