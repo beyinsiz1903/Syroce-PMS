@@ -270,7 +270,7 @@ const MobileFnB = ({ user }) => {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+      <div className="min-h-screen bg-background flex items-center justify-center">
         <div className="text-center">
           <RefreshCw className="w-8 h-8 animate-spin text-amber-600 mx-auto mb-2" />
           <p className="text-gray-600">{t("common.loading")}</p>
@@ -280,11 +280,11 @@ const MobileFnB = ({ user }) => {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 pb-20">
+    <div className="min-h-screen bg-background pb-20">
       {/* Header */}
-      <div className="bg-gradient-to-r from-amber-600 to-amber-500 text-white sticky top-0 z-50 shadow-lg">
+      <div className="mobile-module-header sticky top-0 z-50">
         <div className="p-4">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center space-x-3">
               <Button
                 aria-label="Geri"
@@ -292,13 +292,13 @@ const MobileFnB = ({ user }) => {
                 variant="ghost"
                 size="sm"
                 onClick={() => navigate('/mobile')}
-                className="text-white hover:bg-white/20 p-2"
+                className="text-foreground hover:bg-accent p-2"
               >
                 <ArrowLeft className="w-5 h-5" />
               </Button>
               <div>
                 <h1 className="text-xl font-bold">F&B Yönetimi</h1>
-                <p className="text-xs text-amber-100">Yiyecek ve içecek operasyonları</p>
+                <p className="text-xs text-muted-foreground">Yiyecek ve içecek operasyonları</p>
               </div>
             </div>
             <div className="flex items-center space-x-2">
@@ -307,7 +307,7 @@ const MobileFnB = ({ user }) => {
                 variant="ghost"
                 size="sm"
                 onClick={() => navigate('/app/dashboard')}
-                className="text-white hover:bg-white/20 p-2"
+                className="text-foreground hover:bg-accent p-2"
                 title="Ana Sayfa"
               >
                 <Home className="w-5 h-5" />
@@ -319,7 +319,7 @@ const MobileFnB = ({ user }) => {
                 size="sm"
                 onClick={handleRefresh}
                 disabled={refreshing}
-                className="text-white hover:bg-white/20 p-2"
+                className="text-foreground hover:bg-accent p-2"
               >
                 <RefreshCw className={`w-5 h-5 ${refreshing ? 'animate-spin' : ''}`} />
               </Button>
@@ -332,7 +332,7 @@ const MobileFnB = ({ user }) => {
           <div className="px-4 pb-3">
             <Button
               variant="ghost"
-              className="w-full bg-white/10 hover:bg-white/20 text-white border border-white/30 justify-between"
+              className="w-full bg-muted hover:bg-accent text-foreground border border-border justify-between"
               onClick={() => setOutletSelectorOpen(true)}
             >
               <div className="flex items-center space-x-2">

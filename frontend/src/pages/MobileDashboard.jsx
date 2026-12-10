@@ -133,15 +133,15 @@ const MobileDashboard = ({ user, onLogout }) => {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100">
+    <div className="min-h-screen bg-background">
       {/* Header */}
-      <div className="bg-gradient-to-r from-blue-600 to-indigo-600 text-white p-4 sticky top-0 z-50 shadow-lg">
-        <div className="flex items-center justify-between max-w-7xl mx-auto">
+      <div className="mobile-module-header p-4 sticky top-0 z-50">
+        <div className="flex flex-wrap items-center justify-between gap-2 max-w-7xl mx-auto">
           <div className="flex items-center space-x-3">
             <Smartphone className="w-8 h-8" />
             <div>
               <h1 className="text-xl font-bold">{t('mobileDashboard.title')}</h1>
-              <p className="text-xs text-blue-100">{t('mobileDashboard.selectDepartment')}</p>
+              <p className="text-xs text-muted-foreground">{t('mobileDashboard.selectDepartment')}</p>
             </div>
           </div>
           <div className="flex items-center space-x-2">
@@ -149,7 +149,7 @@ const MobileDashboard = ({ user, onLogout }) => {
               variant="ghost"
               size="sm"
               onClick={() => navigate('/')}
-              className="text-white hover:bg-white/20"
+              className="text-foreground hover:bg-accent"
             >
               <Home className="w-4 h-4 mr-1" />
               {t('mobileDashboard.homePage')}
