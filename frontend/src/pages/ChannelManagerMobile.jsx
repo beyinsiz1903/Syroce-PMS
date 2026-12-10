@@ -42,21 +42,21 @@ const ChannelManagerMobile = ({ user }) => {
     }
   };
 
-  if (loading) return <div className="min-h-screen bg-gradient-to-br from-emerald-50 to-teal-50 flex items-center justify-center"><RefreshCw className="h-12 w-12 animate-spin text-emerald-600" /></div>;
+  if (loading) return <div className="min-h-screen bg-background flex items-center justify-center"><RefreshCw className="h-12 w-12 animate-spin text-emerald-600" /></div>;
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-emerald-50 to-teal-50 pb-20">
-      <div className="bg-gradient-to-r from-emerald-600 to-teal-600 text-white p-4 sticky top-0 z-10 shadow-lg">
-        <div className="flex items-center justify-between mb-4">
+    <div className="min-h-screen bg-background pb-20">
+      <div className="mobile-module-header p-4 sticky top-0 z-10">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
           <div className="flex items-center gap-3">
-            <button aria-label="Geri" title="Geri" onClick={() => navigate(-1)} className="p-2 hover:bg-white/20 rounded-lg"><ArrowLeft className="h-5 w-5" /></button>
-            <div><h1 className="text-xl font-bold">Kanal Yönetimi</h1><p className="text-emerald-100 text-sm">OTA Bağlantıları</p></div>
+            <button aria-label="Geri" title="Geri" onClick={() => navigate(-1)} className="p-2 hover:bg-accent rounded-lg"><ArrowLeft className="h-5 w-5" /></button>
+            <div><h1 className="text-xl font-bold">Kanal Yönetimi</h1><p className="text-muted-foreground text-sm">OTA Bağlantıları</p></div>
           </div>
-          <button aria-label="Yenile" title="Yenile" onClick={loadData} className="p-2 hover:bg-white/20 rounded-lg"><RefreshCw className="h-5 w-5" /></button>
+          <button aria-label="Yenile" title="Yenile" onClick={loadData} className="p-2 hover:bg-accent rounded-lg"><RefreshCw className="h-5 w-5" /></button>
         </div>
         <div className="flex gap-2">
           {['status', 'parity', 'performance'].map(view => (
-            <button key={view} onClick={() => setActiveView(view)} className={`flex-1 py-2 rounded-lg text-sm ${activeView === view ? 'bg-white text-emerald-600' : 'bg-white/20'}`}>
+            <button key={view} onClick={() => setActiveView(view)} className={`flex-1 py-2 rounded-lg text-sm ${activeView === view ? 'bg-primary text-primary-foreground' : 'bg-muted'}`}>
               {view === 'status' ? 'Durum' : view === 'parity' ? 'Parite' : 'Performans'}
             </button>
           ))}

@@ -97,11 +97,11 @@ const StaffMobileApp = ({ user }) => {
   };
 
   return (
-    <div className="max-w-md mx-auto bg-gray-50 min-h-screen">
+    <div className="max-w-md mx-auto bg-background min-h-screen">
       {/* Header */}
-      <div className="bg-blue-600 text-white p-4 sticky top-0 z-10">
+      <div className="mobile-module-header p-4 sticky top-0 z-10">
         <h1 className="text-xl font-bold">Staff Tasks</h1>
-        <p className="text-sm text-blue-100">{user?.name || 'Staff Member'}</p>
+        <p className="text-sm text-muted-foreground">{user?.name || 'Staff Member'}</p>
       </div>
 
       {/* Filter Tabs */}

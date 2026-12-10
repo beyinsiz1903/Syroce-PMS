@@ -2,6 +2,20 @@
 @tailwind components;
 @tailwind utilities;
 
+@layer components {
+    .mobile-module-header {
+        @apply min-w-0 border-b border-border bg-background text-foreground;
+    }
+
+    .mobile-module-header h1 {
+        @apply break-words text-xl font-bold leading-tight;
+    }
+
+    .mobile-module-header button {
+        @apply min-h-10;
+    }
+}
+
 body {
     margin: 0;
     font-family:

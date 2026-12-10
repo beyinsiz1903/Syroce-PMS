@@ -312,7 +312,7 @@ const MobileFinance = ({ user }) => {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+      <div className="min-h-screen bg-background flex items-center justify-center">
         <div className="text-center">
           <RefreshCw className="w-8 h-8 animate-spin text-indigo-600 mx-auto mb-2" />
           <p className="text-gray-600">{t("common.loading")}</p>
@@ -352,10 +352,10 @@ const MobileFinance = ({ user }) => {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 pb-20">
+    <div className="min-h-screen bg-background pb-20">
       {/* Header */}
-      <div className="bg-gradient-to-r from-indigo-600 to-indigo-500 text-white p-4 sticky top-0 z-50 shadow-lg">
-        <div className="flex items-center justify-between">
+      <div className="mobile-module-header p-4 sticky top-0 z-50">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center space-x-3">
             <Button
               aria-label="Geri"
@@ -363,19 +363,19 @@ const MobileFinance = ({ user }) => {
               variant="ghost"
               size="sm"
               onClick={() => navigate('/mobile')}
-              className="text-white hover:bg-white/20 p-2"
+              className="text-foreground hover:bg-accent p-2"
             >
               <ArrowLeft className="w-5 h-5" />
             </Button>
             <div>
               <h1 className="text-xl font-bold">Finans Dashboard</h1>
-              <p className="text-xs text-indigo-100">Finance & AR/AP</p>
+              <p className="text-xs text-muted-foreground">Finance & AR/AP</p>
             </div>
           </div>
           <div className="flex items-center space-x-2">
             {notifications.length > 0 && (
               <div className="relative">
-                <Badge className="bg-red-500 text-white">{notifications.length}</Badge>
+                <Badge className="bg-red-500 text-foreground">{notifications.length}</Badge>
               </div>
             )}
             <Button
@@ -383,7 +383,7 @@ const MobileFinance = ({ user }) => {
               variant="ghost"
               size="sm"
               onClick={() => navigate('/')}
-              className="text-white hover:bg-white/20 p-2"
+              className="text-foreground hover:bg-accent p-2"
               title="Ana Sayfa"
             >
               <Home className="w-5 h-5" />
@@ -393,7 +393,7 @@ const MobileFinance = ({ user }) => {
               variant="ghost"
               size="sm"
               onClick={downloadPLReport}
-              className="text-white hover:bg-white/20 p-2"
+              className="text-foreground hover:bg-accent p-2"
               title="Aylık Özet PDF"
             >
               <FileDown className="w-5 h-5" />
@@ -405,7 +405,7 @@ const MobileFinance = ({ user }) => {
               size="sm"
               onClick={handleRefresh}
               disabled={refreshing}
-              className="text-white hover:bg-white/20 p-2"
+              className="text-foreground hover:bg-accent p-2"
             >
               <RefreshCw className={`w-5 h-5 ${refreshing ? 'animate-spin' : ''}`} />
             </Button>

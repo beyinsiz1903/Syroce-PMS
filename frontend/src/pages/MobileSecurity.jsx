@@ -117,7 +117,7 @@ const MobileSecurity = ({ user }) => {
 
   if (loading && !systemStatus) {
     return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+      <div className="min-h-screen bg-background flex items-center justify-center">
         <div className="text-center">
           <RefreshCw className="w-8 h-8 animate-spin text-gray-600 mx-auto mb-2" />
           <p className="text-gray-600">{t("common.loading")}</p>
@@ -127,10 +127,10 @@ const MobileSecurity = ({ user }) => {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 pb-20">
+    <div className="min-h-screen bg-background pb-20">
       {/* Header */}
-      <div className="bg-gradient-to-r from-gray-900 to-gray-700 text-white p-4 sticky top-0 z-50 shadow-lg">
-        <div className="flex items-center justify-between">
+      <div className="mobile-module-header p-4 sticky top-0 z-50">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center space-x-3">
             <Button
               aria-label="Geri"
@@ -138,7 +138,7 @@ const MobileSecurity = ({ user }) => {
               variant="ghost"
               size="sm"
               onClick={() => navigate('/mobile')}
-              className="text-white hover:bg-white/20 p-2"
+              className="text-foreground hover:bg-accent p-2"
             >
               <ArrowLeft className="w-5 h-5" />
             </Button>
@@ -149,14 +149,14 @@ const MobileSecurity = ({ user }) => {
           </div>
           <div className="flex items-center space-x-2">
             {notifications.length > 0 && (
-              <Badge className="bg-red-500 text-white">{notifications.length}</Badge>
+              <Badge className="bg-red-500 text-foreground">{notifications.length}</Badge>
             )}
             <Button
               aria-label="Ana Sayfa"
               variant="ghost"
               size="sm"
               onClick={() => navigate('/')}
-              className="text-white hover:bg-white/20 p-2"
+              className="text-foreground hover:bg-accent p-2"
               title="Ana Sayfa"
             >
               <Home className="w-5 h-5" />
@@ -168,7 +168,7 @@ const MobileSecurity = ({ user }) => {
               size="sm"
               onClick={handleRefresh}
               disabled={refreshing}
-              className="text-white hover:bg-white/20 p-2"
+              className="text-foreground hover:bg-accent p-2"
             >
               <RefreshCw className={`w-5 h-5 ${refreshing ? 'animate-spin' : ''}`} />
             </Button>

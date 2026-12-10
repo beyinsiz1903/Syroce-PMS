@@ -195,7 +195,7 @@ const MobileApprovals = ({ user }) => {
 
   if (loading && !refreshing) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-indigo-50 to-pink-50 flex items-center justify-center">
+      <div className="min-h-screen bg-background flex items-center justify-center">
         <div className="text-center">
           <RefreshCw className="h-12 w-12 animate-spin text-indigo-600 mx-auto mb-4" />
           <p className="text-gray-600">{t('mobileApprovals.loading')}</p>
@@ -205,17 +205,17 @@ const MobileApprovals = ({ user }) => {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-indigo-50 to-pink-50 pb-20">
+    <div className="min-h-screen bg-background pb-20">
       {/* Header */}
-      <div className="bg-gradient-to-r from-indigo-600 to-pink-600 text-white p-4 sticky top-0 z-10 shadow-lg">
-        <div className="flex items-center justify-between mb-4">
+      <div className="mobile-module-header p-4 sticky top-0 z-10">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
           <div className="flex items-center gap-3">
-            <button aria-label="Geri" title="Geri" onClick={() => navigate(-1)} className="p-2 hover:bg-white/20 rounded-lg transition">
+            <button aria-label="Geri" title="Geri" onClick={() => navigate(-1)} className="p-2 hover:bg-accent rounded-lg transition">
               <ArrowLeft className="h-5 w-5" />
             </button>
             <div>
               <h1 className="text-xl font-bold">{t('mobileApprovals.title')}</h1>
-              <p className="text-indigo-100 text-sm">{t('mobileApprovals.subtitle')}</p>
+              <p className="text-muted-foreground text-sm">{t('mobileApprovals.subtitle')}</p>
             </div>
           </div>
           
@@ -223,7 +223,7 @@ const MobileApprovals = ({ user }) => {
             aria-label="Yenile"
             title="Yenile"
             onClick={handleRefresh}
-            className="p-2 hover:bg-white/20 rounded-lg transition"
+            className="p-2 hover:bg-accent rounded-lg transition"
             disabled={refreshing}
           >
             <RefreshCw className={`h-5 w-5 ${refreshing ? 'animate-spin' : ''}`} />
@@ -236,8 +236,8 @@ const MobileApprovals = ({ user }) => {
             onClick={() => setActiveTab('pending')}
             className={`flex-1 py-2 rounded-lg font-semibold transition ${
               activeTab === 'pending' 
-                ? 'bg-white text-indigo-600' 
-                : 'bg-white/20 text-white'
+                ? 'bg-primary text-primary-foreground'
+                : 'bg-muted text-foreground'
             }`}
           >
             {t('mobileApprovals.tabs.pending')} ({stats.pending})
@@ -246,8 +246,8 @@ const MobileApprovals = ({ user }) => {
             onClick={() => setActiveTab('my-requests')}
             className={`flex-1 py-2 rounded-lg font-semibold transition ${
               activeTab === 'my-requests' 
-                ? 'bg-white text-indigo-600' 
-                : 'bg-white/20 text-white'
+                ? 'bg-primary text-primary-foreground'
+                : 'bg-muted text-foreground'
             }`}
           >
             {t('mobileApprovals.tabs.myRequests')} ({stats.my_requests})
