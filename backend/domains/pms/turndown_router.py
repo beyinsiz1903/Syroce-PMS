@@ -34,6 +34,7 @@ logger = logging.getLogger("domains.pms.turndown")
 router = APIRouter(prefix="/api/turndown", tags=["PMS / Turndown"])
 
 _HK_ROLES = {"super_admin", "admin", "manager", "housekeeping", "supervisor"}
+_RESERVATION_SCHEDULER_ROLES = _HK_ROLES | {"front_desk"}
 
 # VIP odalara akşam servisi yüksek öncelik, normal odalara normal.
 _DEFAULT_CHECKLIST = [
@@ -83,8 +84,9 @@ async def _ensure_turndown_index() -> None:
 
 
 class ScheduleIn(BaseModel):
-    service_date: str | None = Field(None, description="YYYY-MM-DD; verilmezse bugün (sunucu).")
+    service_date: str | None = Field(None, description="YYYY-MM-DD; verilmezse açık PMS iş günü.")
     vip_only: bool = False
+    booking_id: str | None = Field(None, min_length=1, max_length=128)
 
 
 async def _resolve_date(service_date: str | None, tenant_id: str) -> str:
@@ -96,17 +98,19 @@ async def _resolve_date(service_date: str | None, tenant_id: str) -> str:
     try:
         return date.fromisoformat(service_date).isoformat()
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail="Geçersiz service_date (YYYY-MM-DD)") from exc
+        raise HTTPException(status_code=400, detail="Geçersiz hizmet tarihi (YYYY-MM-DD)") from exc
 
 
 @router.post("/schedule")
 async def schedule_turndown(payload: ScheduleIn, current_user: User = Depends(get_current_user)):
-    _require_role(current_user, _HK_ROLES)
+    _require_role(current_user, _RESERVATION_SCHEDULER_ROLES if payload.booking_id else _HK_ROLES)
     tenant_id = _tenant_of(current_user)
     svc_date = await _resolve_date(payload.service_date, tenant_id)
     await _ensure_turndown_index()
 
     res_query: dict = {"tenant_id": tenant_id, "status": "checked_in"}
+    if payload.booking_id:
+        res_query["id"] = payload.booking_id
     if payload.vip_only:
         res_query["vip_status"] = {"$nin": [None, ""]}
 
@@ -115,7 +119,7 @@ async def schedule_turndown(payload: ScheduleIn, current_user: User = Depends(ge
     # sıfır görev üretebiliyordu.
     reservations = await db.bookings.find(
         res_query,
-        {"_id": 0, "room_id": 1, "room_number": 1, "vip_status": 1, "id": 1},
+        {"_id": 0, "room_id": 1, "room_number": 1, "vip_status": 1, "id": 1, "check_in": 1, "check_out": 1},
     ).to_list(2000)
 
     created = 0
@@ -123,7 +127,14 @@ async def schedule_turndown(payload: ScheduleIn, current_user: User = Depends(ge
     seen_rooms: set[str] = set()
     for r in reservations:
         room_id = r.get("room_id")
-        if not room_id or room_id in seen_rooms:
+        arrival = str(r.get("check_in") or "")[:10]
+        departure = str(r.get("check_out") or "")[:10]
+        if (
+            not room_id or room_id in seen_rooms
+            or (arrival and svc_date < arrival)
+            or (departure and svc_date >= departure)
+            or (payload.vip_only and not r.get("vip_status"))
+        ):
             continue
         seen_rooms.add(room_id)
         is_vip = bool(r.get("vip_status"))
@@ -149,6 +160,9 @@ async def schedule_turndown(payload: ScheduleIn, current_user: User = Depends(ge
             created += 1
         except DuplicateKeyError:
             skipped += 1
+
+    if payload.booking_id and not seen_rooms:
+        raise HTTPException(status_code=409, detail="Seçili tarihte akşam hazırlığı için uygun, giriş yapılmış oda bulunamadı.")
 
     return {
         "service_date": svc_date,

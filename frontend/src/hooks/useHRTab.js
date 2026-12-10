@@ -1,7 +1,7 @@
 import { useCallback } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 
-const TABS = new Set(['attendance', 'payroll', 'leave', 'performance', 'overtime', 'recruitment']);
+const TABS = new Set(['attendance', 'payroll', 'advances', 'leave', 'performance', 'overtime', 'recruitment']);
 
 export function useHRTab() {
   const location = useLocation();

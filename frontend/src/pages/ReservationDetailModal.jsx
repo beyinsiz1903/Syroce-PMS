@@ -108,7 +108,7 @@ export default function ReservationDetailModal({ bookingId, onClose, allBookings
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('general');
-  const [checkinAlertOpen, setCheckinAlertOpen] = useState(false);
+  const [checkinPrompt, setCheckinPrompt] = useState(null);
   const [checkinPending, setCheckinPending] = useState(false);
   const checkinInFlight = useRef(false);
   const [editLeaseBlocked, setEditLeaseBlocked] = useState(false);
@@ -124,6 +124,7 @@ export default function ReservationDetailModal({ bookingId, onClose, allBookings
   const [propertyTransferOptions, setPropertyTransferOptions] = useState([]);
   const [propertyTransferForm, setPropertyTransferForm] = useState({ targetPropertyId: '', roomType: '', reason: '', financialHandling: 'reject' });
   const [checkoutSubmitting, setCheckoutSubmitting] = useState(false);
+  const [turndownSubmitting, setTurndownSubmitting] = useState(false);
   const [earlyLateDirection, setEarlyLateDirection] = useState(null);
   useEffect(() => { setEarlyLateDirection(null); }, [bookingId]);
   const loadGenerationRef = useRef(0);
@@ -135,7 +136,7 @@ export default function ReservationDetailModal({ bookingId, onClose, allBookings
     const changed = ({ detail }) => {
       if (detail?.bookingId === bookingId) {
         setEditLeaseBlocked(detail.status !== 'acquired');
-        if (detail.status !== 'acquired') setCheckinAlertOpen(false);
+        if (detail.status !== 'acquired') setCheckinPrompt(null);
       }
     };
     window.addEventListener(RESERVATION_EDIT_LOCK_CHANGED_EVENT, changed);
@@ -388,7 +389,12 @@ export default function ReservationDetailModal({ bookingId, onClose, allBookings
   const prepaymentTotal = Number(summary?.prepayment_total) || 0;
   const channelPricingIssue = summary?.channel_pricing_issue;
   const hasRoomAssignment = Boolean(booking?.room_id && room?.id);
+  const roomNeedsHousekeeping = hasRoomAssignment && ['dirty', 'cleaning'].includes(room.status);
   const canEditStayDates = !readOnly && ['pending', 'confirmed', 'guaranteed', 'checked_in'].includes(bookingStatus);
+  const activeCheckinPrompt = checkinPrompt?.bookingId === bookingId && checkinPrompt.roomId === room?.id ? checkinPrompt : null;
+  const dirtyRoomCheckinWarning = activeCheckinPrompt?.forceClean
+    ? t(activeCheckinPrompt.roomStatus === 'dirty' ? 'pms.roomActions.confirmDirtyCheckin' : 'pms.roomActions.confirmCleanCheckin', 'Oda henüz hazır değil. Temiz olarak işaretleyip misafirin girişini yapalım mı?')
+    : undefined;
   const checkedInStay = bookingStatus === 'checked_in';
 
   const openStayEditor = () => {
@@ -866,6 +872,33 @@ export default function ReservationDetailModal({ bookingId, onClose, allBookings
                     <LogOut className="w-3 h-3 mr-2" /> {t('cm.pages_ReservationDetailModal.gec_cikis')}
                   </Button>
                 )}
+                {canLateCheckout && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="w-full h-8 text-xs justify-start bg-white border-slate-300 hover:bg-slate-50"
+                    disabled={turndownSubmitting}
+                    onClick={async () => {
+                      setTurndownSubmitting(true);
+                      try {
+                        const confirmed = await confirmDialog({
+                          title: 'Akşam oda hazırlığı',
+                          message: 'Bu oda için açık PMS iş gününde Kat Hizmetlerine akşam hazırlığı görevi oluşturulsun mu?',
+                          confirmText: 'Görev oluştur',
+                        });
+                        if (!confirmed) return;
+                        const { data: result } = await axios.post('/turndown/schedule', { booking_id: bookingId });
+                        toast.success(result.created ? 'Akşam hazırlığı görevi oluşturuldu.' : 'Bu oda için akşam hazırlığı zaten planlandı.');
+                      } catch (error) {
+                        toast.error(error.response?.data?.detail || 'Akşam hazırlığı planlanamadı.');
+                      } finally {
+                        setTurndownSubmitting(false);
+                      }
+                    }}
+                  >
+                    <Clock className="w-3 h-3 mr-2" /> Akşam hazırlığı planla
+                  </Button>
+                )}
                 {canChangeRoom && (
                   <Button size="sm" variant="outline" onClick={() => setActiveTab('room_change')} className="w-full h-8 text-xs justify-start bg-white border-slate-300 hover:bg-slate-50" data-testid="btn-room-change">
                     <DoorOpen className="w-3 h-3 mr-2" /> Oda Değiştir
@@ -951,6 +984,24 @@ export default function ReservationDetailModal({ bookingId, onClose, allBookings
             </div>
 
             {/* Sticky footer — birincil eylem (Giriş/Çıkış) hep görünür */}
+            {canCheckIn && roomNeedsHousekeeping && (
+              <div className="space-y-2 border-t border-amber-200 bg-amber-50 px-4 py-3" data-testid="checkin-room-readiness">
+                <p role="status" className="text-sm font-semibold text-amber-950">
+                  {t(room.status === 'dirty' ? 'pms.roomActions.statusDirty' : 'pms.roomActions.statusCleaning', room.status === 'dirty' ? 'Oda kirli' : 'Oda temizleniyor')}
+                </p>
+                <p className="text-xs text-amber-950">
+                  {t('pms.roomActions.checkinWaitForHousekeeping', 'Kat Hizmetleri odayı hazırladığında durumu yenileyin veya başka bir oda seçin.')}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <Button size="sm" variant="outline" onClick={loadData}>
+                    {t('pms.roomActions.refreshRoomStatus', 'Oda durumunu yenile')}
+                  </Button>
+                  <Button size="sm" variant="outline" onClick={() => setActiveTab('room_change')}>
+                    {t('pms.roomActions.chooseAnotherRoom', 'Başka oda seç')}
+                  </Button>
+                </div>
+              </div>
+            )}
             {canCheckIn && (
               <div className="border-t bg-white px-4 py-3 shadow-[0_-4px_12px_rgba(0,0,0,0.04)]">
                 <Button
@@ -961,7 +1012,7 @@ export default function ReservationDetailModal({ bookingId, onClose, allBookings
                       toast.warning('Check-in öncesinde oda atayın');
                       return;
                     }
-                    setCheckinAlertOpen(true);
+                    setCheckinPrompt({ bookingId, roomId: room.id, roomStatus: room.status, forceClean: roomNeedsHousekeeping });
                   }}
                   className={`w-full h-10 text-white font-medium shadow-sm ${
                     hasRoomAssignment
@@ -1004,7 +1055,7 @@ export default function ReservationDetailModal({ bookingId, onClose, allBookings
                     const checkoutConfirmed = await confirmDialog({
                       title: isEarlyCheckout ? 'Erken çıkışı onaylayın' : 'Çıkışı onaylayın',
                       message: isEarlyCheckout
-                        ? `Misafirin planlanan çıkış tarihi ${fmtDateTime(data?.booking?.check_out).split(' ')[0]}. Erken çıkış yapmak istediğinize emin misiniz?`
+                        ? `Misafirin planlanan çıkış tarihi ${fmtDateTime(data?.booking?.check_out).split(' ')[0]}. Erken çıkış yapmak istediğinize emin misiniz? Eksik konaklama tahakkuku PMS iş gününde folyoya işlenir.`
                         : 'Misafirin çıkışını yapmak istediğinize emin misiniz?',
                       confirmText: isEarlyCheckout ? 'Evet, erken çıkış yap' : 'Evet, çıkış yap',
                       variant: 'danger',
@@ -1022,10 +1073,13 @@ export default function ReservationDetailModal({ bookingId, onClose, allBookings
                       // ağ hatası → kuyruğa alınır; backend yine 402 ile guard eder.
                       const result = await performCheckout(checkoutBookingId, {
                         balance: rawBalance,
-                        onlineRequest: () => axios.post(`/pms/reservations/${checkoutBookingId}/checkout?auto_close_folios=true`),
+                        allowOfflineQueue: !isEarlyCheckout,
+                        onlineRequest: () => axios.post(`/pms/reservations/${checkoutBookingId}/checkout?auto_close_folios=true${isEarlyCheckout ? '&early_checkout=true' : ''}`),
                       });
                       if (result.blocked) {
-                        toast.error('Açık bakiye var. Çıkış için lütfen önce ödeme alınız.');
+                        toast.error(result.reason === 'ONLINE_REQUIRED'
+                          ? 'Erken çıkışı kaydetmek için bağlantı kurup rezervasyonu yenileyin.'
+                          : 'Açık bakiye var. Çıkış için lütfen önce ödeme alınız.');
                         return;
                       }
                       if (result.offlineQueued) {
@@ -1335,20 +1389,24 @@ export default function ReservationDetailModal({ bookingId, onClose, allBookings
 
       <GuestAlertModal
         guestId={guest?.id || booking?.guest_id}
-        open={checkinAlertOpen}
-        onClose={() => setCheckinAlertOpen(false)}
-        confirmLabel="Girişi Onayla"
+        open={Boolean(activeCheckinPrompt)}
+        confirmationNotice={dirtyRoomCheckinWarning}
+        onClose={() => setCheckinPrompt(null)}
+        confirmLabel={dirtyRoomCheckinWarning ? t('pms.roomActions.cleanAndCheckIn', 'Temiz yap ve giriş yap') : "Girişi Onayla"}
         onConfirm={async () => {
-          if (readOnly || checkinInFlight.current) return;
+          if (readOnly || !activeCheckinPrompt || checkinInFlight.current) return;
           checkinInFlight.current = true;
           setCheckinPending(true);
-          setCheckinAlertOpen(false);
+          setCheckinPrompt(null);
           try {
-            await confirmReservationCheckIn(bookingId);
+            await confirmReservationCheckIn(bookingId, { forceClean: activeCheckinPrompt.forceClean });
             
             await finishOperation('checked_in');
           } catch (e) {
-            toast.error('İşlem Hatası: ' + (e.response?.data?.detail || e.message));
+            const detail = e.response?.data?.detail;
+            toast.error(detail === 'Room is not ready for check-in'
+              ? t('pms.roomActions.checkinRoomNotReady', 'Oda girişe hazır değil. Kat Hizmetleri ile oda durumunu kontrol edin veya başka oda seçin.')
+              : (typeof detail === 'string' ? detail : detail?.message || e.message));
             await loadData();
           } finally {
             checkinInFlight.current = false;

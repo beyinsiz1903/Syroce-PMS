@@ -205,8 +205,8 @@ const FlashReportContent = ({
         <p className="mt-1">Tüm göstergeler seçili iş gününe aittir. İşlenen tutarlar kayıttaki vergiler dahildir; tahsilat o gün alınan ödemelerdir ve başka konaklamaların avans / borç tahsilatını içerebilir. ADR ve RevPAR yalnız işlenen, vergi hariç oda gelirinden hesaplanır.</p>
       </div>
       {d.revenue?.posting_pending && <div role="status" className="rounded-lg border border-amber-400 bg-amber-50 p-3 text-sm text-amber-950" data-testid="flash-posting-pending">
-        Oda ücretlerinin tamamı henüz işlenmemiş. Aşağıdaki işlenen ADR / RevPAR, rezervasyon bedeli değildir.
-        <a className="underline" href="/app/raporlar?section=forecast_reports">Doluluk / Forecast’i aç</a>
+        <p>Seçili iş gününde bazı oda ücretleri henüz folyoya işlenmedi. ADR ve RevPAR, oda tahakkuku işlendiğinde hesaplanır. Tahsilat, ödeme hareketlerinden hesaplanır.</p>
+        <a className="mt-1 inline-block underline" href="/app/raporlar?section=forecast_reports">Rezervasyon bedellerini Doluluk Raporu’nda aç</a>
       </div>}
 
       {/* Ana KPI'lar */}

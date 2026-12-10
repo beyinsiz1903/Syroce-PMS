@@ -1,6 +1,7 @@
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
+from zoneinfo import ZoneInfo
 
 import pytest
 from fastapi import HTTPException
@@ -143,3 +144,21 @@ async def test_conflict_guard_matches_real_bson_and_iso_offset_timestamps(db, mo
     assert await spa._check_conflict("hotel", therapist_id="t", room_id="r", start=end,
                                      end=datetime(2026, 11, 8, 9, tzinfo=UTC)) is None
     assert await spa._check_conflict("other", therapist_id="t", room_id="r", start=start, end=end) is None
+
+
+async def test_appointment_list_date_matches_hotel_day_for_bson_and_offset_times(db, monkeypatch):  # noqa: F811
+    await db.spa_appointments.insert_many([
+        {"id": "before", "tenant_id": "hotel", "therapist_id": "t", "starts_at": "2026-11-07T23:59:59+03:00"},
+        {"id": "opening", "tenant_id": "hotel", "therapist_id": "t", "starts_at": datetime(2026, 11, 7, 21, tzinfo=UTC)},
+        {"id": "evening", "tenant_id": "hotel", "therapist_id": "t", "starts_at": "2026-11-08T23:00:00+03:00"},
+        {"id": "next-day", "tenant_id": "hotel", "therapist_id": "t", "starts_at": datetime(2026, 11, 8, 21, tzinfo=UTC)},
+        {"id": "other-therapist", "tenant_id": "hotel", "therapist_id": "another", "starts_at": "2026-11-08T10:00:00+03:00"},
+        {"id": "other-hotel", "tenant_id": "elsewhere", "therapist_id": "t", "starts_at": "2026-11-08T10:00:00+03:00"},
+    ])
+    monkeypatch.setattr(spa, "get_system_db", lambda: db)
+    monkeypatch.setattr(spa, "hotel_zone", AsyncMock(return_value=ZoneInfo("Europe/Istanbul")))
+
+    result = await spa.list_appointments(date="2026-11-08", date_from=None, date_to=None, status=None,
+                                         therapist_id="t", current_user=SimpleNamespace(tenant_id="hotel"))
+
+    assert {row["id"] for row in result["appointments"]} == {"opening", "evening"}

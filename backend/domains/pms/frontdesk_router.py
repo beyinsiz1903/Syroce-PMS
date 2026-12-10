@@ -195,14 +195,15 @@ async def check_out_guest(
     booking_id: str,
     force: bool = False,
     auto_close_folios: bool = True,
+    early_checkout: bool = False,
     current_user: User = Depends(get_current_user),
     _perm=Depends(require_module_role("frontdesk")),  # v97 DW
 ):
     """Check-out guest with balance validation and folio closure"""
     ctx = OperationContext.from_user(current_user)
-    result = await frontdesk_service.checkout(ctx, booking_id, force, auto_close_folios)
+    result = await frontdesk_service.checkout(ctx, booking_id, force, auto_close_folios, early_checkout=early_checkout)
     if not result.ok:
-        code_map = {"NOT_FOUND": 404, "ALREADY_CHECKED_OUT": 400, "OUTSTANDING_BALANCE": 402, "BUSINESS_DATE_MISMATCH": 409}
+        code_map = {"NOT_FOUND": 404, "ALREADY_CHECKED_OUT": 400, "OUTSTANDING_BALANCE": 402, "BUSINESS_DATE_MISMATCH": 409, "CREDIT_BALANCE": 409}
         raise HTTPException(status_code=code_map.get(result.code, 400), detail=result.error)
     # Loyalty: konaklama puanı (idempotent — aynı booking için tekrar verilmez).
     # Üye değilse veya tutar yoksa sessizce atlar; checkout akışını bloklamaz.

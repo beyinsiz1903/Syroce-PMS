@@ -181,8 +181,13 @@ async def get_flash_report(
     outstanding = {code: None if amount is None or collected.get(code) is None else amount - collected.get(code, 0) for code, amount in total.items()}
     for code in collected.keys() - total.keys():
         outstanding[code] = None if collected[code] is None else -collected[code]
+    # A completed category projection can distinguish no transactions from an
+    # explicitly unresolved amount. Give the currency selector a measured zero
+    # for the former while preserving null amounts from incomplete sources.
+    empty_department = dict.fromkeys(total, 0) if "category_revenue_by_currency" in revenue else {}
     fields = {"total": total, "room": revenue["room_revenue_by_currency"], "fb": revenue["fb_revenue_by_currency"],
-        "spa": categories.get("spa", {}), "minibar": categories.get("minibar", {}), "laundry": categories.get("laundry", {}),
+        "spa": categories.get("spa", empty_department), "minibar": categories.get("minibar", empty_department),
+        "laundry": categories.get("laundry", empty_department),
         "collected": collected, "advance_received": advances, "outstanding": _rounded_currency(outstanding)}
     ancillary = ("room", "fb", "spa", "minibar", "laundry")
     fields["other"] = _rounded_currency({code: None if amount is None or any(fields[field].get(code) is None for field in ancillary if code in fields[field]) else amount - sum(fields[field].get(code, 0) for field in ancillary) for code, amount in total.items()})
@@ -197,6 +202,7 @@ async def get_flash_report(
     legacy_revenue.update({field + "_by_currency": values for field, values in fields.items()})
     legacy_revenue.update({"room_revenue_breakdown": breakdown, "basis": revenue["basis"], "mixed_currency": _single_currency(total) is None,
         "amount_basis": revenue.get("amount_basis"), "posting_pending": revenue.get("posting_pending", False),
+        "posting_gap_days": revenue.get("posting_gap_days", []),
         "reservation_room_revenue_by_currency": revenue.get("reservation_room_revenue_by_currency", {}),
         "operational_adr_by_currency": revenue.get("operational_adr_by_currency", {}),
         "operational_revpar_by_currency": revenue.get("operational_revpar_by_currency", {})})
@@ -451,7 +457,6 @@ async def get_daily_flash_report(
             "sold_rooms": sold_rooms,
             "basis": "posted_folio_charges_plus_untransferred_pos",
             "amount_basis": "gross_including_recorded_taxes",
-            "posting_pending": bool(operational["posting_gap_days"]),
             "reservation_room_revenue_by_currency": operational["accrued_room_revenue_by_currency"],
             "operational_adr_by_currency": operational["adr_by_currency"],
             "operational_revpar_by_currency": operational["revpar_by_currency"],
