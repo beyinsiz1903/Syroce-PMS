@@ -19,7 +19,7 @@ describe('Demo reconstruction disclosure', () => {
     fetchJson.mockRejectedValue(new Error('unavailable'));
     render(<DemoSourceNotice tenant={DEMO} />);
     await act(async () => {});
-    expect(screen.getByRole('note')).toHaveTextContent('gerçek mali doğrulama değildir');
+    expect(screen.getByRole('note')).toHaveTextContent('Demo Hotel’deki örnek ve geçmiş kaynak kayıtları');
     expect(screen.getByRole('note').className).not.toContain('print:hidden');
   });
   it('shows reconstruction and historical integrity limits without claiming the old chain passed', async () => {
