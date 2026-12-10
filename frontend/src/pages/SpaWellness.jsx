@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { runIdle } from '@/lib/idle';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { confirmDialog } from '@/lib/dialogs';
@@ -65,6 +66,7 @@ const SpaWellness = ({ user, tenant, onLogout }) => {
   const money = (amount, currency = tenantCurrency) => formatCurrency(amount, currency);
   const { getLimit, hasFeature, hasModule, loading: entLoading, isSuperAdmin } = useEntitlements();
   const canSettle = isSuperAdmin || ['super_admin', 'admin', 'supervisor', 'front_desk', 'finance'].includes(user?.role);
+  const canReschedule = isSuperAdmin || ['super_admin', 'admin', 'supervisor', 'front_desk', 'staff'].includes(user?.role);
 
   const [services, setServices] = useState([]);
   const [therapists, setTherapists] = useState([]);
@@ -79,6 +81,9 @@ const SpaWellness = ({ user, tenant, onLogout }) => {
   const loadVersion = useRef(0);
   const [loadError, setLoadError] = useState(null);
   const [showBook, setShowBook] = useState(false);
+  const [scheduleEdit, setScheduleEdit] = useState(null);
+  const [scheduleSaving, setScheduleSaving] = useState(false);
+  const [scheduleError, setScheduleError] = useState('');
   const [settlementAppointment, setSettlementAppointment] = useState(null);
   const statusLock = useRef(false);
   const [statusBusy, setStatusBusy] = useState(false);
@@ -169,6 +174,9 @@ const SpaWellness = ({ user, tenant, onLogout }) => {
     ...(target ? { guest_name: target.guest_name } : {}),
   })), []);
   const residentTargetMissing = bookForm.charge_to_room && (!bookForm.reservation_id || !bookForm.folio_id);
+  const scheduleChanged = scheduleEdit && (
+    scheduleEdit.startsAt !== scheduleEdit.originalStart || scheduleEdit.therapistId !== (scheduleEdit.appointment.therapist_id || '')
+  );
 
   const book = async (e) => {
     e.preventDefault();
@@ -184,6 +192,39 @@ const SpaWellness = ({ user, tenant, onLogout }) => {
       await load();
     } catch (err) {
       toast.error(err.response?.data?.detail || err.message || 'Oluşturulamadı');
+    }
+  };
+
+  const openScheduleEdit = (appointment) => {
+    const wallTime = spaDateTimeInput(appointment.starts_at, timeZone);
+    setScheduleError('');
+    setScheduleEdit({ appointment, originalStart: wallTime, startsAt: wallTime, therapistId: appointment.therapist_id || '' });
+  };
+
+  const saveSchedule = async (event) => {
+    event.preventDefault();
+    if (!scheduleChanged || scheduleSaving) return;
+    setScheduleSaving(true);
+    setScheduleError('');
+    try {
+      const { appointment, startsAt, originalStart, therapistId } = scheduleEdit;
+      const patch = {};
+      if (startsAt !== originalStart) patch.starts_at = spaWallTimeToUtc(startsAt, timeZone);
+      if (therapistId !== (appointment.therapist_id || '')) patch.therapist_id = therapistId;
+      await axios.patch(`/spa/appointments/${encodeURIComponent(appointment.id)}/schedule`, patch);
+      setScheduleEdit(null);
+      toast.success('Randevu yeniden planlandı.');
+      const nextFilter = {
+        date: filter.date ? startsAt.slice(0, 10) : '',
+        therapist_id: filter.therapist_id ? therapistId : '',
+      };
+      if (nextFilter.date !== filter.date || nextFilter.therapist_id !== filter.therapist_id) setFilter(nextFilter);
+      else await load();
+    } catch (error) {
+      const detail = error.response?.data?.detail;
+      setScheduleError(typeof detail === 'string' ? detail : error.response ? 'Randevu yeniden planlanamadı.' : error.message);
+    } finally {
+      setScheduleSaving(false);
     }
   };
 
@@ -367,6 +408,12 @@ const SpaWellness = ({ user, tenant, onLogout }) => {
                         <td className="p-2 text-right">
                           <div className="flex flex-wrap justify-end gap-1">
                             {canSettle && a.status === 'completed' && a.external_charge_id && !a.charge_to_room && <Button size="sm" variant="outline" onClick={() => setSettlementAppointment(a)}>Ödeme / makbuz</Button>}
+                            {canReschedule && a.status === 'scheduled' && (
+                              <Button size="sm" variant="outline" disabled={!timeZone || statusBusy}
+                                      aria-label={`${a.guest_name} — Randevuyu yeniden planla`} onClick={() => openScheduleEdit(a)}>
+                                <Calendar className="mr-1 h-4 w-4" />Yeniden planla
+                              </Button>
+                            )}
                             {a.status === 'scheduled' && (
                               <Button size="sm" variant="ghost" title={t('cm.pages_SpaWellness.baslat')} aria-label={`${a.guest_name} — Hizmeti başlat`} disabled={statusBusy}
                                       onClick={() => updateStatus(a.id, 'in_progress')}>
@@ -510,6 +557,45 @@ const SpaWellness = ({ user, tenant, onLogout }) => {
           </Card>
         </TabsContent>}
       </Tabs>
+
+      {scheduleEdit && (
+        <Dialog open onOpenChange={(open) => { if (!open && !scheduleSaving) setScheduleEdit(null); }}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Randevuyu yeniden planla</DialogTitle>
+              <DialogDescription>
+                {[scheduleEdit.appointment.guest_name, scheduleEdit.appointment.service_name,
+                  roomById[scheduleEdit.appointment.room_id]?.name].filter(Boolean).join(' · ')}
+              </DialogDescription>
+            </DialogHeader>
+            <form onSubmit={saveSchedule} className="space-y-4">
+              <div className="space-y-1">
+                <Label htmlFor="spa-reschedule-start">Başlangıç tarihi ve saati</Label>
+                <Input id="spa-reschedule-start" type="datetime-local" required disabled={scheduleSaving}
+                       value={scheduleEdit.startsAt} onChange={(event) => setScheduleEdit({ ...scheduleEdit, startsAt: event.target.value })} />
+                <p className="text-xs text-muted-foreground">Tesis saati · {timeZone}</p>
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="spa-reschedule-therapist">Terapist</Label>
+                <select id="spa-reschedule-therapist" className="h-9 w-full rounded-md border bg-background px-2 text-sm"
+                        value={scheduleEdit.therapistId} disabled={scheduleSaving}
+                        onChange={(event) => setScheduleEdit({ ...scheduleEdit, therapistId: event.target.value })}>
+                  {!scheduleEdit.appointment.therapist_id && <option value="" disabled>Terapist seçin</option>}
+                  {scheduleEdit.appointment.therapist_id && !therapistById[scheduleEdit.appointment.therapist_id] &&
+                    <option value={scheduleEdit.appointment.therapist_id}>Mevcut terapist</option>}
+                  {therapists.filter((therapist) => therapist.active !== false || therapist.id === scheduleEdit.appointment.therapist_id)
+                    .map((therapist) => <option key={therapist.id} value={therapist.id}>{therapist.name}</option>)}
+                </select>
+              </div>
+              {scheduleError && <p role="alert" className="text-sm text-destructive">{scheduleError}</p>}
+              <DialogFooter>
+                <Button type="button" variant="outline" disabled={scheduleSaving} onClick={() => setScheduleEdit(null)}>Vazgeç</Button>
+                <Button type="submit" disabled={!scheduleChanged || scheduleSaving}>{scheduleSaving ? 'Kaydediliyor…' : 'Değişiklikleri kaydet'}</Button>
+              </DialogFooter>
+            </form>
+          </DialogContent>
+        </Dialog>
+      )}
 
       {/* ── Booking modal ── */}
       {showBook && (
