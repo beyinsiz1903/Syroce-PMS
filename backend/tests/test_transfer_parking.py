@@ -452,12 +452,29 @@ async def test_valet_lifecycle_and_duplicate_plate_guard(_patch):
         )
     assert exc.value.status_code == 409
 
+    with pytest.raises(HTTPException) as invalid_transition:
+        await tr.update_valet_ticket(
+            first["ticket"]["id"], tr.ValetStatusIn(status="delivered"), current_user=_user("concierge")
+        )
+    assert invalid_transition.value.status_code == 409
+
     updated = await tr.update_valet_ticket(
         first["ticket"]["id"], tr.ValetStatusIn(status="parked", parking_spot="A-1"),
         current_user=_user("concierge"),
     )
     assert updated["ticket"]["status"] == "parked"
     assert updated["ticket"]["parking_spot"] == "A-1"
+    for status in ("requested", "delivered"):
+        updated = await tr.update_valet_ticket(
+            first["ticket"]["id"], tr.ValetStatusIn(status=status), current_user=_user("concierge"),
+        )
+        assert updated["ticket"]["status"] == status
+    delivered_at = updated["ticket"]["delivered_at"]
+    replay = await tr.update_valet_ticket(
+        first["ticket"]["id"], tr.ValetStatusIn(status="delivered"), current_user=_user("concierge"),
+    )
+    assert replay["ticket"]["delivered_at"] == delivered_at
+
 
 
 async def test_lpr_event_normalises_plate(_patch):

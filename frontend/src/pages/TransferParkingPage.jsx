@@ -1,5 +1,4 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { useTranslation } from 'react-i18next';
 import { useEntitlements } from '@/context/EntitlementContext';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -39,19 +38,53 @@ const EMPTY_BOOKING = {
 const EMPTY_VALET = { plate: '', guest_name: '', room_number: '', vehicle_info: '', parking_spot: '', note: '' };
 const EMPTY_LPR = { plate: '', direction: 'in', camera: '', confidence: '' };
 
-const STATUS_VARIANTS = {
-  reserved: 'default',
-  cancelled: 'outline',
+const BOOKING_LABELS = {
+  reserved: 'Rezerve edildi',
+  cancelled: 'İptal edildi',
+};
+const VALET_LABELS = {
+  waiting: 'Park edilmeyi bekliyor',
+  parked: 'Park edildi',
+  requested: 'Araç istendi',
+  delivered: 'Teslim edildi',
+  cancelled: 'İptal edildi',
+};
+const CHARGE_LABELS = {
+  pending_review: 'İnceleme bekliyor',
+  posted: 'Folyoya işlendi',
+  cancelled: 'İptal edildi',
 };
 
+const dateTimeFormatter = new Intl.DateTimeFormat('tr-TR', {
+  day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+});
+
+function formatDay(value) {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value || '') ? value.split('-').reverse().join('.') : '—';
+}
+
+function formatDateTime(value) {
+  const instant = value ? new Date(value) : null;
+  return instant && Number.isFinite(instant.getTime()) ? dateTimeFormatter.format(instant) : '—';
+}
+
+function paymentStatus(booking) {
+  if (booking.customer_type === 'external') {
+    if (booking.payment_status === 'refunded') return 'İade edildi';
+    if (booking.payment_status === 'paid') return 'Tahsil edildi';
+    return booking.status === 'cancelled' ? 'Tahsilat yok' : 'Tahsilat bekliyor';
+  }
+  if (booking.status === 'cancelled') return '—';
+  return booking.folio_charged ? 'Folyoya işlendi' : 'Folyo tahakkuku bekliyor';
+}
+
 const TransferParkingPage = () => {
-  useTranslation();
   const [tab, setTab] = useState('bookings');
   const businessDate = useBusinessDate();
   const [paymentDay, setPaymentDay] = useState('');
   const analyticsDay = paymentDay || businessDate;
   const tenantCurrency = cachedTenantCurrency();
-  const money = (amount, currency) => formatCurrency(amount, currency || tenantCurrency);
+  const money = (amount, currency) => formatCurrency(amount, currency || tenantCurrency, { locale: 'tr-TR', decimals: 2 });
 
   const [resources, setResources] = useState([]);
   const [bookings, setBookings] = useState([]);
@@ -124,7 +157,7 @@ const TransferParkingPage = () => {
       const res = await axios.get('/transfer-parking/late-charges');
       setLateCharges(res.data.late_charges || []);
     } catch {
-      setLateCharges([]);
+      toast.error('Bekleyen tahakkuklar yüklenemedi.');
     }
   }, []);
 
@@ -132,21 +165,21 @@ const TransferParkingPage = () => {
     try {
       const res = await axios.get('/transfer-parking/valet');
       setValetTickets(res.data.tickets || []);
-    } catch { setValetTickets([]); }
+    } catch { toast.error('Vale kayıtları yüklenemedi.'); }
   }, []);
 
   const loadLpr = useCallback(async () => {
     try {
       const res = await axios.get('/transfer-parking/lpr-events');
       setLprEvents(res.data.events || []);
-    } catch { setLprEvents([]); }
+    } catch { toast.error('Plaka geçişleri yüklenemedi.'); }
   }, []);
 
   const loadAnalytics = useCallback(async () => {
     try {
       const res = await axios.get('/transfer-parking/analytics', { params: { business_date: analyticsDay } });
       setAnalytics(res.data);
-    } catch { setAnalytics(null); }
+    } catch { setAnalytics(null); toast.error('Operasyon özeti yüklenemedi.'); }
   }, [analyticsDay]);
 
   const postParkingGL = async payment => {
@@ -315,7 +348,7 @@ const TransferParkingPage = () => {
       payload.num_days = parseInt(bookingForm.num_days, 10) || 1;
     } else {
       if (!bookingForm.pickup_at) {
-        toast.error('Kalkış zamanı gerekli');
+        toast.error('Transfer saatini seçin');
         return;
       }
       payload.pickup_at = new Date(bookingForm.pickup_at).toISOString();
@@ -348,7 +381,7 @@ const TransferParkingPage = () => {
   const cancelBooking = async (bk) => {
     const ok = await confirmDialog({
       title: 'Rezervasyonu iptal et',
-      description: `${KIND_LABELS[bk.kind]} - ${bk.resource_name} rezervasyonu iptal edilsin mi?`,
+      description: `${KIND_LABELS[bk.kind] || 'Hizmet'} - ${bk.resource_name} rezervasyonu iptal edilsin mi?`,
     });
     if (!ok) return;
     try {
@@ -362,28 +395,30 @@ const TransferParkingPage = () => {
     }
   };
 
-  const formatSchedule = (bk) => {
-    const s = bk.schedule || {};
-    if (bk.kind === 'parking_spot') {
-      return `${s.start_date || '?'} → ${s.end_date || '?'} (${s.num_days || 0} gün)`;
-    }
-    if (s.pickup_at) {
-      try {
-        return new Date(s.pickup_at).toLocaleString('tr-TR');
-      } catch {
-        return s.pickup_at;
-      }
-    }
-    return '-';
+  const formatSchedule = (booking) => {
+    const schedule = booking.schedule || {};
+    if (booking.kind !== 'parking_spot') return formatDateTime(schedule.pickup_at);
+    const firstDay = formatDay(schedule.start_date);
+    const lastDay = formatDay(schedule.end_date || (schedule.num_days === 1 ? schedule.start_date : null));
+    const days = Number(schedule.num_days);
+    const range = firstDay === lastDay ? firstDay : `${firstDay} – ${lastDay}`;
+    return days > 0 ? `${range} (${days} gün)` : range;
+  };
+
+  const refreshCurrentView = () => {
+    if (tab === 'valet') return loadValet();
+    if (tab === 'lpr') return loadLpr();
+    if (tab === 'analytics') return loadAnalytics();
+    return refreshAll();
   };
 
   return (
     <div className="p-6 space-y-6">
       <PageHeader
-        title="Transfer & Otopark"
-        description="Araç transferi ve otopark yeri rezervasyonu — çift-rezervasyon korumalı, folyoya otomatik işlenir."
+        title="Transfer ve Otopark"
+        description="Transfer araçlarını, park yerlerini ve hizmet tahsilatlarını yönetin."
         actions={(
-          <Button variant="outline" onClick={refreshAll} disabled={loading}>
+          <Button variant="outline" onClick={refreshCurrentView} disabled={loading}>
             <RefreshCw className={`h-4 w-4 mr-2 ${loading ? 'animate-spin' : ''}`} />
             Yenile
           </Button>
@@ -395,14 +430,14 @@ const TransferParkingPage = () => {
           <TabsTrigger value="bookings">Rezervasyonlar</TabsTrigger>
           <TabsTrigger value="resources">Kaynaklar</TabsTrigger>
           <TabsTrigger value="late">
-            Geç Tahakkuk
+            Bekleyen Tahakkuklar
             {lateCharges.length > 0 && (
               <Badge variant="destructive" className="ml-2">{lateCharges.length}</Badge>
             )}
           </TabsTrigger>
           {hasFeature('parking', 'valet_service') && <TabsTrigger value="valet">Vale</TabsTrigger>}
           {hasFeature('parking', 'lpr_integration') && <TabsTrigger value="lpr">Plaka Tanıma</TabsTrigger>}
-          {hasFeature('parking', 'parking_analytics') && <TabsTrigger value="analytics">Analiz</TabsTrigger>}
+          {hasFeature('parking', 'parking_analytics') && <TabsTrigger value="analytics">Operasyon Özeti</TabsTrigger>}
         </TabsList>
 
         {/* ── Rezervasyonlar ── */}
@@ -418,13 +453,13 @@ const TransferParkingPage = () => {
               <table className="w-full text-sm">
                 <thead className="border-b bg-muted/40">
                   <tr className="text-left">
-                    <th className="p-3">Tip</th>
+                    <th className="p-3">Hizmet</th>
                     <th className="p-3">Kaynak</th>
                     <th className="p-3">Oda</th>
                     <th className="p-3">Misafir</th>
-                    <th className="p-3">Plan</th>
+                    <th className="p-3">Tarih ve Saat</th>
                     <th className="p-3 text-right">Tutar</th>
-                    <th className="p-3">Hesap / Ödeme</th>
+                    <th className="p-3">Tahakkuk ve Tahsilat</th>
                     <th className="p-3">Durum</th>
                     <th className="p-3" />
                   </tr>
@@ -435,19 +470,19 @@ const TransferParkingPage = () => {
                   )}
                   {bookings.map((bk) => (
                     <tr key={bk.id} className="border-b last:border-0">
-                      <td className="p-3">{KIND_LABELS[bk.kind] || bk.kind}</td>
+                      <td className="p-3">{KIND_LABELS[bk.kind] || 'Bilinmeyen hizmet'}</td>
                       <td className="p-3">{bk.resource_name}</td>
                       <td className="p-3">{bk.customer_type === 'external' ? 'Dış müşteri' : bk.room_number || '-'}</td>
                       <td className="p-3">{bk.guest_name || '-'}</td>
                       <td className="p-3">{formatSchedule(bk)}</td>
                       <td className="p-3 text-right">{money(bk.total, bk.currency)}</td>
                       <td className="p-3">
-                        {bk.customer_type === 'external' ? <Badge variant="outline">{bk.payment_status === 'paid' ? 'Ödendi' : bk.payment_status === 'refunded' ? 'İade edildi' : 'Ödeme bekliyor'}</Badge> : bk.folio_charged
-                          ? <Badge variant="default">İşlendi</Badge>
-                          : <Badge variant="outline">Geç tahakkuk</Badge>}
+                        <Badge variant="outline">{paymentStatus(bk)}</Badge>
                       </td>
                       <td className="p-3">
-                        <Badge variant={STATUS_VARIANTS[bk.status] || 'outline'}>{bk.status}</Badge>
+                        <Badge variant={bk.status === 'reserved' ? 'default' : 'outline'}>
+                          {BOOKING_LABELS[bk.status] || 'Durum bilinmiyor'}
+                        </Badge>
                       </td>
                       <td className="p-3 text-right">
                         {bk.status === 'reserved' && bk.customer_type === 'external' && bk.payment_status !== 'refunded' && (
@@ -455,8 +490,8 @@ const TransferParkingPage = () => {
                             {bk.payment_status === 'paid' ? 'Ödemeyi iade et' : 'Ödeme kaydet'}
                           </Button>
                         )}
-                        {bk.status === 'reserved' && (
-                          <Button size="sm" variant="ghost" onClick={() => cancelBooking(bk)}>
+                        {bk.status === 'reserved' && !(bk.customer_type === 'external' && bk.payment_status === 'paid') && (
+                          <Button size="sm" variant="ghost" aria-label="Rezervasyonu iptal et" title="Rezervasyonu iptal et" onClick={() => cancelBooking(bk)}>
                             <Trash2 className="h-4 w-4" />
                           </Button>
                         )}
@@ -487,7 +522,7 @@ const TransferParkingPage = () => {
                 <thead className="border-b bg-muted/40">
                   <tr className="text-left">
                     <th className="p-3">Ad</th>
-                    <th className="p-3">Tip</th>
+                    <th className="p-3">Hizmet</th>
                     <th className="p-3 text-right">Fiyat</th>
                     <th className="p-3">Kapasite</th>
                     <th className="p-3">Durum</th>
@@ -501,7 +536,7 @@ const TransferParkingPage = () => {
                   {resources.map((r) => (
                     <tr key={r.id} className="border-b last:border-0">
                       <td className="p-3">{r.name}</td>
-                      <td className="p-3">{KIND_LABELS[r.kind] || r.kind}</td>
+                      <td className="p-3">{KIND_LABELS[r.kind] || 'Bilinmeyen hizmet'}</td>
                       <td className="p-3 text-right">{money(r.price, r.currency)}{r.kind === 'parking_spot' ? ' /gün' : ' /sefer'}</td>
                       <td className="p-3">{r.capacity}</td>
                       <td className="p-3">
@@ -529,7 +564,7 @@ const TransferParkingPage = () => {
               <table className="w-full text-sm">
                 <thead className="border-b bg-muted/40">
                   <tr className="text-left">
-                    <th className="p-3">Tip</th>
+                    <th className="p-3">Hizmet</th>
                     <th className="p-3">Kaynak</th>
                     <th className="p-3">Oda</th>
                     <th className="p-3 text-right">Tutar</th>
@@ -538,18 +573,18 @@ const TransferParkingPage = () => {
                 </thead>
                 <tbody>
                   {lateCharges.length === 0 && (
-                    <tr><td colSpan={5} className="p-6 text-center text-muted-foreground">Geç tahakkuk yok</td></tr>
+                    <tr><td colSpan={5} className="p-6 text-center text-muted-foreground">Bekleyen tahakkuk kaydı yok</td></tr>
                   )}
                   {lateCharges.map((lc) => (
                     <tr key={lc.source_transport_booking_id} className="border-b last:border-0">
-                      <td className="p-3">{KIND_LABELS[lc.kind] || lc.kind}</td>
+                      <td className="p-3">{KIND_LABELS[lc.kind] || 'Bilinmeyen hizmet'}</td>
                       <td className="p-3">{lc.resource_name || '-'}</td>
                       <td className="p-3">{lc.room_number || '-'}</td>
                       <td className="p-3 text-right">{money(lc.total, lc.currency)}</td>
                       <td className="p-3">
                         <Badge variant="outline" className="gap-1">
                           <AlertTriangle className="h-3 w-3" />
-                          {lc.status}
+                          {CHARGE_LABELS[lc.status] || 'Durum bilinmiyor'}
                         </Badge>
                       </td>
                     </tr>
@@ -564,7 +599,7 @@ const TransferParkingPage = () => {
           <div className="flex items-center justify-between">
             <p className="text-sm text-muted-foreground">Araç teslim alma, park etme ve geri getirme kuyruğu</p>
             <Button className="bg-black text-white" onClick={() => setShowValetDialog(true)}>
-              <KeyRound className="h-4 w-4 mr-2" />Vale Kaydı Aç
+              <KeyRound className="h-4 w-4 mr-2" />Vale kaydı aç
             </Button>
           </div>
           <Card><CardContent className="p-0 overflow-x-auto">
@@ -579,11 +614,11 @@ const TransferParkingPage = () => {
                   <td className="p-3 font-semibold">{ticket.plate}</td>
                   <td className="p-3">{ticket.guest_name || '-'}{ticket.room_number ? ` · Oda ${ticket.room_number}` : ''}</td>
                   <td className="p-3">{ticket.vehicle_info || '-'}{ticket.parking_spot ? ` · ${ticket.parking_spot}` : ''}</td>
-                  <td className="p-3"><Badge variant="outline">{ticket.status}</Badge></td>
+                  <td className="p-3"><Badge variant="outline">{VALET_LABELS[ticket.status] || 'Durum bilinmiyor'}</Badge></td>
                   <td className="p-3 flex flex-wrap gap-1">
-                    {ticket.status === 'waiting' && <Button size="sm" variant="outline" onClick={() => setValetStatus(ticket, 'parked')}>Park Edildi</Button>}
-                    {ticket.status === 'parked' && <Button size="sm" variant="outline" onClick={() => setValetStatus(ticket, 'requested')}>Araç İstendi</Button>}
-                    {ticket.status === 'requested' && <Button size="sm" onClick={() => setValetStatus(ticket, 'delivered')}><CheckCircle2 className="h-4 w-4 mr-1" />Teslim Edildi</Button>}
+                    {ticket.status === 'waiting' && <Button size="sm" variant="outline" onClick={() => setValetStatus(ticket, 'parked')}>Park edildi olarak işaretle</Button>}
+                    {ticket.status === 'parked' && <Button size="sm" variant="outline" onClick={() => setValetStatus(ticket, 'requested')}>Aracı çağır</Button>}
+                    {ticket.status === 'requested' && <Button size="sm" onClick={() => setValetStatus(ticket, 'delivered')}><CheckCircle2 className="h-4 w-4 mr-1" />Teslimi kaydet</Button>}
                   </td>
                 </tr>)}
               </tbody>
@@ -593,21 +628,21 @@ const TransferParkingPage = () => {
 
         <TabsContent value="lpr" className="space-y-4">
           <div className="flex items-center justify-between">
-            <p className="text-sm text-muted-foreground">Kamera veya manuel giriş/çıkış plaka olayları</p>
+            <p className="text-sm text-muted-foreground">Kameradan gelen ve elle kaydedilen araç giriş ve çıkışlarını izleyin.</p>
             <Button className="bg-black text-white" onClick={() => setShowLprDialog(true)}>
-              <ScanLine className="h-4 w-4 mr-2" />Geçiş Kaydet
+              <ScanLine className="h-4 w-4 mr-2" />Elle geçiş kaydet
             </Button>
           </div>
           <Card><CardContent className="p-0 overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="border-b bg-muted/40"><tr className="text-left">
                 <th className="p-3">Zaman</th><th className="p-3">Plaka</th><th className="p-3">Yön</th>
-                <th className="p-3">Kamera</th><th className="p-3">Güven</th>
+                <th className="p-3">Kamera</th><th className="p-3">Okuma güveni</th>
               </tr></thead>
               <tbody>
                 {lprEvents.length === 0 && <tr><td colSpan={5} className="p-6 text-center text-muted-foreground">Plaka geçişi yok</td></tr>}
                 {lprEvents.map(event => <tr key={event.id} className="border-b last:border-0">
-                  <td className="p-3">{new Date(event.occurred_at).toLocaleString('tr-TR')}</td>
+                  <td className="p-3">{formatDateTime(event.occurred_at)}</td>
                   <td className="p-3 font-semibold">{event.plate}</td>
                   <td className="p-3"><Badge variant={event.direction === 'in' ? 'default' : 'outline'}>{event.direction === 'in' ? 'Giriş' : 'Çıkış'}</Badge></td>
                   <td className="p-3">{event.camera || 'Manuel'}</td>
@@ -620,7 +655,7 @@ const TransferParkingPage = () => {
 
         <TabsContent value="analytics" className="space-y-4">
           <div><Label htmlFor="parking-analytics-day">Dış müşteri ödemelerinin iş günü</Label><Input id="parking-analytics-day" type="date" value={analyticsDay} onChange={e => setPaymentDay(e.target.value)} /></div>
-          {!analytics ? <Card><CardContent className="p-8 text-center text-muted-foreground">Analiz verisi yüklenemedi</CardContent></Card> : <>
+          {!analytics ? <Card><CardContent className="p-8 text-center text-muted-foreground">Operasyon özeti yüklenemedi</CardContent></Card> : <>
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
               {[
                 ['Aktif Rezervasyon', analytics.bookings?.active || 0],
@@ -636,7 +671,7 @@ const TransferParkingPage = () => {
                 <div className="text-2xl font-bold mt-2">{value}</div>
               </CardContent></Card>)}
             </div>
-            <Card><CardContent className="p-5 space-y-2"><h3 className="font-semibold">Dış müşteri ödeme defteri · {analytics.external_payment_business_date || 'Tüm günler'}</h3>
+            <Card><CardContent className="p-5 space-y-2"><h3 className="font-semibold">Dış müşteri ödeme defteri · {analytics.external_payment_business_date ? formatDay(analytics.external_payment_business_date) : 'Tüm günler'}</h3>
               {Object.entries(analytics.external_payments_by_currency || {}).length === 0 ? <p>Kayıtlı dış müşteri ödemesi yok.</p> : Object.entries(analytics.external_payments_by_currency || {}).map(([code, values]) => <div key={code} className="grid gap-2 md:grid-cols-5 text-sm">
                 <p>Ödeme: <strong>{money(values.receipts, code)}</strong></p><p>İade: <strong>{money(values.refunds, code)}</strong></p>
                 <p>Kalan tahsilat: <strong>{money(values.net_receipts, code)}</strong></p><p>Hizmet bedeli: <strong>{money(values.net_revenue, code)}</strong></p><p>KDV: <strong>{money(values.vat, code)}</strong></p>
@@ -754,7 +789,7 @@ const TransferParkingPage = () => {
                 <SelectContent>
                   {activeResources.map((r) => (
                     <SelectItem key={r.id} value={r.id}>
-                      {KIND_LABELS[r.kind]} - {r.name} ({r.price})
+                      {KIND_LABELS[r.kind]} - {r.name} ({money(r.price, r.currency)})
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -774,7 +809,7 @@ const TransferParkingPage = () => {
                 />
               </div>
               <div>
-                <Label>Misafir (ops.)</Label>
+                <Label>Misafir adı (isteğe bağlı)</Label>
                 <Input
                   value={bookingForm.guest_name}
                   onChange={(e) => setBookingForm((f) => ({ ...f, guest_name: e.target.value }))}
@@ -805,7 +840,7 @@ const TransferParkingPage = () => {
 
             {selectedKind === 'transfer_vehicle' && (
               <div>
-                <Label>Kalkış Zamanı</Label>
+                <Label>Transfer saati</Label>
                 <Input
                   type="datetime-local"
                   value={bookingForm.pickup_at}
@@ -816,7 +851,7 @@ const TransferParkingPage = () => {
 
             <div className="space-y-2"><Label htmlFor="transport-vat-rate">Toplama dahil KDV (%)</Label><Input id="transport-vat-rate" inputMode="decimal" value={bookingForm.vat_rate} onChange={(e) => setBookingForm(f => ({ ...f, vat_rate: e.target.value }))} placeholder="Vergi oranını girin" /></div>
               <div>
-              <Label>Not (ops.)</Label>
+              <Label>Not (isteğe bağlı)</Label>
               <Input
                 value={bookingForm.note}
                 onChange={(e) => setBookingForm((f) => ({ ...f, note: e.target.value }))}
@@ -828,9 +863,10 @@ const TransferParkingPage = () => {
                 <Receipt className="h-4 w-4" />
                 Tahmini tutar:{' '}
                 <span className="font-medium text-foreground">
-                  {selectedKind === 'parking_spot'
-                    ? (selectedResource.price * (parseInt(bookingForm.num_days, 10) || 1)).toFixed(2)
-                    : selectedResource.price.toFixed(2)}
+                  {money(
+                    selectedResource.price * (selectedKind === 'parking_spot' ? (parseInt(bookingForm.num_days, 10) || 1) : 1),
+                    selectedResource.currency,
+                  )}
                 </span>
               </div>
             )}
@@ -866,7 +902,7 @@ const TransferParkingPage = () => {
             <div><Label>Plaka *</Label><Input value={lprForm.plate} onChange={(e) => setLprForm(f => ({ ...f, plate: e.target.value }))} placeholder="34ABC123" /></div>
             <div><Label>Yön</Label><Select value={lprForm.direction} onValueChange={(v) => setLprForm(f => ({ ...f, direction: v }))}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="in">Giriş</SelectItem><SelectItem value="out">Çıkış</SelectItem></SelectContent></Select></div>
             <div><Label>Kamera</Label><Input value={lprForm.camera} onChange={(e) => setLprForm(f => ({ ...f, camera: e.target.value }))} placeholder="Ana kapı" /></div>
-            <div><Label>Güven (0-1)</Label><Input type="number" min="0" max="1" step="0.01" value={lprForm.confidence} onChange={(e) => setLprForm(f => ({ ...f, confidence: e.target.value }))} /></div>
+            <div><Label>Okuma güveni (0–1)</Label><Input type="number" min="0" max="1" step="0.01" value={lprForm.confidence} onChange={(e) => setLprForm(f => ({ ...f, confidence: e.target.value }))} /></div>
           </div>
           <DialogFooter><Button variant="outline" onClick={() => setShowLprDialog(false)}>İptal</Button><Button onClick={submitLpr} disabled={submitting}>Kaydet</Button></DialogFooter>
         </DialogContent>

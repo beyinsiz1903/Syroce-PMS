@@ -698,7 +698,13 @@ async def list_late_charges(
 # ─────────────────────────────────────────────────────────────────────
 # Pro otopark operasyonları — vale, LPR ve analiz
 # ─────────────────────────────────────────────────────────────────────
-_VALET_STATUSES = {"waiting", "parked", "requested", "delivered", "cancelled"}
+_VALET_TRANSITIONS = {
+    "waiting": {"parked", "cancelled"},
+    "parked": {"requested", "cancelled"},
+    "requested": {"delivered", "cancelled"},
+    "delivered": set(),
+    "cancelled": set(),
+}
 _LPR_DIRECTIONS = {"in", "out"}
 
 
@@ -777,20 +783,28 @@ async def create_valet_ticket(payload: ValetTicketIn, current_user: User = Depen
 @router.patch("/valet/{ticket_id}", dependencies=[Depends(require_feature("parking", "valet_service"))])
 async def update_valet_ticket(ticket_id: str, payload: ValetStatusIn, current_user: User = Depends(get_current_user)):
     _require_role(current_user, _BOOK_ROLES)
-    if payload.status not in _VALET_STATUSES:
+    if payload.status not in _VALET_TRANSITIONS:
         raise HTTPException(status_code=422, detail="Geçersiz vale durumu")
     tenant_id = _tenant_of(current_user)
     current = await db.parking_valet_tickets.find_one({"id": ticket_id, "tenant_id": tenant_id})
     if not current:
         raise HTTPException(status_code=404, detail="Vale kaydı bulunamadı")
+    previous_status = current.get("status")
+    if payload.status != previous_status and payload.status not in _VALET_TRANSITIONS.get(previous_status, set()):
+        raise HTTPException(status_code=409, detail="Vale işleminin sırası geçersiz. Kaydı yenileyip tekrar deneyin.")
     now = _now_iso()
     updates = {"status": payload.status, "updated_at": now, "updated_by": _actor_id(current_user)}
     if payload.parking_spot is not None:
         updates["parking_spot"] = payload.parking_spot.strip() or None
     if payload.note is not None:
         updates["note"] = payload.note.strip() or None
-    updates[f"{payload.status}_at"] = now
-    await db.parking_valet_tickets.update_one({"id": ticket_id, "tenant_id": tenant_id}, {"$set": updates})
+    if payload.status != previous_status:
+        updates[f"{payload.status}_at"] = now
+    result = await db.parking_valet_tickets.update_one(
+        {"id": ticket_id, "tenant_id": tenant_id, "status": previous_status}, {"$set": updates},
+    )
+    if not result.matched_count:
+        raise HTTPException(status_code=409, detail="Vale kaydı değişti. Kaydı yenileyip tekrar deneyin.")
     row = await db.parking_valet_tickets.find_one({"id": ticket_id, "tenant_id": tenant_id}, {"_id": 0})
     return {"ticket": row}
 
