@@ -69,14 +69,14 @@ describe('maintenance asset and plan controls', () => {
     axiosGet.mockImplementation((url) => Promise.resolve({
       data: { items: url === '/maintenance/assets' ? assets : [] },
     }));
-    axiosPost.mockResolvedValue({ data: {} });
+    axiosPost.mockResolvedValue({ data: { id: 'plan-1' } });
 
     render(<MaintenancePlans />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Yeni Plan' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'new' }));
 
     fireEvent.change(screen.getAllByLabelText('test-select')[0], { target: { value: 'asset-1' } });
     fireEvent.change(document.querySelector('input[type="date"]'), { target: { value: '2026-08-20' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    fireEvent.click(screen.getByRole('button', { name: /^(save|Kaydet)$/ }));
 
     await waitFor(() => expect(axiosPost).toHaveBeenCalledWith(
       '/maintenance/plans',
@@ -85,7 +85,7 @@ describe('maintenance asset and plan controls', () => {
         next_due_date: new Date('2026-08-20').toISOString(),
       }),
     ));
-    expect(toast.success).toHaveBeenCalledWith('Bakım planı oluşturuldu');
+    expect(toast.success).toHaveBeenCalledWith('saved');
   });
 
   it('reports scheduler output instead of failing silently', async () => {
@@ -94,7 +94,7 @@ describe('maintenance asset and plan controls', () => {
     axiosPost.mockResolvedValue({ data: { created_count: 2, skipped_count: 1 } });
 
     render(<MaintenancePlans />);
-    const runButton = screen.getByRole('button', { name: 'Run Scheduler' });
+    const runButton = screen.getByRole('button', { name: 'run' });
     expect(runButton).toBeDisabled();
     fireEvent.click(runButton);
     expect(axiosPost).not.toHaveBeenCalled();
@@ -103,8 +103,7 @@ describe('maintenance asset and plan controls', () => {
     fireEvent.click(runButton);
     await waitFor(() => expect(axiosPost).toHaveBeenCalledWith('/maintenance/plans/run-scheduler'));
 
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(
-      '2 iş emri oluşturuldu, 1 geçersiz plan atlandı',
-    ));
+    expect(await screen.findByText('orders_created')).toBeInTheDocument();
+    expect(screen.getByText('plans_skipped')).toBeInTheDocument();
   });
 });

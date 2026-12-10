@@ -8,6 +8,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException
+from pymongo.errors import DuplicateKeyError
 
 from core.database import db
 from core.security import (
@@ -525,6 +526,8 @@ async def create_preventive_plan(
     current_user: User = Depends(get_current_user),
     _perm=Depends(require_op("view_system_diagnostics")),  # v101 DW
 ):
+    if data.frequency_type not in {"days", "weeks", "months"} or data.frequency_value < 1:
+        raise HTTPException(status_code=422, detail="MAINTENANCE_INVALID_FREQUENCY")
     if data.asset_id:
         asset = await db.maintenance_assets.find_one(
             {"tenant_id": current_user.tenant_id, "id": data.asset_id},
@@ -570,9 +573,14 @@ async def run_preventive_maintenance_scheduler(
     """
     tenant_id = current_user.tenant_id
     now = datetime.now(UTC)
-    now.date()
-
-    due_plans_cursor = db.maintenance_plans.find({"tenant_id": tenant_id, "is_active": True, "next_due_date": {"$lte": now.isoformat()}}, {"_id": 0})
+    # New plans store BSON datetimes. Older scheduler runs wrote ISO strings.
+    due_plans_cursor = db.maintenance_plans.find(
+        {"tenant_id": tenant_id, "is_active": True, "$or": [
+            {"next_due_date": {"$lte": now}},
+            {"next_due_date": {"$lte": now.isoformat()}},
+        ]},
+        {"_id": 0},
+    )
 
     created_orders = []
     skipped_count = 0
@@ -585,6 +593,23 @@ async def run_preventive_maintenance_scheduler(
                 skipped_count += 1
                 continue
 
+        due_date = plan["next_due_date"]
+        try:
+            due_datetime = datetime.fromisoformat(due_date) if isinstance(due_date, str) else due_date
+            due_utc = due_datetime.replace(tzinfo=due_datetime.tzinfo or UTC).astimezone(UTC)
+            frequency_days = {"days": 1, "weeks": 7, "months": 30}[plan["frequency_type"]]
+            frequency_value = plan["frequency_value"]
+            if due_utc > now:
+                continue
+            if frequency_value < 1:
+                skipped_count += 1
+                continue
+            next_due = now + timedelta(days=frequency_days * frequency_value)
+        except (ValueError, TypeError, AttributeError, KeyError, OverflowError):
+            skipped_count += 1
+            continue
+
+        order_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"maintenance:{tenant_id}:{plan['id']}:{due_utc.isoformat()}"))
         room_id = asset.get("room_id") if asset else None
         room_number = asset.get("room_number") if asset else None
 
@@ -601,7 +626,7 @@ async def run_preventive_maintenance_scheduler(
         wo_payload = wo_data.model_dump()
         wo_payload.update(
             {
-                "id": str(uuid.uuid4()),
+                "id": order_id,
                 "tenant_id": tenant_id,
                 "reported_by_user_id": current_user.id,
                 "reported_by_role": current_user.role,
@@ -610,27 +635,26 @@ async def run_preventive_maintenance_scheduler(
             }
         )
 
-        await db.maintenance_work_orders.insert_one(wo_payload)
-        created_orders.append(wo_payload)
-
-        # Calculate next_due_date
-        freq_type = plan.get("frequency_type")
-        freq_val = plan.get("frequency_value", 0)
-        next_due = now
-        if freq_type == "days":
-            next_due = now + timedelta(days=freq_val)
-        elif freq_type == "weeks":
-            next_due = now + timedelta(weeks=freq_val)
-        elif freq_type == "months":
-            # Approximate months as 30 days
-            next_due = now + timedelta(days=30 * freq_val)
+        # The same occurrence may be picked up by two requests or retried after
+        # an interrupted schedule update. Use the occurrence as the Mongo key.
+        order_scope = {"_id": order_id, "tenant_id": tenant_id}
+        try:
+            result = await db.maintenance_work_orders.update_one(
+                order_scope, {"$setOnInsert": wo_payload}, upsert=True,
+            )
+        except DuplicateKeyError:
+            if not await db.maintenance_work_orders.find_one(order_scope, {"_id": 1}):
+                raise
+        else:
+            if result.upserted_id is not None:
+                created_orders.append(wo_payload)
 
         await db.maintenance_plans.update_one(
-            {"tenant_id": tenant_id, "id": plan["id"]},
+            {"tenant_id": tenant_id, "id": plan["id"], "next_due_date": due_date},
             {
                 "$set": {
                     "last_completed_date": now.isoformat(),
-                    "next_due_date": next_due.isoformat(),
+                    "next_due_date": next_due,
                 }
             },
         )
