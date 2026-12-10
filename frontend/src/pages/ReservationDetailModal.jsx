@@ -388,6 +388,7 @@ export default function ReservationDetailModal({ bookingId, onClose, allBookings
   const prepaymentTotal = Number(summary?.prepayment_total) || 0;
   const channelPricingIssue = summary?.channel_pricing_issue;
   const hasRoomAssignment = Boolean(booking?.room_id && room?.id);
+  const roomNeedsHousekeeping = hasRoomAssignment && ['dirty', 'cleaning'].includes(room.status);
   const canEditStayDates = !readOnly && ['pending', 'confirmed', 'guaranteed', 'checked_in'].includes(bookingStatus);
   const checkedInStay = bookingStatus === 'checked_in';
 
@@ -951,7 +952,25 @@ export default function ReservationDetailModal({ bookingId, onClose, allBookings
             </div>
 
             {/* Sticky footer — birincil eylem (Giriş/Çıkış) hep görünür */}
-            {canCheckIn && (
+            {canCheckIn && roomNeedsHousekeeping && (
+              <div className="space-y-2 border-t border-amber-200 bg-amber-50 px-4 py-3" data-testid="checkin-room-readiness">
+                <p role="status" className="text-sm font-semibold text-amber-950">
+                  {t(room.status === 'dirty' ? 'pms.roomActions.statusDirty' : 'pms.roomActions.statusCleaning', room.status === 'dirty' ? 'Oda kirli' : 'Oda temizleniyor')}
+                </p>
+                <p className="text-xs text-amber-950">
+                  {t('pms.roomActions.checkinWaitForHousekeeping', 'Kat Hizmetleri odayı hazırladığında durumu yenileyin veya başka bir oda seçin.')}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <Button size="sm" variant="outline" onClick={loadData}>
+                    {t('pms.roomActions.refreshRoomStatus', 'Oda durumunu yenile')}
+                  </Button>
+                  <Button size="sm" variant="outline" onClick={() => setActiveTab('room_change')}>
+                    {t('pms.roomActions.chooseAnotherRoom', 'Başka oda seç')}
+                  </Button>
+                </div>
+              </div>
+            )}
+            {canCheckIn && !roomNeedsHousekeeping && (
               <div className="border-t bg-white px-4 py-3 shadow-[0_-4px_12px_rgba(0,0,0,0.04)]">
                 <Button
                   size="sm"
@@ -1348,7 +1367,10 @@ export default function ReservationDetailModal({ bookingId, onClose, allBookings
             
             await finishOperation('checked_in');
           } catch (e) {
-            toast.error('İşlem Hatası: ' + (e.response?.data?.detail || e.message));
+            const detail = e.response?.data?.detail;
+            toast.error(detail === 'Room is not ready for check-in'
+              ? t('pms.roomActions.checkinRoomNotReady', 'Oda girişe hazır değil. Kat Hizmetleri ile oda durumunu kontrol edin veya başka oda seçin.')
+              : (typeof detail === 'string' ? detail : detail?.message || e.message));
             await loadData();
           } finally {
             checkinInFlight.current = false;

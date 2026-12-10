@@ -329,17 +329,36 @@ describe('ReservationDetailModal operation URLs', () => {
     }));
   });
 
-  it('preserves a dirty-room rejection instead of silently forcing housekeeping readiness', async () => {
-    get.mockResolvedValue({ data: { ...detail, room: { ...detail.room, status: 'dirty' } } });
-    post.mockRejectedValue({ response: { status: 409, data: { detail: 'Room is not ready for check-in' } } });
+  it.each(['dirty', 'cleaning'])('waits for housekeeping when the assigned room is %s', async (status) => {
+    get.mockResolvedValue({ data: { ...detail, room: { ...detail.room, status } } });
+    render(<ReservationDetailModal bookingId="booking-test" onClose={() => {}} allBookings={[]} />);
+
+    const notice = await screen.findByTestId('checkin-room-readiness');
+    expect(within(notice).getByRole('status')).toHaveTextContent(status === 'dirty' ? 'Oda kirli' : 'Oda temizleniyor');
+    expect(within(notice).getByRole('button', { name: 'Başka oda seç' })).toBeEnabled();
+    expect(screen.queryByTestId('btn-checkin')).not.toBeInTheDocument();
+    expect(post).not.toHaveBeenCalled();
+
+    get.mockResolvedValue({ data: { ...detail, room: { ...detail.room, status: 'inspected' } } });
+    fireEvent.click(within(notice).getByRole('button', { name: 'Oda durumunu yenile' }));
+    fireEvent.click(await screen.findByTestId('btn-checkin'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Girişi onayla' }));
+    await waitFor(() => expect(post).toHaveBeenCalledExactlyOnceWith(
+      '/frontdesk/checkin/booking-test?create_folio=true', null, { timeout: 15000 },
+    ));
+  });
+
+  it('refreshes room status if housekeeping changes after the reservation was opened', async () => {
+    post.mockRejectedValue({ response: { status: 400, data: { detail: 'Room is not ready for check-in' } } });
     const onOperationComplete = vi.fn();
     render(<ReservationDetailModal bookingId="booking-test" onClose={() => {}}
       onOperationComplete={onOperationComplete} allBookings={[]} />);
     fireEvent.click(await screen.findByTestId('btn-checkin'));
+
+    get.mockResolvedValue({ data: { ...detail, room: { ...detail.room, status: 'dirty' } } });
     fireEvent.click(await screen.findByRole('button', { name: 'Girişi onayla' }));
-    await waitFor(() => expect(post).toHaveBeenCalledWith('/frontdesk/checkin/booking-test?create_folio=true', null, { timeout: 15000 }));
-    expect(post.mock.calls.some(([url]) => url.includes('force_clean'))).toBe(false);
-    await act(async () => {});
+    expect(await screen.findByTestId('checkin-room-readiness')).toBeInTheDocument();
+    expect(post).toHaveBeenCalledExactlyOnceWith('/frontdesk/checkin/booking-test?create_folio=true', null, { timeout: 15000 });
     expect(onOperationComplete).not.toHaveBeenCalled();
   });
 
