@@ -63,3 +63,66 @@ async def test_tournament_rates_across_courses(db, monkeypatch):  # noqa: F811
     assert [line["gross"] for line in tax["lines"]] == [3000, 600]
     assert player_green_fee({"member_green_fee": 0, **course}, {"member_tier": "member"}) == 0
     assert player_green_fee(course, {"member_tier": "member"}) == 1800
+
+
+@pytest.mark.asyncio
+async def test_individual_operations_and_tournament_standings(db, monkeypatch):  # noqa: F811
+    from domains.golf import scoring
+
+    user = actor()
+    for module in (golf, scoring):
+        monkeypatch.setattr(module, "get_system_db", lambda: db)
+    await db.golf_tournaments.insert_one({"tenant_id": "t", "id": "cup"})
+    await db.golf_courses.insert_many([
+        {"tenant_id": "t", "id": "east", "name": "East", "holes": 18, "par": 72},
+        {"tenant_id": "t", "id": "west", "name": "West", "holes": 18, "par": 70},
+        {"tenant_id": "t", "id": "short", "name": "Short", "holes": 9, "par": 36},
+    ])
+    await db.golf_players.insert_many([{"tenant_id": "t", "id": pid, "name": pid} for pid in ("Ada", "Can", "Ece", "Nil")])
+    defaults = {"tenant_id": "t", "tee_time": "2026-12-09T07:00:00+00:00", "status": "confirmed"}
+    await db.golf_tee_bookings.insert_many([
+        {**defaults, "id": "single"},
+        {**defaults, "id": "group", "payer_accounts": [{"payer_type": "external"}]},
+        {**defaults, "id": "other-tenant", "tenant_id": "other"},
+        {**defaults, "tournament_id": "cup", "id": "east-group", "course_id": "east", "player_ids": ["Ada", "Can"]},
+        {**defaults, "tournament_id": "cup", "id": "west-one", "course_id": "west", "player_ids": ["Ece"]},
+        {**defaults, "tournament_id": "cup", "id": "short-one", "course_id": "short", "player_ids": ["Nil"]},
+        {**defaults, "tournament_id": "cup", "id": "ada-extra", "course_id": "west", "player_ids": ["Ada"]},
+    ])
+    rows = await golf.list_bookings(None, None, None, None, user, individual=True)
+    assert [row["id"] for row in rows["bookings"]] == ["single"]
+    await golf.change_booking_status("single", golf.GolfStatusUpdate(status="checked_in"), user)
+    await golf.change_booking_status("single", golf.GolfStatusUpdate(status="completed"), user)
+    assert (await golf.list_bookings(None, None, None, "completed", user, individual=True))["bookings"][0]["id"] == "single"
+
+    async def save(booking_id, player_id, strokes):
+        return await scoring.save_tournament_score("cup", scoring.TournamentScoreIn(
+            booking_id=booking_id, player_id=player_id, strokes=strokes,
+        ), user)
+
+    with pytest.raises(HTTPException, match="girişini"):
+        await save("east-group", "Ada", 73)
+    for booking_id in ("east-group", "west-one", "short-one", "ada-extra"):
+        await golf.change_booking_status(booking_id, golf.GolfStatusUpdate(status="checked_in"), user)
+    await golf.change_booking_status("east-group", golf.GolfStatusUpdate(status="completed"), user)
+    with pytest.raises(HTTPException, match="bulunamadı"):
+        await save("east-group", "Ece", 70)
+    with pytest.raises(HTTPException, match="delik sayısından az"):
+        await save("short-one", "Nil", 8)
+    await save("east-group", "Ada", 73)
+    with pytest.raises(HTTPException, match="başka bir rezervasyonda"):
+        await save("ada-extra", "Ada", 71)
+    await save("east-group", "Can", 75)
+    await save("west-one", "Ece", 71)
+    await save("short-one", "Nil", 36)
+    nine, eighteen = (await scoring.tournament_standings("cup", user))["standings"]
+    assert (nine["holes"], nine["rows"][0]["player_id"]) == (9, "Nil")
+    assert [(r["player_id"], r["rank"], r["to_par"]) for r in eighteen["rows"]] == [
+        ("Ada", 1, 1), ("Ece", 1, 1), ("Can", 3, 3),
+    ]
+    await save("west-one", "Ece", 69)
+    assert (await scoring.tournament_standings("cup", user))["standings"][1]["rows"][0]["player_id"] == "Ece"
+    outsider = actor()
+    outsider.tenant_id = "other"
+    with pytest.raises(HTTPException, match="Turnuva bulunamadı"):
+        await scoring.tournament_standings("cup", outsider)
