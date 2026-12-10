@@ -10,7 +10,7 @@ Değişmezler:
   * Idempotent: (tenant_id, room_id, task_type='turndown', turndown_date) partial
     unique → aynı gün/oda için ikinci üretim DuplicateKeyError → atlanır
     (sessiz çift-görev YOK; fail-closed index).
-  * Yalnızca checked_in rezervasyonu olan odalar; vip_only ise vip_status dolu.
+  * Yalnızca giriş yapılmış rezervasyonlar; VIP durumu misafir kartından okunur.
   * Görev gövdesi mevcut housekeeping_tasks şemasıyla uyumlu (task_type='turndown'
     zaten geçerli tip).
 """
@@ -111,46 +111,58 @@ async def schedule_turndown(payload: ScheduleIn, current_user: User = Depends(ge
     res_query: dict = {"tenant_id": tenant_id, "status": "checked_in"}
     if payload.booking_id:
         res_query["id"] = payload.booking_id
-    if payload.vip_only:
-        res_query["vip_status"] = {"$nin": [None, ""]}
 
     # PMS'in kanonik konaklama kaynağı `bookings`tir. Eski `reservations`
     # koleksiyonu burada kullanıldığında planlayıcı sağlıklı otellerde dahi
     # sıfır görev üretebiliyordu.
     reservations = await db.bookings.find(
         res_query,
-        {"_id": 0, "room_id": 1, "room_number": 1, "vip_status": 1, "id": 1, "check_in": 1, "check_out": 1},
+        {"_id": 0, "room_id": 1, "room_number": 1, "guest_id": 1, "vip_status": 1, "id": 1, "check_in": 1, "check_out": 1},
     ).to_list(2000)
+
+    guest_ids = {reservation["guest_id"] for reservation in reservations if reservation.get("guest_id")}
+    vip_by_guest = {}
+    if guest_ids:
+        guests = await db.guests.find(
+            {"tenant_id": tenant_id, "id": {"$in": list(guest_ids)}},
+            {"_id": 0, "id": 1, "vip_status": 1},
+        ).to_list(len(guest_ids))
+        vip_by_guest = {guest["id"]: guest["vip_status"] for guest in guests if "vip_status" in guest}
+
+    rooms = {}
+    for reservation in reservations:
+        room_id = reservation.get("room_id")
+        arrival = str(reservation.get("check_in") or "")[:10]
+        departure = str(reservation.get("check_out") or "")[:10]
+        # The reservation detail writes VIP changes to the guest profile.
+        # Keep the legacy booking flag when the profile has no VIP field.
+        is_vip = bool(vip_by_guest.get(reservation.get("guest_id"), reservation.get("vip_status")))
+        if (
+            not room_id
+            or (arrival and svc_date < arrival)
+            or (departure and svc_date >= departure)
+            or (payload.vip_only and not is_vip)
+        ):
+            continue
+        if room_id not in rooms or (is_vip and not rooms[room_id][1]):
+            rooms[room_id] = (reservation, is_vip)
 
     created = 0
     skipped = 0
-    seen_rooms: set[str] = set()
-    for r in reservations:
-        room_id = r.get("room_id")
-        arrival = str(r.get("check_in") or "")[:10]
-        departure = str(r.get("check_out") or "")[:10]
-        if (
-            not room_id or room_id in seen_rooms
-            or (arrival and svc_date < arrival)
-            or (departure and svc_date >= departure)
-            or (payload.vip_only and not r.get("vip_status"))
-        ):
-            continue
-        seen_rooms.add(room_id)
-        is_vip = bool(r.get("vip_status"))
+    for room_id, (reservation, is_vip) in rooms.items():
         now = _now_iso()
         task = {
             "id": str(uuid.uuid4()),
             "tenant_id": tenant_id,
             "room_id": room_id,
-            "room_number": r.get("room_number"),
+            "room_number": reservation.get("room_number"),
             "task_type": "turndown",
             "turndown_date": svc_date,
             "status": "pending",
             "priority": "high" if is_vip else "normal",
             "vip": is_vip,
             "checklist": list(_DEFAULT_CHECKLIST),
-            "reservation_id": r.get("id"),
+            "reservation_id": reservation.get("id"),
             "auto_assigned": True,
             "created_by": _actor_id(current_user),
             "created_at": now,
@@ -161,13 +173,13 @@ async def schedule_turndown(payload: ScheduleIn, current_user: User = Depends(ge
         except DuplicateKeyError:
             skipped += 1
 
-    if payload.booking_id and not seen_rooms:
+    if payload.booking_id and not rooms:
         raise HTTPException(status_code=409, detail="Seçili tarihte akşam hazırlığı için uygun, giriş yapılmış oda bulunamadı.")
 
     return {
         "service_date": svc_date,
         "vip_only": payload.vip_only,
-        "rooms_considered": len(seen_rooms),
+        "rooms_considered": len(rooms),
         "created": created,
         "skipped_existing": skipped,
     }
