@@ -35,7 +35,7 @@ from core.spa_mice_authz import require_catalog, require_finance, require_spa_op
 from core.tenant_db import get_system_db
 from domains.spa.finance import router as finance_router
 from models.schemas import User
-from modules.pms_core.report_period import day_bounds, hotel_zone, instant_value, parse_day
+from modules.pms_core.report_period import day_bounds, hotel_zone, instant_between, instant_value, parse_day
 from shared_kernel.idempotency import (
     claim_idempotency,
     complete_idempotency,
@@ -482,6 +482,7 @@ async def list_appointments(
     therapist_id: str | None = Query(None),
     status: str | None = Query(None),
     current_user: User = Depends(get_current_user),
+    date: str | None = None,
 ) -> dict:
     db = get_system_db()
     q: dict[str, Any] = {"tenant_id": current_user.tenant_id}
@@ -489,7 +490,12 @@ async def list_appointments(
         q["therapist_id"] = therapist_id
     if status:
         q["status"] = status
-    if date_from or date_to:
+    if date:
+        zone = await hotel_zone(db, current_user.tenant_id)
+        day = parse_day(date, "date")
+        lower, upper = day_bounds(day, day, zone)
+        q.update(instant_between("starts_at", lower, upper))
+    elif date_from or date_to:
         rng: dict[str, Any] = {}
         if date_from:
             rng["$gte"] = date_from
@@ -872,7 +878,7 @@ async def daily_summary(
     current_user: User = Depends(get_current_user),
 ) -> dict:
     from modules.pms_core.report_money import add_amount, rounded_totals, single_amount
-    from modules.pms_core.report_period import instant_between, local_today
+    from modules.pms_core.report_period import local_today
 
     db = get_system_db()
     # The hotel's local calendar day; ISO-text and BSON start times both count.
