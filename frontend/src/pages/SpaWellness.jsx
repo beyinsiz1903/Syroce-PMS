@@ -36,16 +36,15 @@ export const revenueText = (summary, format) => {
 };
 
 export const SpaRevenueSummary = ({ summary, money }) => (
-  <div>
-    <Stat label="Kaydedilen SPA geliri" value={revenueText(summary, money)} cls="text-indigo-600" />
-    <p className="text-xs text-gray-500 mt-1">Tamamlanan hizmetlerin oda hesabı ve dış misafir satış kayıtları. İkram gelir değildir; tahsilat ayrı izlenir.</p>
+  <Stat label="Kaydedilen SPA geliri" value={revenueText(summary, money)} cls="text-indigo-600">
+    <p className="text-xs text-muted-foreground">Oda hesabına ve dış misafir satışına işlenen hizmet bedeli. Tahsilat ve ikramlar ayrı izlenir.</p>
     {Object.keys(summary.complimentary_value_by_currency || {}).length > 0 && (
       <p className="text-xs text-gray-500 mt-1">İkram edilen hizmet değeri: {revenueText({ revenue_by_currency: summary.complimentary_value_by_currency }, money)}</p>
     )}
     {summary.revenue_complete === false && (
       <p role="status" className="text-xs text-amber-700 mt-1">{summary.unposted_appointments} tamamlanan randevunun satış kaydı yok. Hizmet değeri gelire eklenmedi: {revenueText({ revenue_by_currency: summary.unposted_value_by_currency }, money)}</p>
     )}
-  </div>
+  </Stat>
 );
 
 const STATUS = {
@@ -86,7 +85,7 @@ const SpaWellness = ({ user, tenant, onLogout }) => {
   const [showServiceForm, setShowServiceForm] = useState(false);
   const [showTherapistForm, setShowTherapistForm] = useState(false);
   const [showRoomForm, setShowRoomForm] = useState(false);
-  const [filter, setFilter] = useState({ date_from: '', therapist_id: '' });
+  const [filter, setFilter] = useState({ date: '', therapist_id: '' });
 
   const [bookForm, setBookForm] = useState({
     service_id: '', therapist_id: '', room_id: '',
@@ -142,8 +141,8 @@ const SpaWellness = ({ user, tenant, onLogout }) => {
         if (version !== loadVersion.current) return;
         try {
           // The server resolves both the configured hotel timezone and its day.
-          const sum = filter.date_from
-            ? await axios.get('/spa/daily-summary', { params: { date: filter.date_from } })
+          const sum = filter.date
+            ? await axios.get('/spa/daily-summary', { params: { date: filter.date } })
             : await axios.get('/spa/daily-summary');
           if (version === loadVersion.current) setSummary(sum.data);
         } catch { if (version === loadVersion.current) setSummary(null); }
@@ -294,8 +293,8 @@ const SpaWellness = ({ user, tenant, onLogout }) => {
       </p>}
 
       {summary && (
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-          <Stat label={filter.date_from ? 'Seçilen gün toplamı' : t('cm.pages_SpaWellness.bugun_toplam')} value={summary.total} />
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4" data-testid="spa-summary-grid">
+          <Stat label={filter.date ? 'Seçilen gün toplamı' : 'Bugünkü randevular'} value={summary.total} />
           <Stat label="Tamamlanan" value={summary.by_status?.completed || 0} cls="text-emerald-600" />
           <Stat label="Planlanan" value={summary.by_status?.scheduled || 0} cls="text-sky-600" />
           <SpaRevenueSummary summary={summary} money={money} />
@@ -314,20 +313,27 @@ const SpaWellness = ({ user, tenant, onLogout }) => {
         </TabsList>
 
         <TabsContent value="appointments" className="space-y-3" aria-busy={loading}>
-          <div className="flex gap-2 flex-wrap">
-            <Input type="date" aria-label="Randevu başlangıç tarihi" value={filter.date_from}
-                   onChange={(e) => setFilter({ ...filter, date_from: e.target.value })}
-                   className="max-w-[180px]" />
-            <select className="border rounded px-2 text-sm"
-                    value={filter.therapist_id}
-                    onChange={(e) => setFilter({ ...filter, therapist_id: e.target.value })}>
-              <option value="">{t('cm.pages_SpaWellness.tum_terapistler')}</option>
-              {therapists.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-            </select>
+          <div className="flex flex-wrap items-end gap-x-3 gap-y-2">
+            <div className="w-full space-y-1.5 sm:w-44">
+              <Label htmlFor="spa-appointment-date">Randevu tarihi</Label>
+              <Input id="spa-appointment-date" type="date" value={filter.date}
+                     onChange={(e) => setFilter({ ...filter, date: e.target.value })} />
+            </div>
+            <div className="w-full space-y-1.5 sm:w-48">
+              <Label htmlFor="spa-appointment-therapist">Terapist</Label>
+              <select id="spa-appointment-therapist" className="h-9 w-full rounded-md border bg-background px-2 text-sm"
+                      value={filter.therapist_id}
+                      onChange={(e) => setFilter({ ...filter, therapist_id: e.target.value })}>
+                <option value="">{t('cm.pages_SpaWellness.tum_terapistler')}</option>
+                {therapists.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+              </select>
+            </div>
+            {!filter.date && <p className="pb-1 text-xs text-muted-foreground">Özet bugünü gösterir. Listeyi bir güne daraltmak için tarih seçin.</p>}
+            {filter.therapist_id && <p className="pb-1 text-xs text-muted-foreground">Özet tüm terapistleri kapsar.</p>}
           </div>
           <Card>
             <CardContent className="min-w-0 overflow-x-auto p-0">
-              <table className="w-full min-w-[600px] text-sm">
+              <table className="w-full min-w-[720px] text-sm">
                 <thead className="bg-slate-50 border-b text-left">
                   <tr>
                     <th className="p-2">{t('cm.pages_SpaWellness.saat')}</th><th className="p-2">{t('cm.pages_SpaWellness.misafir')}</th>
@@ -355,38 +361,40 @@ const SpaWellness = ({ user, tenant, onLogout }) => {
                         <td className="p-2">{roomById[a.room_id]?.name || '—'}</td>
                         <td className="p-2">
                           {money(a.price, a.currency)}
-                          {a.charge_to_room && <Badge className="ml-1 text-[10px]" variant="outline">→ Folio</Badge>}
+                          {a.charge_to_room && <div className="mt-1"><Badge variant="outline">Oda hesabı</Badge></div>}
                         </td>
                         <td className="p-2"><Badge className={`${st.cls} border-0`}>{st.label}</Badge></td>
-                        <td className="p-2 text-right space-x-1">
-                          {canSettle && a.status === 'completed' && a.external_charge_id && !a.charge_to_room && <Button size="sm" variant="outline" onClick={() => setSettlementAppointment(a)}>Ödeme / makbuz</Button>}
-                          {a.status === 'scheduled' && (
-                            <Button size="sm" variant="ghost" title={t('cm.pages_SpaWellness.baslat')} aria-label={`${a.guest_name} — Hizmeti başlat`} disabled={statusBusy}
-                                    onClick={() => updateStatus(a.id, 'in_progress')}>
-                              <PlayCircle className="w-4 h-4 mr-1" />Başlat
-                            </Button>
-                          )}
-                          {a.status === 'scheduled' && (
-                            <Button size="sm" variant="ghost" title="Gelmedi" aria-label={`${a.guest_name} — Gelmedi olarak işaretle`} disabled={statusBusy}
-                                    onClick={() => updateStatus(a.id, 'no_show')}>
-                              <XCircle className="w-4 h-4 text-gray-500 mr-1" />Gelmedi
-                            </Button>
-                          )}
-                          {(a.status === 'scheduled' || a.status === 'in_progress') && (
-                            <Button size="sm" variant="ghost" title="Tamamla" aria-label={`${a.guest_name} — Hizmeti tamamla`} disabled={statusBusy}
-                                    onClick={() => updateStatus(a.id, 'completed')}>
-                              <CheckCircle2 className="w-4 h-4 text-emerald-600 mr-1" />Tamamla
-                            </Button>
-                          )}
-                          {(a.status === 'scheduled' || a.status === 'in_progress') && (
-                            <Button size="sm" variant="ghost" title={t('cm.pages_SpaWellness.iptal')} aria-label={`${a.guest_name} — Randevuyu iptal et`} disabled={statusBusy}
-                                    onClick={() => updateStatus(a.id, 'cancelled')}>
-                              <XCircle className="w-4 h-4 text-red-500 mr-1" />İptal
-                            </Button>
-                          )}
-                          {canDeleteSpaAppointment(a) && <Button size="sm" variant="ghost" title="Randevuyu sil" onClick={() => remove(a.id)}>
-                            <Trash2 className="w-4 h-4" />
-                          </Button>}
+                        <td className="p-2 text-right">
+                          <div className="flex flex-wrap justify-end gap-1">
+                            {canSettle && a.status === 'completed' && a.external_charge_id && !a.charge_to_room && <Button size="sm" variant="outline" onClick={() => setSettlementAppointment(a)}>Ödeme / makbuz</Button>}
+                            {a.status === 'scheduled' && (
+                              <Button size="sm" variant="ghost" title={t('cm.pages_SpaWellness.baslat')} aria-label={`${a.guest_name} — Hizmeti başlat`} disabled={statusBusy}
+                                      onClick={() => updateStatus(a.id, 'in_progress')}>
+                                <PlayCircle className="w-4 h-4 mr-1" />Başlat
+                              </Button>
+                            )}
+                            {a.status === 'scheduled' && (
+                              <Button size="sm" variant="ghost" title="Gelmedi" aria-label={`${a.guest_name} — Gelmedi olarak işaretle`} disabled={statusBusy}
+                                      onClick={() => updateStatus(a.id, 'no_show')}>
+                                <XCircle className="w-4 h-4 text-gray-500 mr-1" />Gelmedi
+                              </Button>
+                            )}
+                            {(a.status === 'scheduled' || a.status === 'in_progress') && (
+                              <Button size="sm" variant="ghost" title="Tamamla" aria-label={`${a.guest_name} — Hizmeti tamamla`} disabled={statusBusy}
+                                      onClick={() => updateStatus(a.id, 'completed')}>
+                                <CheckCircle2 className="w-4 h-4 text-emerald-600 mr-1" />Tamamla
+                              </Button>
+                            )}
+                            {(a.status === 'scheduled' || a.status === 'in_progress') && (
+                              <Button size="sm" variant="ghost" title={t('cm.pages_SpaWellness.iptal')} aria-label={`${a.guest_name} — Randevuyu iptal et`} disabled={statusBusy}
+                                      onClick={() => updateStatus(a.id, 'cancelled')}>
+                                <XCircle className="w-4 h-4 text-red-500 mr-1" />İptal
+                              </Button>
+                            )}
+                            {canDeleteSpaAppointment(a) && <Button size="sm" variant="ghost" title="Randevuyu sil" onClick={() => remove(a.id)}>
+                              <Trash2 className="w-4 h-4" />
+                            </Button>}
+                          </div>
                         </td>
                       </tr>
                     );
@@ -641,11 +649,14 @@ const SpaWellness = ({ user, tenant, onLogout }) => {
   );
 };
 
-const Stat = ({ label, value, cls = 'text-gray-900' }) => (
-  <Card><CardContent className="p-4">
-    <div className="text-xs text-gray-500">{label}</div>
-    <div className={`text-2xl font-bold ${cls}`}>{value}</div>
-  </CardContent></Card>
+const Stat = ({ label, value, cls = 'text-foreground', children }) => (
+  <Card className="min-w-0">
+    <CardContent className="space-y-1.5 p-4">
+      <div className="text-xs text-muted-foreground">{label}</div>
+      <div className={`break-words text-2xl font-bold tabular-nums ${cls}`}>{value}</div>
+      {children}
+    </CardContent>
+  </Card>
 );
 const Field = ({ label, children }) => (
   <div><Label className="text-xs">{label}</Label>{children}</div>

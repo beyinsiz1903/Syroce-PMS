@@ -61,7 +61,7 @@ describe('SPA hotel wall clock, independent of browser UTC', () => {
     await screen.findByText('Selin Kaya');
     const requests = {};
     axios.get.mockImplementation((url, options) => url === '/spa/appointments'
-      ? new Promise(resolve => { requests[options.params.date_from] = resolve; })
+      ? new Promise(resolve => { requests[options.params.date] = resolve; })
       : Promise.resolve({ data: dataFor(url) }));
     const date = container.querySelector('input[type="date"]');
     fireEvent.change(date, { target: { value: '2026-11-10' } });

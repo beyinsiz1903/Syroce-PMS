@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import io
+import json
 import os
 import re
 import uuid
@@ -164,21 +165,49 @@ async def _materialize_recurring_audits(tenant_id: str, actor_id: str) -> int:
     return created
 
 
-async def _sync_quality_alerts(tenant_id: str) -> None:
+async def _sync_quality_alerts(tenant_id: str) -> list[str]:
     now = _now()
     alert_query = _query(tenant_id, status={"$nin": ["closed", "cancelled"]})
-    alert_query["$or"] = [{"due_at": {"$lt": now}}, {"severity": "critical"}]
+    alert_query["$or"] = [{"due_at": {"$type": "string", "$lt": now}}, {"severity": "critical"}]
     rows = await db.tasks.find(
         alert_query,
-        {"_id": 0, "id": 1, "title": 1, "owner_id": 1, "due_at": 1, "severity": 1},
+        {"_id": 0, "id": 1, "title": 1, "owner_id": 1, "due_at": 1, "alert_changed_at": 1},
     ).to_list(1000)
+    alert_ids = []
     for row in rows:
-        reason = "overdue" if row.get("due_at") and row["due_at"] < now else "critical"
+        due_at = row.get("due_at")
+        reason = "overdue" if isinstance(due_at, str) and due_at < now else "critical"
+        change_at = row.get("alert_changed_at")
+        key = json.dumps([tenant_id, row["id"], reason, due_at, change_at])
+        alert_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"syroce:quality-alert:{key}"))
+        alert_ids.append(alert_id)
+        condition = {"_id": alert_id}
+        display = {"title": row["title"], "owner_id": row.get("owner_id")}
+        existing = await db.quality_notifications.find_one(condition, {"title": 1, "owner_id": 1})
+        if existing is not None:
+            if any(existing.get(field) != value for field, value in display.items()):
+                await db.quality_notifications.update_one(condition, {"$set": display})
+            continue
+        notification = {
+            "id": alert_id, "tenant_id": tenant_id, "record_id": row["id"],
+            **display, "reason": reason, "created_at": now,
+        }
+        # Preserve already viewed alerts from before stable event IDs were introduced.
+        if not change_at:
+            legacy_query = {"_id": {"$type": "objectId"}, "tenant_id": tenant_id, "record_id": row["id"], "reason": reason,
+                            "acknowledged_at": {"$exists": True}}
+            if reason == "overdue":
+                legacy_query["created_at"] = {"$gte": due_at}
+            legacy = await db.quality_notifications.find_one(
+                legacy_query, {"_id": 0, "acknowledged_at": 1, "acknowledged_by": 1}, sort=[("acknowledged_at", -1)],
+            )
+            if legacy:
+                notification.update(legacy)
         await db.quality_notifications.update_one(
-            {"tenant_id": tenant_id, "record_id": row["id"], "reason": reason, "acknowledged_at": {"$exists": False}},
-            {"$setOnInsert": {"id": str(uuid.uuid4()), "tenant_id": tenant_id, "record_id": row["id"], "title": row["title"], "owner_id": row.get("owner_id"), "reason": reason, "created_at": now}},
+            condition, {"$setOnInsert": notification},
             upsert=True,
         )
+    return alert_ids
 
 
 def validate_transition(current: str, target: str, record: dict) -> None:
@@ -198,7 +227,6 @@ async def quality_dashboard(
     _perm=Depends(require_op("view_quality")),
 ):
     generated = await _materialize_recurring_audits(current_user.tenant_id, current_user.id)
-    await _sync_quality_alerts(current_user.tenant_id)
     rows = await db.tasks.find(_query(current_user.tenant_id), {"_id": 0}).sort("created_at", -1).to_list(2000)
     now = _now()
     summary = {"total": len(rows), "open": 0, "overdue": 0, "critical": 0, "closed": 0, "by_kind": dict.fromkeys(KINDS, 0), "by_department": {}}
@@ -282,6 +310,8 @@ async def update_quality_record(
     update = payload.model_dump()
     update.pop("kind", None)
     update.update({"updated_at": _now(), "updated_by": current_user.id})
+    if any(update[field] != existing.get(field) for field in ("due_at", "severity")):
+        update["alert_changed_at"] = update["updated_at"]
     update["next_recurrence_at"] = payload.due_at if payload.kind == "audit" and payload.recurrence != "none" and payload.due_at else None
     await db.tasks.update_one(_query(current_user.tenant_id, id=record_id), {"$set": update})
     await create_audit_log(current_user.tenant_id, current_user, "quality_record_updated", "quality_record", record_id)
@@ -302,7 +332,10 @@ async def transition_quality_record(
     validate_transition(current, payload.status, record)
     now = _now()
     event = {"at": now, "by": current_user.id, "action": "status_changed", "from": current, "to": payload.status, "note": payload.note}
-    await db.tasks.update_one(_query(current_user.tenant_id, id=record_id), {"$set": {"status": payload.status, "updated_at": now, "updated_by": current_user.id}, "$push": {"history": event}})
+    update = {"status": payload.status, "updated_at": now, "updated_by": current_user.id}
+    if current in {"closed", "cancelled"}:
+        update["alert_changed_at"] = now
+    await db.tasks.update_one(_query(current_user.tenant_id, id=record_id), {"$set": update, "$push": {"history": event}})
     await create_audit_log(current_user.tenant_id, current_user, "quality_status_changed", "quality_record", record_id, {"from": current, "to": payload.status})
     return {"success": True, "record_id": record_id, "status": payload.status}
 
@@ -366,9 +399,9 @@ async def quality_notifications(
     current_user: User = Depends(get_current_user),
     _perm=Depends(require_op("view_quality")),
 ):
-    await _sync_quality_alerts(current_user.tenant_id)
+    alert_ids = await _sync_quality_alerts(current_user.tenant_id)
     rows = await db.quality_notifications.find(
-        {"tenant_id": current_user.tenant_id, "acknowledged_at": {"$exists": False}}, {"_id": 0}
+        {"_id": {"$in": alert_ids}, "tenant_id": current_user.tenant_id, "acknowledged_at": {"$exists": False}}, {"_id": 0}
     ).sort("created_at", -1).limit(200).to_list(200)
     return {"notifications": rows}
 
@@ -379,11 +412,12 @@ async def acknowledge_quality_notification(
     current_user: User = Depends(get_current_user),
     _perm=Depends(require_op("manage_quality")),
 ):
+    notification = {"tenant_id": current_user.tenant_id, "id": notification_id}
     result = await db.quality_notifications.update_one(
-        {"tenant_id": current_user.tenant_id, "id": notification_id},
+        {**notification, "acknowledged_at": {"$exists": False}},
         {"$set": {"acknowledged_at": _now(), "acknowledged_by": current_user.id}},
     )
-    if not result.matched_count:
+    if not result.matched_count and not await db.quality_notifications.find_one(notification, {"_id": 1}):
         raise HTTPException(status_code=404, detail="Bildirim bulunamadı")
     return {"success": True}
 

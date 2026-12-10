@@ -19,17 +19,22 @@ it('books four individual accounts at the displayed property hour and quoted tot
   axios.post.mockResolvedValue({ data: { id: 'one-tee' } });
   render(<MemoryRouter><GolfPartyPanel courses={[{ id: 'c', name: 'Course', green_fee: 100, cart_fee: 30, currency: 'TRY' }]}
     players={players} timezone="Europe/Istanbul" /></MemoryRouter>);
-  const dateInput = screen.getByLabelText('Golf günü');
+  const dateInput = screen.getByLabelText('Oyun Tarihi');
   fireEvent.input(dateInput, { target: { value: '2026-12-03' } });
   await waitFor(() => expect(axios.get).toHaveBeenCalledWith('/golf/tee-sheet', { params: { course_id: 'c', date: '2026-12-03' } }));
-  await screen.findByRole('option', { name: '07:10 · 4 yer' });
-  fireEvent.change(screen.getByLabelText(/Tesis saatinde tee saati/), { target: { value: tee } });
+  await screen.findByRole('option', { name: '07:10 · 4 kişilik yer' });
+  fireEvent.change(screen.getByLabelText(/Başlangıç Saati/), { target: { value: tee } });
   for (let i = 0; i < 4; i++) {
     fireEvent.change(screen.getByRole('combobox', { name: new RegExp(`^Oyuncu ${i + 1}(?:Oyuncu seçin|$)`) }), { target: { value: players[i].id } });
     fireEvent.change(screen.getByLabelText(new RegExp(`Oyuncu ${i + 1} folyosu`)), { target: { value: accounts[i].folio_id } });
   }
-  fireEvent.change(screen.getByLabelText('Oyuncu 1 araba adedi'), { target: { value: '1' } });
-  const save = screen.getByRole('button', { name: 'Grup tee saatini kaydet' });
+  fireEvent.change(screen.getByLabelText('Oyuncu 1 golf arabası sayısı'), { target: { value: '1' } });
+  const save = screen.getByRole('button', { name: 'Grup Rezervasyonunu Kaydet' });
+  fireEvent.change(screen.getByLabelText('Oyuncu 2 golf arabası sayısı'), { target: { value: '4' } });
+  expect(save).toBeDisabled();
+  fireEvent.submit(save.closest('form'));
+  expect(axios.post).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText('Oyuncu 2 golf arabası sayısı'), { target: { value: '0' } });
   // A native date picker can still contain an uncommitted edit when the form submits.
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(dateInput, '2026-12-04');
   fireEvent.submit(save.closest('form'));
@@ -37,8 +42,8 @@ it('books four individual accounts at the displayed property hour and quoted tot
   await waitFor(() => expect(axios.get).toHaveBeenCalledWith('/golf/tee-sheet', { params: { course_id: 'c', date: '2026-12-04' } }));
   fireEvent.input(dateInput, { target: { value: '2026-12-03' } });
   await waitFor(() => expect(dateInput).toHaveAttribute('value', '2026-12-03'));
-  await waitFor(() => expect(screen.getByLabelText(/Tesis saatinde tee saati/)).toBeEnabled());
-  fireEvent.change(screen.getByLabelText(/Tesis saatinde tee saati/), { target: { value: tee } });
+  await waitFor(() => expect(screen.getByLabelText(/Başlangıç Saati/)).toBeEnabled());
+  fireEvent.change(screen.getByLabelText(/Başlangıç Saati/), { target: { value: tee } });
   fireEvent.click(save);
   await waitFor(() => expect(axios.post).toHaveBeenCalledWith('/golf/bookings', expect.objectContaining({
     tee_time: tee, expected_price: 430, party_size: 4, cart_count: 1, request_id: expect.any(String),

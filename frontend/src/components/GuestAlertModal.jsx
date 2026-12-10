@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import api from "@/api/axios";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { AlertTriangle, Crown, Repeat, Cake, Heart, ShieldAlert, Utensils, Bed, MapPin, FileText, Loader2 } from "lucide-react";
 import { useTranslation } from 'react-i18next';
 
@@ -16,7 +16,7 @@ const ICON_BY_TYPE = {
   note: FileText, special_date: Cake,
 };
 
-export default function GuestAlertModal({ guestId, open, onClose, onConfirm, confirmLabel = "Devam Et" }) {
+export default function GuestAlertModal({ guestId, open, onClose, onConfirm, confirmationNotice, confirmLabel = "Devam Et" }) {
   const { t } = useTranslation();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -45,6 +45,11 @@ export default function GuestAlertModal({ guestId, open, onClose, onConfirm, con
             {blacklisted ? <ShieldAlert className="w-5 h-5 text-red-600" /> : <Crown className="w-5 h-5 text-yellow-600" />}
             {t('cm.components_GuestAlertModal.misafir_bilgileri')}
           </DialogTitle>
+          {confirmationNotice && (
+            <DialogDescription className="rounded-md border border-amber-300 bg-amber-50 p-3 text-amber-950">
+              {confirmationNotice}
+            </DialogDescription>
+          )}
         </DialogHeader>
 
         {loading && (
@@ -97,7 +102,7 @@ export default function GuestAlertModal({ guestId, open, onClose, onConfirm, con
           {onConfirm && (
             <Button
               onClick={() => { onConfirm(); }}
-              disabled={blacklisted}
+              disabled={blacklisted || (Boolean(confirmationNotice) && loading)}
               className={blacklisted ? "" : "bg-emerald-600 hover:bg-emerald-700"}
               data-testid="guest-alert-confirm"
             >

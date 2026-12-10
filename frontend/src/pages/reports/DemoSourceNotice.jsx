@@ -18,8 +18,8 @@ export default function DemoSourceNotice({ tenant }) {
   }, [isDemo]);
   if (!isDemo) return null;
   return <aside role="note" data-testid="demo-source-notice" className="mb-4 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950 print:block">
-    <p className="font-semibold">Kaynak doğrulama notu — gerçek mali doğrulama değildir</p>
-    <p>Örnek işlemler ve yeniden kurulan kur, vade, mahsup ve vergi bilgileri tarihî kaynak belgesi yerine geçmez.</p>
+    <p className="font-semibold">Demo Hotel’deki örnek ve geçmiş kaynak kayıtları</p>
+    <p>Bu tesiste örnek işlemler ve sonradan tamamlanan kur, vade, mahsup ve vergi kayıtları bulunabilir. Geçmiş hareketleri doğrulamak için özgün kaynak belgelerini kullanın.</p>
     {status?.applied && <details className="mt-2">
       <summary className="cursor-pointer">Kaynak geçmişini koruyan düzeltme özeti</summary>
       <p>{status.result?.document_count} kaynak için önceki sürüm korundu; {status.result?.cashier_appended} kasa kaynak kaydı tamamlandı.</p>

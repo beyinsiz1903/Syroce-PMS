@@ -5,10 +5,11 @@ import { useTranslation } from 'react-i18next';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import {
   Bed, CheckCircle, AlertTriangle, Wrench, Search as SearchIcon,
-  Eye, Filter, RefreshCw, ChevronDown, Sparkles
+  Eye, Filter, RefreshCw, ChevronDown, Ellipsis, Sparkles
 } from 'lucide-react';
 import EmptyState from '@/components/EmptyState';
 import { performRoomStatusUpdate } from '@/utils/offlineRoomStatus';
@@ -295,7 +296,11 @@ const HousekeepingRoomGrid = ({ embedded = false, onChange, user }) => {
             const st = room.housekeeping_status || 'clean';
             const cfg = STATUS_CONFIG[st] || STATUS_CONFIG.clean;
             const isSelected = selectedRooms.includes(room.id);
-            const hasGuest = !!room.current_booking;
+            const guestName = room.current_booking?.guest_name;
+            const roomType = /^[a-f0-9-]{24,}$/i.test(room.room_type || '')
+              ? t('experience.unspecified', 'Belirtilmedi')
+              : room.room_type || tg('standardType');
+            const otherActions = t('experience.hk.other', 'Diğer durum işlemleri');
             const nextStatus = { dirty: 'cleaning', cleaning: 'clean', clean: 'inspected' }[st];
             const nextLabel = { dirty: t('experience.hk.start', 'Temizliğe başla'), cleaning: t('experience.hk.clean', 'Temizliği tamamla'), clean: t('experience.hk.inspect', 'Kontrolü tamamla') }[st];
 
@@ -303,52 +308,80 @@ const HousekeepingRoomGrid = ({ embedded = false, onChange, user }) => {
               <div
                 key={room.id}
                 data-testid={`room-card-${room.room_number}`}
-                className={`relative border rounded-xl p-3 transition-all hover:shadow-md cursor-pointer ${
-                  isSelected ? 'ring-2 ring-blue-500 bg-blue-50/30' : 'bg-white'
+                className={`flex min-w-0 flex-col gap-3 rounded-xl border p-4 transition-shadow hover:shadow-sm ${
+                  isSelected ? 'bg-blue-50/30 ring-2 ring-blue-500' : 'bg-card text-card-foreground'
                 }`}
               >
-                {canUpdateInBulk && <div className="absolute top-2 right-2">
-                  <input
-                    type="checkbox"
-                    aria-label={t("experience.selectRoom", { defaultValue: "{{room}} numaralı odayı seç", room: room.room_number })}
-                    checked={isSelected}
-                    onChange={() => toggleRoom(room.id)}
-                    className="w-4 h-4 rounded border-gray-300"
-                  />
-                </div>}
-
-                <div className="flex items-center gap-2 mb-2">
-                  <Bed className="w-4 h-4 text-gray-400" />
-                  <span className="font-bold text-lg">{room.room_number}</span>
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <Bed aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
+                    <div className="min-w-0">
+                      <div className="truncate text-lg font-semibold leading-6" title={room.room_number}>{room.room_number}</div>
+                      <div className="truncate text-xs text-muted-foreground" title={roomType}>{roomType}</div>
+                    </div>
+                  </div>
+                  {canUpdateInBulk && (
+                    <input
+                      type="checkbox"
+                      aria-label={t('experience.selectRoom', { defaultValue: '{{room}} numaralı odayı seç', room: room.room_number })}
+                      checked={isSelected}
+                      onChange={() => toggleRoom(room.id)}
+                      className="mt-1 size-4 shrink-0 rounded border-gray-300"
+                    />
+                  )}
                 </div>
 
-                <div className="text-xs text-gray-500 mb-2">{/^[a-f0-9-]{24,}$/i.test(room.room_type || "") ? t("experience.unspecified", "Belirtilmedi") : (room.room_type || tg('standardType'))}</div>
-
-                <Badge className={`text-xs ${cfg.color} mb-2`}>{cfg.label}</Badge>
-
-                {room.booking_conflict && <div role="status" className="text-xs text-amber-800 bg-amber-50 rounded p-1.5 mb-2">Konaklama eşleşmesi kontrol edilmeli</div>}
-                {hasGuest && (
-                  <div className="text-xs text-gray-600 bg-gray-50 rounded p-1.5 mb-2 truncate">
-                    {room.current_booking.guest_name}
+                <div className="flex min-h-7 min-w-0 items-center gap-2">
+                  <Badge className={`shrink-0 text-xs ${cfg.color}`}>{cfg.label}</Badge>
+                  {guestName && (
+                    <span className="min-w-0 truncate text-xs text-muted-foreground" title={guestName}>{guestName}</span>
+                  )}
+                </div>
+                {room.booking_conflict && (
+                  <div role="status" className="rounded bg-amber-50 p-1.5 text-xs text-amber-800">
+                    Konaklama eşleşmesi kontrol edilmeli
                   </div>
                 )}
 
-                {canUpdateRoom && <div className="mt-3 space-y-2">
-                  {nextStatus && <Button className="w-full min-h-11" onClick={() => updateStatus(room.id, nextStatus)} data-testid={`next-status-${room.room_number}`}>{nextLabel}</Button>}
-                  <details><summary className="cursor-pointer py-2 text-sm text-muted-foreground">{t("experience.hk.other", "Diğer durum işlemleri")}</summary><div className="flex flex-wrap gap-2">
-                  {Object.entries(STATUS_CONFIG).filter(([k]) => k !== st).map(([key, c]) => (
-                    <button
-                      key={key}
-                      onClick={(e) => { e.stopPropagation(); updateStatus(room.id, key); }}
-                      className={`text-sm min-h-10 px-3 py-2 rounded border hover:opacity-80 transition ${c.color}`}
-                      title={c.label}
-                      data-testid={`status-btn-${room.room_number}-${key}`}
-                    >
-                      {c.label}
-                    </button>
-                  ))}
-                  </div></details>
-                </div>}
+                {canUpdateRoom && (
+                  <div className="mt-auto flex min-w-0 items-stretch gap-2 border-t pt-3">
+                    {nextStatus && (
+                      <Button
+                        className="h-auto min-h-11 min-w-0 flex-1 whitespace-normal px-2"
+                        onClick={() => updateStatus(room.id, nextStatus)}
+                        data-testid={`next-status-${room.room_number}`}
+                      >
+                        {nextLabel}
+                      </Button>
+                    )}
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="ml-auto size-11 shrink-0 p-0"
+                          aria-label={`${room.room_number} · ${otherActions}`}
+                          title={otherActions}
+                        >
+                          <Ellipsis aria-hidden="true" className="size-4" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        {Object.entries(STATUS_CONFIG).filter(([key]) => key !== st).map(([key, config]) => (
+                          <DropdownMenuItem
+                            key={key}
+                            onSelect={() => updateStatus(room.id, key)}
+                            data-testid={`status-btn-${room.room_number}-${key}`}
+                            className="min-h-10"
+                          >
+                            <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${config.dot}`} />
+                            {config.label}
+                          </DropdownMenuItem>
+                        ))}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </div>
+                )}
               </div>
             );
           })}

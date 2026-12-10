@@ -63,6 +63,15 @@ describe('performCheckout — sifir bakiye yolu', () => {
     expect(entry.status).toBe('pending');
   });
 
+  it.each([true, false])('keeps early checkout out of the standard queue when online is %s', async (online) => {
+    Object.defineProperty(global.navigator, 'onLine', { value: online, configurable: true });
+    const onlineRequest = vi.fn().mockRejectedValue(new Error('Network Error'));
+    const result = await performCheckout('bk-early', { balance: 0, onlineRequest, allowOfflineQueue: false });
+    expect(result).toEqual({ blocked: true, reason: 'ONLINE_REQUIRED' });
+    expect(onlineRequest).toHaveBeenCalledTimes(online ? 1 : 0);
+    expect(enqueueCheckout).not.toHaveBeenCalled();
+  });
+
   it('gercek sunucu hatasinda kuyruga ALMAZ, hatayi firlatir', async () => {
     const err = new Error('bad');
     err.response = { status: 400, data: { detail: 'invalid state' } };

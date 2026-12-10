@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -50,11 +50,26 @@ describe('Transfer and parking regressions', () => {
     });
   });
 
+  it('shows Turkish status labels, a calendar date and no collection request for a cancelled entry', async () => {
+    get.mockResolvedValue({ data: { bookings: [{
+      id: 'cancelled-parking', kind: 'parking_spot', resource_name: 'QA Otopark', status: 'cancelled',
+      customer_type: 'external', payment_status: 'unpaid', total: 150, currency: 'TRY',
+      schedule: { start_date: '2026-11-12', end_date: '2026-11-12', num_days: 1 },
+    }] } });
+    render(<MemoryRouter><TransferParkingPage /></MemoryRouter>);
+    const row = (await screen.findByText('QA Otopark')).closest('tr');
+    expect(within(row).getByText('12.11.2026 (1 gün)')).toBeInTheDocument();
+    expect(within(row).getByText('İptal edildi')).toBeInTheDocument();
+    expect(within(row).getByText('Tahsilat yok')).toBeInTheDocument();
+    expect(within(row).queryByRole('button')).not.toBeInTheDocument();
+  });
+
   it('refreshes bookings and late charges after cancellation', async () => {
     render(<MemoryRouter><TransferParkingPage /></MemoryRouter>);
 
     await screen.findByText('QA Transfer');
-    expect(screen.getByText(/\$500\.00/)).toBeInTheDocument();
+    expect(screen.getByText(/500,00/)).toBeInTheDocument();
+    expect(screen.getByText('Rezerve edildi')).toBeInTheDocument();
     const row = screen.getByText('QA Transfer').closest('tr');
     fireEvent.click(row.querySelector('button'));
 
@@ -104,7 +119,7 @@ it('posts a parking source once and shows its linked journal after refresh', asy
   let finish;
   post.mockReset().mockImplementation(() => new Promise(resolve => { finish = () => { posted = true; resolve({ data: {} }); }; }));
   render(<MemoryRouter><TransferParkingPage /></MemoryRouter>);
-  fireEvent.mouseDown(screen.getByRole('tab', { name: 'Analiz' }), { button: 0, ctrlKey: false });
+  fireEvent.mouseDown(screen.getByRole('tab', { name: 'Operasyon Özeti' }), { button: 0, ctrlKey: false });
   const submit = await screen.findByRole('button', { name: 'Muhasebeye aktar' });
   fireEvent.click(submit); fireEvent.click(submit);
   expect(post).toHaveBeenCalledTimes(1);
