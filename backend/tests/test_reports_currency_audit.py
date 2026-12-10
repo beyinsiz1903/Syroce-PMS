@@ -383,7 +383,7 @@ async def test_legacy_flash_uses_same_posted_revenue_without_estimates_or_mixed_
     monkeypatch.setattr(flash_email, "get_daily_flash_report", SimpleNamespace(__wrapped__=AsyncMock(return_value={
         "occupancy": {"occupied_rooms": 2, "total_rooms": 10, "occupancy_rate": 20}, "movements": {"arrivals": 0, "departures": 0},
         "revenue": {"total_revenue_by_currency": {"TRY": 1000.49, "EUR": 20.25}, "room_revenue_by_currency": {"TRY": 1000.49, "EUR": 20.25},
-            "fb_revenue_by_currency": {}, "category_revenue_by_currency": {}, "adr": None, "adr_by_currency": {"TRY": 500.245, "EUR": 10.125},
+            "fb_revenue_by_currency": {}, "category_revenue_by_currency": {"minibar": {"TRY": None}}, "adr": None, "adr_by_currency": {"TRY": 500.245, "EUR": 10.125},
             "rev_par": None, "rev_par_by_currency": {"TRY": 100.049, "EUR": 2.025}, "basis": "posted_ledger"}})))
     payment = {"id": "p", "amount": 5, "currency": "EUR", "method": "cash"}
     monkeypatch.setattr(flash_email, "db", SimpleNamespace(bookings=Collection(), payments=Collection([payment, payment])))
@@ -392,6 +392,10 @@ async def test_legacy_flash_uses_same_posted_revenue_without_estimates_or_mixed_
     assert result["revenue"]["total_by_currency"] == {"TRY": 1000.49, "EUR": 20.25}
     assert result["revenue"]["collected_by_currency"] == {"EUR": 5}
     assert result["departments"][0]["amount_by_currency"] == {"TRY": 1000.49, "EUR": 20.25}
+    by_name = {department["name"]: department["amount_by_currency"] for department in result["departments"]}
+    assert by_name["Spa & Wellness"] == {"TRY": 0, "EUR": 0}
+    assert by_name["Çamaşırhane"] == {"TRY": 0, "EUR": 0}
+    assert by_name["Minibar"] == {"TRY": None}
 
 
 async def test_pdf_response_is_not_json_cached_and_html_contains_correct_currencies(monkeypatch):
