@@ -1,8 +1,8 @@
 """Targeted tests for Turndown automatic scheduling (T008).
 
 Pinned contract (Kademe 3):
-  * Only checked_in bookings generate turndown tasks; vip_only filters to
-    bookings with a non-empty vip_status.
+  * Only checked_in bookings generate turndown tasks. VIP status comes
+    from the same tenant's guest profile, with a legacy booking fallback.
   * Idempotent per (tenant, room, day): the partial-unique compound index
     rejects a second insert -> skipped, never a duplicate task.
   * VIP rooms get priority=high; checklist attached; task_type='turndown'.
@@ -69,6 +69,7 @@ class _Coll:
 class _FakeDB:
     def __init__(self):
         self.bookings = _Coll("bookings")
+        self.guests = _Coll("guests")
         self.housekeeping_tasks = _Coll(
             "housekeeping_tasks",
             unique_key=("tenant_id", "room_id", "task_type", "turndown_date"),
@@ -97,10 +98,10 @@ def _patch(monkeypatch):
     return fake
 
 
-def _seed_res(fake, *, res_id, room_id, status="checked_in", vip=None, tenant=TENANT):
+def _seed_res(fake, *, res_id, room_id, status="checked_in", vip=None, tenant=TENANT, guest_id=None):
     fake.bookings.docs.append({
         "id": res_id, "tenant_id": tenant, "room_id": room_id,
-        "room_number": room_id, "status": status, "vip_status": vip,
+        "room_number": room_id, "status": status, "guest_id": guest_id, "vip_status": vip,
     })
 
 
@@ -131,6 +132,42 @@ async def test_vip_only_filter(_patch):
     assert task["room_id"] == "101"
     assert task["priority"] == "high"
     assert task["vip"] is True
+
+
+@pytest.mark.parametrize("vip_only", [True, False])
+async def test_linked_guest_vip_controls_filter_and_priority(_patch, vip_only):
+    _seed_res(_patch, res_id="vip", room_id="101", guest_id="guest-vip")
+    _seed_res(_patch, res_id="revoked", room_id="102", guest_id="guest-revoked", vip="gold")
+    _seed_res(_patch, res_id="other-hotel", room_id="103", guest_id="guest-other")
+    _patch.guests.docs.extend([
+        {"id": "guest-vip", "tenant_id": TENANT, "vip_status": True},
+        {"id": "guest-revoked", "tenant_id": TENANT, "vip_status": False},
+        {"id": "guest-other", "tenant_id": "other", "vip_status": True},
+    ])
+
+    request = td.ScheduleIn(service_date="2026-06-28", vip_only=vip_only)
+    result = await td.schedule_turndown(request, current_user=_user())
+
+    assert result["created"] == (1 if vip_only else 3)
+    actual = {task["room_id"]: (task["vip"], task["priority"]) for task in _patch.housekeeping_tasks.docs}
+    expected = {"101": (True, "high")}
+    if not vip_only:
+        expected.update({"102": (False, "normal"), "103": (False, "normal")})
+    assert actual == expected
+
+
+async def test_duplicate_room_prefers_the_active_vip_booking(_patch):
+    _seed_res(_patch, res_id="standard", room_id="101")
+    _seed_res(_patch, res_id="vip", room_id="101", guest_id="guest-vip")
+    _patch.guests.docs.append({"id": "guest-vip", "tenant_id": TENANT, "vip_status": True})
+
+    request = td.ScheduleIn(service_date="2026-06-28")
+    result = await td.schedule_turndown(request, current_user=_user())
+
+    assert result["created"] == result["rooms_considered"] == 1
+    [task] = _patch.housekeeping_tasks.docs
+    assert task["reservation_id"] == "vip"
+    assert task["priority"] == "high"
 
 
 async def test_non_vip_normal_priority(_patch):
