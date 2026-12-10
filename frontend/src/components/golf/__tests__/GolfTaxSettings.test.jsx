@@ -48,11 +48,11 @@ it('confirms both course rates and previews the historic gross before applying a
     throw Error('Unexpected request');
   });
   render(<GolfTaxSettings course={{ id: 'c', currency: 'TRY' }} />);
-  await operator.click(screen.getByText('Saha ve araç KDV tarifesi'));
+  await operator.click(screen.getByText('Saha ve Golf Arabası KDV Tarifesi'));
   fireEvent.change(await screen.findByLabelText('Saha KDV (%)'), { target: { value: '20' } });
   fireEvent.change(screen.getByLabelText('Araç kiralama KDV (%)'), { target: { value: '20' } });
   await operator.type(screen.getByLabelText('Tarife dayanağı'), 'Belgeli ticari demo tarife');
-  await operator.click(screen.getByRole('button', { name: 'Tarihli tarifeyi kaydet' }));
+  await operator.click(screen.getByRole('button', { name: 'KDV Tarifesini Kaydet' }));
   await waitFor(() =>
     expect(axios.post).toHaveBeenCalledWith(
       '/golf/courses/c/tax-tariffs',
