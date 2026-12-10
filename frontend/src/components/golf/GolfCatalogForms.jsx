@@ -15,7 +15,7 @@ export default function GolfCatalogForms({ courses, players, refresh }) {
     if (!name || busy) return;
     const payload = kind === 'players' ? { name, member_tier: data.get('tier') } : {
       name, green_fee: Number(data.get('standard')), member_green_fee: data.get('member') === '' ? null : Number(data.get('member')),
-      slot_capacity: Number(data.get('capacity')), currency: data.get('currency').trim().toUpperCase(),
+      cart_fee: Number(data.get('cart')), slot_capacity: Number(data.get('capacity')), currency: data.get('currency').trim().toUpperCase(),
     };
     setBusy(true);
     setMessage('');
@@ -36,8 +36,9 @@ export default function GolfCatalogForms({ courses, players, refresh }) {
         <label>Saha adı<Input name="name" required maxLength="120" /></label>
         <label>Dış oyuncu saha ücreti<Input type="number" min="0" step="0.01" name="standard" required /></label>
         <label>Üye saha ücreti<Input type="number" min="0" step="0.01" name="member" placeholder="Boşsa dış oyuncu tarifesi" /></label>
+        <label>Golf arabası kiralama ücreti<Input type="number" min="0" step="0.01" name="cart" defaultValue="0" required /></label>
         <label>Para birimi<Input name="currency" pattern="[A-Za-z]{3}" defaultValue="TRY" required /></label>
-        <label>Tee kapasitesi<Input type="number" min="1" max="8" defaultValue="4" name="capacity" required /></label>
+        <label>Başlangıç saati başına oyuncu kapasitesi<Input type="number" min="1" max="8" defaultValue="4" name="capacity" required /></label>
         <Button disabled={busy}>Sahayı kaydet</Button>
       </form>
     </details>
