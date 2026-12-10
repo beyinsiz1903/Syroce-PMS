@@ -86,16 +86,22 @@ function TurndownWorkspace() {
   const [vipOnly, setVipOnly] = useState(false);
   const [tasks, setTasks] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [businessDateError, setBusinessDateError] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [scheduling, setScheduling] = useState(false);
   const [refresh, setRefresh] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
-    axios.get('/pms/business-date', { signal: controller.signal })
-      .then(({ data }) => setServiceDate(data?.business_date?.slice(0, 10) || today()))
+    axios.get('/night-audit/business-date', { signal: controller.signal })
+      .then(({ data }) => {
+        if (controller.signal.aborted) return;
+        const date = String(data?.business_date || '').slice(0, 10);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('Invalid PMS business date');
+        setServiceDate(current => current || date);
+      })
       .catch(() => {
-        if (!controller.signal.aborted) setServiceDate(today());
+        if (!controller.signal.aborted) setBusinessDateError(true);
       });
     return () => controller.abort();
   }, []);
@@ -156,6 +162,9 @@ function TurndownWorkspace() {
             {scheduling ? 'Planlanıyor…' : 'Görevleri oluştur'}
           </Button>
         </form>
+        {businessDateError && !serviceDate && (
+          <p role="alert" className="mt-2 text-sm text-destructive">PMS iş günü alınamadı. Hizmet tarihini seçin.</p>
+        )}
         <p className="mt-3 text-sm text-muted-foreground">
           Kat Hizmetleri konaklayan odaları toplu planlayabilir. Resepsiyon, misafir giriş yaptıktan sonra rezervasyon kartından tek oda için görev açabilir. Her oda için günde bir görev oluşturulur.
         </p>
