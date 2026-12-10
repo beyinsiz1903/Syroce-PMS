@@ -80,7 +80,9 @@ const HRComplete = ({ user }) => {
 
   useEffect(() => {
     if (entitlementsLoading) return;
-    if (activeTab === 'payroll' && !hasFeature("hr", "payroll")) setActiveTab('attendance');
+    if ((activeTab === 'payroll' || activeTab === 'advances') && !hasFeature("hr", "payroll")) {
+      setActiveTab('attendance');
+    }
     if (activeTab === 'leave' && !hasFeature("hr", "leave")) setActiveTab('attendance');
     if (activeTab === 'overtime' && !hasFeature("hr", "shift")) setActiveTab('attendance');
     if (activeTab === 'recruitment' && !hasFeature("hr", "recruitment")) setActiveTab('attendance');
@@ -1545,7 +1547,7 @@ const HRComplete = ({ user }) => {
         </TabsContent>
 
         {/* === ADVANCES === */}
-        {hasFeature("hr", "payroll") && (
+        {activeTab === 'advances' && hasFeature("hr", "payroll") && (
           <HRAdvancesTab user={user} />
         )}
 
