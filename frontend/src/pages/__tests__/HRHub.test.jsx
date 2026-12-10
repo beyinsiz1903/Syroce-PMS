@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -8,15 +8,16 @@ import HRHub from '@/pages/HRHub';
 
 vi.mock('axios', () => ({ default: { get: vi.fn(), post: vi.fn(), isCancel: () => false } }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key) => key }) }));
-vi.mock('@/context/EntitlementContext', () => {
-  const hasFeature = () => true;
-  return { useEntitlements: () => ({ hasFeature }) };
-});
+const { hasFeature } = vi.hoisted(() => ({ hasFeature: vi.fn() }));
+vi.mock('@/context/EntitlementContext', () => ({
+  useEntitlements: () => ({ hasFeature }),
+}));
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 vi.mock('@/lib/dialogs', () => ({ promptDialog: vi.fn(async () => 'QA'), confirmDialog: vi.fn() }));
 
 beforeEach(() => {
   vi.clearAllMocks();
+  hasFeature.mockReturnValue(true);
   axios.post.mockReset();
   axios.get.mockImplementation(async (url) => {
     if (url === '/hr/staff') return { data: { staff: [{ id: 'qa', name: 'QA Test Personeli' }], total: 1, total_pages: 1 } };
@@ -83,6 +84,39 @@ it('loads saved payroll runs without requiring a new preview', async () => {
   render(<MemoryRouter><HRHub /></MemoryRouter>);
   await userEvent.click(screen.getByRole('tab', { name: 'Bordro', exact: true }));
   await waitFor(() => expect(axios.get).toHaveBeenCalledWith('/hr/payroll/runs', { params: { month: expect.stringMatching(/^\d{4}-\d{2}$/) } }));
+});
+
+function CurrentSearch() {
+  return <output data-testid="hr-search">{useLocation().search}</output>;
+}
+
+it('opens advances from payroll and loads the requests for the selected panel', async () => {
+  render(<MemoryRouter initialEntries={['/hr?tab=payroll']}><HRHub /><CurrentSearch /></MemoryRouter>);
+
+  expect(screen.getByRole('tab', { name: 'Bordro', selected: true })).toBeInTheDocument();
+  expect(axios.get).not.toHaveBeenCalledWith('/hr/advances');
+
+  await userEvent.click(screen.getByRole('tab', { name: 'Avanslar' }));
+
+  const panel = await screen.findByRole('tabpanel', { name: 'Avanslar' });
+  expect(await within(panel).findByText('Kayıtlı avans talebi bulunmuyor.')).toBeInTheDocument();
+  expect(screen.getByTestId('hr-search')).toHaveTextContent('?tab=advances');
+  expect(axios.get).toHaveBeenCalledWith('/hr/advances');
+});
+
+it('opens the advances panel from its URL', async () => {
+  render(<MemoryRouter initialEntries={['/hr?tab=advances']}><HRHub /></MemoryRouter>);
+  expect(screen.getByRole('tab', { name: 'Avanslar', selected: true })).toBeInTheDocument();
+  expect(await screen.findByRole('heading', { name: 'Avans Talepleri' })).toBeInTheDocument();
+});
+
+it('returns to attendance when advances is linked without the payroll feature', async () => {
+  hasFeature.mockImplementation((_module, feature) => feature !== 'payroll');
+  render(<MemoryRouter initialEntries={['/hr?tab=advances']}><HRHub /></MemoryRouter>);
+
+  expect(await screen.findByRole('tab', { name: 'Devam', selected: true })).toBeInTheDocument();
+  expect(screen.queryByRole('tab', { name: 'Avanslar' })).not.toBeInTheDocument();
+  expect(axios.get).not.toHaveBeenCalledWith('/hr/advances');
 });
 
 it('keeps recruitment mutations hidden for a read-only HR/finance session', async () => {
