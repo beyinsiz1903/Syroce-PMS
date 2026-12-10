@@ -20,7 +20,7 @@ const STATUS_STYLES = {
 };
 const PRIORITY_STYLES = {
   urgent: 'bg-red-100 text-red-800',
-  high: 'bg-orange-100 text-orange-800',
+  high: 'bg-amber-100 text-amber-800',
   normal: 'bg-slate-100 text-slate-700',
   low: 'bg-slate-100 text-slate-700',
 };
