@@ -177,14 +177,9 @@ class FrontdeskService:
                 return ServiceResult.fail('KBS kimlik bilgilerini ve tüm konaklayanları girişten önce tamamlayın.',
                     'KBS_DATA_REQUIRED', readiness=readiness)
 
-        # If room is dirty/cleaning and force_clean requested, clean it first
         room_status = room.get("status")
-        if room_status in ("dirty", "cleaning") and force_clean:
-            await self._db.rooms.update_one(
-                {"id": room["id"], "tenant_id": ctx.tenant_id},
-                {"$set": {"status": "available"}},
-            )
-        elif room_status == "occupied":
+        clean_on_checkin = force_clean and room_status in ("dirty", "cleaning")
+        if room_status == "occupied":
             # Use room's own current_booking_id for authoritative occupancy check
             blocker_id = room.get("current_booking_id")
             if blocker_id and blocker_id != booking_id:
@@ -218,7 +213,7 @@ class FrontdeskService:
                         "ROOM_NOT_READY",
                     )
             # Stale occupied status or no active blocker — allow check-in
-        elif room_status not in ("available", "inspected"):
+        elif room_status not in ("available", "inspected") and not clean_on_checkin:
             return ServiceResult.fail("Room is not ready for check-in", "ROOM_NOT_READY")
 
         if create_folio:
@@ -258,9 +253,12 @@ class FrontdeskService:
         if booking_result.modified_count != 1:
             return ServiceResult.fail("Booking state changed during check-in", "CHECKIN_STATE_CONFLICT")
 
+        room_update = {"status": "occupied", "current_booking_id": booking_id}
+        if clean_on_checkin:
+            room_update.update({"housekeeping_status": "clean", "hk_status": "clean"})
         room_result = await self._db.rooms.update_one(
             {"id": room_id, "tenant_id": ctx.tenant_id},
-            {"$set": {"status": "occupied", "current_booking_id": booking_id}},
+            {"$set": room_update},
         )
         if room_result.matched_count != 1:
             return ServiceResult.fail("Assigned room changed during check-in", "CHECKIN_STATE_CONFLICT")

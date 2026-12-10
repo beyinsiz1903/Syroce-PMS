@@ -12,7 +12,7 @@ export function createCheckinConfirmation(client) {
     if (data?.booking?.id !== id || !data.booking.status) throw new Error(UNKNOWN);
     return data.booking.status;
   };
-  return (id) => {
+  return (id, { forceClean = false } = {}) => {
     if (pending.has(id)) return pending.get(id);
     const run = async () => {
       if (uncertain.has(id)) {
@@ -25,7 +25,8 @@ export function createCheckinConfirmation(client) {
         if (!['pending', 'confirmed', 'guaranteed'].includes(status)) throw new Error(UNKNOWN);
       }
       try {
-        const result = await client.post(`/frontdesk/checkin/${encodeURIComponent(id)}?create_folio=true`, null, { timeout: 15000 });
+        const query = forceClean ? 'create_folio=true&force_clean=true' : 'create_folio=true';
+        const result = await client.post(`/frontdesk/checkin/${encodeURIComponent(id)}?${query}`, null, { timeout: 15000 });
         uncertain.delete(id);
         return result;
       } catch (error) {

@@ -33,8 +33,14 @@ vi.mock('react-router-dom', () => ({
   useNavigate: () => vi.fn(),
 }));
 vi.mock('@/components/GuestAlertModal', () => ({
-  default: ({ open, onConfirm }) => (
-    open ? <button type="button" onClick={onConfirm}>Girişi onayla</button> : null
+  default: ({ open, onConfirm, onClose, confirmLabel, confirmationNotice }) => (
+    open ? (
+      <div role="dialog">
+        {confirmationNotice && <p>{confirmationNotice}</p>}
+        <button type="button" onClick={onClose}>Vazgeç</button>
+        <button type="button" onClick={onConfirm}>{confirmationNotice ? confirmLabel : 'Girişi onayla'}</button>
+      </div>
+    ) : null
   ),
 }));
 
@@ -329,22 +335,22 @@ describe('ReservationDetailModal operation URLs', () => {
     }));
   });
 
-  it.each(['dirty', 'cleaning'])('waits for housekeeping when the assigned room is %s', async (status) => {
+  it.each(['dirty', 'cleaning'])('requires explicit clean-and-check-in confirmation when the room is %s', async (status) => {
     get.mockResolvedValue({ data: { ...detail, room: { ...detail.room, status } } });
     render(<ReservationDetailModal bookingId="booking-test" onClose={() => {}} allBookings={[]} />);
 
     const notice = await screen.findByTestId('checkin-room-readiness');
     expect(within(notice).getByRole('status')).toHaveTextContent(status === 'dirty' ? 'Oda kirli' : 'Oda temizleniyor');
-    expect(within(notice).getByRole('button', { name: 'Başka oda seç' })).toBeEnabled();
-    expect(screen.queryByTestId('btn-checkin')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('btn-checkin'));
+    const dialog = (await screen.findByRole('button', { name: 'Temiz yap ve giriş yap' })).closest('[role=dialog]');
+    expect(within(dialog).getByText(/Temiz olarak işaretleyip misafirin girişini yapalım mı/)).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Vazgeç' }));
     expect(post).not.toHaveBeenCalled();
 
-    get.mockResolvedValue({ data: { ...detail, room: { ...detail.room, status: 'inspected' } } });
-    fireEvent.click(within(notice).getByRole('button', { name: 'Oda durumunu yenile' }));
-    fireEvent.click(await screen.findByTestId('btn-checkin'));
-    fireEvent.click(await screen.findByRole('button', { name: 'Girişi onayla' }));
+    fireEvent.click(screen.getByTestId('btn-checkin'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Temiz yap ve giriş yap' }));
     await waitFor(() => expect(post).toHaveBeenCalledExactlyOnceWith(
-      '/frontdesk/checkin/booking-test?create_folio=true', null, { timeout: 15000 },
+      '/frontdesk/checkin/booking-test?create_folio=true&force_clean=true', null, { timeout: 15000 },
     ));
   });
 
