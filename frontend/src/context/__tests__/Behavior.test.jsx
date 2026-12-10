@@ -660,6 +660,38 @@ describe('Frontend Behavior Tests', () => {
     });
   });
 
+  it('Bordro önizlemesi boşken aktif personel sayısını ayrıca gösterir', async () => {
+    axios.get.mockImplementation(async (url) => {
+      if (url === '/subscription/current') return { data: {
+        modules: { hr: true },
+        entitlements: { hr: { editions: ['pro'], features: ['shift', 'payroll'], limits: {} } },
+      } };
+      if (url === '/hr/staff') return { data: { staff: [{ id: 'staff-1', name: 'Test Personeli' }], total: 32 } };
+      if (/^\/hr\/payroll\/\d{4}-\d{2}$/.test(url)) return { data: {
+        payroll: [], staff_count: 0, total_gross_pay: 0, total_net_pay: 0,
+      } };
+      return { data: { items: [] } };
+    });
+
+    const { default: HRComplete } = await import('@/pages/HRComplete');
+    render(
+      <MemoryRouter>
+        <EntitlementProvider currentTenantId="tenant-1" isSuperAdmin={false}>
+          <HRComplete user={{}} />
+        </EntitlementProvider>
+      </MemoryRouter>
+    );
+
+    const payrollTab = await screen.findByTestId('tab-payroll');
+    fireEvent.mouseDown(payrollTab, { button: 0, ctrlKey: false });
+    fireEvent.click(await screen.findByTestId('btn-payroll-preview'));
+
+    const countLabel = await screen.findByText('Bordroya dahil personel');
+    expect(countLabel.parentElement.nextElementSibling).toHaveTextContent(/^0$/);
+    expect(await screen.findByText('Personel Yönetimi’ndeki aktif kayıt sayısı: 32')).toBeInTheDocument();
+    expect(screen.getByText('Seçili ay için bordro satırı oluşmadı')).toBeInTheDocument();
+  });
+
   const TestMiceComponent = () => {
     const { entitlements, getLimit, hasFeature, hasModule } = useEntitlements();
 
@@ -978,7 +1010,7 @@ describe('Frontend Behavior Tests', () => {
       );
 
       await waitFor(() => {
-          expect(screen.getByText(/Transfer & Otopark/i)).toBeInTheDocument();
+          expect(screen.getByRole('heading', { name: 'Transfer ve Otopark' })).toBeInTheDocument();
       });
 
       // No pro tabs
@@ -987,7 +1019,7 @@ describe('Frontend Behavior Tests', () => {
       expect(screen.queryByText('Analiz')).not.toBeInTheDocument();
 
       // Check button disabled for vehicle limit
-      fireEvent.click(screen.getByRole('tab', { name: /Kaynaklar/i }));
+      fireEvent.mouseDown(screen.getByRole('tab', { name: /Kaynaklar/i }), { button: 0, ctrlKey: false });
       await waitFor(() => {
           // Since there are 2 vehicles and limit is 2, vehicle is full.
           // Spot is 0/50, so spot is NOT full.
@@ -1028,11 +1060,11 @@ describe('Frontend Behavior Tests', () => {
       await waitFor(() => {
           expect(screen.getByText('Vale')).toBeInTheDocument();
           expect(screen.getByText('Plaka Tanıma')).toBeInTheDocument();
-          expect(screen.getByText('Analiz')).toBeInTheDocument();
+          expect(screen.getByRole('tab', { name: 'Operasyon Özeti' })).toBeInTheDocument();
       });
 
-      fireEvent.click(screen.getByRole('tab', { name: 'Vale' }));
-      expect(await screen.findByText('Vale Kaydı Aç')).toBeInTheDocument();
+      fireEvent.mouseDown(screen.getByRole('tab', { name: 'Vale' }), { button: 0, ctrlKey: false });
+      expect(await screen.findByRole('button', { name: /Vale kaydı aç/i })).toBeInTheDocument();
   });
 
   it('TransferParkingPage: zero quota disables resource creation', async () => {

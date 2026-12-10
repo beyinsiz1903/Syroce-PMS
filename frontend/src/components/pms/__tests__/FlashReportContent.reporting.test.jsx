@@ -56,6 +56,6 @@ describe('Flash report accounting UI', () => {
     expect(screen.queryByRole('combobox', { name: /Rapor para birimi/ })).not.toBeInTheDocument();
     expect(screen.getByTestId('flash-kpi-adr')).toHaveTextContent('İşlenmeyi bekliyor');
     expect(screen.getByTestId('flash-kpi-adr')).toHaveTextContent('İşlenen ADR (vergi hariç)');
-    expect(screen.getByRole('link', { name: 'Doluluk / Forecast’i aç' })).toHaveAttribute('href', '/app/raporlar?section=forecast_reports');
+    expect(screen.getByRole('link', { name: 'Rezervasyon bedellerini Doluluk Raporu’nda aç' })).toHaveAttribute('href', '/app/raporlar?section=forecast_reports');
   });
 });

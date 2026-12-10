@@ -1,143 +1,229 @@
-import { useTranslation } from "react-i18next";
-import React, { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback } from 'react';
+import { useTranslation } from 'react-i18next';
 import axios from 'axios';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { PageHeader } from '@/components/ui/page-header';
-import { KpiCard } from '@/components/ui/kpi-card';
-import { StatusBadge } from '@/components/ui/status-badge';
 import { Activity, RefreshCw, Clock, Send, Building2, BarChart3, TrendingUp, Loader2 } from 'lucide-react';
-const MODE_LABELS = {
-  full_auto: 'Tam Otonom',
-  supervised: 'Denetimli',
-  advisory: 'Danışma'
-};
+
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { KpiCard } from '@/components/ui/kpi-card';
+import { PageHeader } from '@/components/ui/page-header';
+import { StatusBadge } from '@/components/ui/status-badge';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+
 const MODE_INTENT = {
   full_auto: 'success',
   supervised: 'info',
-  advisory: 'neutral'
-};
-const STATUS_LABELS = {
-  completed: 'Tamamlandı',
-  dispatched: 'Kuyruğa Alındı'
+  advisory: 'neutral',
 };
 const STATUS_INTENT = {
   completed: 'success',
-  dispatched: 'info'
+  dispatched: 'info',
+  failed: 'danger',
 };
-function fmtDate(value) {
-  if (!value) return '—';
-  try {
-    return new Date(value).toLocaleString('tr-TR');
-  } catch {
-    return value;
-  }
+
+// Published runs already contain a text snapshot of the pricing calculation.
+const PRICE_RULE = /^Oda tipi '.*' ((?:rakip ort\.|\(tipe ozel rakip yok\) genel rakip ort\.|rakip verisi yok -> taban)) (\d+(?:\.\d+)?) x talep carpani (\d+(?:\.\d+)?) \(doluluk %(\d+(?:\.\d+)?)\)$/;
+const PRICE_BASIS = {
+  'rakip ort.': 'basis_room_type',
+  '(tipe ozel rakip yok) genel rakip ort.': 'basis_all_competitors',
+  'rakip verisi yok -> taban': 'basis_room_rate',
+};
+
+function formatNumber(value, locale, options) {
+  if (value == null || !Number.isFinite(Number(value))) return '—';
+  return Number(value).toLocaleString(locale, options);
 }
-function fmtMoney(value) {
-  if (value === null || value === undefined) return '—';
-  return Number(value).toLocaleString('tr-TR', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2
+
+function formatDate(value, locale) {
+  if (!value) return '—';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '—';
+  return date.toLocaleString(locale, { dateStyle: 'short', timeStyle: 'short' });
+}
+
+function formatPercent(value, locale, signDisplay = 'auto') {
+  if (value == null) return '—';
+  return formatNumber(Number(value) / 100, locale, { style: 'percent', maximumFractionDigits: 1, signDisplay });
+}
+
+function formatRate(value, locale) {
+  return formatNumber(value, locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function describeRule(rule, t, locale) {
+  if (!rule) return '—';
+  const match = PRICE_RULE.exec(rule);
+  if (!match) return rule;
+  const [, basis, reference, factor, occupancy] = match;
+  return t('pricing_explanation', {
+    basis: t(PRICE_BASIS[basis]),
+    price: formatRate(reference, locale),
+    factor: formatNumber(factor, locale, { minimumFractionDigits: 1 }),
+    occupancy: formatPercent(occupancy, locale),
   });
 }
+
 export default function RevenueAutopilotMonitor() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation(undefined, { keyPrefix: 'cm.pages_RevenueAutopilotMonitor' });
+  const locale = i18n.resolvedLanguage || i18n.language;
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
+
   const load = useCallback(async () => {
     setLoading(true);
     setError(false);
     try {
-      const res = await axios.get('/autopilot/last-run');
-      setData(res.data);
+      const response = await axios.get('/autopilot/last-run');
+      setData(response.data);
     } catch {
       setError(true);
     } finally {
       setLoading(false);
     }
   }, []);
+
   useEffect(() => {
     load();
   }, [load]);
-  const mode = data?.mode;
+
+  const mode = data?.effective_mode || data?.mode;
+  const status = data?.last_auto_run_status;
   const prices = data?.optimal_prices || [];
   const dispatch = data?.dispatch;
-  return <div className="p-6 max-w-6xl mx-auto">
-      <PageHeader icon={Activity} title={t("cm.pages_RevenueAutopilotMonitor.otonom_fiyat_d\xF6ng\xFCs\xFC_i_zleme")} subtitle="Son otonom Revenue Autopilot çalışması ve üretilen fiyatlar (salt-okunur)" actions={<Button variant="outline" size="sm" onClick={load} disabled={loading}>
-            <RefreshCw className={`w-4 h-4 mr-1 ${loading ? 'animate-spin' : ''}`} />{t("cm.pages_RevenueAutopilotMonitor.yenile")}</Button>} />
 
-      {loading && <div className="flex items-center justify-center h-48 text-slate-400">
-          <Loader2 className="w-7 h-7 animate-spin" />
-        </div>}
+  return (
+    <div className="mx-auto max-w-7xl space-y-4 p-4 sm:p-6">
+      <PageHeader
+        icon={Activity}
+        title={t('title')}
+        subtitle={t('subtitle')}
+        className="mb-0"
+        actions={(
+          <Button variant="outline" size="sm" onClick={load} disabled={loading}>
+            <RefreshCw className={`mr-2 size-4 ${loading ? 'animate-spin' : ''}`} />{t('refresh')}
+          </Button>
+        )}
+      />
 
-      {!loading && error && <Card>
-          <CardContent className="py-10 text-center text-slate-500">{t("cm.pages_RevenueAutopilotMonitor.durum_bilgisi_y\xFCklenemedi_l\xFCtf")}</CardContent>
-        </Card>}
+      {loading && (
+        <div role="status" className="flex h-48 items-center justify-center gap-2 text-muted-foreground">
+          <Loader2 aria-hidden="true" className="size-5 animate-spin" />{t('loading')}
+        </div>
+      )}
 
-      {!loading && !error && data && !data.has_run && <Card>
-          <CardContent className="py-10 text-center text-slate-500">{t("cm.pages_RevenueAutopilotMonitor.hen\xFCz_otonom_bir_fiyat_d\xF6ng\xFCs\xFC")}</CardContent>
-        </Card>}
+      {!loading && (error || !data?.has_run) && (
+        <Card>
+          <CardContent className="py-10 text-center text-muted-foreground" role={error ? 'alert' : undefined}>
+            {t(error ? 'load_error' : 'no_run')}
+          </CardContent>
+        </Card>
+      )}
 
-      {!loading && !error && data && data.has_run && <div className="space-y-6">
-          {/* Last run summary */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <KpiCard icon={Clock} label={t("cm.pages_RevenueAutopilotMonitor.son_\xE7al\u0131\u015Fma")} value={fmtDate(data.last_auto_run_completed_at || data.last_auto_run)} sub={<span className="inline-flex items-center gap-1">
-                  <StatusBadge intent={STATUS_INTENT[data.last_auto_run_status] || 'neutral'}>
-                    {STATUS_LABELS[data.last_auto_run_status] || data.last_auto_run_status || '—'}
-                  </StatusBadge>
-                </span>} intent="info" />
-            <KpiCard icon={Activity} label={t("cm.pages_RevenueAutopilotMonitor.mod")} value={MODE_LABELS[mode] || mode || '—'} intent={MODE_INTENT[mode] || 'default'} />
-            <KpiCard icon={BarChart3} label={t("cm.pages_RevenueAutopilotMonitor.fiyatlanan_oda_tipi")} value={data.room_types_priced ?? prices.length} sub={`${data.competitors_checked ?? 0} rakip kaydı tarandı`} intent="default" />
-            <KpiCard icon={Send} label={t("cm.pages_RevenueAutopilotMonitor.rate_updated_olay\u0131")} value={data.rate_events_emitted ?? 0} sub={mode === 'full_auto' ? 'Tam otonom fırlatma' : 'Yalnızca full_auto modunda'} intent={mode === 'full_auto' ? 'success' : 'neutral'} />
+      {!loading && !error && data?.has_run && (
+        <div className="space-y-6">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
+            <KpiCard
+              icon={Clock}
+              label={t('last_run')}
+              value={formatDate(data.last_auto_run_completed_at || data.last_auto_run, locale)}
+              sub={status && (
+                <StatusBadge intent={STATUS_INTENT[status] || 'neutral'}>
+                  {t(`status_${status}`, { defaultValue: t('unknown_status') })}
+                </StatusBadge>
+              )}
+              intent="info"
+            />
+            <KpiCard
+              icon={Activity}
+              label={t('mode')}
+              value={mode ? t(`mode_${mode}`, { defaultValue: t('unknown_mode') }) : '—'}
+              sub={data.emission_gated ? t('automatic_updates_disabled') : undefined}
+              intent={MODE_INTENT[mode]}
+            />
+            <KpiCard
+              icon={BarChart3}
+              label={t('room_types_priced')}
+              value={formatNumber(data.room_types_priced ?? prices.length, locale)}
+              sub={t('competitors_checked', { count: data.competitors_checked ?? 0 })}
+            />
+            <KpiCard
+              icon={Send}
+              label={t('price_update_events')}
+              value={formatNumber(data.rate_events_emitted, locale)}
+              sub={t(mode === 'full_auto' ? 'updates_queued' : 'updates_auto_only')}
+              intent={mode === 'full_auto' ? 'info' : 'neutral'}
+            />
+            <KpiCard
+              icon={TrendingUp}
+              label={t('average_occupancy')}
+              value={formatPercent(data.avg_occupancy, locale)}
+              sub={data.demand_trend && t(`demand_${data.demand_trend}`, { defaultValue: t('demand_unknown') })}
+            />
           </div>
 
-          {/* Demand + dispatch */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            <KpiCard icon={TrendingUp} label={t("cm.pages_RevenueAutopilotMonitor.ortalama_doluluk")} value={data.avg_occupancy === null || data.avg_occupancy === undefined ? '—' : `%${data.avg_occupancy}`} sub={data.demand_trend ? `Trend: ${data.demand_trend}` : undefined} intent="default" />
-            <KpiCard icon={Building2} label={t("cm.pages_RevenueAutopilotMonitor.taranan_kirac\u0131")} value={dispatch ? dispatch.scanned_tenants : '—'} sub={dispatch ? `Son dağıtım: ${fmtDate(dispatch.last_dispatch_at)}` : 'Dağıtım verisi yok'} intent="default" />
-            <KpiCard icon={Building2} label={t("cm.pages_RevenueAutopilotMonitor.kuyru\u011Fa_al\u0131nan_kirac\u0131")} value={dispatch ? dispatch.queued_tenants : '—'} intent="default" />
-          </div>
-
-          {/* Generated prices table */}
           <Card>
             <CardHeader>
-              <CardTitle className="text-base flex items-center gap-2">
-                <BarChart3 className="w-4 h-4 text-slate-600" />{t("cm.pages_RevenueAutopilotMonitor.\xFCretilen_optimal_fiyatlar_oda")}</CardTitle>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <BarChart3 className="size-4 text-muted-foreground" />{t('suggested_rates')}
+              </CardTitle>
             </CardHeader>
             <CardContent>
-              {prices.length === 0 ? <p className="text-sm text-slate-500 py-4">{t("cm.pages_RevenueAutopilotMonitor.bu_\xE7al\u0131\u015Fmada_fiyat_\xF6nerisi_\xFCre")}</p> : <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="text-left text-[11px] uppercase tracking-wide text-slate-500 border-b border-slate-200">
-                        <th className="py-2 pr-4 font-semibold">{t("cm.pages_RevenueAutopilotMonitor.oda_tipi")}</th>
-                        <th className="py-2 pr-4 font-semibold text-right">{t("cm.pages_RevenueAutopilotMonitor.mevcut_fiyat")}</th>
-                        <th className="py-2 pr-4 font-semibold text-right">{t("cm.pages_RevenueAutopilotMonitor.optimal_fiyat")}</th>
-                        <th className="py-2 pr-4 font-semibold text-right">{t("cm.pages_RevenueAutopilotMonitor.de\u011Fi\u015Fim")}</th>
-                        <th className="py-2 pr-4 font-semibold">{t("cm.pages_RevenueAutopilotMonitor.uygulanan_kural")}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {prices.map((p, idx) => {
-                  const change = p.change_pct;
-                  const changeIntent = change > 0 ? 'success' : change < 0 ? 'danger' : 'neutral';
-                  return <tr key={p.room_type || idx} className="border-b border-slate-100 last:border-0">
-                            <td className="py-2 pr-4 font-medium text-slate-900">{p.room_type}</td>
-                            <td className="py-2 pr-4 text-right tabular-nums">{fmtMoney(p.current_price)}</td>
-                            <td className="py-2 pr-4 text-right tabular-nums font-semibold">{fmtMoney(p.optimal_price)}</td>
-                            <td className="py-2 pr-4 text-right">
-                              {change === null || change === undefined ? '—' : <StatusBadge intent={changeIntent}>
-                                  {change > 0 ? '+' : ''}{change}%
-                                </StatusBadge>}
-                            </td>
-                            <td className="py-2 pr-4 text-slate-500 text-xs max-w-md">{p.applied_rule || '—'}</td>
-                          </tr>;
-                })}
-                    </tbody>
-                  </table>
-                </div>}
+              {prices.length === 0 ? (
+                <p className="py-4 text-sm text-muted-foreground">{t('no_rates')}</p>
+              ) : (
+                <Table className="min-w-[640px]">
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>{t('room_type')}</TableHead>
+                      <TableHead className="text-right">{t('current_rate')}</TableHead>
+                      <TableHead className="text-right">{t('suggested_rate')}</TableHead>
+                      <TableHead className="text-right">{t('change')}</TableHead>
+                      <TableHead>{t('applied_rule')}</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {prices.map((price) => {
+                      const change = price.change_pct;
+                      const intent = change > 0 ? 'success' : change < 0 ? 'danger' : 'neutral';
+                      return (
+                        <TableRow key={price.room_type}>
+                          <TableCell className="font-medium">{price.room_type}</TableCell>
+                          <TableCell className="text-right tabular-nums">{formatRate(price.current_price, locale)}</TableCell>
+                          <TableCell className="text-right font-semibold tabular-nums">{formatRate(price.optimal_price, locale)}</TableCell>
+                          <TableCell className="text-right">
+                            {change == null ? '—' : <StatusBadge intent={intent}>{formatPercent(change, locale, 'exceptZero')}</StatusBadge>}
+                          </TableCell>
+                          <TableCell className="max-w-md text-xs text-muted-foreground">
+                            {describeRule(price.applied_rule, t, locale)}
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              )}
             </CardContent>
           </Card>
-        </div>}
-    </div>;
+
+          <section aria-labelledby="autopilot-dispatch-heading" className="space-y-3">
+            <h2 id="autopilot-dispatch-heading" className="text-base font-semibold">{t('platform_dispatch')}</h2>
+            {dispatch ? (
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <KpiCard
+                  icon={Building2}
+                  label={t('properties_scanned')}
+                  value={formatNumber(dispatch.scanned_tenants, locale)}
+                  sub={t('last_dispatch', { date: formatDate(dispatch.last_dispatch_at, locale) })}
+                />
+                <KpiCard icon={Building2} label={t('properties_queued')} value={formatNumber(dispatch.queued_tenants, locale)} />
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground">{t('no_dispatch')}</p>
+            )}
+          </section>
+        </div>
+      )}
+    </div>
+  );
 }

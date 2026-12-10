@@ -141,6 +141,14 @@ export default function QualityManagement() {
     try { await axios.post('/quality/documents', { ...documentForm, issued_at: documentForm.issued_at || null, expires_at: documentForm.expires_at || null, owner_id: documentForm.owner_id || null }); toast.success('Kalite belgesi kaydedildi.'); setDocumentOpen(false); setDocumentForm(emptyDocument); await load(); }
     catch (err) { toast.error(err?.response?.data?.detail || 'Belge kaydedilemedi.'); }
   };
+  const acknowledge = async (notificationId) => {
+    try {
+      await axios.post(`/quality/notifications/${encodeURIComponent(notificationId)}/acknowledge`);
+      setNotifications(current => current.filter(item => item.id !== notificationId));
+    } catch (error) {
+      toast.error(error.response?.data?.detail || 'Uyarı görüldü olarak işaretlenemedi.');
+    }
+  };
   return <main className="min-h-screen bg-slate-50/70 p-4 lg:p-6" data-testid="quality-management">
     <div className="mx-auto max-w-[1500px] space-y-5">
       <header className="flex flex-wrap items-start justify-between gap-3">
@@ -155,7 +163,26 @@ export default function QualityManagement() {
         <Metric label="Kapatılan" value={summary.closed || 0} icon={CheckCircle2} tone="emerald" />
         <Metric label="Kapanış oranı" value={`%${summary.closure_rate || 0}`} icon={BarChart3} tone="blue" />
       </section>
-      {notifications.length > 0 && <Card className="border-amber-200 bg-amber-50/60"><CardHeader className="pb-2"><CardTitle className="flex items-center gap-2 text-base"><Bell className="h-4 w-4 text-amber-700" />İşlem bekleyen kalite uyarıları ({notifications.length})</CardTitle></CardHeader><CardContent className="grid gap-2 md:grid-cols-2">{notifications.slice(0, 6).map((item) => <div key={item.id} className="flex items-center justify-between gap-3 rounded-lg border border-amber-200 bg-white p-3 text-sm"><div><strong>{item.title}</strong><p className="text-xs text-amber-800">{item.reason === 'overdue' ? 'Hedef tarihi geçti' : 'Kritik kayıt'}</p></div><Button size="sm" variant="outline" onClick={async () => { await axios.post(`/quality/notifications/${item.id}/acknowledge`); load(); }}>Görüldü</Button></div>)}</CardContent></Card>}
+      {notifications.length > 0 && (
+        <Card className="border-amber-200 bg-amber-50/60">
+          <CardHeader className="pb-2">
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Bell className="h-4 w-4 text-amber-700" /> Okunmamış kalite uyarıları ({notifications.length})
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="grid gap-2 md:grid-cols-2">
+            {notifications.slice(0, 6).map(item => (
+              <div key={item.id} className="flex items-center justify-between gap-3 rounded-lg border border-amber-200 bg-white p-3 text-sm">
+                <div>
+                  <strong>{item.title}</strong>
+                  <p className="text-xs text-amber-800">{item.reason === 'overdue' ? 'Hedef tarihi geçti' : 'Kritik kayıt'}</p>
+                </div>
+                <Button size="sm" variant="outline" onClick={() => acknowledge(item.id)}>Görüldü</Button>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      )}
       <Tabs defaultValue="register">
         <TabsList className="h-auto w-full justify-start overflow-x-auto p-1"><TabsTrigger value="register">Kalite kayıtları</TabsTrigger><TabsTrigger value="documents">Belge ve sertifikalar</TabsTrigger><TabsTrigger value="feedback">Misafir geri bildirimi</TabsTrigger><TabsTrigger value="performance">Performans</TabsTrigger></TabsList>
         <TabsContent value="register" className="space-y-3 pt-3">

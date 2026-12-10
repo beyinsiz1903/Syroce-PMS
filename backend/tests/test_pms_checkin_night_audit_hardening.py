@@ -237,11 +237,33 @@ async def test_pending_checkin_keeps_room_readiness_guards(room_status):
          "room_id": "room-a", "guest_id": "guest-a", "check_in": "2026-08-17"},
         {"id": "room-a", "tenant_id": "tenant-a", "status": room_status, "room_number": "105"},
     )
-    result = await FrontdeskService.checkin.__wrapped__(service, _context(), "pending-a")
+    result = await FrontdeskService.checkin.__wrapped__(
+        service, _context(), "pending-a", force_clean=room_status in ("maintenance", "out_of_service"),
+    )
     assert not result.ok and result.code == "ROOM_NOT_READY"
     service._db.bookings.update_one.assert_not_awaited()
     service._db.rooms.update_one.assert_not_awaited()
     service._db.folios.insert_one.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("room_status", ["dirty", "cleaning"])
+async def test_confirmed_housekeeping_override_checks_in_with_clean_room(room_status, monkeypatch):
+    service = _service_with_db(
+        {"id": "pending-a", "tenant_id": "tenant-a", "status": "pending",
+         "room_id": "room-a", "guest_id": "guest-a", "check_in": "2026-08-17"},
+        {"id": "room-a", "tenant_id": "tenant-a", "status": room_status, "room_number": "105"},
+    )
+    monkeypatch.setattr("domains.pms.frontdesk_service._enqueue_kbs_after_frontdesk_transition", AsyncMock(return_value=None))
+    result = await FrontdeskService.checkin.__wrapped__(service, _context(), "pending-a", force_clean=True)
+    assert result.ok
+    service._db.rooms.update_one.assert_awaited_once_with(
+        {"id": "room-a", "tenant_id": "tenant-a"},
+        {"$set": {
+            "status": "occupied", "current_booking_id": "pending-a",
+            "housekeeping_status": "clean", "hk_status": "clean",
+        }},
+    )
 
 
 @pytest.mark.asyncio

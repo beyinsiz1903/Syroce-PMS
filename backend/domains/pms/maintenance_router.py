@@ -6,8 +6,11 @@ Extracted from legacy_routes.py — Phase B Domain Separation
 import logging
 import uuid
 from datetime import UTC, datetime, timedelta
+from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi.responses import Response
+from pymongo.errors import DuplicateKeyError
 
 from core.database import db
 from core.security import (
@@ -150,10 +153,18 @@ async def update_maintenance_work_order(
     work_order_id: str,
     status: str | None = None,
     priority: str | None = None,
+    expected_status: Literal["open", "in_progress"] | None = None,
     current_user: User = Depends(get_current_user),
     _perm=Depends(require_module_role("housekeeping")),  # v99 DW
 ):
-    """Update status/priority of a maintenance work order"""
+    """Update status/priority of a maintenance work order."""
+    scope = {"tenant_id": current_user.tenant_id, "id": work_order_id}
+    if expected_status:
+        allowed = {"open": {"in_progress", "completed"}, "in_progress": {"completed"}}
+        if status not in allowed[expected_status]:
+            raise HTTPException(409, "Bu iş emri için durum geçişi geçersiz.")
+        scope["status"] = expected_status
+
     updates: dict = {}
     if status:
         updates["status"] = status
@@ -161,13 +172,94 @@ async def update_maintenance_work_order(
             updates["completed_at"] = datetime.now(UTC)
     if priority:
         updates["priority"] = priority
-
     if not updates:
         return {"updated": False}
 
-    result = await db.maintenance_work_orders.update_one({"tenant_id": current_user.tenant_id, "id": work_order_id}, {"$set": updates})
-
+    result = await db.maintenance_work_orders.update_one(scope, {"$set": updates})
+    if expected_status and not result.matched_count:
+        raise HTTPException(409, "İş emri değişti. Listeyi yenileyin.")
     return {"updated": result.modified_count == 1}
+
+
+_WORK_ORDER_MEDIA_MAX_BYTES = 8 * 1024 * 1024
+_WORK_ORDER_MEDIA_PROJECTION = {
+    "_id": 0, "id": 1, "media_type": 1, "content_type": 1, "metadata": 1, "created_at": 1,
+}
+
+
+async def _require_work_order_media_scope(tenant_id: str, work_order_id: str) -> dict:
+    if not await db.maintenance_work_orders.find_one({"tenant_id": tenant_id, "id": work_order_id}, {"_id": 1}):
+        raise HTTPException(404, "İş emri bulunamadı.")
+    return {"tenant_id": tenant_id, "entity_id": work_order_id}
+
+
+@router.get("/maintenance/work-orders/{work_order_id}/media")
+async def list_work_order_media(
+    work_order_id: str,
+    current_user: User = Depends(get_current_user),
+    _perm=Depends(require_module_role("housekeeping")),
+):
+    scope = await _require_work_order_media_scope(current_user.tenant_id, work_order_id)
+    items = await db.maintenance_work_order_media.find(scope, _WORK_ORDER_MEDIA_PROJECTION).sort("created_at", -1).to_list(100)
+    legacy = await db.media_files.find(
+        {"module": "maintenance", **scope}, {**_WORK_ORDER_MEDIA_PROJECTION, "storage_url": 1},
+    ).sort("created_at", -1).to_list(100)
+    return {"items": sorted([*items, *legacy], key=lambda item: str(item.get("created_at") or ""), reverse=True)[:100]}
+
+
+@router.post("/maintenance/work-orders/{work_order_id}/media", status_code=201)
+async def add_work_order_media(
+    work_order_id: str,
+    file: UploadFile = File(...),
+    media_type: Literal["photo", "video"] = Form("photo"),
+    photo_type: Literal["before", "after", "general"] = Form("general"),
+    current_user: User = Depends(get_current_user),
+    _perm=Depends(require_module_role("housekeeping")),
+):
+    from security.upload_validator import validate_image_bytes
+
+    try:
+        scope = await _require_work_order_media_scope(current_user.tenant_id, work_order_id)
+        content = await file.read(_WORK_ORDER_MEDIA_MAX_BYTES + 1)
+    finally:
+        await file.close()
+
+    if len(content) > _WORK_ORDER_MEDIA_MAX_BYTES:
+        raise HTTPException(413, "Dosya en fazla 8 MB olabilir.")
+    if media_type == "photo":
+        content_type, _ = validate_image_bytes(content, max_bytes=_WORK_ORDER_MEDIA_MAX_BYTES, field_label="Fotoğraf")
+    else:
+        if file.content_type != "video/mp4" or len(content) < 24 or content[4:8] != b"ftyp":
+            raise HTTPException(415, "MP4 biçiminde bir video seçin.")
+        content_type = "video/mp4"
+
+    item = {
+        "id": str(uuid.uuid4()),
+        "media_type": media_type,
+        "content_type": content_type,
+        "metadata": {"photo_type": photo_type},
+        "created_at": datetime.now(UTC).isoformat(),
+    }
+    await db.maintenance_work_order_media.insert_one({**scope, **item, "content": content, "uploaded_by": current_user.id})
+    return item
+
+
+@router.get("/maintenance/work-orders/{work_order_id}/media/{media_id}")
+async def get_work_order_media(
+    work_order_id: str,
+    media_id: str,
+    current_user: User = Depends(get_current_user),
+    _perm=Depends(require_module_role("housekeeping")),
+):
+    scope = await _require_work_order_media_scope(current_user.tenant_id, work_order_id)
+    item = await db.maintenance_work_order_media.find_one({**scope, "id": media_id}, {"_id": 0, "content": 1, "content_type": 1})
+    if not item:
+        raise HTTPException(404, "Dosya bulunamadı.")
+    return Response(
+        content=item["content"],
+        media_type=item["content_type"],
+        headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "sandbox"},
+    )
 
 
 @router.post("/engineering/sensor-alerts")
@@ -525,6 +617,8 @@ async def create_preventive_plan(
     current_user: User = Depends(get_current_user),
     _perm=Depends(require_op("view_system_diagnostics")),  # v101 DW
 ):
+    if data.frequency_type not in {"days", "weeks", "months"} or data.frequency_value < 1:
+        raise HTTPException(status_code=422, detail="MAINTENANCE_INVALID_FREQUENCY")
     if data.asset_id:
         asset = await db.maintenance_assets.find_one(
             {"tenant_id": current_user.tenant_id, "id": data.asset_id},
@@ -570,9 +664,14 @@ async def run_preventive_maintenance_scheduler(
     """
     tenant_id = current_user.tenant_id
     now = datetime.now(UTC)
-    now.date()
-
-    due_plans_cursor = db.maintenance_plans.find({"tenant_id": tenant_id, "is_active": True, "next_due_date": {"$lte": now.isoformat()}}, {"_id": 0})
+    # New plans store BSON datetimes. Older scheduler runs wrote ISO strings.
+    due_plans_cursor = db.maintenance_plans.find(
+        {"tenant_id": tenant_id, "is_active": True, "$or": [
+            {"next_due_date": {"$lte": now}},
+            {"next_due_date": {"$lte": now.isoformat()}},
+        ]},
+        {"_id": 0},
+    )
 
     created_orders = []
     skipped_count = 0
@@ -585,6 +684,23 @@ async def run_preventive_maintenance_scheduler(
                 skipped_count += 1
                 continue
 
+        due_date = plan["next_due_date"]
+        try:
+            due_datetime = datetime.fromisoformat(due_date) if isinstance(due_date, str) else due_date
+            due_utc = due_datetime.replace(tzinfo=due_datetime.tzinfo or UTC).astimezone(UTC)
+            frequency_days = {"days": 1, "weeks": 7, "months": 30}[plan["frequency_type"]]
+            frequency_value = plan["frequency_value"]
+            if due_utc > now:
+                continue
+            if frequency_value < 1:
+                skipped_count += 1
+                continue
+            next_due = now + timedelta(days=frequency_days * frequency_value)
+        except (ValueError, TypeError, AttributeError, KeyError, OverflowError):
+            skipped_count += 1
+            continue
+
+        order_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"maintenance:{tenant_id}:{plan['id']}:{due_utc.isoformat()}"))
         room_id = asset.get("room_id") if asset else None
         room_number = asset.get("room_number") if asset else None
 
@@ -601,7 +717,7 @@ async def run_preventive_maintenance_scheduler(
         wo_payload = wo_data.model_dump()
         wo_payload.update(
             {
-                "id": str(uuid.uuid4()),
+                "id": order_id,
                 "tenant_id": tenant_id,
                 "reported_by_user_id": current_user.id,
                 "reported_by_role": current_user.role,
@@ -610,27 +726,26 @@ async def run_preventive_maintenance_scheduler(
             }
         )
 
-        await db.maintenance_work_orders.insert_one(wo_payload)
-        created_orders.append(wo_payload)
-
-        # Calculate next_due_date
-        freq_type = plan.get("frequency_type")
-        freq_val = plan.get("frequency_value", 0)
-        next_due = now
-        if freq_type == "days":
-            next_due = now + timedelta(days=freq_val)
-        elif freq_type == "weeks":
-            next_due = now + timedelta(weeks=freq_val)
-        elif freq_type == "months":
-            # Approximate months as 30 days
-            next_due = now + timedelta(days=30 * freq_val)
+        # The same occurrence may be picked up by two requests or retried after
+        # an interrupted schedule update. Use the occurrence as the Mongo key.
+        order_scope = {"_id": order_id, "tenant_id": tenant_id}
+        try:
+            result = await db.maintenance_work_orders.update_one(
+                order_scope, {"$setOnInsert": wo_payload}, upsert=True,
+            )
+        except DuplicateKeyError:
+            if not await db.maintenance_work_orders.find_one(order_scope, {"_id": 1}):
+                raise
+        else:
+            if result.upserted_id is not None:
+                created_orders.append(wo_payload)
 
         await db.maintenance_plans.update_one(
-            {"tenant_id": tenant_id, "id": plan["id"]},
+            {"tenant_id": tenant_id, "id": plan["id"], "next_due_date": due_date},
             {
                 "$set": {
                     "last_completed_date": now.isoformat(),
-                    "next_due_date": next_due.isoformat(),
+                    "next_due_date": next_due,
                 }
             },
         )

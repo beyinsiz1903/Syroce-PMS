@@ -118,3 +118,20 @@ async def test_checkout_reconciliation_is_idempotent():
 
     assert result == {"posted": False, "idempotent": True, "charge_id": "existing", "amount": 1666.66}
     assert db.folio_charges.inserted == []
+
+
+@pytest.mark.asyncio
+async def test_early_departure_preserves_any_night_already_posted_on_the_business_date():
+    day = "2026-11-19"
+    night = {"id": "night", "charge_type": "room_charge", "business_date": day, "total": 1000, "tax_amount": 0}
+    db = database(charges=[night], payments=[{"amount": 1500}],
+                  folios=[{"id": "folio-1", "tenant_id": "tenant-1", "booking_id": "booking-1", "status": "open"}])
+    result = await reconcile_unposted_room_charge(
+        db, tenant_id="tenant-1", booking={"id": "booking-1", "total_amount": 1500, "check_out": "2026-11-21"},
+        posted_by="checkout:operator", posting_business_date=day,
+    )
+    assert result["amount"] == 500
+    assert db.folio_charges.rows[0] == night
+    charge = db.folio_charges.inserted[0]
+    assert (charge["charge_type"], charge["charge_category"], charge["business_date"]) == ("room_charge_adjustment", "room", day)
+    assert db.folios.updates[-1][1] == {"$set": {"balance": 0.0}}

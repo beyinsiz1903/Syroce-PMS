@@ -73,13 +73,120 @@ function LongStayWorkspace() {
   return <div className="space-y-5" data-testid="long-stay-workspace"><div className="grid grid-cols-2 gap-3"><KpiCard icon={RepeatIcon} label="Aktif dönem" value={configs.length} intent="info" /><KpiCard icon={AlertTriangle} label="Vadesi gelen" value={due.length} intent={due.length ? 'warning' : 'success'} /></div><Panel title="Uzun konaklama tanımla"><form onSubmit={configure} className="grid gap-3 md:grid-cols-4"><div><Label>Rezervasyon kimliği</Label><Input required value={form.booking_id} onChange={(event) => setForm({ ...form, booking_id: event.target.value })} /></div><div><Label>Dönem</Label><select className="h-9 w-full rounded-md border bg-background px-3 text-sm" value={form.billing_cycle} onChange={(event) => setForm({ ...form, billing_cycle: event.target.value })}><option value="weekly">Haftalık</option><option value="biweekly">İki haftada bir</option><option value="monthly">Aylık</option></select></div><div><Label>Başlangıç</Label><Input type="date" value={form.start_date} onChange={(event) => setForm({ ...form, start_date: event.target.value })} /></div><div className="flex items-end"><Button className="w-full" type="submit"><Plus className="mr-1.5 h-4 w-4" />Etkinleştir</Button></div><div className="md:col-span-4"><Label>Not</Label><Textarea value={form.notes} onChange={(event) => setForm({ ...form, notes: event.target.value })} /></div></form></Panel><Panel title="Dönem kontrolü" action={<Button size="sm" variant="outline" onClick={load}><RefreshCw className="mr-1.5 h-4 w-4" />Yenile</Button>}>{loading ? <p className="text-sm text-muted-foreground">Yükleniyor...</p> : configs.length === 0 ? <p className="text-sm text-muted-foreground">Aktif uzun konaklama yok.</p> : <div className="divide-y">{configs.map((config) => <div key={config.id} className="flex flex-col gap-3 py-3 md:flex-row md:items-center md:justify-between"><div><div className="font-medium">Rezervasyon {config.booking_id}</div><div className="text-sm text-muted-foreground">{config.billing_cycle} · sonraki dönem: {dateLabel(config.next_billing_date)} · {config.cycles_closed} dönem kapatıldı</div>{config.notes && <p className="text-xs text-muted-foreground">{config.notes}</p>}</div><div className="flex gap-2"><Button size="sm" disabled={!due.some((item) => item.id === config.id)} onClick={() => closeCycle(config)}><CheckCircle2 className="mr-1.5 h-4 w-4" />Dönemi kapat</Button><Button size="icon" variant="outline" aria-label="Dönemsel faturalamayı kapat" onClick={() => deactivate(config)}><Trash2 className="h-4 w-4" /></Button></div></div>)}</div>}</Panel></div>;
 }
 
+const TURNDOWN_STATUS = {
+  pending: 'Bekliyor',
+  assigned: 'Atandı',
+  in_progress: 'İşlemde',
+  completed: 'Tamamlandı',
+  cancelled: 'İptal edildi',
+};
+
 function TurndownWorkspace() {
-  const [serviceDate, setServiceDate] = useState(today()); const [vipOnly, setVipOnly] = useState(false); const [tasks, setTasks] = useState([]); const [loading, setLoading] = useState(true); const [scheduling, setScheduling] = useState(false); const [businessDate, setBusinessDate] = useState(null);
-  useEffect(() => { axios.get('/pms/business-date').then((response) => { const value = response.data?.business_date; if (value) { setBusinessDate(value); setServiceDate(value); } }).catch(() => {}); }, []);
-  const load = useCallback(async () => { setLoading(true); try { const response = await axios.get('/turndown/tasks', { params: { service_date: serviceDate } }); setTasks(response.data?.items || []); } catch (error) { toast.error(detail(error, 'Akşam servisi görevleri yüklenemedi')); } finally { setLoading(false); } }, [serviceDate]);
-  useEffect(() => { load(); }, [load]);
-  const schedule = async () => { setScheduling(true); try { const response = await axios.post('/turndown/schedule', { service_date: serviceDate, vip_only: vipOnly }); toast.success(`${response.data?.created || 0} görev planlandı; ${response.data?.skipped_existing || 0} mevcut görev korundu.`); load(); } catch (error) { toast.error(detail(error)); } finally { setScheduling(false); } };
-  return <div className="space-y-5" data-testid="turndown-workspace"><div className="grid grid-cols-2 gap-3"><KpiCard icon={MoonIcon} label="Planlanan görev" value={tasks.length} intent="info" /><KpiCard icon={Flag} label="VIP görev" value={tasks.filter((task) => task.vip).length} intent="warning" /></div><Panel title="Akşam servisini planla"><div className="flex flex-wrap items-end gap-3"><div><Label>Tarih</Label><Input type="date" value={serviceDate} onChange={(event) => setServiceDate(event.target.value)} /></div><label className="flex h-9 items-center gap-2 text-sm"><input type="checkbox" checked={vipOnly} onChange={(event) => setVipOnly(event.target.checked)} />Yalnızca VIP odalar</label><Button onClick={schedule} disabled={scheduling}><CalendarClock className="mr-1.5 h-4 w-4" />{scheduling ? 'Planlanıyor...' : 'Görevleri oluştur'}</Button></div><p className="mt-3 text-xs text-muted-foreground">{businessDate ? `Varsayılan PMS iş günü: ${dateLabel(businessDate)}. ` : ''}Aynı oda ve tarih için zaten bulunan görevler tekrar oluşturulmaz.</p></Panel><Panel title={`${dateLabel(serviceDate)} görevleri`} action={<Button size="sm" variant="outline" onClick={load}><RefreshCw className="mr-1.5 h-4 w-4" />Yenile</Button>}>{loading ? <p className="text-sm text-muted-foreground">Yükleniyor...</p> : tasks.length === 0 ? <p className="text-sm text-muted-foreground">Bu tarih için turndown görevi yok.</p> : <div className="grid gap-2 md:grid-cols-2">{tasks.map((task) => <div key={task.id} className="rounded-lg border p-3"><div className="flex items-center justify-between"><span className="font-medium">Oda {task.room_number || task.room_id}</span><span className="rounded-full border px-2 py-0.5 text-xs">{task.status}</span></div><div className="mt-1 text-xs text-muted-foreground">{task.vip ? 'VIP · yüksek öncelik' : 'Normal öncelik'} · {task.checklist?.length || 0} kontrol adımı</div></div>)}</div>}</Panel></div>;
+  const [serviceDate, setServiceDate] = useState('');
+  const [vipOnly, setVipOnly] = useState(false);
+  const [tasks, setTasks] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [scheduling, setScheduling] = useState(false);
+  const [refresh, setRefresh] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    axios.get('/pms/business-date', { signal: controller.signal })
+      .then(({ data }) => setServiceDate(data?.business_date?.slice(0, 10) || today()))
+      .catch(() => {
+        if (!controller.signal.aborted) setServiceDate(today());
+      });
+    return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
+    if (!serviceDate) return;
+    const controller = new AbortController();
+    setLoading(true);
+    setLoadError('');
+    axios.get('/turndown/tasks', { params: { service_date: serviceDate }, signal: controller.signal })
+      .then(({ data }) => {
+        if (!controller.signal.aborted) setTasks(data?.items || []);
+      })
+      .catch(error => {
+        if (!controller.signal.aborted) setLoadError(detail(error, 'Akşam hazırlığı görevleri yüklenemedi.'));
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [serviceDate, refresh]);
+
+  const schedule = async (event) => {
+    event.preventDefault();
+    setScheduling(true);
+    try {
+      const { data } = await axios.post('/turndown/schedule', { service_date: serviceDate, vip_only: vipOnly });
+      toast.success(data.rooms_considered
+        ? `${data.created} görev planlandı, ${data.skipped_existing} mevcut görev korundu.`
+        : 'Seçili tarih ve filtre için uygun konaklayan oda bulunamadı.');
+      setRefresh(version => version + 1);
+    } catch (error) {
+      toast.error(detail(error, 'Akşam hazırlığı görevleri oluşturulamadı.'));
+    } finally {
+      setScheduling(false);
+    }
+  };
+
+  const showCounts = Boolean(serviceDate && !loading && !loadError);
+  return (
+    <div className="space-y-5" data-testid="turndown-workspace">
+      <div className="grid grid-cols-2 gap-3">
+        <KpiCard icon={MoonIcon} label="Planlanan görev" value={showCounts ? tasks.length : '—'} intent="info" />
+        <KpiCard icon={Flag} label="VIP görev" value={showCounts ? tasks.filter(task => task.vip).length : '—'} intent="warning" />
+      </div>
+      <Panel title="Akşam servisini planla">
+        <form onSubmit={schedule} className="flex flex-wrap items-end gap-3">
+          <div>
+            <Label htmlFor="turndown-date">Hizmet tarihi</Label>
+            <Input id="turndown-date" required type="date" value={serviceDate} disabled={scheduling} onChange={event => setServiceDate(event.target.value)} />
+          </div>
+          <label className="flex h-9 items-center gap-2 text-sm">
+            <input type="checkbox" checked={vipOnly} disabled={scheduling} onChange={event => setVipOnly(event.target.checked)} />
+            Yalnızca VIP odalar
+          </label>
+          <Button type="submit" disabled={!serviceDate || scheduling}>
+            <CalendarClock className="mr-1.5 h-4 w-4" />
+            {scheduling ? 'Planlanıyor…' : 'Görevleri oluştur'}
+          </Button>
+        </form>
+        <p className="mt-3 text-sm text-muted-foreground">
+          Kat Hizmetleri konaklayan odaları toplu planlayabilir. Resepsiyon, misafir giriş yaptıktan sonra rezervasyon kartından tek oda için görev açabilir. Her oda için günde bir görev oluşturulur.
+        </p>
+      </Panel>
+      <Panel title={serviceDate ? `${dateLabel(serviceDate)} görevleri` : 'Akşam hazırlığı görevleri'} action={
+        <Button size="sm" variant="outline" disabled={!serviceDate || loading} onClick={() => setRefresh(version => version + 1)}>
+          <RefreshCw className="mr-1.5 h-4 w-4" />Yenile
+        </Button>
+      }>
+        {loadError && <p role="alert" className="text-sm text-destructive">{loadError}</p>}
+        {serviceDate && loading && <p className="text-sm text-muted-foreground">Yükleniyor…</p>}
+        {!serviceDate && <p className="text-sm text-muted-foreground">Görevleri görmek için tarih seçin.</p>}
+        {showCounts && tasks.length === 0 && <p className="text-sm text-muted-foreground">Bu tarih için akşam hazırlığı görevi yok.</p>}
+        {showCounts && tasks.length > 0 && (
+          <div className="grid gap-2 md:grid-cols-2">
+            {tasks.map(task => (
+              <div key={task.id} className="rounded-lg border p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-medium">Oda {task.room_number || task.room_id}</span>
+                  <span className="rounded-full border px-2 py-1 text-xs">{TURNDOWN_STATUS[task.status] || 'Durum belirtilmedi'}</span>
+                </div>
+                <div className="mt-1 text-xs text-muted-foreground">
+                  {task.vip ? 'VIP · yüksek öncelik' : 'Normal öncelik'} · {task.checklist?.length || 0} kontrol adımı
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </Panel>
+    </div>
+  );
 }
 
 function GolfWorkspace() {
@@ -99,7 +206,7 @@ const MoonIcon = Clock3;
 function GolfWorkspaceV2() {
   const [timezone, setTimezone] = useState(null);
   const [courses, setCourses] = useState([]); const [players, setPlayers] = useState([]); const [guestQuery, setGuestQuery] = useState(''); const [guests, setGuests] = useState([]); const [reservations, setReservations] = useState([]); const [form, setForm] = useState({ course_id: '', player_id: '', reservation_id: '', tee_time: '', party_size: 1, cart_count: 0, charge_to_room: false, notes: '' });
-  const load = useCallback(async () => { try { const [courseResponse, playerResponse, timezoneResponse] = await Promise.all([axios.get('/golf/courses'), axios.get('/golf/players'), axios.get('/activities/timezone')]); setTimezone(timezoneResponse.data.timezone); const nextCourses = courseResponse.data?.courses || []; setCourses(nextCourses); setPlayers(playerResponse.data?.players || []); setForm((current) => ({ ...current, course_id: current.course_id || nextCourses[0]?.id || '' })); } catch (error) { toast.error(detail(error, 'Golf kataloğu yüklenemedi')); } }, []);
+  const load = useCallback(async () => { try { const [courseResponse, playerResponse, timezoneResponse] = await Promise.all([axios.get('/golf/courses'), axios.get('/golf/players'), axios.get('/activities/timezone')]); setTimezone(timezoneResponse.data.timezone); const nextCourses = courseResponse.data?.courses || []; setCourses(nextCourses); setPlayers(playerResponse.data?.players || []); setForm((current) => ({ ...current, course_id: current.course_id || nextCourses[0]?.id || '' })); } catch (error) { toast.error(detail(error, 'Saha ve oyuncu listeleri yüklenemedi')); } }, []);
   useEffect(() => { load(); }, [load]);
   useEffect(() => { if (guestQuery.trim().length < 2) { setGuests([]); return; } const id = setTimeout(() => axios.get('/pms/guests/search', { params: { q: guestQuery, limit: 10 } }).then((r) => setGuests(r.data || [])).catch(() => setGuests([])), 250); return () => clearTimeout(id); }, [guestQuery]);
   const pickGuest = async (guest) => { setGuestQuery(guest.name); setGuests([]); const response = await axios.get('/pms/bookings', { params: { search: guest.name, limit: 50 } }); setReservations((response.data?.bookings || []).filter((booking) => booking.guest_id === guest.id && !['checked_out', 'cancelled', 'no_show'].includes(booking.status))); };
@@ -108,13 +215,13 @@ function GolfWorkspaceV2() {
   const quote = Math.round((greenFee(course, lead) + (Number(form.party_size) - 1) * greenFee(course) +
     Number(form.cart_count) * Number(course?.cart_fee || 0)) * 100) / 100;
   const create = async (event) => { event.preventDefault(); const player = players.find((item) => item.id === form.player_id); if (!player || !form.course_id || !form.tee_time) return; try { await axios.post('/golf/bookings', { course_id: form.course_id, tee_time: spaWallTimeToUtc(form.tee_time, timezone), expected_price: quote, lead_player: player.name, player_ids: [player.id], guest_id: player.guest_id || null, reservation_id: form.reservation_id || null, party_size: Number(form.party_size), cart_count: Number(form.cart_count), charge_to_room: form.charge_to_room, notes: form.notes || null }); toast.success('Golf rezervasyonu oluşturuldu'); setForm((current) => ({ ...current, player_id: '', reservation_id: '', tee_time: '', cart_count: 0, charge_to_room: false, notes: '' })); } catch (error) { toast.error(detail(error)); } };
-  return <div className="space-y-5" data-testid="golf-workspace"><div className="grid gap-5 lg:grid-cols-2"><Panel title="Golf kataloğu" action={<Button size="sm" variant="outline" onClick={load}><RefreshCw className="mr-1.5 h-4 w-4" />Yenile</Button>}><GolfCatalogForms courses={courses} players={players} refresh={load} /></Panel><Panel title="PMS misafiri ve rezervasyonu"><Label>Misafir ara</Label><Input value={guestQuery} onChange={(event) => setGuestQuery(event.target.value)} placeholder="Ad, telefon veya e-posta yazın" />{guests.length > 0 && <div className="mt-2 divide-y rounded-md border">{guests.map((guest) => <button type="button" className="block w-full px-3 py-2 text-left text-sm hover:bg-muted" key={guest.id} onClick={() => pickGuest(guest)}>{guest.name}</button>)}</div>}<p className="mt-3 text-xs text-muted-foreground">Seçilen misafirin açık rezervasyonları aşağıdaki formda görünür.</p></Panel></div><Panel title="Yeni golf rezervasyonu"><form onSubmit={create} className="grid gap-3 md:grid-cols-3"><div><Label>Saha</Label><select required className="h-9 w-full rounded-md border bg-background px-3 text-sm" value={form.course_id} onChange={(event) => setForm({ ...form, course_id: event.target.value })}>{courses.map((course) => <option key={course.id} value={course.id}>{course.name}</option>)}</select></div><div><Label>Oyuncu</Label><select required className="h-9 w-full rounded-md border bg-background px-3 text-sm" value={form.player_id} onChange={(event) => setForm({ ...form, player_id: event.target.value })}><option value="">Katalogdan seçin</option>{players.map((player) => <option key={player.id} value={player.id}>{player.name}</option>)}</select></div><div><Label>Otel rezervasyonu</Label><select className="h-9 w-full rounded-md border bg-background px-3 text-sm" value={form.reservation_id} onChange={(event) => setForm({ ...form, reservation_id: event.target.value })}><option value="">Oda hesabına yansıtılmayacak</option>{reservations.map((booking) => <option key={booking.id} value={booking.id}>{booking.booking_number || booking.id} · {booking.room_number || 'Oda atanmadı'}</option>)}</select></div><div><Label>Tee saati</Label><Input required type="datetime-local" value={form.tee_time} onChange={(event) => setForm({ ...form, tee_time: event.target.value })} /></div><div><Label>Oyuncu sayısı</Label><Input type="number" min="1" max="8" value={form.party_size} onChange={(event) => setForm({ ...form, party_size: event.target.value })} /></div><div><Label htmlFor="golf-cart-count">Kiralık golf arabası</Label><Input id="golf-cart-count" type="number" min="0" max="4" value={form.cart_count} onChange={(event) => setForm({ ...form, cart_count: event.target.value })} /></div><label className="flex h-9 items-center gap-2 self-end text-sm"><input type="checkbox" checked={form.charge_to_room} disabled={!form.reservation_id} onChange={(event) => setForm({ ...form, charge_to_room: event.target.checked })} />Oda hesabına yansıt</label><div className="md:col-span-2"><Label>Not</Label><Textarea value={form.notes} onChange={(event) => setForm({ ...form, notes: event.target.value })} /></div>{course && lead && <p>Tarife toplamı {formatCurrency(quote, course.currency, { decimals: 2 })}</p>}<div className="flex items-end"><Button type="submit" className="w-full"><Plus className="mr-1.5 h-4 w-4" />Rezervasyon oluştur</Button></div></form></Panel><GolfTournamentPanel courses={courses} players={players} timezone={timezone} /><GolfPartyPanel courses={courses} players={players} timezone={timezone} /></div>;
+  return <div className="space-y-5" data-testid="golf-workspace"><div className="grid gap-5 lg:grid-cols-2"><Panel title="Sahalar ve Oyuncular" action={<Button size="sm" variant="outline" onClick={load}><RefreshCw className="mr-1.5 h-4 w-4" />Yenile</Button>}><GolfCatalogForms courses={courses} players={players} refresh={load} /></Panel><Panel title="Otel Misafiri ve Konaklama"><Label>Misafir ara</Label><Input value={guestQuery} onChange={(event) => setGuestQuery(event.target.value)} placeholder="Ad, telefon veya e-posta yazın" />{guests.length > 0 && <div className="mt-2 divide-y rounded-md border">{guests.map((guest) => <button type="button" className="block w-full px-3 py-2 text-left text-sm hover:bg-muted" key={guest.id} onClick={() => pickGuest(guest)}>{guest.name}</button>)}</div>}<p className="mt-3 text-xs text-muted-foreground">Seçilen misafirin açık rezervasyonları aşağıdaki formda görünür.</p></Panel></div><Panel title="Yeni Golf Rezervasyonu"><form onSubmit={create} className="grid gap-3 md:grid-cols-3"><div><Label>Saha</Label><select required className="h-9 w-full rounded-md border bg-background px-3 text-sm" value={form.course_id} onChange={(event) => setForm({ ...form, course_id: event.target.value })}>{courses.map((course) => <option key={course.id} value={course.id}>{course.name}</option>)}</select></div><div><Label>Oyuncu</Label><select required className="h-9 w-full rounded-md border bg-background px-3 text-sm" value={form.player_id} onChange={(event) => setForm({ ...form, player_id: event.target.value })}><option value="">Oyuncu seçin</option>{players.map((player) => <option key={player.id} value={player.id}>{player.name}</option>)}</select></div><div><Label>Otel rezervasyonu</Label><select className="h-9 w-full rounded-md border bg-background px-3 text-sm" value={form.reservation_id} onChange={(event) => setForm({ ...form, reservation_id: event.target.value })}><option value="">Oda hesabına yansıtılmayacak</option>{reservations.map((booking) => <option key={booking.id} value={booking.id}>{booking.booking_number || booking.id} · {booking.room_number || 'Oda atanmadı'}</option>)}</select></div><div><Label>Başlangıç saati (tesis saati)</Label><Input required type="datetime-local" value={form.tee_time} onChange={(event) => setForm({ ...form, tee_time: event.target.value })} /></div><div><Label>Oyuncu sayısı</Label><Input type="number" min="1" max="8" value={form.party_size} onChange={(event) => setForm({ ...form, party_size: event.target.value })} /></div><div><Label htmlFor="golf-cart-count">Kiralık golf arabası</Label><Input id="golf-cart-count" type="number" min="0" max="4" value={form.cart_count} onChange={(event) => setForm({ ...form, cart_count: event.target.value })} /></div><label className="flex h-9 items-center gap-2 self-end text-sm"><input type="checkbox" checked={form.charge_to_room} disabled={!form.reservation_id} onChange={(event) => setForm({ ...form, charge_to_room: event.target.checked })} />Oda hesabına yansıt</label><div className="md:col-span-2"><Label>Not</Label><Textarea value={form.notes} onChange={(event) => setForm({ ...form, notes: event.target.value })} /></div>{course && lead && <p>Tahmini toplam {formatCurrency(quote, course.currency, { decimals: 2 })}</p>}<div className="flex items-end"><Button type="submit" className="w-full"><Plus className="mr-1.5 h-4 w-4" />Rezervasyon oluştur</Button></div></form></Panel><GolfTournamentPanel courses={courses} players={players} timezone={timezone} /><GolfPartyPanel courses={courses} players={players} timezone={timezone} /></div>;
 }
 const CONFIG = {
   waitlist: { title: 'Rezervasyon bekleme listesi', subtitle: 'Uygun oda bulunamadığında talebi kaydedin ve oda açıldığında güvenli biçimde rezervasyona dönüştürün.', icon: Users, component: WaitlistWorkspace },
   longStay: { title: 'Uzun konaklama dönemleri', subtitle: 'Uzun konaklamaların dönemsel folyo kapanışlarını ve yeni dönemlerini yönetin.', icon: CalendarClock, component: LongStayWorkspace },
-  turndown: { title: 'Akşam oda hazırlığı', subtitle: 'Konaklayan odalar için idempotent akşam servisi görevlerini planlayın.', icon: Clock3, component: TurndownWorkspace },
-  golf: { title: 'Golf operasyonu', subtitle: 'Saha ve oyuncu kataloğu, PMS misafiri seçimi ve oda hesabına güvenli yansıtma.', icon: Flag, component: GolfWorkspaceV2 },
+  turndown: { title: 'Akşam oda hazırlığı', subtitle: 'Konaklayan misafirler için akşam hazırlığını Kat Hizmetlerine planlayın.', icon: Clock3, component: TurndownWorkspace },
+  golf: { title: 'Golf Yönetimi', subtitle: 'Sahaları, başlangıç saatlerini, turnuva kayıtlarını ve oyuncu folyolarını yönetin.', icon: Flag, component: GolfWorkspaceV2 },
 };
 
 export default function PmsOperationWorkflows({ workspace = 'waitlist' }) {

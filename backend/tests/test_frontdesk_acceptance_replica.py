@@ -221,3 +221,49 @@ async def test_arrivals_recomputes_stale_balance_from_same_durable_rows_as_inhou
     assert arrivals.status_code == inhouse.status_code == 200
     assert arrivals.json()[0]['balance'] == inhouse.json()[0]['balance'] == expected
     assert await a.db.bookings.find_one({'id': 'synthetic-stay'}) == before
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("payment_amount, expected_status", [(1500, 200), (1400, 402), (1600, 409)])
+async def test_early_checkout_posts_prepaid_first_night_on_business_day(acceptance, payment_amount, expected_status):
+    a = acceptance
+    booking = {"id": "synthetic-stay", "tenant_id": "qa"}
+    await a.db.tenant_settings.update_one({"tenant_id": "qa"}, {"$set": {"business_date": "2026-11-19"}})
+    await a.db.bookings.update_one(booking, {"$set": {
+        "check_in": "2026-11-19", "check_out": "2026-11-20", "checked_in_business_date": "2026-11-19",
+        "total_amount": 1500, "paid_amount": payment_amount, "currency": "TRY",
+    }})
+    await a.db.folio_charges.delete_one({"id": "synthetic-room-charge", "tenant_id": "qa"})
+    await a.db.folios.update_one({"id": "synthetic-folio", "tenant_id": "qa"}, {"$set": {
+        "currency": "TRY", "balance": -payment_amount,
+    }})
+    await a.db.payments.insert_one({
+        "id": "synthetic-prepayment", "tenant_id": "qa", "booking_id": "synthetic-stay",
+        "folio_id": "synthetic-folio", "amount": payment_amount, "currency": "TRY", "status": "paid", "voided": False,
+    })
+
+    url = "/api/pms/reservations/synthetic-stay/checkout?auto_close_folios=true"
+    if expected_status == 200:
+        result = await a.api.post(url)
+        assert result.status_code == 409, result.text
+        assert not await a.db.folio_charges.count_documents({"booking_id": "synthetic-stay"})
+    result = await a.api.post(url + "&early_checkout=true")
+    assert result.status_code == expected_status, result.text
+
+    final_booking = await a.db.bookings.find_one(booking)
+    folio = await a.db.folios.find_one({"id": "synthetic-folio", "tenant_id": "qa"})
+    if expected_status == 200:
+        assert result.json()["total_balance"] == 0
+        assert (final_booking["status"], final_booking["early_checkout"]) == ("checked_out", True)
+        assert final_booking["checked_out_business_date"] == "2026-11-19"
+        assert (folio["status"], folio["balance"]) == ("closed", 0)
+        charge = await a.db.folio_charges.find_one({"booking_id": "synthetic-stay"})
+        assert (charge["business_date"], charge["total"], charge["currency"]) == ("2026-11-19", 1500, "TRY")
+        assert (await a.api.post(url + "&early_checkout=true")).status_code == 400
+        assert await a.db.folio_charges.count_documents({"booking_id": "synthetic-stay"}) == 1
+    else:
+        assert final_booking["status"] == "checked_in"
+        assert (folio["status"], folio["balance"]) == ("open", -payment_amount)
+        assert not await a.db.folio_charges.count_documents({"booking_id": "synthetic-stay"})
+    assert final_booking["check_out"] == "2026-11-20"
+    assert (await a.db.tenant_settings.find_one({"tenant_id": "qa"}))["business_date"] == "2026-11-19"

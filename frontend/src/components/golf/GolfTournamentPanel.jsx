@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { formatCurrency } from '@/lib/currency';
 import { spaDateTimeInput } from '@/lib/spaTime';
 import { greenFee } from './golfRates';
+import { golfDateLabel, golfStatusLabel } from './golfDisplay';
 
 const selectStyle = 'block h-9 w-full rounded-md border bg-background px-2 text-sm';
-const statusNames = { confirmed: 'Onaylandı', checked_in: 'Giriş yapıldı', completed: 'Tamamlandı', cancelled: 'İptal', no_show: 'Gelmedi' };
 const detail = error => String(error.response?.data?.detail || 'Turnuva bilgileri alınamadı');
 
 export default function GolfTournamentPanel({ courses, players, timezone }) {
@@ -96,15 +97,15 @@ export default function GolfTournamentPanel({ courses, players, timezone }) {
     if (!player || !slots.some(slot => slot.tee_time === tee && slot.booked < slot.capacity)) return;
     submit('bookings', { tournament_id: event.id, course_id: course.id, tee_time: tee, lead_player: player.name,
       player_ids: [player.id], guest_id: player.guest_id || null, expected_price: fee }, () => {
-      setRevision(value => value + 1); setPlayerId(''); setTee(''); setMessage('Oyuncu turnuva çizelgesine kaydedildi');
+      setRevision(value => value + 1); setPlayerId(''); setTee(''); setMessage('Oyuncu turnuvaya kaydedildi');
     });
   }
 
   return <Card><CardHeader><CardTitle>Golf turnuvaları</CardTitle></CardHeader><CardContent className="space-y-4">
-    <details><summary className="cursor-pointer">Turnuva oluştur</summary>
+    <details><summary className="cursor-pointer text-sm font-medium">Yeni Turnuva</summary>
       <form onSubmit={create} className="mt-3 grid gap-3">
         <label>Turnuva adı<Input name="name" required maxLength="120" /></label>
-        <label>Turnuva günü<Input name="day" type="date" required /></label>
+        <label>Turnuva Tarihi<Input name="day" type="date" required /></label>
         <fieldset><legend>Turnuva sahaları</legend>{courses.filter(c => c.active !== false).map(c =>
           <label key={c.id} className="mr-4"><input name="course" type="checkbox" value={c.id} /> {c.name}</label>)}</fieldset>
         <Button disabled={busy}>Turnuvayı kaydet</Button>
@@ -112,22 +113,46 @@ export default function GolfTournamentPanel({ courses, players, timezone }) {
     </details>
     {events.length > 0 && <label className="block">Turnuva<select className={selectStyle} value={eventId} onChange={e => {
       setEventId(e.target.value); setCourseId(''); setTee(''); setMessage('');
-    }}>{events.map(item => <option key={item.id} value={item.id}>{item.name} · {item.day}</option>)}</select></label>}
-    {event && <form onSubmit={register} className="grid gap-3 md:grid-cols-3">
-      <label>Oyuncunun sahası<select className={selectStyle} value={course?.id || ''} onChange={e => { setCourseId(e.target.value); setTee(''); }}>
+    }}>{events.map(item => <option key={item.id} value={item.id}>{item.name} · {golfDateLabel(item.day)}</option>)}</select></label>}
+    {event && <form onSubmit={register} className="grid gap-3 md:grid-cols-3 [&>label]:min-w-0">
+      <label>Turnuva Sahası<select className={selectStyle} value={course?.id || ''} onChange={e => { setCourseId(e.target.value); setTee(''); }}>
         {eligible.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
-      <label>Turnuva tee saati<select required className={selectStyle} value={tee} onChange={e => setTee(e.target.value)}>
+      <label>Başlangıç Saati<select required className={selectStyle} value={tee} onChange={e => setTee(e.target.value)}>
         <option value="">Saat seçin</option>{slots.map(s => <option key={s.tee_time} value={s.tee_time} disabled={s.booked >= s.capacity}>
-          {spaDateTimeInput(s.tee_time, timezone).slice(11)} · {Math.max(0, s.capacity - s.booked)} yer</option>)}</select></label>
-      <label>Turnuva oyuncusu<select required className={selectStyle} value={playerId} onChange={e => setPlayerId(e.target.value)}>
+          {spaDateTimeInput(s.tee_time, timezone).slice(11)} · {s.booked >= s.capacity ? 'Dolu' : `${s.capacity - s.booked} kişilik yer`}</option>)}</select></label>
+      <label>Oyuncu<select required className={selectStyle} value={playerId} onChange={e => setPlayerId(e.target.value)}>
         <option value="">Oyuncu seçin</option>{players.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-      {course && player && <p>{player.member_tier === 'member' ? 'Üye' : 'Dış oyuncu'} · {formatCurrency(fee, course.currency, { decimals: 2 })}</p>}
-      <Button disabled={busy || !timezone || !tee || !player}>Oyuncuyu tee saatine kaydet</Button>
+      {sheet?.key === sheetKey && !slots.some(slot => slot.booked < slot.capacity) && (
+        <p className="text-sm text-muted-foreground md:col-span-3">Bu saha ve tarihte müsait başlangıç saati yok.</p>
+      )}
+      {course && player && <p className="self-center text-sm md:col-span-2">{player.member_tier === 'member' ? 'Üye tarifesi' : 'Dış oyuncu tarifesi'} · {formatCurrency(fee, course.currency, { decimals: 2 })}</p>}
+      <Button disabled={busy || !timezone || !tee || !player}>Oyuncuyu Turnuvaya Kaydet</Button>
     </form>}
     {message && <p role="status">{message}</p>}
-    {event && roster?.id === eventId && <div><h3 className="font-semibold">Turnuva çizelgesi</h3>
-      {roster.rows.length === 0 && <p>Henüz oyuncu kaydı yok.</p>}
-      <ul>{roster.rows.map(row => <li key={row.id}>{row.lead_player} · {row.course_name} · {spaDateTimeInput(row.tee_time, timezone).slice(11)} · {formatCurrency(row.price, row.currency, { decimals: 2 })} · {statusNames[row.status] || row.status}</li>)}</ul>
-    </div>}
+    {event && roster?.id === eventId && (
+      <section className="space-y-2" aria-label="Turnuva çizelgesi">
+        <h3 className="font-semibold">Turnuva Çizelgesi</h3>
+        {roster.rows.length === 0 ? (
+          <p className="text-sm text-muted-foreground">Henüz oyuncu kaydı yok.</p>
+        ) : (
+          <ul className="space-y-2">
+            {roster.rows.map(row => (
+              <li key={row.id} className="grid min-w-0 items-start gap-3 rounded-md border p-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_auto]">
+                <div className="min-w-0 break-words">
+                  <p className="text-xs text-muted-foreground">Oyuncu</p>
+                  <p className="text-sm font-medium">{row.lead_player}</p>
+                </div>
+                <dl className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto_auto] gap-3 text-sm">
+                  <div className="min-w-0 break-words"><dt className="text-xs text-muted-foreground">Saha</dt><dd>{row.course_name}</dd></div>
+                  <div><dt className="text-xs text-muted-foreground">Saat</dt><dd className="tabular-nums">{spaDateTimeInput(row.tee_time, timezone).slice(11) || '—'}</dd></div>
+                  <div><dt className="text-xs text-muted-foreground">Ücret</dt><dd className="tabular-nums">{formatCurrency(row.price, row.currency, { decimals: 2 })}</dd></div>
+                </dl>
+                <Badge variant="secondary" className="justify-self-start">{golfStatusLabel(row.status)}</Badge>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    )}
   </CardContent></Card>;
 }

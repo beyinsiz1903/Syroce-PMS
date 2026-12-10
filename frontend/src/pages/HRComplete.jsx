@@ -80,7 +80,9 @@ const HRComplete = ({ user }) => {
 
   useEffect(() => {
     if (entitlementsLoading) return;
-    if (activeTab === 'payroll' && !hasFeature("hr", "payroll")) setActiveTab('attendance');
+    if ((activeTab === 'payroll' || activeTab === 'advances') && !hasFeature("hr", "payroll")) {
+      setActiveTab('attendance');
+    }
     if (activeTab === 'leave' && !hasFeature("hr", "leave")) setActiveTab('attendance');
     if (activeTab === 'overtime' && !hasFeature("hr", "shift")) setActiveTab('attendance');
     if (activeTab === 'recruitment' && !hasFeature("hr", "recruitment")) setActiveTab('attendance');
@@ -1467,9 +1469,16 @@ const HRComplete = ({ user }) => {
                       <div className="rounded-2xl border border-sky-100 bg-gradient-to-br from-sky-50 to-white p-5 shadow-sm">
                         <div className="flex items-center gap-3 mb-2">
                           <div className="p-2 rounded-lg bg-sky-100 text-sky-700"><Users className="w-5 h-5" /></div>
-                          <div className="text-sm font-semibold text-slate-600">Personel</div>
+                          <div className="text-sm font-semibold text-slate-600">
+                            {t('cm.pages_HRComplete.payroll_staff_count', 'Bordroya dahil personel')}
+                          </div>
                         </div>
                         <div className="text-3xl font-bold text-slate-900">{payrollPreview.staff_count}</div>
+                        {!staffPage.loading && !staffPage.error && Number.isInteger(staffPage.meta.total) && (
+                          <p className="mt-1 text-sm text-slate-600">
+                            {t('cm.pages_HRComplete.payroll_active_staff_count', 'Personel Yönetimi’ndeki aktif kayıt sayısı:')} {staffPage.total}
+                          </p>
+                        )}
                       </div>
                       <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                         <div className="flex items-center gap-3 mb-2">
@@ -1522,7 +1531,12 @@ const HRComplete = ({ user }) => {
                                 <td colSpan={8} className="py-12">
                                   <div className="flex flex-col items-center justify-center text-slate-400">
                                     <FileText className="w-10 h-10 mb-3 opacity-20" />
-                                    <p className="font-medium text-slate-600">Bu ayda devam kaydı yok</p>
+                                    <p className="font-medium text-slate-700">
+                                      {t('cm.pages_HRComplete.payroll_no_rows', 'Seçili ay için bordro satırı oluşmadı')}
+                                    </p>
+                                    <p className="mt-1 max-w-xl px-4 text-center text-sm text-slate-600">
+                                      {t('cm.pages_HRComplete.payroll_check_inputs', 'Personel Yönetimi’nden seçili aya ait ücret anlaşmalarını, İK ekranından devam kayıtlarını ve onaylı mesaileri kontrol edin.')}
+                                    </p>
                                   </div>
                                 </td>
                               </tr>
@@ -1545,7 +1559,7 @@ const HRComplete = ({ user }) => {
         </TabsContent>
 
         {/* === ADVANCES === */}
-        {hasFeature("hr", "payroll") && (
+        {activeTab === 'advances' && hasFeature("hr", "payroll") && (
           <HRAdvancesTab user={user} />
         )}
 

@@ -22,6 +22,10 @@ const OverviewSection = ({
   const labelSuffix = isDaily ? '(Seçili Gün)' : '(30 Gün)';
   const prevLabelSuffix = isDaily ? 'Önceki gün: ' : 'Önceki 30 gün: ';
   const metrics = periodMetrics || s;
+  const postingDays = metrics.posting_gap_days || [];
+  const postingNote = metrics.posting_pending
+    ? (postingDays.length ? `${postingDays.length} iş gününde oda tahakkuku bekleniyor` : 'Oda tahakkuku bekleniyor')
+    : null;
   const revenueTrendCurrencies = new Set((data?.revenue_trend || []).flatMap((row) => Object.entries(row.revenue_by_currency || {})
     .filter(([, amount]) => Number(amount) !== 0)
     .map(([currency]) => currency)));
@@ -37,12 +41,16 @@ const OverviewSection = ({
     <SectionHeader title="Genel Bakış - Yönetici Özeti" description="Seçili rapor dönemi ile güncel operasyon durumunun özeti" icon={LayoutDashboard} actions={<StatusBadge intent="info">Seçili dönem</StatusBadge>} />
     <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
       <KPICard title={`Folyoya İşlenen Toplam Gelir ${labelSuffix}`} value={pc.month_revenue} currencyBreakdown={pc.month_revenue_by_currency} prevValue={pc.prev_month_revenue} prevLabel={prevLabelSuffix + formatCurrencyBreakdown(pc.prev_month_revenue_by_currency, pc.prev_month_revenue)} icon={ReceiptText} color="success" />
-      <KPICard title={`Satılan Oda Başına Ortalama Fiyat ${labelSuffix}`} value={metrics.adr} currencyBreakdown={metrics.adr_by_currency} prevValue={pc.prev_month_adr} prevCurrencyBreakdown={pc.prev_month_adr_by_currency} prevLabel={pc.prev_month_adr_by_currency ? prevLabelSuffix + formatCurrencyBreakdown(pc.prev_month_adr_by_currency, pc.prev_month_adr) : 'Önceki dönem döviz bilgisi mevcut değil'} icon={TrendingUp} color="info" />
-      <KPICard title={`Satılabilir Oda Başına Gelir ${labelSuffix}`} value={metrics.revpar} currencyBreakdown={metrics.revpar_by_currency} icon={BarChart3} color="warning" />
+      <KPICard title={`Satılan Oda Başına Ortalama Fiyat ${labelSuffix}`} value={postingNote ? 'İşlenmeyi bekliyor' : metrics.adr} currencyBreakdown={postingNote ? undefined : metrics.adr_by_currency} prevValue={pc.prev_month_adr} prevCurrencyBreakdown={pc.prev_month_adr_by_currency} prevLabel={pc.prev_month_adr_by_currency ? prevLabelSuffix + formatCurrencyBreakdown(pc.prev_month_adr_by_currency, pc.prev_month_adr) : 'Önceki dönem döviz bilgisi mevcut değil'} icon={TrendingUp} color="info" />
+      <KPICard title={`Satılabilir Oda Başına Gelir ${labelSuffix}`} value={postingNote ? 'İşlenmeyi bekliyor' : metrics.revpar} currencyBreakdown={postingNote ? undefined : metrics.revpar_by_currency} icon={BarChart3} color="warning" />
       <KPICard title={`Doluluk Oranı ${labelSuffix}`} value={formatPercent(metrics.occupancy_percentage)} icon={Hotel} color="info" />
       <KPICard title={`Toplam Rezervasyon ${labelSuffix}`} value={pc.month_bookings} prevValue={pc.prev_month_bookings} prevLabel={prevLabelSuffix + (pc.prev_month_bookings || 0)} icon={BookOpen} color="info" />
       <KPICard title="Yiyecek ve İçecek Geliri (Seçili Gün)" value={s.fnb_revenue} currencyBreakdown={s.fnb_revenue_by_currency} icon={Utensils} color="warning" />
     </div>
+    {postingNote && <p role="status" className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+      {postingNote}. ADR ve RevPAR, tahakkuklar folyoya işlendiğinde hesaplanır.
+      {postingDays.length > 0 && <span className="block">İlgili iş günleri {postingDays.map(day => day.split('-').reverse().join('.')).join(', ')}</span>}
+    </p>}
     {hasMultipleCurrencies && <div className="rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
       Tutarlar birbirine eklenmez ve otomatik olarak TL'ye çevrilmez. Her para birimi, rezervasyonun kayıtlı olduğu özgün tutarıyla ayrı gösterilir.
     </div>}

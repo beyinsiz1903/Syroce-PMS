@@ -193,3 +193,21 @@ async def test_super_admin_bypass(_patch):
         td.ScheduleIn(service_date="2026-06-28"),
         current_user=_user("nobody", super_admin=True))
     assert out["created"] == 1
+
+
+async def test_front_desk_can_schedule_only_the_selected_in_house_reservation(_patch):
+    _seed_res(_patch, res_id="r1", room_id="101")
+    _seed_res(_patch, res_id="r2", room_id="102")
+    _patch.bookings.docs[0].update(check_in="2026-06-28", check_out="2026-06-29")
+    front_desk = _user("front_desk")
+    request = td.ScheduleIn(booking_id="r1", service_date="2026-06-28")
+    assert (await td.schedule_turndown(request, front_desk))["created"] == 1
+    assert (await td.schedule_turndown(request, front_desk))["skipped_existing"] == 1
+    assert [item["reservation_id"] for item in _patch.housekeeping_tasks.docs] == ["r1"]
+
+    with pytest.raises(HTTPException) as bulk:
+        await td.schedule_turndown(td.ScheduleIn(service_date="2026-06-28"), front_desk)
+    assert bulk.value.status_code == 403
+    with pytest.raises(HTTPException) as departure:
+        await td.schedule_turndown(td.ScheduleIn(booking_id="r1", service_date="2026-06-29"), front_desk)
+    assert departure.value.status_code == 409

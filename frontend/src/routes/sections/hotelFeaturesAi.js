@@ -48,6 +48,11 @@ export function hotelFeaturesAiRoutes({ p, pm }) {
     { path: "/predictive-analytics", ...pm(PredictiveAnalytics, "ai_predictive") },
     { path: "/social-media-radar", ...pm(SocialMediaRadar, "ai_social_radar") },
     { path: "/revenue-autopilot", ...pm(RevenueAutopilot, "ai_revenue_autopilot") },
-    { path: "/revenue-autopilot/monitor", ...pm(RevenueAutopilotMonitor, "ai_revenue_autopilot") },
+    {
+      path: "/revenue-autopilot/monitor",
+      ...pm(RevenueAutopilotMonitor, "ai_revenue_autopilot"),
+      wrapLayout: true,
+      layoutModule: "revenue_autopilot_monitor",
+    },
   ];
 }

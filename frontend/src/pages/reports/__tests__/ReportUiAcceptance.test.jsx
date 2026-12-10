@@ -2,6 +2,7 @@ import React from 'react';
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import HousekeepingDetailedReports from '@/components/HousekeepingDetailedReports';
+import OverviewSection from '@/pages/reports/OverviewSection';
 import AdrRevparSection from '@/pages/reports/AdrRevparSection';
 import NightScreen from '@/components/NightScreen';
 
@@ -10,7 +11,7 @@ vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key, fallback) =>
 vi.mock('recharts', () => {
   const Box = ({ children }) => <div>{children}</div>;
   const Empty = () => null;
-  return { ResponsiveContainer: Box, BarChart: Box, Bar: Empty, XAxis: Empty, YAxis: Empty, CartesianGrid: Empty, Tooltip: Empty };
+  return { ResponsiveContainer: Box, BarChart: Box, Bar: Empty, XAxis: Empty, YAxis: Empty, CartesianGrid: Empty, Tooltip: Empty, AreaChart: Box, Area: Empty, PieChart: Box, Pie: Empty, Cell: Empty, Legend: Empty };
 });
 
 beforeEach(() => { vi.spyOn(console, 'error').mockImplementation(() => {}); });
@@ -59,4 +60,12 @@ it('the reports page shell does not stretch to a screen height in print', async 
   const fs = await import('node:fs');
   const page = fs.readFileSync('src/pages/BasicReports.jsx', 'utf8');
   expect(page).toContain('min-h-[calc(100vh-64px)] bg-slate-50/70 print:block print:min-h-0 print:bg-white');
+});
+
+it('shows pending room postings and their business dates in the management overview', () => {
+  render(<OverviewSection data={{}} s={{}} pc={{}} roomStatusData={[]} reportPeriod="monthly"
+    periodMetrics={{ adr_by_currency: { TRY: null }, revpar_by_currency: { TRY: null },
+      posting_pending: true, posting_gap_days: ['2026-11-19'] }} />);
+  expect(screen.getAllByText('İşlenmeyi bekliyor')).toHaveLength(2);
+  expect(screen.getByRole('status')).toHaveTextContent('19.11.2026');
 });

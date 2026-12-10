@@ -48,3 +48,20 @@ it('shows a reconciliation warning instead of inventing the guest for ambiguous 
   render(<HousekeepingRoomGrid />);
   expect(await screen.findByText('Konaklama eşleşmesi kontrol edilmeli')).toBeInTheDocument();
 });
+
+it('keeps other status actions usable on an inspected room without a primary action', async () => {
+  mocks.get.mockResolvedValue({ data: { rooms: [
+    { id: 'r1', room_number: '104', housekeeping_status: 'inspected', current_booking: { guest_name: 'Demo Misafir' } },
+  ] } });
+  mocks.put.mockResolvedValue({ data: { success: true } });
+
+  render(<HousekeepingRoomGrid user={{ role: 'housekeeping', effective_permissions: ['view_hk_board', 'update_room_status'] }} />);
+
+  const card = await screen.findByTestId('room-card-104');
+  expect(within(card).getByText('Demo Misafir')).toBeInTheDocument();
+  expect(within(card).queryByTestId('next-status-104')).not.toBeInTheDocument();
+  fireEvent.keyDown(within(card).getByRole('button', { name: '104 · other' }), { key: 'Enter' });
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'dirty' }));
+
+  await waitFor(() => expect(mocks.put).toHaveBeenCalledWith('/pms/housekeeping/rooms/r1/status', { status: 'dirty' }));
+});
