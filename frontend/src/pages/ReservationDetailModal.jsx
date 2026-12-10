@@ -1004,7 +1004,7 @@ export default function ReservationDetailModal({ bookingId, onClose, allBookings
                     const checkoutConfirmed = await confirmDialog({
                       title: isEarlyCheckout ? 'Erken çıkışı onaylayın' : 'Çıkışı onaylayın',
                       message: isEarlyCheckout
-                        ? `Misafirin planlanan çıkış tarihi ${fmtDateTime(data?.booking?.check_out).split(' ')[0]}. Erken çıkış yapmak istediğinize emin misiniz?`
+                        ? `Misafirin planlanan çıkış tarihi ${fmtDateTime(data?.booking?.check_out).split(' ')[0]}. Erken çıkış yapmak istediğinize emin misiniz? Eksik konaklama tahakkuku PMS iş gününde folyoya işlenir.`
                         : 'Misafirin çıkışını yapmak istediğinize emin misiniz?',
                       confirmText: isEarlyCheckout ? 'Evet, erken çıkış yap' : 'Evet, çıkış yap',
                       variant: 'danger',
@@ -1022,10 +1022,13 @@ export default function ReservationDetailModal({ bookingId, onClose, allBookings
                       // ağ hatası → kuyruğa alınır; backend yine 402 ile guard eder.
                       const result = await performCheckout(checkoutBookingId, {
                         balance: rawBalance,
-                        onlineRequest: () => axios.post(`/pms/reservations/${checkoutBookingId}/checkout?auto_close_folios=true`),
+                        allowOfflineQueue: !isEarlyCheckout,
+                        onlineRequest: () => axios.post(`/pms/reservations/${checkoutBookingId}/checkout?auto_close_folios=true${isEarlyCheckout ? '&early_checkout=true' : ''}`),
                       });
                       if (result.blocked) {
-                        toast.error('Açık bakiye var. Çıkış için lütfen önce ödeme alınız.');
+                        toast.error(result.reason === 'ONLINE_REQUIRED'
+                          ? 'Erken çıkışı kaydetmek için bağlantı kurup rezervasyonu yenileyin.'
+                          : 'Açık bakiye var. Çıkış için lütfen önce ödeme alınız.');
                         return;
                       }
                       if (result.offlineQueued) {

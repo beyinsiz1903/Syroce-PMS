@@ -33,6 +33,7 @@ async def reconcile_unposted_room_charge(
     booking: dict[str, Any],
     posted_by: str,
     allow_closed_folio: bool = False,
+    posting_business_date: str | None = None,
     session=None,
 ) -> dict[str, Any]:
     """Post the remaining confirmed room amount once, then return its result.
@@ -106,18 +107,26 @@ async def reconcile_unposted_room_charge(
     tax_amount = (missing_total * effective_tax_rate).quantize(_CENT, rounding=ROUND_HALF_UP)
     net_amount = missing_total - tax_amount
     now = datetime.now(UTC).isoformat()
+    charge_date = posting_business_date or str(booking.get("check_out") or now)[:10]
+    # An early departure can fall on a day that already has an audited night.
+    # Keep that nightly row intact and record its remaining amount separately.
+    has_nightly_row = posting_business_date and any(
+        item.get("charge_type") == "room_charge" and item.get("business_date") == posting_business_date
+        for item in active_room_charges
+    )
     charge = {
         "id": str(uuid4()),
         "tenant_id": tenant_id,
         "booking_id": booking_id,
         "folio_id": folio["id"],
-        "charge_type": "room_charge",
+        "currency": booking.get("currency") or folio.get("currency") or "TRY",
+        "charge_type": "room_charge_adjustment" if has_nightly_row else "room_charge",
         "charge_category": "room",
         "source": "checkout_room_reconciliation",
         "idempotency_key": idempotency_key,
         "description": "Konaklama tahakkuk tamamlama",
-        "date": str(booking.get("check_out") or now)[:10],
-        "business_date": str(booking.get("check_out") or now)[:10],
+        "date": charge_date,
+        "business_date": charge_date,
         "quantity": 1,
         "unit_price": float(net_amount),
         "amount": float(net_amount),

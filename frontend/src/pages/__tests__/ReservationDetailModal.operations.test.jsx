@@ -532,6 +532,12 @@ describe('ReservationDetailModal operation URLs', () => {
       confirmText: 'Evet, erken çıkış yap',
     })));
     expect(post).not.toHaveBeenCalled();
+
+    confirmDialog.mockResolvedValue(true);
+    fireEvent.click(checkoutButton);
+    await waitFor(() => expect(post).toHaveBeenCalledWith(
+      '/pms/reservations/booking-test/checkout?auto_close_folios=true&early_checkout=true',
+    ));
   });
 
   it('uses the canonical full-detail booking id for check-out', async () => {

@@ -120,9 +120,11 @@ async function queueCheckout({ bookingId, key }) {
  *   | { blocked: true, reason: 'OUTSTANDING_BALANCE' | 'OFFLINE_OPEN_BALANCE' }
  * >}
  */
-export async function performCheckout(bookingId, { balance, onlineRequest } = {}) {
+export async function performCheckout(bookingId, { balance, onlineRequest, allowOfflineQueue = true } = {}) {
   const key = checkoutKeyForBooking(bookingId);
   const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+
+  if (offline && !allowOfflineQueue) return { blocked: true, reason: 'ONLINE_REQUIRED' };
 
   // Açık bakiye → ÖDEME çevrimdışına alınamaz. Asla kuyruğa alma.
   if (hasOpenBalance(balance)) {
@@ -165,6 +167,7 @@ export async function performCheckout(bookingId, { balance, onlineRequest } = {}
       return { offlineQueued: false, synced: true, alreadyCheckedOut: true, key };
     }
     if (isNetworkError(error)) {
+      if (!allowOfflineQueue) return { blocked: true, reason: 'ONLINE_REQUIRED' };
       await queueCheckout({ bookingId, key });
       return { offlineQueued: true, key };
     }
