@@ -19,7 +19,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from pydantic import BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, Field
 
 from cache_manager import cache as _cache
 from cache_manager import cached as _cached
@@ -634,6 +634,93 @@ async def create_appointment(
 
     appt.pop("_id", None)
     return appt
+
+
+class AppointmentScheduleUpdate(BaseModel):
+    starts_at: AwareDatetime | None = None
+    therapist_id: str | None = Field(None, min_length=1, max_length=128)
+
+
+@router.patch("/appointments/{appt_id}/schedule")
+async def reschedule_appointment(
+    appt_id: str,
+    body: AppointmentScheduleUpdate,
+    current_user: User = Depends(get_current_user),
+) -> dict:
+    require_spa_ops(current_user)
+    if body.starts_at is None and body.therapist_id is None:
+        raise HTTPException(422, "Yeni bir saat veya terapist seçin.")
+    await _ensure_indexes()
+    db = get_system_db()
+    tenant_id = current_user.tenant_id
+    scope = {"id": appt_id, "tenant_id": tenant_id}
+    schedule_fields = ("therapist_id", "room_id", "starts_at", "ends_at")
+    original = await db.spa_appointments.find_one(scope, dict.fromkeys(schedule_fields, 1))
+    if not original:
+        raise HTTPException(404, "Randevu bulunamadı")
+
+    therapist_id = body.therapist_id or original.get("therapist_id")
+    room_id = original.get("room_id")
+    from shared_kernel.audit_helper import audit_log
+
+    async def update_schedule(session) -> dict:
+        current = await db.spa_appointments.find_one(scope, session=session)
+        if not current:
+            raise HTTPException(404, "Randevu bulunamadı")
+        if current.get("status") != "scheduled" or current.get("finance_pending"):
+            raise HTTPException(409, "Yalnızca henüz başlamamış ve finans işlemi beklemeyen randevular yeniden planlanabilir.")
+        if any(current.get(field) != original.get(field) for field in schedule_fields):
+            raise HTTPException(409, "Randevunun planı değişti. Listeyi yenileyip tekrar deneyin.")
+
+        old_start = instant_value(current.get("starts_at"))
+        old_end = instant_value(current.get("ends_at"))
+        if old_start is None or old_end is None or old_end <= old_start:
+            raise HTTPException(409, "Randevunun mevcut başlangıç veya bitiş saati doğrulanamadı.")
+        start = body.starts_at.astimezone(UTC) if body.starts_at else old_start
+        end = start + (old_end - old_start)
+        update = {}
+        if therapist_id != current.get("therapist_id"):
+            therapist = await db.spa_therapists.find_one(
+                {"id": therapist_id, "tenant_id": tenant_id, "active": {"$ne": False}}, session=session,
+            )
+            if not therapist:
+                raise HTTPException(422, "Aktif bir terapist seçin.")
+            specialties = therapist.get("specialties")
+            category = current.get("service_category")
+            if specialties and category and category not in specialties:
+                raise HTTPException(422, "Seçilen terapist bu hizmet kategorisi için tanımlı değil.")
+            update["therapist_id"] = therapist_id
+        if start != old_start:
+            update.update(starts_at=start.isoformat(), ends_at=end.isoformat())
+        if not update:
+            return {"id": appt_id, "therapist_id": therapist_id, "starts_at": old_start, "ends_at": old_end}
+
+        conflict = await _check_conflict(
+            tenant_id, therapist_id=therapist_id, room_id=room_id,
+            start=start, end=end, exclude_id=appt_id, session=session,
+        )
+        if conflict:
+            raise HTTPException(409, conflict)
+        await db.spa_appointments.update_one(
+            scope, {"$set": {**update, "updated_at": datetime.now(UTC).isoformat()}}, session=session,
+        )
+        await audit_log(
+            actor_id=current_user.id, tenant_id=tenant_id, entity_type="spa_appointment",
+            entity_id=appt_id, action="spa_appointment_rescheduled",
+            metadata={
+                "previous_starts_at": old_start.isoformat(), "starts_at": start.isoformat(),
+                "previous_therapist_id": current.get("therapist_id"), "therapist_id": therapist_id,
+                "room_id": room_id,
+            },
+            session=session, require_chain=True,
+        )
+        return {"id": appt_id, "therapist_id": therapist_id, "starts_at": start, "ends_at": end}
+
+    return await with_resource_locks(
+        client=db.client, db=db, tenant_id=tenant_id, locks_collection="spa_locks",
+        resources=[("therapist", therapist_id), ("room", room_id), ("appointment", appt_id)],
+        callback=update_schedule,
+    )
 
 
 class StatusUpdate(BaseModel):
