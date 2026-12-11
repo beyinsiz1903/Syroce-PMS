@@ -43,6 +43,7 @@ from typing import Any
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query
 
+from channel_manager.connectors.hotelrunner_v2.errors import HRv2ConfigurationError
 from core.security import get_current_user
 from models.schemas import User, UserRole
 from modules.pms_core.role_permission_service import require_op  # v88 DW
@@ -261,7 +262,13 @@ async def verify_transaction(
     """Check ARI push transaction status via HotelRunner."""
     from channel_manager.connectors.hotelrunner_v2.service import HotelRunnerV2Service
 
-    svc = await HotelRunnerV2Service.create(tenant_id, property_id)
+    try:
+        svc = await HotelRunnerV2Service.create(tenant_id, property_id)
+    except HRv2ConfigurationError as exc:
+        raise HTTPException(
+            status_code=exc.status_hint,
+            detail="Bu tesisin HotelRunner bağlantı bilgilerini tamamlayıp yeniden deneyin.",
+        ) from exc
     return await svc.verify_transaction(transaction_id)
 
 
