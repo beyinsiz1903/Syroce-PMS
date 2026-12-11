@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import axios from 'axios';
@@ -45,7 +46,7 @@ const FolioDialog = ({ user, open, onClose, folio, bookingId, onFolioUpdated }) 
       await onFolioUpdated?.();
       setNewCharge({ charge_type: 'food', description: '', amount: 0, quantity: 1 });
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'Harcama eklenemedi');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'Harcama eklenemedi'));
     } finally {
       chargeSubmittingRef.current = false;
       setChargeSubmitting(false);
@@ -78,7 +79,7 @@ const FolioDialog = ({ user, open, onClose, folio, bookingId, onFolioUpdated }) 
       await onFolioUpdated?.();
       setNewPayment({ amount: 0, method: 'card', reference: '', notes: '' });
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'Ödeme işlenemedi');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'Ödeme işlenemedi'));
     } finally {
       paymentSubmittingRef.current = false;
       setPaymentSubmitting(false);

@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import SupplierInvoiceMatch from '@/components/SupplierInvoiceMatch';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -283,7 +284,7 @@ const ProcurementPage = ({
       setSupplierForm(null);
       refresh();
     } catch (e) {
-      toast.error(e.response?.data?.detail || t('procurement.errors.saveFailed'));
+      toast.error(displayErrorMessage(e.response?.data?.detail || t('procurement.errors.saveFailed')));
     }
   };
   const deleteSupplier = async id => {
@@ -296,7 +297,7 @@ const ProcurementPage = ({
       toast.success(t('procurement.toasts.supplierDeleted'));
       refresh();
     } catch (e) {
-      toast.error(e.response?.data?.detail || t('procurement.errors.deleteFailed'));
+      toast.error(displayErrorMessage(e.response?.data?.detail || t('procurement.errors.deleteFailed')));
     }
   };
 
@@ -336,7 +337,7 @@ const ProcurementPage = ({
       setPrForm(null);
       refresh();
     } catch (e) {
-      toast.error(e.response?.data?.detail || t('procurement.errors.createFailed'));
+      toast.error(displayErrorMessage(e.response?.data?.detail || t('procurement.errors.createFailed')));
     }
   };
   const changePRStatus = async (id, status) => {
@@ -359,7 +360,7 @@ const ProcurementPage = ({
       toast.success(t('procurement.toasts.statusUpdated'));
       refresh();
     } catch (e) {
-      toast.error(e.response?.data?.detail || t('procurement.errors.updateFailed'));
+      toast.error(displayErrorMessage(e.response?.data?.detail || t('procurement.errors.updateFailed')));
     }
   };
   const convertPRtoPO = pr => {
@@ -423,7 +424,7 @@ const ProcurementPage = ({
       setPoForm(null);
       refresh();
     } catch (e) {
-      toast.error(e.response?.data?.detail || t('procurement.errors.createFailed'));
+      toast.error(displayErrorMessage(e.response?.data?.detail || t('procurement.errors.createFailed')));
     }
   };
   const changePOStatus = async (id, status) => {
@@ -446,7 +447,7 @@ const ProcurementPage = ({
       refresh();
       if (selectedPo?.id === id) openPo(id);
     } catch (e) {
-      toast.error(e.response?.data?.detail || t('procurement.errors.updateFailed'));
+      toast.error(displayErrorMessage(e.response?.data?.detail || t('procurement.errors.updateFailed')));
     }
   };
   const openPo = async id => {
@@ -469,7 +470,7 @@ const ProcurementPage = ({
       toast.success(`Muhasebe fişi doğrulandı · ${data.journal_entry_id}`);
       refresh();
     } catch (e) {
-      toast.error(e.response?.data?.detail || "Muhasebeleştirme başarısız.");
+      toast.error(displayErrorMessage(e.response?.data?.detail || "Muhasebeleştirme başarısız."));
     }
   };
 
@@ -514,7 +515,7 @@ const ProcurementPage = ({
       refresh();
       if (selectedPo?.id === grnForm.po.id) openPo(grnForm.po.id);
     } catch (e) {
-      toast.error(e.response?.data?.detail || t('procurement.errors.grnFailed'));
+      toast.error(displayErrorMessage(e.response?.data?.detail || t('procurement.errors.grnFailed')));
     }
   };
   return <>

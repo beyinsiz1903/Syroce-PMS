@@ -1,3 +1,5 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -39,6 +41,7 @@ const SelfCheckin = ({ bookingId, onComplete }) => {
     early_checkin: false
   });
   const [loading, setLoading] = useState(false);
+  const [bookingError, setBookingError] = useState('');
   const [scanOpen, setScanOpen] = useState(false);
   const [bioOpen, setBioOpen] = useState(false);
   const [docImageB64, setDocImageB64] = useState(null);
@@ -50,6 +53,7 @@ const SelfCheckin = ({ bookingId, onComplete }) => {
   }, [bookingId]);
 
   const loadBooking = async () => {
+    setBookingError('');
     try {
       const response = await axios.get(`/guest/bookings/${bookingId}`);
       setBooking(response.data);
@@ -59,13 +63,13 @@ const SelfCheckin = ({ bookingId, onComplete }) => {
         phone: response.data.guest?.phone || ''
       }));
     } catch (error) {
-      toast.error('Rezervasyon yüklenemedi');
+      setBookingError(displayErrorMessage(error.response?.data?.detail) || 'Rezervasyon yüklenemedi.');
     }
   };
 
   const handleGuestInfoSubmit = () => {
     if (!guestInfo.email || !guestInfo.phone || !guestInfo.id_number) {
-      toast.error('Please fill all required fields');
+      toast.error(interfaceLabel("selfCheckinCopy.PleaseFillAllRequiredFields", "Please fill all required fields"));
       return;
     }
     setStep(2);
@@ -73,7 +77,7 @@ const SelfCheckin = ({ bookingId, onComplete }) => {
 
   const handlePaymentSubmit = () => {
     if (!paymentInfo.card_number || !paymentInfo.card_holder) {
-      toast.error('Please fill payment details');
+      toast.error(interfaceLabel("selfCheckinCopy.PleaseFillPaymentDetails", "Please fill payment details"));
       return;
     }
     setStep(3);
@@ -91,10 +95,10 @@ const SelfCheckin = ({ bookingId, onComplete }) => {
         preferences
       });
       
-      toast.success('Check-in successful! Your digital key is ready.');
+      toast.success(interfaceLabel("selfCheckinCopy.CheckInSuccessfulYourDigitalKeyIsReady", "Check-in successful! Your digital key is ready."));
       onComplete?.(response.data);
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'Check-in failed');
+      toast.error(displayErrorMessage(error.response?.data?.detail || interfaceLabel("selfCheckinCopy.CheckInFailed", "Check-in failed")));
     } finally {
       setLoading(false);
     }
@@ -118,6 +122,13 @@ const SelfCheckin = ({ bookingId, onComplete }) => {
     }));
     toast.success('Kimlik bilgileri forma aktarıldı');
   };
+
+  if (bookingError) {
+    return <div role="alert" className="mx-auto max-w-md space-y-3 p-6 text-center">
+      <p>{bookingError}</p>
+      <Button onClick={loadBooking}>Yeniden dene</Button>
+    </div>;
+  }
 
   if (!booking) {
     return (
@@ -150,30 +161,30 @@ const SelfCheckin = ({ bookingId, onComplete }) => {
       {/* Booking Summary */}
       <Card>
         <CardHeader>
-          <CardTitle>Your Reservation</CardTitle>
+          <CardTitle>{interfaceLabel("selfCheckinCopy.YourReservation", "Your Reservation")}</CardTitle>
         </CardHeader>
         <CardContent>
           <div className="grid grid-cols-2 gap-4 text-sm">
             <div>
-              <div className="text-gray-600">Check-in</div>
+              <div className="text-gray-600">{interfaceLabel("interfaceCopy.CheckIn", "Check-in")}</div>
               <div className="font-semibold flex items-center gap-2">
                 <Calendar className="w-4 h-4" />
                 {new Date(booking.check_in).toLocaleDateString()}
               </div>
             </div>
             <div>
-              <div className="text-gray-600">Check-out</div>
+              <div className="text-gray-600">{interfaceLabel("interfaceCopy.CheckOut", "Check-out")}</div>
               <div className="font-semibold flex items-center gap-2">
                 <Calendar className="w-4 h-4" />
                 {new Date(booking.check_out).toLocaleDateString()}
               </div>
             </div>
             <div>
-              <div className="text-gray-600">Room Type</div>
+              <div className="text-gray-600">{interfaceLabel("pms.roomType", "Room Type")}</div>
               <div className="font-semibold">{booking.room_type || 'Standard'}</div>
             </div>
             <div>
-              <div className="text-gray-600">Guests</div>
+              <div className="text-gray-600">{interfaceLabel("selfCheckinCopy.Guests", "Guests")}</div>
               <div className="font-semibold">{booking.guests_count || 1}</div>
             </div>
           </div>
@@ -186,7 +197,7 @@ const SelfCheckin = ({ bookingId, onComplete }) => {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <User className="w-5 h-5" />
-              Guest Information
+              {interfaceLabel("selfCheckinCopy.GuestInformation", "Guest Information")}
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -278,12 +289,12 @@ const SelfCheckin = ({ bookingId, onComplete }) => {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <CreditCard className="w-5 h-5" />
-              Payment Information
+              {interfaceLabel("selfCheckinCopy.PaymentInformation", "Payment Information")}
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             <div>
-              <Label>Card Number *</Label>
+              <Label>{interfaceLabel("selfCheckinCopy.CardNumber", "Card Number *")}</Label>
               <Input
                 value={paymentInfo.card_number}
                 onChange={(e) => setPaymentInfo({ ...paymentInfo, card_number: e.target.value })}
@@ -292,7 +303,7 @@ const SelfCheckin = ({ bookingId, onComplete }) => {
               />
             </div>
             <div>
-              <Label>Cardholder Name *</Label>
+              <Label>{interfaceLabel("selfCheckinCopy.CardholderName", "Cardholder Name *")}</Label>
               <Input
                 value={paymentInfo.card_holder}
                 onChange={(e) => setPaymentInfo({ ...paymentInfo, card_holder: e.target.value })}
@@ -301,7 +312,7 @@ const SelfCheckin = ({ bookingId, onComplete }) => {
             </div>
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <Label>Expiry (MM/YY) *</Label>
+                <Label>{interfaceLabel("selfCheckinCopy.ExpiryMmYy", "Expiry (MM/YY) *")}</Label>
                 <Input
                   value={paymentInfo.expiry}
                   onChange={(e) => setPaymentInfo({ ...paymentInfo, expiry: e.target.value })}
@@ -322,10 +333,10 @@ const SelfCheckin = ({ bookingId, onComplete }) => {
             </div>
             <div className="flex gap-2">
               <Button variant="outline" onClick={() => setStep(1)} className="flex-1">
-                Back
+                {interfaceLabel("common.back", "Back")}
               </Button>
               <Button onClick={handlePaymentSubmit} className="flex-1">
-                Continue
+                {interfaceLabel("auth.continue", "Continue")}
               </Button>
             </div>
           </CardContent>
@@ -338,12 +349,12 @@ const SelfCheckin = ({ bookingId, onComplete }) => {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Key className="w-5 h-5" />
-              Room Preferences
+              {interfaceLabel("selfCheckinCopy.RoomPreferences", "Room Preferences")}
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="flex items-center justify-between">
-              <Label>Smoking Room</Label>
+              <Label>{interfaceLabel("selfCheckinCopy.SmokingRoom", "Smoking Room")}</Label>
               <input
                 type="checkbox"
                 checked={preferences.smoking}
@@ -352,20 +363,20 @@ const SelfCheckin = ({ bookingId, onComplete }) => {
               />
             </div>
             <div>
-              <Label>Floor Preference</Label>
+              <Label>{interfaceLabel("pmsComponents.guests.floorPref", "Floor Preference")}</Label>
               <select
                 className="w-full border rounded-md p-2 mt-1"
                 value={preferences.floor_preference}
                 onChange={(e) => setPreferences({ ...preferences, floor_preference: e.target.value })}
               >
-                <option value="any">Any Floor</option>
-                <option value="low">Lower Floors (1-3)</option>
-                <option value="mid">Mid Floors (4-7)</option>
-                <option value="high">High Floors (8+)</option>
+                <option value="any">{interfaceLabel("selfCheckinCopy.AnyFloor", "Any Floor")}</option>
+                <option value="low">{interfaceLabel("selfCheckinCopy.LowerFloors13", "Lower Floors (1-3)")}</option>
+                <option value="mid">{interfaceLabel("selfCheckinCopy.MidFloors47", "Mid Floors (4-7)")}</option>
+                <option value="high">{interfaceLabel("selfCheckinCopy.HighFloors8", "High Floors (8+)")}</option>
               </select>
             </div>
             <div className="flex items-center justify-between">
-              <Label>Early Check-in (if available)</Label>
+              <Label>{interfaceLabel("selfCheckinCopy.EarlyCheckInIfAvailable", "Early Check-in (if available)")}</Label>
               <input
                 type="checkbox"
                 checked={preferences.early_checkin}
@@ -376,18 +387,18 @@ const SelfCheckin = ({ bookingId, onComplete }) => {
             <div className="border-t pt-4 mt-4">
               <div className="bg-blue-50 p-4 rounded-lg mb-4">
                 <div className="text-sm text-blue-800">
-                  Guest information verified<br />
-                  Payment method authorized<br />
-                  Room preferences noted
+                  {interfaceLabel("selfCheckinCopy.GuestInformationVerified", "Guest information verified")}<br />
+                  {interfaceLabel("selfCheckinCopy.PaymentMethodAuthorized", "Payment method authorized")}<br />
+                  {interfaceLabel("selfCheckinCopy.RoomPreferencesNoted", "Room preferences noted")}
                 </div>
               </div>
             </div>
             <div className="flex gap-2">
               <Button variant="outline" onClick={() => setStep(2)} className="flex-1">
-                Back
+                {interfaceLabel("common.back", "Back")}
               </Button>
               <Button onClick={handleComplete} disabled={loading} className="flex-1">
-                {loading ? 'Processing...' : 'Complete Check-in'}
+                {loading ? interfaceLabel("selfCheckinCopy.Processing", "Processing...") : interfaceLabel("selfCheckinCopy.CompleteCheckIn", "Complete Check-in")}
               </Button>
             </div>
           </CardContent>

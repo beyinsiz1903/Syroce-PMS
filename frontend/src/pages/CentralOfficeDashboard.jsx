@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import React, { useState, useEffect, useCallback } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -78,7 +79,7 @@ export default function CentralOfficeDashboard({
             <Card>
               <CardContent className="pt-6 text-center">
                 <div className="text-3xl font-bold text-green-600">%{kpi.chain_occupancy_rate}</div>
-                <p className="text-sm text-gray-500">Doluluk Orani</p>
+                <p className="text-sm text-gray-500">Doluluk Oranı</p>
               </CardContent>
             </Card>
             <Card>
@@ -114,7 +115,7 @@ export default function CentralOfficeDashboard({
             </Card>}
 
           {revenue && <Card>
-              <CardHeader><CardTitle>Gelir Dagilimi</CardTitle></CardHeader>
+              <CardHeader><CardTitle>Gelir Dağılımı</CardTitle></CardHeader>
               <CardContent>
                 {!mixedRevenueCurrencies ? <ResponsiveContainer width="100%" height={300}>
                     <PieChart>
@@ -148,9 +149,9 @@ export default function CentralOfficeDashboard({
                       <th className="text-left p-3 text-sm">Otel</th>
                       <th className="text-right p-3 text-sm">Toplam Oda</th>
                       <th className="text-right p-3 text-sm">{t("housekeeping.occupied")}</th>
-                      <th className="text-right p-3 text-sm">Bos</th>
+                      <th className="text-right p-3 text-sm">Boş</th>
                       <th className="text-right p-3 text-sm">Doluluk</th>
-                      <th className="text-right p-3 text-sm">Check-in</th>
+                      <th className="text-right p-3 text-sm">{interfaceLabel("interfaceCopy.CheckIn", "Check-in")}</th>
                       <th className="text-right p-3 text-sm">{t("finance.revenue")}</th>
                     </tr>
                   </thead>
@@ -176,7 +177,7 @@ export default function CentralOfficeDashboard({
 
         {/* Alerts */}
         {alerts.length > 0 && <Card>
-            <CardHeader><CardTitle>Uyarilar</CardTitle></CardHeader>
+            <CardHeader><CardTitle>Uyarılar</CardTitle></CardHeader>
             <CardContent>
               <div className="space-y-2">
                 {alerts.map((a, i) => <div key={a.id || i} className={`p-3 rounded-lg border ${a.severity === 'warning' ? 'bg-yellow-50 border-yellow-200' : 'bg-blue-50 border-blue-200'}`}>

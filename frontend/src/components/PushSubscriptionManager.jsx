@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -208,7 +209,7 @@ const PushSubscriptionManager = () => {
       <PopoverContent className="w-80 space-y-4">
         <div className="flex items-center justify-between">
           <div>
-            <p className="text-sm font-semibold">Push Notifications</p>
+            <p className="text-sm font-semibold">{interfaceLabel("settings.pushNotifications", "Push Notifications")}</p>
             <p className="text-xs text-gray-500">
               Mobil ekipler için gerçek zamanlı uyarılar
             </p>

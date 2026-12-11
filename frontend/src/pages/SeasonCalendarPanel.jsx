@@ -198,14 +198,14 @@ export default function SeasonCalendarPanel() {
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <div>
-                <Label className="text-xs">Baslangic Tarihi</Label>
+                <Label className="text-xs">Başlangıç Tarihi</Label>
                 <Input type="date" value={form.start_date} onChange={e => setForm(p => ({
               ...p,
               start_date: e.target.value
             }))} data-testid="season-start-input" />
               </div>
               <div>
-                <Label className="text-xs">Bitis Tarihi</Label>
+                <Label className="text-xs">Bitiş Tarihi</Label>
                 <Input type="date" value={form.end_date} onChange={e => setForm(p => ({
               ...p,
               end_date: e.target.value

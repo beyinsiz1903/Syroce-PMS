@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -49,18 +50,18 @@ function ConnectorCard({ connector }) {
           <div className="flex justify-between"><span className="text-slate-500">Sync Rate</span><span className="text-slate-300">{connector.sync_success_rate ?? 0}%</span></div>
           <div className="flex justify-between"><span className="text-slate-500">Import Rate</span><span className="text-slate-300">{connector.import_success_rate ?? 0}%</span></div>
           <div className="flex justify-between">
-            <span className="text-slate-500">Alerts</span>
+            <span className="text-slate-500">{interfaceLabel("adminPanel2.alerts", "Alerts")}</span>
             <span className={connector.critical_alerts > 0 ? 'text-red-400' : 'text-slate-300'}>
               {connector.active_alerts ?? 0} ({connector.critical_alerts ?? 0} crit)
             </span>
           </div>
-          <div className="flex justify-between"><span className="text-slate-500">Retries</span><span className="text-slate-300">{connector.retry_count ?? 0}</span></div>
+          <div className="flex justify-between"><span className="text-slate-500">{interfaceLabel("migrationObs.retries", "Retries")}</span><span className="text-slate-300">{connector.retry_count ?? 0}</span></div>
           <div className="flex justify-between"><span className="text-slate-500">Total Syncs</span><span className="text-slate-300">{connector.total_syncs ?? 0}</span></div>
         </div>
 
         <div className="text-xs text-slate-500 pt-1 border-t border-slate-700/50 space-y-1">
           <div className="flex justify-between">
-            <span>Last Sync</span>
+            <span>{interfaceLabel("channelManager.lastSync", "Last Sync")}</span>
             <span className="text-slate-400">{connector.last_successful_sync ? new Date(connector.last_successful_sync).toLocaleString('tr-TR') : '-'}</span>
           </div>
           <div className="flex justify-between">
@@ -105,7 +106,7 @@ const ConnectorHealthTab = () => {
           <p className="text-xs text-slate-500 mt-0.5">Average Score: <span className="text-cyan-400 font-medium">{data?.average_health_score ?? 0}</span></p>
         </div>
         <Button data-testid="refresh-health-btn" variant="outline" size="sm" onClick={fetchHealth} className="border-slate-700 text-slate-300">
-          <RefreshCw className="w-3.5 h-3.5 mr-1" /> Refresh
+          <RefreshCw className="w-3.5 h-3.5 mr-1" /> {interfaceLabel("common.refresh", "Refresh")}
         </Button>
       </div>
 

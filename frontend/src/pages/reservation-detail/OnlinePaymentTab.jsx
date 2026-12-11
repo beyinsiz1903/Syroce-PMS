@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -65,7 +66,7 @@ export function OnlinePaymentTab({ booking, summary, onSwitchTab, onRefresh, rea
       }));
       toast.success(`Kart bilgileri görüntülendi (${res.data.view_count}/${res.data.max_views})`);
     } catch (e) {
-      toast.error(e.response?.data?.detail || 'Kart bilgileri görüntülenemiyor');
+      toast.error(displayErrorMessage(e.response?.data?.detail || 'Kart bilgileri görüntülenemiyor'));
     }
     setRevealing(false);
   };
@@ -85,7 +86,7 @@ export function OnlinePaymentTab({ booking, summary, onSwitchTab, onRefresh, rea
       await loadStatus();
       onRefresh?.();
     } catch (e) {
-      toast.error(e.response?.data?.detail || 'Kart kaydedilemedi');
+      toast.error(displayErrorMessage(e.response?.data?.detail || 'Kart kaydedilemedi'));
     }
     setSaving(false);
   };
@@ -101,7 +102,7 @@ export function OnlinePaymentTab({ booking, summary, onSwitchTab, onRefresh, rea
       setRevealedCard(null);
       onRefresh?.();
     } catch (e) {
-      toast.error(e.response?.data?.detail || 'Silinemedi');
+      toast.error(displayErrorMessage(e.response?.data?.detail || 'Silinemedi'));
     }
     setDeleting(false);
   };

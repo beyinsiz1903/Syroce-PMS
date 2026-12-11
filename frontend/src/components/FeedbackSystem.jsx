@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -124,7 +125,7 @@ const FeedbackSystem = () => {
       setResponseText('');
       loadAll();
     } catch (err) {
-      toast.error(err?.response?.data?.detail || 'Yanıt gönderilemedi');
+      toast.error(displayErrorMessage(err?.response?.data?.detail || 'Yanıt gönderilemedi'));
     }
     setSending(false);
   };
@@ -157,7 +158,7 @@ const FeedbackSystem = () => {
         toast.success(`Davet gönderildi: ${booking.guest_name || booking.guest_email}`);
       }
     } catch (err) {
-      toast.error(err?.response?.data?.detail || 'Davet gönderilemedi');
+      toast.error(displayErrorMessage(err?.response?.data?.detail || 'Davet gönderilemedi'));
     }
     setSendingInvite(null);
   };

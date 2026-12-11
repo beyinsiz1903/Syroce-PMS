@@ -66,7 +66,7 @@ const SyncHealthTab = () => {
             </div>
             <div className="flex gap-4 mt-2 text-[10px]">
               <span className="flex items-center gap-1"><span className="w-2 h-2 rounded bg-emerald-500" />{t('cm.pages_admin_tabs_SyncHealthTab.basarili')}</span>
-              <span className="flex items-center gap-1"><span className="w-2 h-2 rounded bg-red-500" />Basarisiz</span>
+              <span className="flex items-center gap-1"><span className="w-2 h-2 rounded bg-red-500" />Başarısız</span>
             </div>
           </CardContent>
         </Card>}

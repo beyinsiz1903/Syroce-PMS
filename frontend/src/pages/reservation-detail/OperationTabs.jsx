@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState, useEffect } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -62,7 +63,7 @@ export function RoomChangeTab({ booking, room, roomMoves, onRefresh }) {
       });
       toast.success('Oda değiştirildi');
       setSelectedRoomId(''); setSelectedType(''); setReason(''); setPricingOption(''); setCustomPrice(''); onRefresh?.();
-    } catch (e) { toast.error('İşlem Hatası: ' + (e.response?.data?.detail || e.message)); }
+    } catch (e) { toast.error(displayErrorMessage('İşlem Hatası: ' + (e.response?.data?.detail || e.message))); }
     setLoading(false);
   };
 
@@ -232,7 +233,7 @@ export function CancelTab({ booking, bookingId, onRefresh, onClose }) {
       toast.success(applyNoshow ? 'No-show olarak işaretlendi' : booking?.source?.provider === 'exely'
         ? 'PMS’de iptal edildi. Exely teslimatını Genel Bilgiler bölümünden takip edebilirsiniz.' : 'Rezervasyon iptal edildi');
       onRefresh?.();
-    } catch (e) { toast.error('İşlem Hatası: ' + (e.response?.data?.detail || e.message)); }
+    } catch (e) { toast.error(displayErrorMessage('İşlem Hatası: ' + (e.response?.data?.detail || e.message))); }
     setLoading(false);
   };
 

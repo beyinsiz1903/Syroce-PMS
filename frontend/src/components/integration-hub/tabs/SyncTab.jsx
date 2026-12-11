@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import React from 'react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -137,11 +138,11 @@ export default function SyncTab(props) {
                         <div className="flex items-center gap-2">
                           <Button size="sm" className="text-xs h-7 bg-amber-600 hover:bg-amber-700"
                             onClick={() => handleRetryJob(j.id)} data-testid={`retry-job-${j.id?.slice(0, 8)}`}>
-                            <RotateCcw className="w-3 h-3 mr-1" /> Retry
+                            <RotateCcw className="w-3 h-3 mr-1" /> {interfaceLabel("interfaceCopy.Retry", "Retry")}
                           </Button>
                           <Button size="sm" variant="outline" className="text-xs h-7 border-slate-200 text-slate-500"
                             onClick={() => handleDismissJob(j.id)} data-testid={`dismiss-job-${j.id?.slice(0, 8)}`}>
-                            Dismiss
+                            {interfaceLabel("interfaceCopy.Dismiss", "Dismiss")}
                           </Button>
                           <Button size="sm" variant="ghost" className="text-xs h-7 text-slate-500"
                             onClick={() => handleViewJobDetail(j.id)}>
@@ -214,7 +215,7 @@ export default function SyncTab(props) {
                               </div>
                             )}
                             <div className="text-right">
-                              <span className="text-[10px] text-slate-500 block">events</span>
+                              <span className="text-[10px] text-slate-500 block">{interfaceLabel("folio.events", "events")}</span>
                               <span className="text-xs text-slate-500">{j.completed_events || 0}/{j.total_events || 0}</span>
                             </div>
                             <StatusBadge status={j.status} />

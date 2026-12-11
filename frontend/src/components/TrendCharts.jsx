@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -171,7 +172,7 @@ export const TrendCharts = ({
           <div data-testid="trend-recon" className="p-4 bg-gray-50/50 rounded-lg border border-gray-200/50 dark:bg-slate-800/50 dark:border-slate-700/50">
             <div className="flex items-center gap-2 mb-3">
               <Shield className="w-3.5 h-3.5 text-violet-400" />
-              <span className="text-xs font-medium text-gray-600 dark:text-slate-300">Reconciliation</span>
+              <span className="text-xs font-medium text-gray-600 dark:text-slate-300">{interfaceLabel("adminPanel2.reconciliation", "Reconciliation")}</span>
             </div>
             <div className="space-y-3">
               <div>

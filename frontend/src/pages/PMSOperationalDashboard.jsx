@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState, useEffect, useCallback } from "react";
 import axios from "axios";
 import { useTranslation } from "react-i18next";
@@ -290,7 +291,7 @@ function NightAuditPanel({
       toast.success(t("pmsOperations.nightAuditCompleted"));
       if (onRefresh) onRefresh();
     } catch (e) {
-      toast.error(e.response?.data?.detail || t("pmsOperations.nightAuditFailed"));
+      toast.error(displayErrorMessage(e.response?.data?.detail || t("pmsOperations.nightAuditFailed")));
     } finally {
       setLoading(false);
     }

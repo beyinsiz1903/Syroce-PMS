@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState, useEffect, useMemo, useCallback, useRef, Suspense, memo } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -739,12 +740,12 @@ const PMSModule = ({ user, tenant, onLogout }) => {
       const response = await axios.post(`/channel-manager/import-reservation/${otaId}`);
       toast.success(`${response.data.message} · Oda ${response.data.room_number}`);
       loadChannelManagerData(); loadData();
-    } catch (error) { toast.error(error.response?.data?.detail || 'Rezervasyon içe aktarılamadı'); }
+    } catch (error) { toast.error(displayErrorMessage(error.response?.data?.detail || 'Rezervasyon içe aktarılamadı')); }
   };
 
   const handleApplyRMSSuggestion = async (suggestionId) => {
     try { const response = await axios.post(`/rms/apply-suggestion/${suggestionId}`); toast.success(response.data.message); loadChannelManagerData();
-    } catch (error) { toast.error(error.response?.data?.detail || 'Öneri uygulanamadı'); }
+    } catch (error) { toast.error(displayErrorMessage(error.response?.data?.detail || 'Öneri uygulanamadı')); }
   };
 
   const handleGenerateRMSSuggestions = async () => {
@@ -819,7 +820,7 @@ const PMSModule = ({ user, tenant, onLogout }) => {
       await axios.put(`/housekeeping/tasks/${taskId}`, null, { params: { assigned_to_user_id: userId } });
       toast.success('Görev atandı');
       loadHousekeepingData();
-    } catch (error) { toast.error(error.response?.data?.detail || 'Atama başarısız'); }
+    } catch (error) { toast.error(displayErrorMessage(error.response?.data?.detail || 'Atama başarısız')); }
   };
 
   const handleUpdateHKTask = async (taskId, status) => {
@@ -936,7 +937,7 @@ const PMSModule = ({ user, tenant, onLogout }) => {
         return;
       }
       const detail = error.response?.data?.detail;
-      toast.error(typeof detail === 'string' ? detail : (detail?.message || 'Rezervasyon oluşturulamadı'));
+      toast.error(displayErrorMessage(typeof detail === 'string' ? detail : (detail?.message || 'Rezervasyon oluşturulamadı')));
     }
   };
 
@@ -968,7 +969,7 @@ const PMSModule = ({ user, tenant, onLogout }) => {
       }
     } catch (error) {
       if (folioReqIdRef.current !== bookingId) return; // stale yanıt
-      toast.error('Folyo yüklenemedi: ' + (error.response?.data?.detail || error.message));
+      toast.error(displayErrorMessage('Folyo yüklenemedi: ' + (error.response?.data?.detail || error.message)));
     } finally {
       if (folioReqIdRef.current === bookingId) {
         setFolioLoading(false);
@@ -990,7 +991,7 @@ const PMSModule = ({ user, tenant, onLogout }) => {
 
   const quickUpdateRoomStatus = async (roomId, newStatus) => {
     try { const response = await axios.put(`/housekeeping/room/${roomId}/status?new_status=${newStatus}`); toast.success(response.data.message); loadHousekeepingData(); loadData();
-    } catch (error) { toast.error(error.response?.data?.detail || 'Oda durumu güncellenemedi'); }
+    } catch (error) { toast.error(displayErrorMessage(error.response?.data?.detail || 'Oda durumu güncellenemedi')); }
   };
 
   const createRoomBlock = async () => {
@@ -1003,7 +1004,7 @@ const PMSModule = ({ user, tenant, onLogout }) => {
       toast.success(response.data.message); setOpenDialog(null); setSelectedRoom(null);
       setNewRoomBlock({ type: 'out_of_order', reason: '', details: '', start_date: '', end_date: '', allow_sell: false });
       loadHousekeepingData(); loadData();
-    } catch (error) { toast.error(error.response?.data?.detail || 'Oda blokajı oluşturulamadı'); }
+    } catch (error) { toast.error(displayErrorMessage(error.response?.data?.detail || 'Oda blokajı oluşturulamadı')); }
   };
 
   const cancelRoomBlock = async (blockId) => {
@@ -1011,7 +1012,7 @@ const PMSModule = ({ user, tenant, onLogout }) => {
       const idempotencyKey = window.crypto?.randomUUID?.() || `room-block-release-${Date.now()}-${Math.random()}`;
       await axios.post(`/pms/room-blocks/${blockId}/cancel`, null, { headers: { 'Idempotency-Key': idempotencyKey } });
       toast.success('Oda blokajı kaldırıldı'); loadHousekeepingData(); loadData();
-    } catch (error) { toast.error(error.response?.data?.detail || 'Oda blokajı kaldırılamadı'); }
+    } catch (error) { toast.error(displayErrorMessage(error.response?.data?.detail || 'Oda blokajı kaldırılamadı')); }
   };
 
   const loadGuest360 = async (guestId, initialSection = 'profile') => {

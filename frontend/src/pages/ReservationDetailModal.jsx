@@ -1,3 +1,5 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -238,7 +240,7 @@ export default function ReservationDetailModal({ bookingId, onClose, allBookings
       if (operation) await finishOperation(operation);
       else await loadData();
     }
-    catch (e) { toast.error('İşlem Hatası: ' + (e.response?.data?.detail || e.message)); }
+    catch (e) { toast.error(displayErrorMessage('İşlem Hatası: ' + (e.response?.data?.detail || e.message))); }
   };
 
   const repairChannelPricing = async () => {
@@ -272,7 +274,7 @@ export default function ReservationDetailModal({ bookingId, onClose, allBookings
       );
       await loadData();
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'Rezervasyon fiyatı düzeltilemedi');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'Rezervasyon fiyatı düzeltilemedi'));
     } finally {
       setPricingRepairing(false);
     }
@@ -430,7 +432,7 @@ export default function ReservationDetailModal({ bookingId, onClose, allBookings
         setPropertyTransferForm({ targetPropertyId: first.property_id, roomType: preferredRoomType, reason: '', financialHandling: 'reject' });
       }
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'Zincir otellerinin müsaitliği alınamadı');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'Zincir otellerinin müsaitliği alınamadı'));
     } finally {
       setPropertyTransferLoading(false);
     }
@@ -465,7 +467,7 @@ export default function ReservationDetailModal({ bookingId, onClose, allBookings
       handleClose();
     } catch (error) {
       const detail = error.response?.data?.detail;
-      toast.error(typeof detail === 'string' ? detail : detail?.message || 'Tesis değişikliği tamamlanamadı');
+      toast.error(displayErrorMessage(typeof detail === 'string' ? detail : detail?.message || 'Tesis değişikliği tamamlanamadı'));
     } finally {
       setPropertyTransferSaving(false);
     }
@@ -555,7 +557,7 @@ export default function ReservationDetailModal({ bookingId, onClose, allBookings
       if (typeof onOperationComplete === 'function') await loadData();
     } catch (error) {
       const detail = error?.response?.data?.detail;
-      toast.error(typeof detail === 'string' ? detail : (detail?.message || 'Konaklama tarihleri güncellenemedi'));
+      toast.error(displayErrorMessage(typeof detail === 'string' ? detail : (detail?.message || 'Konaklama tarihleri güncellenemedi')));
       await loadData();
     } finally {
       setStaySaving(false);
@@ -890,7 +892,7 @@ export default function ReservationDetailModal({ bookingId, onClose, allBookings
                         const { data: result } = await axios.post('/turndown/schedule', { booking_id: bookingId });
                         toast.success(result.created ? 'Akşam hazırlığı görevi oluşturuldu.' : 'Bu oda için akşam hazırlığı zaten planlandı.');
                       } catch (error) {
-                        toast.error(error.response?.data?.detail || 'Akşam hazırlığı planlanamadı.');
+                        toast.error(displayErrorMessage(error.response?.data?.detail || 'Akşam hazırlığı planlanamadı.'));
                       } finally {
                         setTurndownSubmitting(false);
                       }
@@ -920,7 +922,7 @@ export default function ReservationDetailModal({ bookingId, onClose, allBookings
                 {canCancel && (
                   <>
                     <Button size="sm" variant="outline" onClick={async () => { if (await confirmDialog({ message: 'No-show olarak işaretlensin mi?', variant: 'danger' })) await action(`/pms/reservations/${bookingId}/mark-noshow`, {}, 'No-show işaretlendi', 'no_show'); }} className="w-full h-8 text-xs justify-start text-rose-600 border-rose-200 hover:bg-rose-50" data-testid="btn-mark-noshow">
-                      <AlertTriangle className="w-3 h-3 mr-2" /> No-Show
+                      <AlertTriangle className="w-3 h-3 mr-2" /> {interfaceLabel("interfaceCopy.NoShow", "No-Show")}
                     </Button>
                     <Button size="sm" variant="outline" onClick={() => setActiveTab('cancel')} className="w-full h-8 text-xs justify-start text-rose-600 border-rose-200 hover:bg-rose-50" data-testid="btn-cancel-reservation">
                       <X className="w-3 h-3 mr-2" /> {t('cm.pages_ReservationDetailModal.iptal_et')}
@@ -928,7 +930,7 @@ export default function ReservationDetailModal({ bookingId, onClose, allBookings
                   </>
                 )}
                 <Button size="sm" variant="outline" onClick={() => setActiveTab('voucher')} className="w-full h-8 text-xs justify-start bg-white border-slate-300 hover:bg-slate-50" data-testid="btn-voucher">
-                  <FileText className="w-3 h-3 mr-2" /> Voucher
+                  <FileText className="w-3 h-3 mr-2" /> {interfaceLabel("folio.voucher", "Voucher")}
                 </Button>
               </div>
 
@@ -1097,9 +1099,9 @@ export default function ReservationDetailModal({ bookingId, onClose, allBookings
                     } catch (e) {
                       const detail = e.response?.data?.detail || e.message;
                       if (e.response?.status === 402) {
-                        toast.error(`Açık bakiye var: ${detail}. Lütfen önce ödeme alınız.`);
+                        toast.error(displayErrorMessage(`Açık bakiye var: ${detail}. Lütfen önce ödeme alınız.`));
                       } else {
-                        toast.error('İşlem Hatası: ' + detail);
+                        toast.error(displayErrorMessage('İşlem Hatası: ' + detail));
                       }
                     } finally {
                       setCheckoutSubmitting(false);
@@ -1404,9 +1406,9 @@ export default function ReservationDetailModal({ bookingId, onClose, allBookings
             await finishOperation('checked_in');
           } catch (e) {
             const detail = e.response?.data?.detail;
-            toast.error(detail === 'Room is not ready for check-in'
+            toast.error(displayErrorMessage(detail === 'Room is not ready for check-in'
               ? t('pms.roomActions.checkinRoomNotReady', 'Oda girişe hazır değil. Kat Hizmetleri ile oda durumunu kontrol edin veya başka oda seçin.')
-              : (typeof detail === 'string' ? detail : detail?.message || e.message));
+              : (typeof detail === 'string' ? detail : detail?.message || e.message)));
             await loadData();
           } finally {
             checkinInFlight.current = false;

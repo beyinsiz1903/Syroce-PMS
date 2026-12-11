@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useEffect, useState } from "react";
 import axios from "axios";
 
@@ -37,7 +38,7 @@ export default function RoomQrCodes({ user, tenant, onLogout }) {
       setRooms(r.data.items || []);
       setBulkPropertyId(r.data.property_id || null);
     } catch (e) {
-      toast.error(e.response?.data?.detail || "Yüklenemedi");
+      toast.error(displayErrorMessage(e.response?.data?.detail || "Yüklenemedi"));
     } finally {
       setLoading(false);
     }
@@ -53,7 +54,7 @@ export default function RoomQrCodes({ user, tenant, onLogout }) {
       const r = await axios.get(`/rooms/${room.room_id}/qr-code`);
       setQrData(r.data);
     } catch (e) {
-      toast.error(e.response?.data?.detail || "QR oluşturulamadı");
+      toast.error(displayErrorMessage(e.response?.data?.detail || "QR oluşturulamadı"));
     } finally {
       setQrLoading(false);
     }
@@ -97,7 +98,7 @@ export default function RoomQrCodes({ user, tenant, onLogout }) {
         enabled: item.enabled !== false,
       })));
     } catch (error) {
-      toast.error(error.response?.data?.detail || "Oda servisi menüsü yüklenemedi");
+      toast.error(displayErrorMessage(error.response?.data?.detail || "Oda servisi menüsü yüklenemedi"));
     } finally {
       setMenuLoading(false);
     }
@@ -141,7 +142,7 @@ export default function RoomQrCodes({ user, tenant, onLogout }) {
       toast.success("Oda servisi menüsü kaydedildi");
       setMenuOpen(false);
     } catch (error) {
-      toast.error(error.response?.data?.detail || "Menü kaydedilemedi");
+      toast.error(displayErrorMessage(error.response?.data?.detail || "Menü kaydedilemedi"));
     } finally {
       setMenuSaving(false);
     }

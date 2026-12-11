@@ -1,3 +1,5 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -94,7 +96,7 @@ const EFaturaModule = () => {
       await loadData();
     } catch (error) {
       const detail = error.response?.data?.detail;
-      toast.error(typeof detail === 'string' ? detail : detail?.message || 'Kapanış tamamlanamadı');
+      toast.error(displayErrorMessage(typeof detail === 'string' ? detail : detail?.message || 'Kapanış tamamlanamadı'));
     } finally {
       setClosing(false);
     }
@@ -189,7 +191,7 @@ const EFaturaModule = () => {
               </Badge>
             </div>
             <div>
-              <Label>Last Sync</Label>
+              <Label>{interfaceLabel("channelManager.lastSync", "Last Sync")}</Label>
               <div className="text-sm text-gray-600 mt-2">
                 {settings?.last_sync ? new Date(settings.last_sync).toLocaleString() : 'Never'}
               </div>
@@ -210,10 +212,10 @@ const EFaturaModule = () => {
                 <tr className="border-b">
                   <th className="text-left p-2">Invoice No</th>
                   <th className="text-left p-2">Customer</th>
-                  <th className="text-left p-2">Date</th>
-                  <th className="text-right p-2">Amount</th>
-                  <th className="text-left p-2">Status</th>
-                  <th className="text-left p-2">Actions</th>
+                  <th className="text-left p-2">{interfaceLabel("common.date", "Date")}</th>
+                  <th className="text-right p-2">{interfaceLabel("common.amount", "Amount")}</th>
+                  <th className="text-left p-2">{interfaceLabel("common.status", "Status")}</th>
+                  <th className="text-left p-2">{interfaceLabel("common.actions", "Actions")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -254,7 +256,7 @@ const EFaturaModule = () => {
                 <div>
                   <div className="font-semibold">{new Date(closure.closure_date).toLocaleDateString()}</div>
                   <div className="text-sm text-gray-600">
-                    {closure.transaction_count} transactions
+                    {closure.transaction_count} {interfaceLabel("posDashboard.transactions", "transactions")}
                   </div>
                 </div>
                 <div className="text-right">

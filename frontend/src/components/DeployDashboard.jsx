@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import { useState, useEffect, useCallback } from "react";
 import axios from "axios";
 import { Rocket, RefreshCw, CheckCircle, XCircle, RotateCcw, Clock, GitBranch, ChevronDown, ChevronRight, Server, Activity, TrendingUp } from "lucide-react";
@@ -52,7 +53,7 @@ function DeployTrendChart({
     return <div className="bg-gray-100 border border-gray-300 rounded px-3 py-2 text-xs font-mono shadow-lg">
         <div className="text-gray-700 mb-1">{label}</div>
         <div className="text-emerald-600">{t('cm.components_DeployDashboard.basarili')} {d?.success || 0}</div>
-        <div className="text-red-600">Basarisiz: {d?.failure || 0}</div>
+        <div className="text-red-600">Başarısız: {d?.failure || 0}</div>
         {d?.rollbacks > 0 && <div className="text-amber-600">Rollback: {d.rollbacks}</div>}
       </div>;
   };
@@ -63,7 +64,7 @@ function DeployTrendChart({
           Deploy Trendi
         </span>
         <span className="text-[10px] text-gray-500">
-          (son {trend.length} gun)
+          (son {trend.length} gün)
         </span>
       </div>
       <ResponsiveContainer width="100%" height={160}>
@@ -96,7 +97,7 @@ function DeployTrendChart({
         </div>
         <div className="flex items-center gap-1.5 text-[10px] text-gray-500">
           <div className="w-2.5 h-2.5 rounded-sm bg-red-400/70" />
-          Basarisiz
+          Başarısız
         </div>
       </div>
     </div>;
@@ -206,8 +207,8 @@ function DeployRow({
                 <table className="w-full text-xs font-mono">
                   <thead>
                     <tr className="text-gray-500 border-b border-gray-200/50">
-                      <th className="text-left px-3 py-1.5">Endpoint</th>
-                      <th className="text-left px-3 py-1.5">Status</th>
+                      <th className="text-left px-3 py-1.5">{interfaceLabel("migrationObs.endpoint", "Endpoint")}</th>
+                      <th className="text-left px-3 py-1.5">{interfaceLabel("common.status", "Status")}</th>
                       <th className="text-left px-3 py-1.5">Latency</th>
                       <th className="text-left px-3 py-1.5">{t('cm.components_DeployDashboard.sonuc')}</th>
                     </tr>
@@ -308,7 +309,7 @@ export function DeployDashboard() {
                   </div>
                   <div>
                     <div className="text-lg font-bold font-mono text-emerald-600">{env.success}</div>
-                    <div className="text-[10px] text-gray-500">basarili</div>
+                    <div className="text-[10px] text-gray-500">başarılı</div>
                   </div>
                   <div>
                     <div className="text-lg font-bold font-mono text-red-600">{env.failure}</div>

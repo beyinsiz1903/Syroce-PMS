@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import axios from 'axios';
@@ -61,7 +62,7 @@ export const ExpenseDialog = ({ open, onClose, suppliers }) => {
       onClose();
       setForm({ category: 'supplies', description: '', amount: 0, vat_rate: DEFAULT_EXPENSE_VAT_RATE, date: businessDate, supplier_id: '', payment_method: 'cash', notes: '', currency: tenantCurrency });
     } catch (error) {
-      toast.error(error.response?.data?.detail || t('messages.error.saveFailed') || 'Kaydedilemedi');
+      toast.error(displayErrorMessage(error.response?.data?.detail || t('messages.error.saveFailed') || 'Kaydedilemedi'));
     }
   };
 
@@ -186,7 +187,7 @@ export const SupplierDialog = ({ open, onClose, onCreated }) => {
       setForm({ name: '', tax_office: '', tax_number: '', email: '', phone: '', address: '', category: 'general' });
       if (onCreated) onCreated(response.data); else onClose();
     } catch (error) {
-      toast.error(error.response?.data?.detail || t('messages.error.saveFailed') || 'Kaydedilemedi');
+      toast.error(displayErrorMessage(error.response?.data?.detail || t('messages.error.saveFailed') || 'Kaydedilemedi'));
     }
   };
 
@@ -262,7 +263,7 @@ export const BankAccountDialog = ({ open, onClose }) => {
       onClose();
       setForm(createBankAccountInitialState(tenantCurrency));
     } catch (error) {
-      toast.error(error.response?.data?.detail || t('messages.error.saveFailed') || 'Kaydedilemedi');
+      toast.error(displayErrorMessage(error.response?.data?.detail || t('messages.error.saveFailed') || 'Kaydedilemedi'));
     }
   };
 
@@ -338,7 +339,7 @@ export const InventoryDialog = ({ open, onClose }) => {
       onClose();
       setForm({ name: '', category: 'supplies', unit: 'piece', quantity: 0, unit_cost: 0, reorder_level: 10, sku: '', currency: tenantCurrency });
     } catch (error) {
-      toast.error(error.response?.data?.detail || t('messages.error.saveFailed') || 'Kaydedilemedi');
+      toast.error(displayErrorMessage(error.response?.data?.detail || t('messages.error.saveFailed') || 'Kaydedilemedi'));
     }
   };
 

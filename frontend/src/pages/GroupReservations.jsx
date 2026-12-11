@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -121,7 +122,7 @@ const GroupReservations = () => {
 
       {/* {t('groups.title')} */}
       <div>
-        <h2 className="text-xl font-bold mb-4">Group Reservations</h2>
+        <h2 className="text-xl font-bold mb-4">{interfaceLabel("navKeys.group_bookings", "Group Reservations")}</h2>
         {groups.length === 0 ? (
           <EmptyState
             icon={Users}
@@ -155,20 +156,20 @@ const GroupReservations = () => {
                     <span className="font-semibold">{group.booked_rooms || 0}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-gray-600">Available:</span>
+                    <span className="text-gray-600">{interfaceLabel("pmsComponents.allotment.availableRooms", "Available:")}</span>
                     <span className="font-semibold text-green-600">
                       {group.total_rooms - (group.booked_rooms || 0)}
                     </span>
                   </div>
                   <div className="pt-2 border-t">
-                    <div className="text-xs text-gray-600">Dates</div>
+                    <div className="text-xs text-gray-600">{interfaceLabel("agentArap.dates", "Dates")}</div>
                     <div className="font-semibold">
                       {new Date(group.check_in).toLocaleDateString()} - {new Date(group.check_out).toLocaleDateString()}
                     </div>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-gray-600">Group Rate:</span>
-                    <span className="font-semibold">${group.special_rate}/night</span>
+                    <span className="font-semibold">${group.special_rate}{interfaceLabel("pmsComponents.allotment.perNight", "/night")}</span>
                   </div>
                   <Button size="sm" variant="outline" className="w-full mt-2">
                     Manage Group
@@ -222,7 +223,7 @@ const GroupReservations = () => {
               <CardContent>
                 <div className="space-y-2 text-sm">
                   <div className="flex justify-between">
-                    <span className="text-gray-600">Room Type:</span>
+                    <span className="text-gray-600">{interfaceLabel("pmsComponents.allotment.roomType", "Room Type:")}</span>
                     <span className="font-semibold capitalize">{block.room_type}</span>
                   </div>
                   <div className="flex justify-between">
@@ -236,7 +237,7 @@ const GroupReservations = () => {
                     </div>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-gray-600">Reason:</span>
+                    <span className="text-gray-600">{interfaceLabel("mobileApprovals.fields.reason", "Reason:")}</span>
                     <span className="text-xs">{block.reason}</span>
                   </div>
                   <Badge className={block.status === 'active' ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-700'}>
@@ -257,7 +258,7 @@ const GroupReservations = () => {
       <Dialog open={showDialog} onOpenChange={setShowDialog}>
         <DialogContent className="max-w-2xl">
           <DialogHeader>
-            <DialogTitle>Create {dialogType === 'group' ? 'Group Reservation' : 'Room Block'}</DialogTitle>
+            <DialogTitle>{interfaceLabel("common.create", "Create")} {dialogType === 'group' ? 'Group Reservation' : 'Room Block'}</DialogTitle>
           </DialogHeader>
           <div className="space-y-4">
             <div>
@@ -310,7 +311,7 @@ const GroupReservations = () => {
 
             <div className="grid grid-cols-3 gap-4">
               <div>
-                <Label>Total Rooms</Label>
+                <Label>{interfaceLabel("reports.totalRoom", "Total Rooms")}</Label>
                 <Input
                   type="number"
                   value={formData.total_rooms}
@@ -318,15 +319,15 @@ const GroupReservations = () => {
                 />
               </div>
               <div>
-                <Label>Room Type</Label>
+                <Label>{interfaceLabel("pms.roomType", "Room Type")}</Label>
                 <select
                   className="w-full border rounded-md p-2"
                   value={formData.room_type}
                   onChange={(e) => setFormData({ ...formData, room_type: e.target.value })}
                 >
-                  <option value="standard">Standard</option>
+                  <option value="standard">{interfaceLabel("pmsComponents.housekeeping.roomGrid.standardType", "Standard")}</option>
                   <option value="deluxe">Deluxe</option>
-                  <option value="suite">Suite</option>
+                  <option value="suite">{interfaceLabel("pmsComponents.allotment.roomTypes.suite", "Suite")}</option>
                 </select>
               </div>
               <div>
@@ -340,7 +341,7 @@ const GroupReservations = () => {
             </div>
 
             <div>
-              <Label>Notes</Label>
+              <Label>{interfaceLabel("common.notes", "Notes")}</Label>
               <Input
                 value={formData.notes}
                 onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
@@ -352,7 +353,7 @@ const GroupReservations = () => {
               onClick={dialogType === 'group' ? handleCreateGroup : handleCreateBlock}
               className="w-full"
             >
-              Create {dialogType === 'group' ? 'Group' : 'Block'}
+              {interfaceLabel("common.create", "Create")} {dialogType === 'group' ? 'Group' : 'Block'}
             </Button>
           </div>
         </DialogContent>

@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import { useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Home, Zap } from 'lucide-react';
@@ -23,7 +24,7 @@ const FlashReport = () => {
         <div>
           <h1 className="text-3xl font-bold text-gray-900 mb-1 flex items-center gap-2">
             <Zap className="w-7 h-7 text-amber-500" />
-            Flash Report
+            {interfaceLabel("dashboard.flashReport", "Flash Report")}
           </h1>
           <p className="text-gray-600 text-sm">{t('cm.pages_FlashReport.gunluk_performans_ozeti_yonetici_raporu')}</p>
         </div>

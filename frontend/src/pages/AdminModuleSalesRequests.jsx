@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import axios from 'axios';
@@ -49,7 +50,7 @@ export default function AdminModuleSalesRequests() {
       setResult(data);
       setDrafts(Object.fromEntries((data.requests || []).map(row => [row.id, makeDraft(row)])));
     } catch (failure) {
-      if (id === requestId.current) setError(failure?.response?.data?.detail || 'Satış talepleri yüklenemedi. Liste boş kabul edilmedi; yeniden deneyin.');
+      if (id === requestId.current) setError(displayErrorMessage(failure?.response?.data?.detail || 'Satış talepleri yüklenemedi. Liste boş kabul edilmedi; yeniden deneyin.'));
     } finally { if (id === requestId.current) setLoading(false); }
   }, [filters]);
 

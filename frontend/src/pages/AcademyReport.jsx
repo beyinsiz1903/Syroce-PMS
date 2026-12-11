@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useState } from "react";
 import axios from "axios";
@@ -61,7 +62,7 @@ export default function AcademyReport() {
       setAssignment(a => ({ ...a, course_id: "", reason: "" }));
       await load();
     } catch (e) {
-      toast.error(e?.response?.data?.detail || "Eğitim atanamadı");
+      toast.error(displayErrorMessage(e?.response?.data?.detail || "Eğitim atanamadı"));
     } finally { setAssigning(false); }
   };
   useEffect(() => {

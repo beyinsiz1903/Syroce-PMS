@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useEffect, useMemo, useState, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from 'react-i18next';
@@ -124,7 +125,7 @@ export default function RoomRequests({
       const r = await axios.get("/room-requests");
       setItems(r.data.items || []);
     } catch (e) {
-      toast.error(e.response?.data?.detail || "Yüklenemedi");
+      toast.error(displayErrorMessage(e.response?.data?.detail || "Yüklenemedi"));
     } finally {
       setLoading(false);
     }

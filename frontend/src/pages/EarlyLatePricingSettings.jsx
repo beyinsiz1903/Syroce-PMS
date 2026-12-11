@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useEffect, useState, useCallback } from 'react';
 import api from '@/api/axios';
 import { Card } from '@/components/ui/card';
@@ -212,7 +213,7 @@ export default function EarlyLatePricingSettings() {
       setMeta(_meta || null);
       toast.success('Kurallar kaydedildi');
     } catch (e) {
-      toast.error('İşlem Hatası: ' + (e.response?.data?.detail || e.message));
+      toast.error(displayErrorMessage('İşlem Hatası: ' + (e.response?.data?.detail || e.message)));
     } finally {
       setSaving(false);
     }

@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import axios from 'axios';
@@ -94,7 +95,7 @@ const OnlineCheckin = () => {
         setStep(4);
       }
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'Check-in başarısız');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'Check-in başarısız'));
     } finally {
       setLoading(false);
     }

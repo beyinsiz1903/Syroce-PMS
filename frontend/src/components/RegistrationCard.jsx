@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import React, { useState, useEffect } from 'react';
 import { toast } from 'sonner';
 import { Card, CardHeader, CardTitle, CardContent } from './ui/card';
@@ -115,7 +116,7 @@ const RegistrationCard = ({
             <div className="flex gap-2 print:hidden">
               <Button onClick={handlePrint} variant="outline" size="sm">
                 <Printer className="w-4 h-4 mr-2" />
-                Print
+                {interfaceLabel("common.print", "Print")}
               </Button>
               <Button onClick={handleDownloadPDF} variant="outline" size="sm">
                 <Download className="w-4 h-4 mr-2" />
@@ -228,7 +229,7 @@ const RegistrationCard = ({
                 <p className="text-2xl font-bold text-blue-600">{room?.room_number || 'N/A'}</p>
               </div>
               <div>
-                <label className="text-sm font-semibold text-gray-600">Room Type:</label>
+                <label className="text-sm font-semibold text-gray-600">{interfaceLabel("pmsComponents.allotment.roomType", "Room Type:")}</label>
                 <p className="text-lg">{room?.room_type || 'N/A'}</p>
               </div>
               <div>

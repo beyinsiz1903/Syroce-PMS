@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { PageHeader } from '@/components/ui/page-header';
 import { useState, useEffect, useCallback } from 'react';
 import api from '@/api/axios';
@@ -249,7 +250,7 @@ export default function EodReportPage({
       setData(data);
     } catch (e) {
       if (signal?.aborted) return;
-      toast.error('Yükleme hatası: ' + (e.response?.data?.detail || e.message));
+      toast.error(displayErrorMessage('Yükleme hatası: ' + (e.response?.data?.detail || e.message)));
     } finally {
       if (!signal?.aborted) setLoading(false);
     }
@@ -276,7 +277,7 @@ export default function EodReportPage({
       a.click();
       URL.revokeObjectURL(url);
     } catch (e) {
-      toast.error('İşlem Hatası: ' + e.message);
+      toast.error(displayErrorMessage('İşlem Hatası: ' + e.message));
     } finally {
       setDownloadingPdf(false);
     }
@@ -308,7 +309,7 @@ export default function EodReportPage({
       setLastResult(res);
       toast.success(`${res.sent}/${res.total} alıcıya gönderildi`);
     } catch (e) {
-      toast.error('İşlem Hatası: ' + (e.response?.data?.detail || e.message));
+      toast.error(displayErrorMessage('İşlem Hatası: ' + (e.response?.data?.detail || e.message)));
     } finally {
       setSending(false);
     }

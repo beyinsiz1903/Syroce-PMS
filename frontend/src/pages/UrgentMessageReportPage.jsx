@@ -1,3 +1,5 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
+import { interfaceLabel } from '@/utils/interfaceLabel';
 /**
  * Task #26 — Acil Mesaj Raporu
  *
@@ -94,7 +96,7 @@ export default function UrgentMessageReportPage({ user, tenant, onLogout }) {
         by_hour_of_day: data.summary?.by_hour_of_day || [],
       });
     } catch (err) {
-      setError(err?.response?.data?.detail || "Rapor yüklenemedi.");
+      setError(displayErrorMessage(err?.response?.data?.detail || "Rapor yüklenemedi."));
       setEvents([]);
       setTotal(0);
       setSummary(emptySummary());
@@ -230,11 +232,11 @@ export default function UrgentMessageReportPage({ user, tenant, onLogout }) {
                     className="bg-white border border-gray-300 rounded text-xs px-2 h-8 text-gray-700 w-full"
                   >
                     <option value="">{t('cm.pages_UrgentMessageReportPage.tumu')}</option>
-                    <option value="Reception">Reception</option>
-                    <option value="Housekeeping">Housekeeping</option>
+                    <option value="Reception">{interfaceLabel("maintenance.workOrderPage.role.receptionist", "Reception")}</option>
+                    <option value="Housekeeping">{interfaceLabel("interfaceCopy.Housekeeping", "Housekeeping")}</option>
                     <option value="Maintenance">Maintenance</option>
                     <option value="Finance">Finance</option>
-                    <option value="Management">Management</option>
+                    <option value="Management">{interfaceLabel("navSections.pms.management", "Management")}</option>
                   </select>
                 </div>
                 <div>

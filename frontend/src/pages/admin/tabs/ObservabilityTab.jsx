@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -40,13 +41,13 @@ const ObservabilityTab = () => {
             <SelectTrigger className="w-24 bg-slate-800 border-slate-700 text-white text-xs"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="24h">{t('cm.pages_admin_tabs_ObservabilityTab.24_saat')}</SelectItem>
-              <SelectItem value="7d">7 Gun</SelectItem>
-              <SelectItem value="30d">30 Gun</SelectItem>
-              <SelectItem value="90d">90 Gun</SelectItem>
+              <SelectItem value="7d">7 Gün</SelectItem>
+              <SelectItem value="30d">30 Gün</SelectItem>
+              <SelectItem value="90d">90 Gün</SelectItem>
             </SelectContent>
           </Select>
           <Button size="sm" variant={showAudit ? 'default' : 'outline'} className={showAudit ? 'bg-blue-600' : 'border-slate-700 text-slate-300'} onClick={() => setShowAudit(!showAudit)}>
-            <FileText className="w-3.5 h-3.5 mr-1" /> Audit Trail
+            <FileText className="w-3.5 h-3.5 mr-1" /> {interfaceLabel("pmsOperations.tabAuditTrail", "Audit Trail")}
           </Button>
           <Button size="sm" variant="outline" className="border-slate-700 text-slate-300" onClick={fetchMetrics}><RefreshCw className="w-3.5 h-3.5 mr-1" /> {t('cm.pages_admin_tabs_ObservabilityTab.yenile')}</Button>
         </div>
@@ -69,8 +70,8 @@ const ObservabilityTab = () => {
           })}
             </div>
             <div className="flex gap-4 mt-2 text-[10px]">
-              <span className="flex items-center gap-1"><span className="w-2 h-2 rounded bg-emerald-500" />Saglikli</span>
-              <span className="flex items-center gap-1"><span className="w-2 h-2 rounded bg-amber-500" />Bozulmus</span>
+              <span className="flex items-center gap-1"><span className="w-2 h-2 rounded bg-emerald-500" />Sağlıklı</span>
+              <span className="flex items-center gap-1"><span className="w-2 h-2 rounded bg-amber-500" />Bozulmuş</span>
               <span className="flex items-center gap-1"><span className="w-2 h-2 rounded bg-red-500" />Kritik</span>
             </div>
           </CardContent>
@@ -112,7 +113,7 @@ const ObservabilityTab = () => {
               <span className="text-xs text-slate-400 truncate flex-1">{log.connector_id?.slice(0, 8) || '-'}</span>
               <span className="text-[10px] text-slate-500">{log.actor_id?.slice(0, 8) || 'system'}</span>
             </div>)}
-          {audit.length === 0 && <p className="text-center text-slate-500 py-8 text-sm">Audit kaydi yok</p>}
+          {audit.length === 0 && <p className="text-center text-slate-500 py-8 text-sm">Audit kaydı yok</p>}
         </div>}
     </div>;
 };

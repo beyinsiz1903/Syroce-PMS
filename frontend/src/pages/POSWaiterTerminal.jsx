@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { PageHeader } from '@/components/ui/page-header';
 import POSRecoveryQueue from '../components/POSRecoveryQueue';
 import POSReceipt from '../components/POSReceipt';
@@ -235,7 +236,7 @@ const POSWaiterTerminal = ({ user }) => {
       const item = normalizeWaiterMenuItems([response.data.item])[0];
       if (!item) throw new Error('Barkod etkin bir ürüne bağlı değil.');
       addToCart(item); setBarcode(''); toast.success(`${item.item_name} sepete eklendi`);
-    } catch (error) { toast.error(posErrorMessage(error, error.message || 'Barkod okunamadı')); }
+    } catch (error) { toast.error(displayErrorMessage(posErrorMessage(error, error.message || 'Barkod okunamadı'))); }
     finally { setBarcodeLoading(false); }
   };
   const subtotal = cart.reduce((s, c) => s + c.unit_price * c.quantity, 0);
@@ -359,7 +360,7 @@ const POSWaiterTerminal = ({ user }) => {
       toast.success('Sipariş mutfağa gönderildi ve adisyon açık bırakıldı');
     } catch (error) {
       setQueueVersion(value => value + 1);
-      toast.error(posErrorMessage(error, error.message || 'Sipariş mutfağa gönderilemedi'));
+      toast.error(displayErrorMessage(posErrorMessage(error, error.message || 'Sipariş mutfağa gönderilemedi')));
     } finally {
       setLoading(false);
     }

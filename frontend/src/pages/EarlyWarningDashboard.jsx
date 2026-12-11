@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useEffect, useState, useCallback, useRef } from "react";
 import axios from "axios";
 
@@ -122,7 +123,7 @@ export default function EarlyWarningDashboard({ user, tenant, onLogout }) {
       setWarnings(w.data?.warnings || []);
       setEvents(ev.data);
     } catch (e) {
-      setError(e?.response?.data?.detail || e.message || "Yükleme hatası");
+      setError(displayErrorMessage(e?.response?.data?.detail || e.message || "Yükleme hatası"));
     } finally {
       setLoading(false);
     }
@@ -162,7 +163,7 @@ export default function EarlyWarningDashboard({ user, tenant, onLogout }) {
       await axios.post(`${BASE}/engine/${action}`);
       await fetchAll();
     } catch (e) {
-      setError(e?.response?.data?.detail || `Motor ${action} başarısız`);
+      setError(displayErrorMessage(e?.response?.data?.detail || `Motor ${action} başarısız`));
     } finally {
       setBusy(false);
     }
@@ -174,7 +175,7 @@ export default function EarlyWarningDashboard({ user, tenant, onLogout }) {
       await axios.post(`${BASE}/force-check`);
       await fetchAll();
     } catch (e) {
-      setError(e?.response?.data?.detail || "Kontrol başarısız");
+      setError(displayErrorMessage(e?.response?.data?.detail || "Kontrol başarısız"));
     } finally {
       setBusy(false);
     }

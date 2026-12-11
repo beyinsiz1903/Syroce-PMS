@@ -1,3 +1,5 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
+import { interfaceLabel } from '@/utils/interfaceLabel';
 /**
  * Task #86 — Misafir kimlik fotoğrafı ön görüntüleme & manuel silme paneli
  *
@@ -148,7 +150,7 @@ export default function IdPhotoAdminPage({ user, tenant, onLogout }) {
         setRetentionDays(data.retention_days);
       }
     } catch (err) {
-      setError(err?.response?.data?.detail || "Liste yüklenemedi.");
+      setError(displayErrorMessage(err?.response?.data?.detail || "Liste yüklenemedi."));
       setItems([]);
       setTotal(0);
     } finally {
@@ -693,9 +695,9 @@ export default function IdPhotoAdminPage({ user, tenant, onLogout }) {
                     <thead>
                       <tr className="text-left text-gray-500 border-b">
                         <th className="py-2 pr-2">{t('cm.pages_IdPhotoAdminPage.yuklendi')}</th>
-                        <th className="py-2 pr-2">Booking</th>
+                        <th className="py-2 pr-2">{interfaceLabel("folio.booking", "Booking")}</th>
                         <th className="py-2 pr-2">{t('cm.pages_IdPhotoAdminPage.misafir')}</th>
-                        <th className="py-2 pr-2">Check-in</th>
+                        <th className="py-2 pr-2">{interfaceLabel("interfaceCopy.CheckIn", "Check-in")}</th>
                         <th className="py-2 pr-2">{t('cm.pages_IdPhotoAdminPage.durum_074f4')}</th>
                         <th className="py-2 pr-2">Boyut</th>
                         <th className="py-2 pr-2">Sona erme</th>

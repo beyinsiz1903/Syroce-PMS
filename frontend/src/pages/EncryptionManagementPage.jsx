@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import axios from 'axios';
@@ -156,7 +157,7 @@ export default function EncryptionManagementPage({
       });
       fetchDashboard();
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'Anahtar kaydedilemedi');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'Anahtar kaydedilemedi'));
     }
   };
   const handleInitiateRotation = async keyId => {
@@ -170,7 +171,7 @@ export default function EncryptionManagementPage({
       toast.success('Rotasyon başlatıldı');
       fetchDashboard();
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'Rotasyon başlatılamadı');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'Rotasyon başlatılamadı'));
     }
   };
   const handleCompleteRotation = async keyId => {
@@ -183,7 +184,7 @@ export default function EncryptionManagementPage({
       toast.success('Rotasyon tamamlandı');
       fetchDashboard();
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'Rotasyon tamamlanamadı');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'Rotasyon tamamlanamadı'));
     }
   };
   const handleCancelRotation = async keyId => {
@@ -197,7 +198,7 @@ export default function EncryptionManagementPage({
       toast.success('Rotasyon iptal edildi');
       fetchDashboard();
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'Rotasyon iptal edilemedi');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'Rotasyon iptal edilemedi'));
     }
   };
   const handleEmergencyRevoke = async () => {
@@ -218,7 +219,7 @@ export default function EncryptionManagementPage({
       setSelectedKey(null);
       fetchDashboard();
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'İptal işlemi başarısız');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'İptal işlemi başarısız'));
     }
   };
 
@@ -238,7 +239,7 @@ export default function EncryptionManagementPage({
       });
       fetchDashboard();
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'İş oluşturulamadı');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'İş oluşturulamadı'));
     }
   };
   const handleJobAction = async (jobId, action) => {
@@ -251,7 +252,7 @@ export default function EncryptionManagementPage({
       toast.success(`İş ${action === 'start' ? 'başlatıldı' : action === 'pause' ? 'duraklatıldı' : 'iptal edildi'}`);
       fetchDashboard();
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'İşlem başarısız');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'İşlem başarısız'));
     }
   };
   if (loading) {

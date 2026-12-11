@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import { useState, useEffect, useCallback, useRef } from "react";
 import axios from "axios";
 import { Search, Activity, Radio, ArrowLeft, RefreshCw, AlertTriangle, CheckCircle, XCircle, Clock, ChevronRight, ChevronDown, Copy, ExternalLink, Gauge, Flame, Award, Rocket, LayoutDashboard } from "lucide-react";
@@ -193,7 +194,7 @@ function TraceTimeline({
   return <div className="bg-white border border-gray-200 rounded-lg overflow-hidden" data-testid="trace-timeline">
       <div className="px-4 py-2 border-b border-gray-200 flex items-center gap-2">
         <Activity className="h-3.5 w-3.5 text-gray-600" />
-        <span className="text-xs font-medium text-gray-600 uppercase tracking-wider">Timeline</span>
+        <span className="text-xs font-medium text-gray-600 uppercase tracking-wider">{interfaceLabel("folio.timeline", "Timeline")}</span>
       </div>
       <div className="divide-y divide-slate-200">
         {events.map((evt, idx) => {
@@ -515,7 +516,7 @@ export default function ControlPlane({
           {/* Header */}
           <div className="flex items-center justify-between mb-6">
             <div>
-              <h1 className="text-lg font-semibold text-gray-900 tracking-tight flex items-center gap-3">Control Plane {tenant && <span className="px-2 py-0.5 bg-indigo-50 text-indigo-700 text-xs font-semibold rounded-full border border-indigo-200">🏨 {tenant.name}</span>}</h1>
+              <h1 className="text-lg font-semibold text-gray-900 tracking-tight flex items-center gap-3">{interfaceLabel("navKeys.control_plane", "Control Plane")} {tenant && <span className="px-2 py-0.5 bg-indigo-50 text-indigo-700 text-xs font-semibold rounded-full border border-indigo-200">🏨 {tenant.name}</span>}</h1>
               <p className="text-xs text-gray-600 mt-0.5">{t('cm.pages_ControlPlane.ops_merkezi_kanal_sagligi_deploy_dora_en')}</p>
             </div>
           </div>

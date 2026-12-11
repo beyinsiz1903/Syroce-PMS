@@ -41,7 +41,6 @@ motor==3.7.1
 msgpack==1.2.3
 # CVE-2026-49272: device flow must validate the device_code before issuing tokens.
 oauthlib==4.0.1
-orjson==3.11.7
 packaging==26.0
 passlib==1.7.4
 platformdirs==4.5.0

@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useEffect, useState } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -198,7 +199,7 @@ const CityLedgerAccounts = ({ user, tenant, onLogout }) => {
       const data = await loadOpenItems(account);
       setPaymentOpenItems(data.items || []);
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'Oda bazlı cari bakiyesi yüklenemedi');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'Oda bazlı cari bakiyesi yüklenemedi'));
     } finally {
       setLoadingPaymentItems(false);
     }
@@ -215,7 +216,7 @@ const CityLedgerAccounts = ({ user, tenant, onLogout }) => {
       setOpenItems(data.items || []);
       setOpenItemsSummary(data.summary || null);
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'Oda bazlı cari bakiyesi yüklenemedi');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'Oda bazlı cari bakiyesi yüklenemedi'));
     } finally {
       setLoadingOpenItems(false);
     }
@@ -267,7 +268,7 @@ const CityLedgerAccounts = ({ user, tenant, onLogout }) => {
         toast.error('Ayarlama kaydedilemedi');
       }
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Ayarlama sırasında hata oluştu');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Ayarlama sırasında hata oluştu'));
     } finally {
       setPostingAdjust(false);
     }
@@ -309,7 +310,7 @@ const CityLedgerAccounts = ({ user, tenant, onLogout }) => {
       }
     } catch (error) {
       console.error('Failed to post payment:', error);
-      toast.error(error.response?.data?.detail || 'Ödeme kaydedilirken hata oluştu');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'Ödeme kaydedilirken hata oluştu'));
     } finally {
       setPostingPayment(false);
     }

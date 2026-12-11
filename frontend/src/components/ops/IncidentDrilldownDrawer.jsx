@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
@@ -218,7 +219,7 @@ const IncidentDrilldownDrawer = ({
       setTimelineData(resp.data);
       setIncidentData(null);
     } catch (err) {
-      setError(err.response?.data?.detail || 'Timeline verisi alınamadı');
+      setError(displayErrorMessage(err.response?.data?.detail || 'Timeline verisi alınamadı'));
     } finally {
       setLoading(false);
     }
@@ -238,7 +239,7 @@ const IncidentDrilldownDrawer = ({
         setTimelineData(null);
       }
     } catch (err) {
-      setError(err.response?.data?.detail || 'Incident verisi alınamadı');
+      setError(displayErrorMessage(err.response?.data?.detail || 'Incident verisi alınamadı'));
     } finally {
       setLoading(false);
     }

@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -55,7 +56,7 @@ const TeamManagementModal = ({ open, onOpenChange, tenant }) => {
       setAddForm({ name: '', email: '', phone: '', password: '', role: 'front_desk' });
       await loadTeam();
     } catch (err) {
-      setError(err.response?.data?.detail || 'Üye eklenemedi');
+      setError(displayErrorMessage(err.response?.data?.detail || 'Üye eklenemedi'));
     } finally {
       setSaving(false);
     }
@@ -67,7 +68,7 @@ const TeamManagementModal = ({ open, onOpenChange, tenant }) => {
       await axios.delete(`/admin/tenants/${tenantId}/team/${userId}`);
       await loadTeam();
     } catch (err) {
-      setError(err.response?.data?.detail || 'Silinemedi');
+      setError(displayErrorMessage(err.response?.data?.detail || 'Silinemedi'));
     }
   };
 
@@ -77,7 +78,7 @@ const TeamManagementModal = ({ open, onOpenChange, tenant }) => {
       setEditingRole(null);
       await loadTeam();
     } catch (err) {
-      setError(err.response?.data?.detail || 'Rol güncellenemedi');
+      setError(displayErrorMessage(err.response?.data?.detail || 'Rol güncellenemedi'));
     }
   };
 

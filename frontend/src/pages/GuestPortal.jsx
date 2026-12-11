@@ -1,3 +1,5 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState, useEffect } from 'react';
 import { Routes, Route, useNavigate, useLocation } from 'react-router-dom';
 import axios from 'axios';
@@ -86,7 +88,7 @@ const GuestPortal = ({
       const cleaningRes = await axios.get('/guest/my-cleaning-requests');
       setCleaningRequests(cleaningRes.data.requests || []);
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'Temizlik talebi gönderilemedi');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'Temizlik talebi gönderilemedi'));
     }
   };
   const loadRoomServices = async bookingId => {
@@ -114,7 +116,7 @@ const GuestPortal = ({
         notes: ''
       });
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'İstek gönderilemedi');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'İstek gönderilemedi'));
     }
   };
   const updateNotificationPref = async (key, value) => {
@@ -220,7 +222,7 @@ const GuestPortal = ({
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={onLogout} data-testid="guest-logout">
                   <LogOut className="w-4 h-4 mr-2" />
-                  Logout
+                  {interfaceLabel("common.logout", "Logout")}
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -237,7 +239,7 @@ const GuestPortal = ({
                   <h1 className="text-4xl font-bold mb-2" style={{
               fontFamily: 'Space Grotesk'
             }}>
-                    Welcome, {user.name}
+                    {interfaceLabel("mobileDashboard.welcome", "Welcome,")} {user.name}
                   </h1>
                   <p className="text-gray-600">Your personalized travel hub</p>
                 </div>
@@ -301,7 +303,7 @@ const GuestPortal = ({
                                   </div>
                                   <div className="flex items-center">
                                     <Hotel className="w-4 h-4 mr-2" />
-                                    Room {booking.room?.room_number} ({booking.room?.room_type})
+                                    {interfaceLabel("experience.room", "Room")} {booking.room?.room_number} ({booking.room?.room_type})
                                   </div>
                                 </div>
                               </div>
@@ -311,7 +313,7 @@ const GuestPortal = ({
                                   </Button>}
                                 {booking.status === 'checked_in' && <Button onClick={() => navigate(`/guest/digital-key/${booking.id}`)}>
                                     <QrCode className="w-4 h-4 mr-2" />
-                                    Digital Key
+                                    {interfaceLabel("guestPortal.digitalKey", "Digital Key")}
                                   </Button>}
                                 <Button variant="outline" onClick={() => navigate(`${PORTAL_BASE}/upsell/${booking.id}`)}>
                                   \u2728 Enhance Stay
@@ -325,7 +327,7 @@ const GuestPortal = ({
                         setOpenDialog('room-service');
                       }}>
                                   <Utensils className="w-4 h-4 mr-2" />
-                                  Room Service
+                                  {interfaceLabel("guestPortal.roomService", "Room Service")}
                                 </Button>
                               </div>
                             </div>
@@ -375,15 +377,15 @@ const GuestPortal = ({
                                 </div>
                                 <div className="flex items-center">
                                   <Calendar className="w-4 h-4 mr-2" />
-                                  Check-in: {new Date(booking.check_in).toLocaleDateString()}
+                                  {interfaceLabel("pmsComponents.kbs.checkinDate", "Check-in:")} {new Date(booking.check_in).toLocaleDateString()}
                                 </div>
                                 <div className="flex items-center">
                                   <Calendar className="w-4 h-4 mr-2" />
-                                  Check-out: {new Date(booking.check_out).toLocaleDateString()}
+                                  {interfaceLabel("pmsComponents.kbs.checkoutDate", "Check-out:")} {new Date(booking.check_out).toLocaleDateString()}
                                 </div>
                                 <div className="flex items-center">
                                   <Hotel className="w-4 h-4 mr-2" />
-                                  Room {booking.room?.room_number} - {booking.room?.room_type}
+                                  {interfaceLabel("experience.room", "Room")} {booking.room?.room_number} - {booking.room?.room_type}
                                 </div>
                                 <div className="flex items-center">
                                   <User className="w-4 h-4 mr-2" />
@@ -412,7 +414,7 @@ const GuestPortal = ({
                         setOpenDialog('room-service');
                       }}>
                                 <Utensils className="w-4 h-4 mr-2" />
-                                Room Service
+                                {interfaceLabel("guestPortal.roomService", "Room Service")}
                               </Button>
                             </div>
                           </div>
@@ -433,7 +435,7 @@ const GuestPortal = ({
                                 </div>
                                 <div className="flex items-center">
                                   <Hotel className="w-4 h-4 mr-2" />
-                                  Room {booking.room?.room_number} - {booking.room?.room_type}
+                                  {interfaceLabel("experience.room", "Room")} {booking.room?.room_number} - {booking.room?.room_type}
                                 </div>
                               </div>
                             </div>
@@ -522,7 +524,7 @@ const GuestPortal = ({
                       </CardHeader>
                       <CardContent className="space-y-4">
                         <div className="flex items-center justify-between">
-                          <span className="text-sm text-gray-600">Tier</span>
+                          <span className="text-sm text-gray-600">{interfaceLabel("loyalty.tier", "Tier")}</span>
                           <div className={`px-3 py-1 rounded-full text-xs font-medium flex items-center space-x-1 border ${getTierColor(program.tier)}`}>
                             {getTierStars(program.tier)}
                             <span className="ml-1 capitalize">{program.tier}</span>
@@ -623,22 +625,22 @@ const GuestPortal = ({
                   }
                   return <div className="space-y-6">
                             <div>
-                              <h3 className="font-semibold mb-3">Booking Details</h3>
+                              <h3 className="font-semibold mb-3">{interfaceLabel("booking.bookingDetails", "Booking Details")}</h3>
                               <div className="grid grid-cols-2 gap-4 text-sm">
                                 <div>
-                                  <Label className="text-gray-500">Hotel</Label>
+                                  <Label className="text-gray-500">{interfaceLabel("experience.hotel", "Hotel")}</Label>
                                   <p className="font-medium">{booking.hotel?.property_name}</p>
                                 </div>
                                 <div>
-                                  <Label className="text-gray-500">Room</Label>
-                                  <p className="font-medium">Room {booking.room?.room_number} - {booking.room?.room_type}</p>
+                                  <Label className="text-gray-500">{interfaceLabel("experience.room", "Room")}</Label>
+                                  <p className="font-medium">{interfaceLabel("experience.room", "Room")} {booking.room?.room_number} - {booking.room?.room_type}</p>
                                 </div>
                                 <div>
-                                  <Label className="text-gray-500">Check-in</Label>
+                                  <Label className="text-gray-500">{interfaceLabel("interfaceCopy.CheckIn", "Check-in")}</Label>
                                   <p className="font-medium">{new Date(booking.check_in).toLocaleDateString()}</p>
                                 </div>
                                 <div>
-                                  <Label className="text-gray-500">Check-out</Label>
+                                  <Label className="text-gray-500">{interfaceLabel("interfaceCopy.CheckOut", "Check-out")}</Label>
                                   <p className="font-medium">{new Date(booking.check_out).toLocaleDateString()}</p>
                                 </div>
                                 <div>
@@ -646,7 +648,7 @@ const GuestPortal = ({
                                   <p className="font-medium">{booking.guests_count} guest(s)</p>
                                 </div>
                                 <div>
-                                  <Label className="text-gray-500">Total Amount</Label>
+                                  <Label className="text-gray-500">{interfaceLabel("pms.totalAmount", "Total Amount")}</Label>
                                   <p className="font-medium text-blue-600">{formatCurrency(booking.total_amount, booking.currency || booking.currency_code || cachedTenantCurrency())}</p>
                                 </div>
                               </div>
@@ -680,7 +682,7 @@ const GuestPortal = ({
           <Route path="/digital-key/:bookingId" element={<div className="space-y-6">
                 <h1 className="text-4xl font-bold" style={{
             fontFamily: 'Space Grotesk'
-          }}>Digital Key</h1>
+          }}>{interfaceLabel("guestPortal.digitalKey", "Digital Key")}</h1>
                 
                 <Card>
                   <CardHeader>
@@ -698,7 +700,7 @@ const GuestPortal = ({
                           <div className="bg-gradient-to-br from-blue-500 to-indigo-600 rounded-xl p-8 text-white text-center">
                             <div className="mb-4">
                               <h3 className="text-2xl font-bold">{booking.hotel?.property_name}</h3>
-                              <p className="text-blue-100">Room {booking.room?.room_number}</p>
+                              <p className="text-blue-100">{interfaceLabel("experience.room", "Room")} {booking.room?.room_number}</p>
                             </div>
                             
                             {booking.qr_code_data ? <div className="bg-white rounded-lg p-6 mx-auto inline-block">
@@ -715,11 +717,11 @@ const GuestPortal = ({
                           
                           <div className="grid grid-cols-2 gap-4 text-sm">
                             <div className="bg-gray-50 rounded-lg p-4">
-                              <Label className="text-gray-500">Check-in</Label>
+                              <Label className="text-gray-500">{interfaceLabel("interfaceCopy.CheckIn", "Check-in")}</Label>
                               <p className="font-medium">{new Date(booking.check_in).toLocaleString()}</p>
                             </div>
                             <div className="bg-gray-50 rounded-lg p-4">
-                              <Label className="text-gray-500">Check-out</Label>
+                              <Label className="text-gray-500">{interfaceLabel("interfaceCopy.CheckOut", "Check-out")}</Label>
                               <p className="font-medium">{new Date(booking.check_out).toLocaleString()}</p>
                             </div>
                           </div>
@@ -842,7 +844,7 @@ const GuestPortal = ({
           <Route path="/settings" element={<div className="space-y-6">
                 <h1 className="text-4xl font-bold" style={{
             fontFamily: 'Space Grotesk'
-          }}>Settings</h1>
+          }}>{interfaceLabel("common.settings", "Settings")}</h1>
 
                 <Card>
                   <CardHeader>
@@ -853,7 +855,7 @@ const GuestPortal = ({
                     {notificationPrefs && <>
                         <div className="flex items-center justify-between">
                           <div className="space-y-0.5">
-                            <Label>Email Notifications</Label>
+                            <Label>{interfaceLabel("settings.emailNotifications", "Email Notifications")}</Label>
                             <p className="text-sm text-gray-500">Receive updates via email</p>
                           </div>
                           <Switch checked={notificationPrefs.email_notifications} onCheckedChange={checked => updateNotificationPref('email_notifications', checked)} />
@@ -907,11 +909,11 @@ const GuestPortal = ({
                       <div className="text-sm text-gray-700 mt-1">{user.name}</div>
                     </div>
                     <div>
-                      <Label>Email</Label>
+                      <Label>{interfaceLabel("experience.email", "Email")}</Label>
                       <div className="text-sm text-gray-700 mt-1">{user.email}</div>
                     </div>
                     <div>
-                      <Label>Phone</Label>
+                      <Label>{interfaceLabel("experience.phone", "Phone")}</Label>
                       <div className="text-sm text-gray-700 mt-1">{user.phone}</div>
                     </div>
                   </CardContent>
@@ -931,7 +933,7 @@ const GuestPortal = ({
               <div className="text-center">
                 <h3 className="font-semibold text-lg mb-2">{selectedBooking.hotel?.property_name}</h3>
                 <p className="text-sm text-gray-600 mb-4">
-                  Room {selectedBooking.room?.room_number}
+                  {interfaceLabel("experience.room", "Room")} {selectedBooking.room?.room_number}
                 </p>
                 {selectedBooking.qr_code && <img src={selectedBooking.qr_code} alt="Booking QR Code" className="mx-auto border rounded-lg p-4" style={{
               maxWidth: '300px'
@@ -954,8 +956,8 @@ const GuestPortal = ({
           
           <Tabs defaultValue="request">
             <TabsList className="grid w-full grid-cols-2">
-              <TabsTrigger value="request">New Request</TabsTrigger>
-              <TabsTrigger value="history">My Requests</TabsTrigger>
+              <TabsTrigger value="request">{interfaceLabel("pmsComponents.kvkk.newRequest", "New Request")}</TabsTrigger>
+              <TabsTrigger value="history">{interfaceLabel("mobileApprovals.tabs.myRequests", "My Requests")}</TabsTrigger>
             </TabsList>
 
             <TabsContent value="request">
@@ -970,18 +972,18 @@ const GuestPortal = ({
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="housekeeping">Housekeeping</SelectItem>
-                      <SelectItem value="food">Food & Beverage</SelectItem>
+                      <SelectItem value="housekeeping">{interfaceLabel("interfaceCopy.Housekeeping", "Housekeeping")}</SelectItem>
+                      <SelectItem value="food">{interfaceLabel("folio.food", "Food & Beverage")}</SelectItem>
                       <SelectItem value="maintenance">Maintenance</SelectItem>
                       <SelectItem value="laundry">Laundry</SelectItem>
-                      <SelectItem value="concierge">Concierge</SelectItem>
-                      <SelectItem value="other">Other</SelectItem>
+                      <SelectItem value="concierge">{interfaceLabel("settings.roles.concierge", "Concierge")}</SelectItem>
+                      <SelectItem value="other">{interfaceLabel("experience.booking.other", "Other")}</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
 
                 <div>
-                  <Label htmlFor="description">Description</Label>
+                  <Label htmlFor="description">{interfaceLabel("common.description", "Description")}</Label>
                   <Input id="description" value={roomServiceRequest.description} onChange={e => setRoomServiceRequest({
                   ...roomServiceRequest,
                   description: e.target.value

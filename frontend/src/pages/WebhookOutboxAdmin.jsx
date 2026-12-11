@@ -1,3 +1,5 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useEffect, useMemo, useState, useCallback, useRef } from "react";
 import axios from "axios";
 
@@ -228,7 +230,7 @@ export default function WebhookOutboxAdmin({ user, tenant, onLogout }) {
       toast.success("Olay tekrar kuyruğa alındı");
       if (requestId === outboxRequestRef.current) loadAll();
     } catch (e) {
-      toast.error("Requeue başarısız: " + (e?.response?.data?.detail || e?.message));
+      toast.error(displayErrorMessage("Requeue başarısız: " + (e?.response?.data?.detail || e?.message)));
     }
   };
 
@@ -242,7 +244,7 @@ export default function WebhookOutboxAdmin({ user, tenant, onLogout }) {
       else toast.success(`${r.data.requeued_count} olay tekrar kuyruğa alındı`);
       if (requestId === outboxRequestRef.current) loadAll();
     } catch (e) {
-      toast.error("Replay başarısız: " + (e?.response?.data?.detail || e?.message));
+      toast.error(displayErrorMessage("Replay başarısız: " + (e?.response?.data?.detail || e?.message)));
     }
   };
 
@@ -252,7 +254,7 @@ export default function WebhookOutboxAdmin({ user, tenant, onLogout }) {
       toast.success("Webhook tekrar gönderildi");
       loadAll();
     } catch (e) {
-      toast.error("Retry başarısız: " + (e?.response?.data?.detail || e?.message));
+      toast.error(displayErrorMessage("Retry başarısız: " + (e?.response?.data?.detail || e?.message)));
     }
   };
 
@@ -263,7 +265,7 @@ export default function WebhookOutboxAdmin({ user, tenant, onLogout }) {
       toast.success("DLQ kaydı dismiss edildi");
       loadAll();
     } catch (e) {
-      toast.error("Dismiss başarısız: " + (e?.response?.data?.detail || e?.message));
+      toast.error(displayErrorMessage("Dismiss başarısız: " + (e?.response?.data?.detail || e?.message)));
     }
   };
 
@@ -440,9 +442,9 @@ export default function WebhookOutboxAdmin({ user, tenant, onLogout }) {
                   <SelectContent>
                     <SelectItem value="all">{t('cm.pages_WebhookOutboxAdmin.tumu')}</SelectItem>
                     <SelectItem value="failed">{t('cm.pages_WebhookOutboxAdmin.basarisiz')}</SelectItem>
-                    <SelectItem value="retry">Retry</SelectItem>
-                    <SelectItem value="pending">Pending</SelectItem>
-                    <SelectItem value="processed">Processed</SelectItem>
+                    <SelectItem value="retry">{interfaceLabel("interfaceCopy.Retry", "Retry")}</SelectItem>
+                    <SelectItem value="pending">{interfaceLabel("interfaceCopy.Pending", "Pending")}</SelectItem>
+                    <SelectItem value="processed">{interfaceLabel("migrationObs.processed", "Processed")}</SelectItem>
                   </SelectContent>
                 </Select>
                 {(outboxFilter === "failed" || outboxFilter === "all") && outboxEvents.some((e) => e.status === "failed") && (
@@ -541,9 +543,9 @@ export default function WebhookOutboxAdmin({ user, tenant, onLogout }) {
                 <SelectTrigger className="w-40 h-8 text-xs" aria-label="DLQ filtre"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">{t('cm.pages_WebhookOutboxAdmin.tumu_ff12f')}</SelectItem>
-                  <SelectItem value="pending">Pending</SelectItem>
+                  <SelectItem value="pending">{interfaceLabel("interfaceCopy.Pending", "Pending")}</SelectItem>
                   <SelectItem value="retrying">Retrying</SelectItem>
-                  <SelectItem value="resolved">Resolved</SelectItem>
+                  <SelectItem value="resolved">{interfaceLabel("interfaceCopy.Resolved", "Resolved")}</SelectItem>
                   <SelectItem value="dismissed">Dismissed</SelectItem>
                 </SelectContent>
               </Select>
@@ -578,10 +580,10 @@ export default function WebhookOutboxAdmin({ user, tenant, onLogout }) {
                         {(it.status === "pending" || it.status === "retrying") && (
                           <div className="flex flex-col gap-1">
                             <Button onClick={() => handleRetryDlq(it.id)} size="sm" variant="outline">
-                              <Send className="w-3.5 h-3.5 mr-1.5" aria-hidden="true" /> Retry
+                              <Send className="w-3.5 h-3.5 mr-1.5" aria-hidden="true" /> {interfaceLabel("interfaceCopy.Retry", "Retry")}
                             </Button>
                             <Button onClick={() => handleDismissDlq(it.id)} size="sm" variant="ghost">
-                              <Trash2 className="w-3.5 h-3.5 mr-1.5" aria-hidden="true" /> Dismiss
+                              <Trash2 className="w-3.5 h-3.5 mr-1.5" aria-hidden="true" /> {interfaceLabel("interfaceCopy.Dismiss", "Dismiss")}
                             </Button>
                           </div>
                         )}
@@ -608,7 +610,7 @@ export default function WebhookOutboxAdmin({ user, tenant, onLogout }) {
                   <SelectItem value="retrying">Retrying</SelectItem>
                   <SelectItem value="delivering">Delivering</SelectItem>
                   <SelectItem value="succeeded">Succeeded</SelectItem>
-                  <SelectItem value="failed">Failed</SelectItem>
+                  <SelectItem value="failed">{interfaceLabel("interfaceCopy.Failed", "Failed")}</SelectItem>
                   <SelectItem value="dlq">DLQ</SelectItem>
                 </SelectContent>
               </Select>

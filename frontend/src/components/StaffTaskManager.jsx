@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { roomLabel as displayRoomLabel } from '@/utils/displayIdentifiers';
@@ -125,7 +126,7 @@ const StaffTaskManager = ({ currentUser }) => {
       setDeadlineTask(null);
       await loadTasks();
     } catch (err) {
-      toast.error(err.response?.data?.detail || ts('updateError'));
+      toast.error(displayErrorMessage(err.response?.data?.detail || ts('updateError')));
     }
   };
 
@@ -145,7 +146,7 @@ const StaffTaskManager = ({ currentUser }) => {
         setHandoff(null);
         await loadTasks();
       }
-      toast.error(err.response?.data?.detail || ts('updateError'));
+      toast.error(displayErrorMessage(err.response?.data?.detail || ts('updateError')));
     } finally {
       setSavingHandoff(false);
     }
@@ -197,7 +198,7 @@ const StaffTaskManager = ({ currentUser }) => {
       setResolutionNote('');
       loadTasks();
     } catch (err) {
-      toast.error(err?.response?.data?.detail || ts('updateError'));
+      toast.error(displayErrorMessage(err?.response?.data?.detail || ts('updateError')));
     }
   };
 

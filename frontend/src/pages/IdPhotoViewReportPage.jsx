@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 /**
  * Task #83 — KVKK Kimlik Fotoğrafı Görüntüleme Raporu
  *
@@ -120,7 +121,7 @@ export default function IdPhotoViewReportPage({ user, tenant, onLogout }) {
         by_hour_of_day: data.summary?.by_hour_of_day || [],
       });
     } catch (err) {
-      setError(err?.response?.data?.detail || "Rapor yüklenemedi.");
+      setError(displayErrorMessage(err?.response?.data?.detail || "Rapor yüklenemedi."));
       setEvents([]);
       setTotal(0);
       setSummary(emptySummary());

@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import axios from 'axios';
@@ -210,7 +211,7 @@ const InvoiceFormDialog = ({
       toast.success('Fatura oluşturuldu');
       if (onCreated) onCreated(); else onClose();
     } catch (error) {
-      toast.error(error.response?.data?.detail || error.message || 'Fatura oluşturulamadı');
+      toast.error(displayErrorMessage(error.response?.data?.detail || error.message || 'Fatura oluşturulamadı'));
     }
   };
   const invoiceSubtotal = newInvoice.items.reduce((sum, item) => sum + calculateInvoiceItemTotals(item).subtotal, 0);

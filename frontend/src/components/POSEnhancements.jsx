@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import React, { useState, useEffect, useRef } from 'react';
 import { Card, CardHeader, CardTitle, CardContent } from './ui/card';
 import { Button } from './ui/button';
@@ -179,7 +180,7 @@ const POSEnhancements = () => {
       <div className="flex gap-2 border-b">
         <Button variant={activeTab === 'order' ? 'default' : 'ghost'} onClick={() => setActiveTab('order')} className="rounded-b-none">
           <ShoppingCart className="w-4 h-4 mr-2" />
-          Create Order
+          {interfaceLabel("procurement.poModal.create", "Create Order")}
         </Button>
         <Button variant={activeTab === 'history' ? 'default' : 'ghost'} onClick={() => {
         setActiveTab('history');
@@ -204,8 +205,8 @@ const POSEnhancements = () => {
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="all">All Categories</SelectItem>
-                      <SelectItem value="food">Food</SelectItem>
-                      <SelectItem value="beverage">Beverage</SelectItem>
+                      <SelectItem value="food">{interfaceLabel("invoice.inventoryCategories.food", "Food")}</SelectItem>
+                      <SelectItem value="beverage">{interfaceLabel("invoice.inventoryCategories.beverage", "Beverage")}</SelectItem>
                       <SelectItem value="alcohol">Alcohol</SelectItem>
                       <SelectItem value="dessert">Dessert</SelectItem>
                       <SelectItem value="appetizer">Appetizer</SelectItem>
@@ -230,7 +231,7 @@ const POSEnhancements = () => {
                         </div>
                         <Button size="sm" className="w-full mt-3">
                           <Plus className="w-4 h-4 mr-2" />
-                          Add to Cart
+                          {interfaceLabel("marketplace.addToCart", "Add to Cart")}
                         </Button>
                       </CardContent>
                     </Card>)}

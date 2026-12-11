@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -42,7 +43,7 @@ const ReliabilityTab = () => {
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <MetricCard title="Ortalama Uptime" value={`${data.average_uptime}%`} icon={TrendingUp} color="text-emerald-400" />
         <MetricCard title="Stable" value={data.classifications?.stable || 0} icon={TrendingUp} color="text-emerald-400" />
-        <MetricCard title="Degraded" value={data.classifications?.degraded || 0} icon={TrendingDown} color="text-amber-400" />
+        <MetricCard title={interfaceLabel("techDashboards.degraded", "Degraded")} value={data.classifications?.degraded || 0} icon={TrendingDown} color="text-amber-400" />
         <MetricCard title="Unstable" value={data.classifications?.unstable || 0} icon={AlertTriangle} color="text-red-400" />
       </div>
 
@@ -74,7 +75,7 @@ const ReliabilityTab = () => {
                   <p className={`text-lg font-semibold ${c.mttr_hours > 4 ? 'text-red-400' : c.mttr_hours > 1 ? 'text-amber-400' : 'text-emerald-400'}`}>{c.mttr_hours}h</p>
                 </div>
                 <div className="bg-slate-900/50 rounded p-2 text-center">
-                  <p className="text-[10px] text-slate-500">Sync Basari</p>
+                  <p className="text-[10px] text-slate-500">Sync Başarı</p>
                   <p className={`text-lg font-semibold ${c.sync_success_rate >= 90 ? 'text-emerald-400' : 'text-amber-400'}`}>{c.sync_success_rate}%</p>
                 </div>
                 <div className="bg-slate-900/50 rounded p-2 text-center">

@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import axios from "axios";
 
@@ -40,7 +41,7 @@ export default function IntegrationCredentials({ user, tenant, onLogout }) {
       const resp = await axios.get("/admin/integration-credentials/catalog");
       setItems(resp.data.items || []);
     } catch (e) {
-      toast.error("Anahtar listesi yüklenemedi: " + (e?.response?.data?.detail || e.message));
+      toast.error(displayErrorMessage("Anahtar listesi yüklenemedi: " + (e?.response?.data?.detail || e.message)));
     } finally {
       setLoading(false);
     }
@@ -88,7 +89,7 @@ export default function IntegrationCredentials({ user, tenant, onLogout }) {
       setRevealed((s) => ({ ...s, [key]: false }));
       await load();
     } catch (e) {
-      toast.error("Kaydedilemedi: " + (e?.response?.data?.detail || e.message));
+      toast.error(displayErrorMessage("Kaydedilemedi: " + (e?.response?.data?.detail || e.message)));
     } finally {
       setSaving((s) => ({ ...s, [key]: false }));
     }
@@ -101,7 +102,7 @@ export default function IntegrationCredentials({ user, tenant, onLogout }) {
       toast.success(`${key} silindi`);
       await load();
     } catch (e) {
-      toast.error("Silinemedi: " + (e?.response?.data?.detail || e.message));
+      toast.error(displayErrorMessage("Silinemedi: " + (e?.response?.data?.detail || e.message)));
     }
   };
 

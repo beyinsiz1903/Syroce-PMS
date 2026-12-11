@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useState, useEffect } from 'react';
 import ScheduleInput from '@/components/ScheduleInput';
 import SpaResidentTarget from '@/components/spa/SpaResidentTarget';
@@ -111,7 +112,7 @@ const SpaDiningPackages = ({ user, tenant, onLogout, embedded = false }) => {
       fetchData();
     } catch (err) {
       console.error(err);
-      toast.error(err.response?.data?.detail || 'Rezervasyon oluşturulamadı. Müsaitlik durumunu kontrol edin.');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Rezervasyon oluşturulamadı. Müsaitlik durumunu kontrol edin.'));
     } finally {
       setSubmitting(false);
     }
@@ -125,7 +126,7 @@ const SpaDiningPackages = ({ user, tenant, onLogout, embedded = false }) => {
       setCancelId(null);
       await fetchData();
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'İade doğrulanamadı. İşlem kaydını yenileyin.');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'İade doğrulanamadı. İşlem kaydını yenileyin.'));
     } finally {
       setSubmitting(false);
     }

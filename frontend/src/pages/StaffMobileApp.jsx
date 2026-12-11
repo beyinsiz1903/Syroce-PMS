@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -175,7 +176,7 @@ const StaffMobileApp = ({ user }) => {
                       disabled={loading}
                       className="flex-1 bg-green-600 hover:bg-green-700"
                     >
-                      Complete
+                      {interfaceLabel("maintenance.workOrderPage.complete", "Complete")}
                     </Button>
                     <Button
                       aria-label="Göreve not ekle"

@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import { useState, useEffect, useCallback } from "react";
 import axios from "axios";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -355,7 +356,7 @@ export default function HRv2OpsDashboard({
         }
       });
       if (res.data?.success) {
-        toast.success("Bağlantı testi basarili", {
+        toast.success("Bağlantı testi başarılı", {
           description: `Latency: ${res.data.total_latency_ms}ms`
         });
       } else {
@@ -435,7 +436,7 @@ export default function HRv2OpsDashboard({
         }
       });
       if (res.data?.success) {
-        toast.success("Dry-run ARI push basarili", {
+        toast.success("Dry-run ARI push başarılı", {
           description: `Correlation: ${res.data.correlation_id} | ${res.data.duration_ms}ms`
         });
       } else {
@@ -603,7 +604,7 @@ export default function HRv2OpsDashboard({
                     Write Path Gecis Durumu
                   </p>
                   <Badge variant="outline" className="text-[10px] bg-slate-50 ml-auto">
-                    Gun {transition.phase_day || 0}
+                    Gün {transition.phase_day || 0}
                   </Badge>
                 </div>
                 <TransitionPhaseBar currentPhase={transition.current_phase || "shadow"} />
@@ -771,7 +772,7 @@ export default function HRv2OpsDashboard({
                 {/* Dry-run stats summary */}
                 <div className="space-y-2">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="text-slate-600">Basari Orani</span>
+                    <span className="text-slate-600">{interfaceLabel("cm.pages_AcademyReport.basari_orani", "Basari Orani")}</span>
                     <span className={`font-semibold ${dryRun.success_rate >= 95 ? "text-emerald-600" : dryRun.success_rate >= 70 ? "text-amber-600" : "text-red-600"}`}>
                       {dryRun.total_runs > 0 ? `%${dryRun.success_rate}` : "—"}
                     </span>
@@ -1033,7 +1034,7 @@ export default function HRv2OpsDashboard({
                           <th className="text-left py-2.5 px-3 text-xs font-medium text-slate-500 uppercase tracking-wide">{t('cm.pages_HRv2OpsDashboard.islem')}</th>
                           <th className="text-right py-2.5 px-3 text-xs font-medium text-slate-500 uppercase tracking-wide">{t('cm.pages_HRv2OpsDashboard.toplam')}</th>
                           <th className="text-right py-2.5 px-3 text-xs font-medium text-slate-500 uppercase tracking-wide">{t('cm.pages_HRv2OpsDashboard.basarili')}</th>
-                          <th className="text-right py-2.5 px-3 text-xs font-medium text-slate-500 uppercase tracking-wide">Basarisiz</th>
+                          <th className="text-right py-2.5 px-3 text-xs font-medium text-slate-500 uppercase tracking-wide">Başarısız</th>
                           <th className="text-right py-2.5 px-3 text-xs font-medium text-slate-500 uppercase tracking-wide">Basari %</th>
                           <th className="text-right py-2.5 px-3 text-xs font-medium text-slate-500 uppercase tracking-wide">Ort. Latency</th>
                           <th className="text-right py-2.5 px-3 text-xs font-medium text-slate-500 uppercase tracking-wide">Max Latency</th>
@@ -1108,7 +1109,7 @@ export default function HRv2OpsDashboard({
                     </CardTitle>
                   </div>
                   {obsReport?.observation_day > 0 && <Badge variant="outline" className="text-[10px] bg-slate-50">
-                      Gun {obsReport.observation_day} / {obsReport.observation_target || 7}
+                      Gün {obsReport.observation_day} / {obsReport.observation_target || 7}
                     </Badge>}
                 </div>
               </CardHeader>
@@ -1121,7 +1122,7 @@ export default function HRv2OpsDashboard({
                     <table className="w-full text-xs" data-testid="observation-history-table">
                       <thead>
                         <tr className="border-b border-slate-100">
-                          <th className="text-left py-2 px-2 font-medium text-slate-500">Gun</th>
+                          <th className="text-left py-2 px-2 font-medium text-slate-500">Gün</th>
                           <th className="text-right py-2 px-2 font-medium text-slate-500">{t('cm.pages_HRv2OpsDashboard.islem_792e7')}</th>
                           <th className="text-right py-2 px-2 font-medium text-slate-500">{t('cm.pages_HRv2OpsDashboard.hata')}</th>
                           <th className="text-right py-2 px-2 font-medium text-slate-500">Drift</th>
@@ -1235,7 +1236,7 @@ export default function HRv2OpsDashboard({
                   <p className="text-[10px] text-slate-400 uppercase tracking-wide font-medium">Retention</p>
                   <div className="flex items-center justify-between text-[10px]">
                     <span className="text-slate-500">Ham snapshot</span>
-                    <span className="text-slate-600">30 gun</span>
+                    <span className="text-slate-600">30 gün</span>
                   </div>
                   <div className="flex items-center justify-between text-[10px]">
                     <span className="text-slate-500">{t('cm.pages_HRv2OpsDashboard.gunluk_ozetler')}</span>

@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -24,7 +25,7 @@ export default function DepositIntentRecovery({ bookingId, onRecovered }) {
         `/pms/reservations/${bookingId}/${action === 'receive' ? 'record-deposit' : 'refund-deposit'}`, exact));
       toast.success('Depozito sonucu aynı işlem anahtarıyla doğrulandı.');
       onRecovered?.();
-    } catch (error) { toast.error(error.response?.data?.detail || error.message); }
+    } catch (error) { toast.error(displayErrorMessage(error.response?.data?.detail || error.message)); }
     setBusy(false);
     refresh(value => value + 1);
   };

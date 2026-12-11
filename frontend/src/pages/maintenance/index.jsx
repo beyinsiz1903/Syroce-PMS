@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
@@ -129,7 +130,7 @@ const MobileMaintenance = ({
       setNewTaskModalOpen(false);
       loadData();
     } catch (error) {
-      toast.error('Görev oluşturulamadı: ' + (error.response?.data?.detail || 'Hata'));
+      toast.error(displayErrorMessage('Görev oluşturulamadı: ' + (error.response?.data?.detail || 'Hata')));
     }
   };
 
@@ -151,7 +152,7 @@ const MobileMaintenance = ({
         });
       }
     } catch (error) {
-      toast.error('Durum güncellenemedi: ' + (error.response?.data?.detail || 'Hata'));
+      toast.error(displayErrorMessage('Durum güncellenemedi: ' + (error.response?.data?.detail || 'Hata')));
     }
   };
   const handlePhotoUpload = async () => {
@@ -177,7 +178,7 @@ const MobileMaintenance = ({
       };
       reader.readAsDataURL(photoFile);
     } catch (error) {
-      toast.error('Fotoğraf yüklenemedi: ' + (error.response?.data?.detail || 'Hata'));
+      toast.error(displayErrorMessage('Fotoğraf yüklenemedi: ' + (error.response?.data?.detail || 'Hata')));
     }
   };
   const loadTaskPhotos = async taskId => {
@@ -208,7 +209,7 @@ const MobileMaintenance = ({
       setSelectedPart(null);
       loadData();
     } catch (error) {
-      toast.error('Parça kullanımı kaydedilemedi: ' + (error.response?.data?.detail || 'Hata'));
+      toast.error(displayErrorMessage('Parça kullanımı kaydedilemedi: ' + (error.response?.data?.detail || 'Hata')));
     }
   };
   const loadTaskDetail = async task => {
@@ -254,7 +255,7 @@ const MobileMaintenance = ({
       toast.success('SLA ayarları güncellendi');
       loadData();
     } catch (error) {
-      toast.error('SLA güncellenemedi: ' + (error.response?.data?.detail || 'Hata'));
+      toast.error(displayErrorMessage('SLA güncellenemedi: ' + (error.response?.data?.detail || 'Hata')));
     }
   };
   const applyFilters = async () => {
@@ -321,7 +322,7 @@ const MobileMaintenance = ({
       setPartsInventoryModalOpen(true);
     } catch (error) {
       console.error('Parts inventory load failed:', error);
-      toast.error(error?.response?.data?.detail || 'Parça envanteri yüklenemedi');
+      toast.error(displayErrorMessage(error?.response?.data?.detail || 'Parça envanteri yüklenemedi'));
       setPartsInventory([]);
       setPartsInventoryModalOpen(true);
     }

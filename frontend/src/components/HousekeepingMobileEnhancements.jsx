@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import React, { useState, useEffect } from 'react';
 import { Card, CardHeader, CardTitle, CardContent } from './ui/card';
 import { Button } from './ui/button';
@@ -124,12 +125,12 @@ const HousekeepingMobileEnhancements = () => {
                               {assignment.assigned_to}
                             </div>
                             <div>Type: {assignment.task_type}</div>
-                            <div>Room Type: {assignment.room_type}</div>
+                            <div>{interfaceLabel("pmsComponents.allotment.roomType", "Room Type:")} {assignment.room_type}</div>
                           </div>
                           {assignment.duration_minutes && <div className="flex items-center gap-1 text-sm">
                               <Clock className="w-4 h-4 text-blue-600" />
                               <span className="font-medium">
-                                {assignment.duration_minutes} minutes
+                                {assignment.duration_minutes} {interfaceLabel("pmsComponents.housekeeping.minutes", "minutes")}
                               </span>
                               <span className="text-gray-600">in progress</span>
                             </div>}
@@ -169,7 +170,7 @@ const HousekeepingMobileEnhancements = () => {
                             <div className="bg-blue-50 p-3 rounded-lg">
                               <div className="text-sm text-gray-600">Avg Cleaning Time</div>
                               <div className="text-2xl font-bold text-blue-600">
-                                {stat.avg_cleaning_time_minutes} min
+                                {stat.avg_cleaning_time_minutes} {interfaceLabel("pmsOperations.min", "min")}
                               </div>
                             </div>
 

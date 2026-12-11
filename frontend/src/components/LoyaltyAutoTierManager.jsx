@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { alertDialog } from '@/lib/dialogs';
@@ -75,7 +76,7 @@ const LoyaltyAutoTierManager = () => {
                         <span className="px-3 py-1 bg-indigo-600 text-white rounded font-semibold">{upgrade.new_tier}</span>
                       </div>}
                     {upgrade.bonus_points && <div className="mt-2">
-                        <span className="text-green-600 font-semibold">+{upgrade.bonus_points} points</span>
+                        <span className="text-green-600 font-semibold">+{upgrade.bonus_points} {interfaceLabel("advancedLoyalty.points", "points")}</span>
                         <span className="text-gray-600 ml-2">({upgrade.old_points} → {upgrade.new_points})</span>
                       </div>}
                     {upgrade.benefits_unlocked && <div className="mt-2">
@@ -142,7 +143,7 @@ const LoyaltyAutoTierManager = () => {
             
             <div className="grid grid-cols-3 gap-4 mb-6">
               <div className="bg-blue-50 p-3 rounded">
-                <div className="text-sm text-gray-600">Total Bookings</div>
+                <div className="text-sm text-gray-600">{interfaceLabel("reports.totalBookings", "Total Bookings")}</div>
                 <div className="text-2xl font-bold">{personaAnalysis.analysis_summary.total_bookings}</div>
               </div>
               <div className="bg-green-50 p-3 rounded">
@@ -170,7 +171,7 @@ const LoyaltyAutoTierManager = () => {
                     </ul>
                   </div>
                   <div className="bg-blue-50 p-3 rounded">
-                    <p className="text-sm font-medium text-gray-700 mb-2">Recommendations:</p>
+                    <p className="text-sm font-medium text-gray-700 mb-2">{interfaceLabel("ai.rms.recommendations", "Recommendations:")}</p>
                     <ul className="list-disc list-inside text-sm space-y-1">
                       {persona.recommendations.map((rec, ridx) => <li key={ridx}>{rec}</li>)}
                     </ul>

@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useState, useEffect, useCallback } from 'react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -67,7 +68,7 @@ export default function GDPRCompliance({
       toast.success('Veri saklama politikası kaydedildi ve denetim kaydı oluşturuldu.');
       await fetchData();
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'Veri saklama politikası kaydedilemedi.');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'Veri saklama politikası kaydedilemedi.'));
     } finally {
       setLoading(false);
     }
@@ -87,7 +88,7 @@ export default function GDPRCompliance({
       toast.success('Veri işleme sözleşmesi kaydedildi.');
       await fetchData();
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'Veri işleme sözleşmesi kaydedilemedi.');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'Veri işleme sözleşmesi kaydedilemedi.'));
     } finally {
       setLoading(false);
     }
@@ -99,7 +100,7 @@ export default function GDPRCompliance({
       setRetentionPreview(response.data);
       toast.success('Saklama politikası etkisi güvenli biçimde önizlendi; veri değiştirilmedi.');
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'Saklama politikası önizlenemedi.');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'Saklama politikası önizlenemedi.'));
     } finally {
       setLoading(false);
     }

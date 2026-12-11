@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import { useState, useEffect, useCallback } from 'react';
 import { PlayCircle, RefreshCw, Clock, CheckCircle, XCircle, AlertTriangle, RotateCcw, Server, Settings } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -155,7 +156,7 @@ export default function ImportJobsTab() {
             {running ? <RefreshCw size={14} className="animate-spin" /> : <PlayCircle size={14} />} Run All Imports
           </button>
           <button data-testid="refresh-jobs-btn" onClick={fetchData} className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-700/50 text-slate-300 border border-slate-600/30 rounded text-sm hover:bg-slate-700 transition">
-            <RefreshCw size={14} /> Refresh
+            <RefreshCw size={14} /> {interfaceLabel("common.refresh", "Refresh")}
           </button>
         </div>
       </div>
@@ -220,11 +221,11 @@ export default function ImportJobsTab() {
                 <tr className="text-left text-xs text-slate-400 uppercase">
                   <th className="px-4 py-2">Job ID</th>
                   <th className="px-4 py-2">Connector</th>
-                  <th className="px-4 py-2">Status</th>
+                  <th className="px-4 py-2">{interfaceLabel("common.status", "Status")}</th>
                   <th className="px-4 py-2">Triggered By</th>
-                  <th className="px-4 py-2">Retries</th>
-                  <th className="px-4 py-2">Created</th>
-                  <th className="px-4 py-2">Actions</th>
+                  <th className="px-4 py-2">{interfaceLabel("migrationObs.retries", "Retries")}</th>
+                  <th className="px-4 py-2">{interfaceLabel("pmsComponents.kbs.qCreatedAt", "Created")}</th>
+                  <th className="px-4 py-2">{interfaceLabel("common.actions", "Actions")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-700/30">
@@ -236,7 +237,7 @@ export default function ImportJobsTab() {
                     <td className="px-4 py-2 text-slate-400">{job.retry_count || 0}/{job.max_retries || 3}</td>
                     <td className="px-4 py-2 text-slate-400 text-xs">{job.created_at ? new Date(job.created_at).toLocaleString('tr-TR') : '-'}</td>
                     <td className="px-4 py-2">
-                      {job.status === 'failed' && <button data-testid={`retry-job-${job.id}`} onClick={() => retryJob(job.id)} className="text-xs text-blue-400 hover:text-blue-300">Retry</button>}
+                      {job.status === 'failed' && <button data-testid={`retry-job-${job.id}`} onClick={() => retryJob(job.id)} className="text-xs text-blue-400 hover:text-blue-300">{interfaceLabel("interfaceCopy.Retry", "Retry")}</button>}
                     </td>
                   </tr>)}
               </tbody>

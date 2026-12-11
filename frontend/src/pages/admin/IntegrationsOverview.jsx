@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useCallback, useEffect, useMemo, useState } from "react";
 import axios from "axios";
 import { Link } from "react-router-dom";
@@ -255,7 +256,7 @@ export default function IntegrationsOverview() {
       const resp = await axios.get("/admin/integrations-overview");
       setData(resp.data);
     } catch (e) {
-      toast.error("Entegrasyon listesi yüklenemedi: " + (e?.response?.data?.detail || e.message));
+      toast.error(displayErrorMessage("Entegrasyon listesi yüklenemedi: " + (e?.response?.data?.detail || e.message)));
     } finally {
       setLoading(false);
     }

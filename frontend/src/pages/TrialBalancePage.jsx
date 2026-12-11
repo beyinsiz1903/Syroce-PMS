@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useEffect, useState, useCallback, useRef } from "react";
 import api from "@/api/axios";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -115,7 +116,7 @@ export default function TrialBalancePage({ reportDate, onReportDateChange }) {
       const r = await api.get("/trial-balance", { params: { date } });
       if (request === requestId.current) setData(dailyDisplay(r.data));
     } catch (e) {
-      if (request === requestId.current) setError(e?.response?.data?.detail || e.message || 'Mutabakat yüklenemedi');
+      if (request === requestId.current) setError(displayErrorMessage(e?.response?.data?.detail || e.message || 'Mutabakat yüklenemedi'));
     } finally { if (request === requestId.current) setLoading(false); }
   }, [date]);
 

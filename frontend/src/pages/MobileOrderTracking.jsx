@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
@@ -97,7 +98,7 @@ const MobileOrderTracking = ({ user }) => {
       }
     } catch (error) {
       console.error('Failed to update status:', error);
-      toast.error(error?.response?.data?.detail || 'Durum güncellenemedi');
+      toast.error(displayErrorMessage(error?.response?.data?.detail || 'Durum güncellenemedi'));
     }
   };
 

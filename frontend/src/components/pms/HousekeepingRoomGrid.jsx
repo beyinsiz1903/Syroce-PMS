@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -126,7 +127,7 @@ const HousekeepingRoomGrid = ({ embedded = false, onChange, user }) => {
       }
       if (onChange) onChange();
     } catch (e) {
-      toast.error(tg('updateFailed') + ': ' + (e.response?.data?.detail || e.message));
+      toast.error(displayErrorMessage(tg('updateFailed') + ': ' + (e.response?.data?.detail || e.message)));
     }
   };
 

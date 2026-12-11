@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import axios from "axios";
 import { io } from "socket.io-client";
@@ -869,7 +870,7 @@ export default function SystemHealthDashboard({
         silent: true
       });
     } catch (e) {
-      toast.error(e?.response?.data?.detail || "Sapma taraması başlatılamadı");
+      toast.error(displayErrorMessage(e?.response?.data?.detail || "Sapma taraması başlatılamadı"));
     } finally {
       setDriftScanLoading(false);
     }
@@ -884,7 +885,7 @@ export default function SystemHealthDashboard({
         silent: true
       });
     } catch (e) {
-      toast.error(e?.response?.data?.detail || "Mutabakat çalıştırılamadı");
+      toast.error(displayErrorMessage(e?.response?.data?.detail || "Mutabakat çalıştırılamadı"));
     } finally {
       setReconLoading(false);
     }

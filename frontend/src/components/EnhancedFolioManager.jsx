@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -101,7 +102,7 @@ const EnhancedFolioManager = ({
             {t('cm.components_EnhancedFolioManager.odeme_kaydet')}
           </button>
           <button onClick={() => setShowSplitModal(true)} className="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700" disabled={folio.status !== 'open'}>
-            Split Folio
+            {interfaceLabel("folio.splitFolio", "Split Folio")}
           </button>
           <button onClick={handleCheckout} className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700">
             {t('cm.components_EnhancedFolioManager.cikis_yap')}
@@ -112,19 +113,19 @@ const EnhancedFolioManager = ({
       {/* Folio Summary */}
       <div className="grid grid-cols-3 gap-4 mb-6">
         <div className="bg-blue-50 p-4 rounded-lg">
-          <div className="text-sm text-gray-600">Total Charges</div>
+          <div className="text-sm text-gray-600">{interfaceLabel("folio.totalCharges", "Total Charges")}</div>
           <div className="text-2xl font-bold text-blue-600">
             ${charges.reduce((sum, c) => sum + c.total, 0).toFixed(2)}
           </div>
         </div>
         <div className="bg-green-50 p-4 rounded-lg">
-          <div className="text-sm text-gray-600">Total Payments</div>
+          <div className="text-sm text-gray-600">{interfaceLabel("folio.totalPayments", "Total Payments")}</div>
           <div className="text-2xl font-bold text-green-600">
             ${payments.reduce((sum, p) => sum + p.amount, 0).toFixed(2)}
           </div>
         </div>
         <div className={`p-4 rounded-lg ${folio.balance < 0 ? 'bg-red-50' : 'bg-gray-50'}`}>
-          <div className="text-sm text-gray-600">Balance</div>
+          <div className="text-sm text-gray-600">{interfaceLabel("invoice.labels.balance", "Balance")}</div>
           <div className={`text-2xl font-bold ${folio.balance < 0 ? 'text-red-600' : 'text-gray-800'}`}>
             ${Math.abs(folio.balance).toFixed(2)}
           </div>
@@ -138,10 +139,10 @@ const EnhancedFolioManager = ({
           <table className="w-full border-collapse">
             <thead>
               <tr className="bg-gray-100">
-                <th className="p-3 text-left">Date</th>
-                <th className="p-3 text-left">Description</th>
-                <th className="p-3 text-left">Category</th>
-                <th className="p-3 text-right">Amount</th>
+                <th className="p-3 text-left">{interfaceLabel("common.date", "Date")}</th>
+                <th className="p-3 text-left">{interfaceLabel("common.description", "Description")}</th>
+                <th className="p-3 text-left">{interfaceLabel("common.category", "Category")}</th>
+                <th className="p-3 text-right">{interfaceLabel("common.amount", "Amount")}</th>
               </tr>
             </thead>
             <tbody>
@@ -167,10 +168,10 @@ const EnhancedFolioManager = ({
           <table className="w-full border-collapse">
             <thead>
               <tr className="bg-gray-100">
-                <th className="p-3 text-left">Date</th>
-                <th className="p-3 text-left">Method</th>
-                <th className="p-3 text-left">Reference</th>
-                <th className="p-3 text-right">Amount</th>
+                <th className="p-3 text-left">{interfaceLabel("common.date", "Date")}</th>
+                <th className="p-3 text-left">{interfaceLabel("agentArap.method", "Method")}</th>
+                <th className="p-3 text-left">{interfaceLabel("agentArap.reference", "Reference")}</th>
+                <th className="p-3 text-right">{interfaceLabel("common.amount", "Amount")}</th>
               </tr>
             </thead>
             <tbody>
@@ -204,28 +205,28 @@ const EnhancedFolioManager = ({
           });
         }}>
               <div className="mb-4">
-                <label className="block text-sm font-medium mb-2">Description</label>
+                <label className="block text-sm font-medium mb-2">{interfaceLabel("common.description", "Description")}</label>
                 <input type="text" name="description" required className="w-full px-4 py-2 border rounded-lg" />
               </div>
               <div className="mb-4">
-                <label className="block text-sm font-medium mb-2">Category</label>
+                <label className="block text-sm font-medium mb-2">{interfaceLabel("common.category", "Category")}</label>
                 <select name="category" required className="w-full px-4 py-2 border rounded-lg">
-                  <option value="room">Room</option>
-                  <option value="food">Food</option>
-                  <option value="beverage">Beverage</option>
+                  <option value="room">{interfaceLabel("experience.room", "Room")}</option>
+                  <option value="food">{interfaceLabel("invoice.inventoryCategories.food", "Food")}</option>
+                  <option value="beverage">{interfaceLabel("invoice.inventoryCategories.beverage", "Beverage")}</option>
                   <option value="minibar">Mini-bar</option>
                   <option value="laundry">Laundry</option>
                   <option value="spa">Spa</option>
-                  <option value="other">Other</option>
+                  <option value="other">{interfaceLabel("experience.booking.other", "Other")}</option>
                 </select>
               </div>
               <div className="grid grid-cols-2 gap-4 mb-4">
                 <div>
-                  <label className="block text-sm font-medium mb-2">Quantity</label>
+                  <label className="block text-sm font-medium mb-2">{interfaceLabel("invoice.quantity", "Quantity")}</label>
                   <input type="number" name="quantity" defaultValue="1" min="1" required className="w-full px-4 py-2 border rounded-lg" />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium mb-2">Unit Price</label>
+                  <label className="block text-sm font-medium mb-2">{interfaceLabel("invoice.unitPrice", "Unit Price")}</label>
                   <input type="number" name="unit_price" step="0.01" required className="w-full px-4 py-2 border rounded-lg" />
                 </div>
               </div>
@@ -251,17 +252,17 @@ const EnhancedFolioManager = ({
           });
         }}>
               <div className="mb-4">
-                <label className="block text-sm font-medium mb-2">Payment Method</label>
+                <label className="block text-sm font-medium mb-2">{interfaceLabel("common.paymentMethod", "Payment Method")}</label>
                 <select name="method" required className="w-full px-4 py-2 border rounded-lg">
-                  <option value="cash">Cash</option>
-                  <option value="credit_card">Credit Card</option>
+                  <option value="cash">{interfaceLabel("invoice.reports.cash", "Cash")}</option>
+                  <option value="credit_card">{interfaceLabel("folio.card", "Credit Card")}</option>
                   <option value="debit_card">Debit Card</option>
-                  <option value="bank_transfer">Bank Transfer</option>
+                  <option value="bank_transfer">{interfaceLabel("folio.bankTransfer", "Bank Transfer")}</option>
                   <option value="mobile_payment">Mobile Payment</option>
                 </select>
               </div>
               <div className="mb-4">
-                <label className="block text-sm font-medium mb-2">Amount</label>
+                <label className="block text-sm font-medium mb-2">{interfaceLabel("common.amount", "Amount")}</label>
                 <input type="number" name="amount" step="0.01" required className="w-full px-4 py-2 border rounded-lg" placeholder="0.00" />
               </div>
               <div className="mb-4">

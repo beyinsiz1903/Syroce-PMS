@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useState } from 'react';
 import axios from 'axios';
 
@@ -21,7 +22,7 @@ export default function PayrollExtras({ run, onSaved, onDirty }) {
       onDirty?.(false);
     } catch (err) {
       const detail = err.response?.data?.detail;
-      setError(typeof detail === 'string' ? detail : 'Kalemler kaydedilemedi; tutarları ve personeli kontrol edin.');
+      setError(displayErrorMessage(typeof detail === 'string' ? detail : 'Kalemler kaydedilemedi; tutarları ve personeli kontrol edin.'));
     } finally { setBusy(false); }
   };
   return <section className="p-5 border-t space-y-3" aria-label="Prim ve avans kalemleri">

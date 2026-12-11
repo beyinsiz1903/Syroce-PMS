@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import React, { useState, useCallback, useRef, useEffect, useMemo } from "react";
 import axios from "axios";
 import WhatsAppConsent from '@/components/pms/WhatsAppConsent';
@@ -360,7 +361,7 @@ export const NewBookingDialog = ({
 
         <div className="grid grid-cols-2 gap-4">
           <div>
-            <Label>Check-in</Label>
+            <Label>{interfaceLabel("interfaceCopy.CheckIn", "Check-in")}</Label>
             <Input
               type="date"
               value={newBooking.check_in}
@@ -382,7 +383,7 @@ export const NewBookingDialog = ({
             />
           </div>
           <div>
-            <Label>Check-out</Label>
+            <Label>{interfaceLabel("interfaceCopy.CheckOut", "Check-out")}</Label>
             <Input
               type="date"
               value={newBooking.check_out}
@@ -395,7 +396,7 @@ export const NewBookingDialog = ({
         </div>
         <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
           <div>
-            <Label>Yetiskin</Label>
+            <Label>Yetişkin</Label>
             <Input
               type="number"
               min="1"
@@ -408,7 +409,7 @@ export const NewBookingDialog = ({
             />
           </div>
           <div>
-            <Label>Cocuk</Label>
+            <Label>Çocuk</Label>
             <Input
               type="number"
               min="0"
@@ -918,17 +919,17 @@ export const BookingDetailsDialog = ({
   <Dialog open={open} onOpenChange={onOpenChange}>
     <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
       <DialogHeader>
-        <DialogTitle>Booking Details</DialogTitle>
+        <DialogTitle>{interfaceLabel("booking.bookingDetails", "Booking Details")}</DialogTitle>
       </DialogHeader>
       {selectedBooking && (
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <div className="text-sm text-gray-600">Guest Name</div>
+              <div className="text-sm text-gray-600">{interfaceLabel("pms.guestName", "Guest Name")}</div>
               <div className="text-lg font-semibold">{selectedBooking.guest_name}</div>
             </div>
             <div>
-              <div className="text-sm text-gray-600">Status</div>
+              <div className="text-sm text-gray-600">{interfaceLabel("common.status", "Status")}</div>
               <div className="flex items-center space-x-2">
                 <Badge className={getSegmentColor(selectedBooking.market_segment)}>
                   {selectedBooking.market_segment || 'Standard'}
@@ -941,23 +942,23 @@ export const BookingDetailsDialog = ({
           </div>
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <div className="text-sm text-gray-600">Check-in</div>
+              <div className="text-sm text-gray-600">{interfaceLabel("interfaceCopy.CheckIn", "Check-in")}</div>
               <div className="font-semibold">{selectedBooking.check_in}</div>
             </div>
             <div>
-              <div className="text-sm text-gray-600">Check-out</div>
+              <div className="text-sm text-gray-600">{interfaceLabel("interfaceCopy.CheckOut", "Check-out")}</div>
               <div className="font-semibold">{selectedBooking.check_out}</div>
             </div>
           </div>
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <div className="text-sm text-gray-600">Room</div>
+              <div className="text-sm text-gray-600">{interfaceLabel("experience.room", "Room")}</div>
               <div className="font-semibold">
                 {rooms.find(r => r.id === selectedBooking.room_id)?.room_number}
               </div>
             </div>
             <div>
-              <div className="text-sm text-gray-600">Total Amount</div>
+              <div className="text-sm text-gray-600">{interfaceLabel("pms.totalAmount", "Total Amount")}</div>
               <div className="font-semibold">${selectedBooking.total_amount}</div>
             </div>
           </div>
@@ -989,17 +990,17 @@ export const BookingDetailsDialog = ({
           </div>
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <div className="text-sm text-gray-600">Adults</div>
+              <div className="text-sm text-gray-600">{interfaceLabel("experience.booking.adults", "Adults")}</div>
               <div className="font-semibold">{selectedBooking.adults}</div>
             </div>
             <div>
-              <div className="text-sm text-gray-600">Children</div>
+              <div className="text-sm text-gray-600">{interfaceLabel("experience.booking.children", "Children")}</div>
               <div className="font-semibold">{selectedBooking.children}</div>
             </div>
           </div>
           {selectedBooking.company_name && (
             <div>
-              <div className="text-sm text-gray-600">Company</div>
+              <div className="text-sm text-gray-600">{interfaceLabel("landing.footer.companyHeading", "Company")}</div>
               <div className="font-semibold">{selectedBooking.company_name}</div>
             </div>
           )}
@@ -1014,15 +1015,15 @@ export const BookingDetailsDialog = ({
                   <div key={idx} className="bg-gray-50 border border-gray-200 rounded p-3 text-sm">
                     <div className="flex items-center justify-between">
                       <div>
-                        <span className="font-semibold">Room {move.old_room}</span>
+                        <span className="font-semibold">{interfaceLabel("experience.room", "Room")} {move.old_room}</span>
                         <span className="mx-2 text-gray-400">-&gt;</span>
-                        <span className="font-semibold">Room {move.new_room}</span>
+                        <span className="font-semibold">{interfaceLabel("experience.room", "Room")} {move.new_room}</span>
                       </div>
                       <div className="text-xs text-gray-500">
                         {new Date(move.timestamp).toLocaleString()}
                       </div>
                     </div>
-                    <div className="mt-1 text-xs text-gray-600"><strong>Reason:</strong> {move.reason}</div>
+                    <div className="mt-1 text-xs text-gray-600"><strong>{interfaceLabel("mobileApprovals.fields.reason", "Reason:")}</strong> {move.reason}</div>
                     <div className="mt-1 text-xs text-gray-500">Moved by: {move.moved_by}</div>
                   </div>
                 ))}
@@ -1136,7 +1137,7 @@ export const FindRoomDialog = ({
       <div className="space-y-4">
         <div className="grid grid-cols-4 gap-4">
           <div>
-            <Label>Check-in</Label>
+            <Label>{interfaceLabel("interfaceCopy.CheckIn", "Check-in")}</Label>
             <Input
               type="date"
               value={findRoomCriteria.check_in}
@@ -1155,7 +1156,7 @@ export const FindRoomDialog = ({
             />
           </div>
           <div>
-            <Label>Check-out</Label>
+            <Label>{interfaceLabel("interfaceCopy.CheckOut", "Check-out")}</Label>
             <Input
               type="date"
               value={findRoomCriteria.check_out}

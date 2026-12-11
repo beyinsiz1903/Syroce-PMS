@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useEffect, useState } from "react";
 import axios from "axios";
 import { Link } from "react-router-dom";
@@ -32,7 +33,7 @@ export default function RnlDuplicates() {
       setAutoCount(r.data.auto_resolvable || 0);
       setManualCount(r.data.manual_required || 0);
     } catch (e) {
-      toast.error(e.response?.data?.detail || "Yüklenemedi");
+      toast.error(displayErrorMessage(e.response?.data?.detail || "Yüklenemedi"));
     } finally {
       setLoading(false);
     }
@@ -55,7 +56,7 @@ export default function RnlDuplicates() {
       );
       await load();
     } catch (e) {
-      toast.error(e.response?.data?.detail || "Çözüm başarısız");
+      toast.error(displayErrorMessage(e.response?.data?.detail || "Çözüm başarısız"));
     } finally {
       setRunning(false);
     }

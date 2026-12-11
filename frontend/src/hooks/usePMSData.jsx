@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 /**
  * Custom Hook for PMS Data with React Query
  * Optimized data fetching for PMS module
@@ -108,7 +109,7 @@ export const useCreateBooking = () => {
       toast.success('Booking created successfully');
     },
     onError: (error) => {
-      toast.error(`Failed to create booking: ${error.response?.data?.detail || error.message}`);
+      toast.error(displayErrorMessage(`Failed to create booking: ${error.response?.data?.detail || error.message}`));
     },
   });
 };
@@ -134,7 +135,7 @@ export const useUpdateBooking = () => {
       toast.success('Booking updated successfully');
     },
     onError: (error) => {
-      toast.error(`Failed to update booking: ${error.response?.data?.detail || error.message}`);
+      toast.error(displayErrorMessage(`Failed to update booking: ${error.response?.data?.detail || error.message}`));
     },
   });
 };
@@ -156,7 +157,7 @@ export const useCheckIn = () => {
       toast.success('Check-in completed successfully');
     },
     onError: (error) => {
-      toast.error(`Check-in failed: ${error.response?.data?.detail || error.message}`);
+      toast.error(displayErrorMessage(`Check-in failed: ${error.response?.data?.detail || error.message}`));
     },
   });
 };
@@ -179,7 +180,7 @@ export const useCheckOut = () => {
       toast.success('Check-out completed successfully');
     },
     onError: (error) => {
-      toast.error(`Check-out failed: ${error.response?.data?.detail || error.message}`);
+      toast.error(displayErrorMessage(`Check-out failed: ${error.response?.data?.detail || error.message}`));
     },
   });
 };
@@ -200,7 +201,7 @@ export const useCreateGuest = () => {
       toast.success('Guest created successfully');
     },
     onError: (error) => {
-      toast.error(`Failed to create guest: ${error.response?.data?.detail || error.message}`);
+      toast.error(displayErrorMessage(`Failed to create guest: ${error.response?.data?.detail || error.message}`));
     },
   });
 };
@@ -221,7 +222,7 @@ export const useCreateRoom = () => {
       toast.success('Room created successfully');
     },
     onError: (error) => {
-      toast.error(`Failed to create room: ${error.response?.data?.detail || error.message}`);
+      toast.error(displayErrorMessage(`Failed to create room: ${error.response?.data?.detail || error.message}`));
     },
   });
 };
@@ -258,7 +259,7 @@ export const useCreateHousekeepingTask = () => {
       toast.success('Housekeeping task created');
     },
     onError: (error) => {
-      toast.error(`Failed to create task: ${error.response?.data?.detail || error.message}`);
+      toast.error(displayErrorMessage(`Failed to create task: ${error.response?.data?.detail || error.message}`));
     },
   });
 };

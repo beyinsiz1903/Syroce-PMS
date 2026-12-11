@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useEffect, useState } from "react";
 import axios from "axios";
 import { toast } from "sonner";
@@ -49,7 +50,7 @@ export default function AdminVendors() {
       const { data } = await axios.get("/supplies-market/admin/vendors");
       setVendors(data || []);
     } catch (e) {
-      toast.error(e?.response?.data?.detail || "Tedarikçiler yüklenemedi");
+      toast.error(displayErrorMessage(e?.response?.data?.detail || "Tedarikçiler yüklenemedi"));
     } finally {
       setLoading(false);
     }
@@ -62,7 +63,7 @@ export default function AdminVendors() {
       setOrders(data?.orders || []);
       setTotalCommission(data?.total_commission_try || 0);
     } catch (e) {
-      toast.error(e?.response?.data?.detail || "Siparişler yüklenemedi");
+      toast.error(displayErrorMessage(e?.response?.data?.detail || "Siparişler yüklenemedi"));
     } finally {
       setLoading(false);
     }
@@ -91,7 +92,7 @@ export default function AdminVendors() {
       toast.success("Tedarikçi onaylandı");
       loadVendors();
     } catch (e) {
-      toast.error(e?.response?.data?.detail || "Onaylanamadı");
+      toast.error(displayErrorMessage(e?.response?.data?.detail || "Onaylanamadı"));
     } finally {
       setBusyId(null);
     }
@@ -105,7 +106,7 @@ export default function AdminVendors() {
       toast.success("Hesap askıya alındı");
       loadVendors();
     } catch (e) {
-      toast.error(e?.response?.data?.detail || "İşlem başarısız");
+      toast.error(displayErrorMessage(e?.response?.data?.detail || "İşlem başarısız"));
     } finally {
       setBusyId(null);
     }

@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 // frontend/src/components/RejectBookingModal.jsx
 import React, { useMemo, useState, useEffect } from "react";
 
@@ -41,11 +42,11 @@ export default function RejectBookingModal({ open, booking, onClose, onSubmit, b
 
         <div style={styles.body}>
           <div style={styles.meta}>
-            <div style={{ opacity: 0.75, fontSize: 12 }}>Booking</div>
+            <div style={{ opacity: 0.75, fontSize: 12 }}>{interfaceLabel("folio.booking", "Booking")}</div>
             <div style={{ fontFamily: "monospace" }}>{bookingId}</div>
           </div>
 
-          <label style={styles.label}>Reason</label>
+          <label style={styles.label}>{interfaceLabel("folio.reason", "Reason")}</label>
           <select
             value={reasonCode}
             onChange={(e) => setReasonCode(e.target.value)}

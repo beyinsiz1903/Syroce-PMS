@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -104,7 +105,7 @@ export default function ChannelConnections({
     const detail = getChannelConnectionsErrorMessage(lastErr);
     setFetchError(detail);
     if (!silent) {
-      toast.error(detail ? `Bağlantı durumu alınamadı: ${detail}` : 'Bağlantı durumu alınamadı');
+      toast.error(displayErrorMessage(detail ? `Bağlantı durumu alınamadı: ${detail}` : 'Bağlantı durumu alınamadı'));
     }
     setLoading(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- request config stable per mount
@@ -544,12 +545,12 @@ export default function ChannelConnections({
               }))} placeholder="PMSConnect.XXXXXX" data-testid="exely-username-input" />
               </div>
               <div>
-                <Label htmlFor="exely-pass">Sifre *</Label>
+                <Label htmlFor="exely-pass">Şifre *</Label>
                 <div className="relative">
                   <Input id="exely-pass" type={showPassword.exelyPass ? 'text' : 'password'} value={exelyForm.password} onChange={e => setExelyForm(f => ({
                   ...f,
                   password: e.target.value
-                }))} placeholder="API sifresi" data-testid="exely-password-input" />
+                }))} placeholder="API şifresi" data-testid="exely-password-input" />
                   <button type="button" className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600" onClick={() => setShowPassword(p => ({
                   ...p,
                   exelyPass: !p.exelyPass
@@ -736,7 +737,7 @@ function ProviderCard({
             <div className="text-center py-4">
               <WifiOff className="w-10 h-10 text-slate-300 mx-auto mb-2" />
               <p className="text-sm text-slate-500 mb-1">
-                {displayName} baglantisi kurulmamis
+                {displayName} bağlantısı kurulmamis
               </p>
               <p className="text-xs text-slate-400 mb-4">
                 {t('cm.pages_ChannelConnections.baglanmak_icin')} {displayName} API kimlik bilgilerinizi girin

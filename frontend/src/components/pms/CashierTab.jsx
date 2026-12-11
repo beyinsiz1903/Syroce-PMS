@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
@@ -147,11 +148,11 @@ const CashierTab = ({ user }) => {
           e.response.data?.retry_after ??
           null;
         const detail = t('pms.cashierActions.passwordTimeout', 'Çok fazla doğrulama denemesi, lütfen bekleyin');
-        toast.error(retry ? `${detail} (${retry}s)` : detail);
+        toast.error(displayErrorMessage(retry ? `${detail} (${retry}s)` : detail));
       } else if (e?.response?.status === 401) {
         toast.error('Giriş şifreniz doğrulanamadı');
       } else {
-        toast.error('Giriş şifresi doğrulanamadı: ' + (e.response?.data?.detail || e.message));
+        toast.error(displayErrorMessage('Giriş şifresi doğrulanamadı: ' + (e.response?.data?.detail || e.message)));
       }
       pinSubmittingRef.current = false;
       setPinSubmitting(false);
@@ -196,7 +197,7 @@ const CashierTab = ({ user }) => {
       setShowOpenDialog(false);
       setOpeningAmount('');
       loadShift();
-    } catch (e) { toast.error('İşlem Hatası: ' + (e.response?.data?.detail || e.message)); }
+    } catch (e) { toast.error(displayErrorMessage('İşlem Hatası: ' + (e.response?.data?.detail || e.message))); }
     setLoading(false);
   };
   const openShift = () => requirePin(t('pms.cashierActions.passwordBeforeOpenShift', 'Vardiya açmadan önce giriş şifrenizi doğrulayın'), doOpenShift);
@@ -215,7 +216,7 @@ const CashierTab = ({ user }) => {
       setClosingNote('');
       loadShift();
       loadHistory();
-    } catch (e) { toast.error('İşlem Hatası: ' + (e.response?.data?.detail || e.message)); }
+    } catch (e) { toast.error(displayErrorMessage('İşlem Hatası: ' + (e.response?.data?.detail || e.message))); }
     setLoading(false);
   };
   const closeShift = () => {
@@ -243,7 +244,7 @@ const CashierTab = ({ user }) => {
       setHandoverTarget({ email: '', password: '', note: '' });
       loadShift();
       loadHistory();
-    } catch (e) { toast.error('İşlem Hatası: ' + (e.response?.data?.detail || e.message)); }
+    } catch (e) { toast.error(displayErrorMessage('İşlem Hatası: ' + (e.response?.data?.detail || e.message))); }
     setLoading(false);
   };
 
@@ -278,7 +279,7 @@ const CashierTab = ({ user }) => {
       setShowPaidOutDialog(false);
       setManualTxn({ amount: '', method: 'cash', description: '', currency: 'TRY', fx_rate: '1' });
       loadShift();
-    } catch (e) { toast.error('İşlem Hatası: ' + (e.response?.data?.detail || e.message)); }
+    } catch (e) { toast.error(displayErrorMessage('İşlem Hatası: ' + (e.response?.data?.detail || e.message))); }
     setLoading(false);
   };
 
@@ -304,7 +305,7 @@ const CashierTab = ({ user }) => {
       setShowBankDepositDialog(false);
       setBankDeposit({ amount: '', bank_name: '', account_no: '', reference: '', note: '' });
       loadShift();
-    } catch (e) { toast.error('İşlem Hatası: ' + (e.response?.data?.detail || e.message)); }
+    } catch (e) { toast.error(displayErrorMessage('İşlem Hatası: ' + (e.response?.data?.detail || e.message))); }
     setLoading(false);
   };
 
@@ -325,7 +326,7 @@ const CashierTab = ({ user }) => {
     } catch (e) {
       if (request !== periodRequestRef.current) return;
       setPeriodError(true);
-      toast.error('Rapor alınamadı: ' + (e.response?.data?.detail || e.message));
+      toast.error(displayErrorMessage('Rapor alınamadı: ' + (e.response?.data?.detail || e.message)));
     } finally {
       if (request === periodRequestRef.current) {
         periodBusyRef.current = false;
@@ -392,7 +393,7 @@ const CashierTab = ({ user }) => {
       setReportData(res.data);
       setShowReportDialog(true);
     } catch (e) {
-      toast.error('Rapor alınamadı: ' + (e.response?.data?.detail || e.message));
+      toast.error(displayErrorMessage('Rapor alınamadı: ' + (e.response?.data?.detail || e.message)));
     }
     setReportLoading(false);
   };
@@ -404,7 +405,7 @@ const CashierTab = ({ user }) => {
       setReportData(res.data);
       setShowReportDialog(true);
     } catch (e) {
-      toast.error('Rapor alınamadı: ' + (e.response?.data?.detail || e.message));
+      toast.error(displayErrorMessage('Rapor alınamadı: ' + (e.response?.data?.detail || e.message)));
     }
     setReportLoading(false);
   };

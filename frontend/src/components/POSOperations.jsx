@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import axios from 'axios';
 import { AlertTriangle, Banknote, Clock3, CreditCard, Loader2, RefreshCw, ReceiptText, Utensils } from 'lucide-react';
@@ -36,7 +37,7 @@ export default function POSOperations({ user, outletId }) {
     } catch (err) {
       if (requestId !== requestRef.current) return;
       const detail = err?.response?.data?.detail;
-      setError(typeof detail === 'string' ? detail : detail?.message || detail?.detail || 'POS operasyon özeti yüklenemedi.');
+      setError(displayErrorMessage(typeof detail === 'string' ? detail : detail?.message || detail?.detail || 'POS operasyon özeti yüklenemedi.'));
     } finally { if (requestId === requestRef.current) setLoading(false); }
   }, [outletId]);
 
@@ -62,7 +63,7 @@ export default function POSOperations({ user, outletId }) {
       await axios.post(`/pos/v2/orders/${encodeURIComponent(selected.id)}/adjustment`, { ...adjustment, value: Number(adjustment.value) });
       toast.success(adjustment.adjustment_type === 'discount' ? 'İndirim uygulandı.' : 'Servis bedeli uygulandı.');
       setSelected(null); setAdjustment({ adjustment_type: 'discount', calculation: 'percentage', value: '', reason: '' }); await load();
-    } catch (err) { toast.error(err?.response?.data?.detail?.message || err?.response?.data?.detail || 'Düzeltme uygulanamadı.'); }
+    } catch (err) { toast.error(displayErrorMessage(err?.response?.data?.detail?.message || err?.response?.data?.detail || 'Düzeltme uygulanamadı.')); }
     finally { setSaving(false); }
   };
 

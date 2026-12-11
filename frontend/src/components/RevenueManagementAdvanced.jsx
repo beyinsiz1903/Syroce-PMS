@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import React, { useState, useEffect } from 'react';
 import { Card, CardHeader, CardTitle, CardContent } from './ui/card';
 import { Button } from './ui/button';
@@ -104,7 +105,7 @@ const RevenueManagementAdvanced = () => {
         </Button>
         <Button variant={activeTab === 'heatmap' ? 'default' : 'ghost'} onClick={() => setActiveTab('heatmap')} className="rounded-b-none">
           <Calendar className="w-4 h-4 mr-2" />
-          Demand Heatmap
+          {interfaceLabel("rms.demandHeatmap", "Demand Heatmap")}
         </Button>
         <Button variant={activeTab === 'compset' ? 'default' : 'ghost'} onClick={() => setActiveTab('compset')} className="rounded-b-none">
           <Target className="w-4 h-4 mr-2" />
@@ -122,7 +123,7 @@ const RevenueManagementAdvanced = () => {
               <div className="space-y-6">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
-                    <Label>Room Type</Label>
+                    <Label>{interfaceLabel("pms.roomType", "Room Type")}</Label>
                     <Input value={roomType} onChange={e => setRoomType(e.target.value)} placeholder="e.g., Standard, Deluxe" />
                   </div>
                   <div>
@@ -156,12 +157,12 @@ const RevenueManagementAdvanced = () => {
                     {/* Occupancy Analysis */}
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                       <div className="bg-blue-50 p-4 rounded-lg">
-                        <div className="text-sm text-gray-600 mb-1">Current Occupancy</div>
+                        <div className="text-sm text-gray-600 mb-1">{interfaceLabel("pmsComponents.frontdesk.currentOccupancy", "Current Occupancy")}</div>
                         <div className="text-2xl font-bold text-blue-600">
                           {pricingData.occupancy_analysis?.current_occupancy_pct}%
                         </div>
                         <div className="text-xs text-gray-500 mt-1">
-                          {pricingData.occupancy_analysis?.current_bookings} / {pricingData.occupancy_analysis?.total_rooms} rooms
+                          {pricingData.occupancy_analysis?.current_bookings} / {pricingData.occupancy_analysis?.total_rooms} {interfaceLabel("pmsComponents.allotment.rooms", "rooms")}
                         </div>
                       </div>
                       <div className="bg-green-50 p-4 rounded-lg">

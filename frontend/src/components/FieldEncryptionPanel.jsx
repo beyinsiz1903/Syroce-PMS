@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState, useEffect, useCallback } from "react";
 import axios from "axios";
 import { Database, Shield, Lock, RefreshCw, Play, CheckCircle, AlertTriangle, ChevronDown, ChevronUp } from "lucide-react";
@@ -84,7 +85,7 @@ export function FieldEncryptionPanel() {
       toast.success(`${collection}: ${migration.processed} kayıt sifrelendi (${migration.errors} hata)`);
       fetchData();
     } catch (err) {
-      toast.error(`Migration hatası: ${err.response?.data?.detail || err.message}`);
+      toast.error(displayErrorMessage(`Migration hatası: ${err.response?.data?.detail || err.message}`));
     } finally {
       setMigrating(prev => ({
         ...prev,
@@ -99,7 +100,7 @@ export function FieldEncryptionPanel() {
       });
       toast.success(`${res.data?.indexes_created?.length || 0} index oluşturuldu`);
     } catch (err) {
-      toast.error(`Index hatası: ${err.response?.data?.detail || err.message}`);
+      toast.error(displayErrorMessage(`Index hatası: ${err.response?.data?.detail || err.message}`));
     }
   };
   if (loading && !status) {

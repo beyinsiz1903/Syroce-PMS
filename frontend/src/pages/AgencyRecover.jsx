@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import axios from 'axios';
@@ -34,7 +35,7 @@ export default function AgencyRecover() {
         setMessage(data.message);
       }
     } catch (err) {
-      setError(typeof err.response?.data?.detail === 'string' ? err.response.data.detail : 'İşlem tamamlanamadı. Lütfen tekrar deneyin.');
+      setError(displayErrorMessage(typeof err.response?.data?.detail === 'string' ? err.response.data.detail : 'İşlem tamamlanamadı. Lütfen tekrar deneyin.'));
     } finally { setBusy(false); }
   };
   return <main className="min-h-screen bg-slate-50 p-6 flex items-center justify-center">

@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import axios from 'axios';
@@ -28,7 +29,7 @@ const RoomCreateDialog = ({ open, onClose, onRoomCreated }) => {
       onRoomCreated?.();
       setNewRoom({ ...EMPTY_ROOM_CONFIGURATION });
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'Oda oluşturulamadı');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'Oda oluşturulamadı'));
     }
   };
 

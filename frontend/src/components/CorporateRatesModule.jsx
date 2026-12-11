@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import React, { useState, useEffect } from 'react';
 import { Card, CardHeader, CardTitle, CardContent } from './ui/card';
 import { Button } from './ui/button';
@@ -48,7 +49,7 @@ const CorporateRatesModule = () => {
         </div>
         <Button>
           <Plus className="w-4 h-4 mr-2" />
-          New Contract
+          {interfaceLabel("pmsComponents.allotment.newContract", "New Contract")}
         </Button>
       </div>
 
@@ -58,14 +59,14 @@ const CorporateRatesModule = () => {
           <CardTitle>Active Corporate Contracts</CardTitle>
         </CardHeader>
         <CardContent>
-          {loading ? <div className="text-center py-8">Loading...</div> : <div className="space-y-4">
+          {loading ? <div className="text-center py-8">{interfaceLabel("interfaceCopy.Loading", "Loading...")}</div> : <div className="space-y-4">
               {contracts.map((contract, idx) => <Card key={idx} className="border-l-4 border-l-blue-500">
                   <CardContent className="p-4">
                     <div className="flex items-start justify-between">
                       <div className="space-y-2 flex-1">
                         <div className="flex items-center gap-3">
                           <h3 className="text-lg font-semibold">{contract.company_name}</h3>
-                          <Badge className="bg-green-500">Active</Badge>
+                          <Badge className="bg-green-500">{interfaceLabel("common.active", "Active")}</Badge>
                         </div>
                         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
                           <div>
@@ -79,12 +80,12 @@ const CorporateRatesModule = () => {
                             </div>
                           </div>
                           <div>
-                            <div className="text-gray-600">Discount</div>
+                            <div className="text-gray-600">{interfaceLabel("mobileApprovals.types.discount", "Discount")}</div>
                             <div className="font-semibold text-green-600">{contract.discount_percentage}%</div>
                           </div>
                           <div>
-                            <div className="text-gray-600">Allotment</div>
-                            <div className="font-semibold">{contract.allotment} rooms</div>
+                            <div className="text-gray-600">{interfaceLabel("pms.allotment", "Allotment")}</div>
+                            <div className="font-semibold">{contract.allotment} {interfaceLabel("pmsComponents.allotment.rooms", "rooms")}</div>
                           </div>
                         </div>
                         {contract.blackout_dates && contract.blackout_dates.length > 0 && <div className="mt-2">
@@ -119,11 +120,11 @@ const CorporateRatesModule = () => {
                     </div>
                     <div className="grid grid-cols-3 gap-2 text-sm">
                       <div>
-                        <div className="text-gray-600">Base Rate</div>
+                        <div className="text-gray-600">{interfaceLabel("experience.booking.baseRate", "Base Rate")}</div>
                         <div className="font-semibold">${plan.base_rate}</div>
                       </div>
                       <div>
-                        <div className="text-gray-600">Discount</div>
+                        <div className="text-gray-600">{interfaceLabel("mobileApprovals.types.discount", "Discount")}</div>
                         <div className="font-semibold text-red-600">-{plan.discount}%</div>
                       </div>
                       <div>

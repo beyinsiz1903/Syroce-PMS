@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useState, useRef, useEffect } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -67,9 +68,9 @@ const POSManualQRPost = () => {
       scannerRef.current = null;
       setScannerActive(false);
       toast.error(
-        err?.message?.includes('Permission')
+        displayErrorMessage(err?.message?.includes('Permission')
           ? 'Kamera izni reddedildi. Tarayıcı izinlerini kontrol edin.'
-          : 'Kamera başlatılamadı: ' + (err?.message || 'bilinmeyen hata')
+          : 'Kamera başlatılamadı: ' + (err?.message || 'bilinmeyen hata'))
       );
     } finally {
       startingRef.current = false;

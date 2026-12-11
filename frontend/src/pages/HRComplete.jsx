@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useEffect, useMemo, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useHRTab } from '@/hooks/useHRTab';
@@ -277,7 +278,7 @@ const HRComplete = ({ user }) => {
       toast.success('Kıdem tavanı güncellendi');
       loadSeveranceCap();
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Güncellenemedi');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Güncellenemedi'));
     } finally {
       setSavingSeverance(false);
     }
@@ -301,7 +302,7 @@ const HRComplete = ({ user }) => {
       toast.success('Vergi oranları güncellendi');
       loadTaxRates();
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Güncellenemedi');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Güncellenemedi'));
     } finally {
       setSavingTaxRates(false);
     }
@@ -334,7 +335,7 @@ const HRComplete = ({ user }) => {
       toast.success('Mesai talebi oluşturuldu');
     } catch (error) {
       const detail = error.response?.data?.detail;
-      toast.error(typeof detail === 'string' ? detail : 'Mesai talebi oluşturulamadı');
+      toast.error(displayErrorMessage(typeof detail === 'string' ? detail : 'Mesai talebi oluşturulamadı'));
     } finally {
       setCreatingOvertime(false);
     }
@@ -365,7 +366,7 @@ const HRComplete = ({ user }) => {
       toast.success(msg);
       loadOvertimeRequests();
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'İşlem başarısız');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'İşlem başarısız'));
     }
   };
 
@@ -469,7 +470,7 @@ const HRComplete = ({ user }) => {
       refreshApplicants();
       loadJobs();
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Aday eklenemedi');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Aday eklenemedi'));
     } finally {
       setSavingApplicant(false);
     }
@@ -487,7 +488,7 @@ const HRComplete = ({ user }) => {
       link.remove();
       window.URL.revokeObjectURL(url);
     } catch (error) {
-      toast.error(error.response?.status === 403 ? 'CV dosyasını görüntüleme yetkiniz yok' : 'CV dosyası indirilemedi');
+      toast.error(displayErrorMessage(error.response?.status === 403 ? 'CV dosyasını görüntüleme yetkiniz yok' : 'CV dosyası indirilemedi'));
     }
   };
 
@@ -497,7 +498,7 @@ const HRComplete = ({ user }) => {
       toast.success('Durum güncellendi');
       refreshApplicants();
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Güncellenemedi');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Güncellenemedi'));
     }
   };
 
@@ -518,7 +519,7 @@ const HRComplete = ({ user }) => {
       await loadJobs();
       toast.success(isApprove ? 'Talep onaylandı' : 'Talep reddedildi');
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'İşlem başarısız');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'İşlem başarısız'));
     }
   };
 
@@ -679,7 +680,7 @@ const HRComplete = ({ user }) => {
       toast.success(`${run.period_month || run.month} bordrosu hesap eşlemesine göre muhasebeleştirildi.`);
       await loadPayrollRuns(exportMonth);
     } catch (error) {
-      toast.error(error.response?.data?.detail || "Muhasebeleştirme başarısız.");
+      toast.error(displayErrorMessage(error.response?.data?.detail || "Muhasebeleştirme başarısız."));
     }
   };
 

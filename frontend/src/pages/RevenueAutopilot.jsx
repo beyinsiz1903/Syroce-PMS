@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import React, { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
@@ -71,7 +72,7 @@ const RevenueAutopilot = ({ user, tenant, onLogout, embedded }) => {
               <Cpu className="w-5 h-5" />
             </div>
             <div>
-              <h1 className="text-xl font-semibold text-slate-900">Revenue Autopilot</h1>
+              <h1 className="text-xl font-semibold text-slate-900">{interfaceLabel("navKeys.revenue_autopilot_v2", "Revenue Autopilot")}</h1>
               <p className="text-sm text-slate-500">Tam otomatik revenue management ve fiyatlandırma motoru</p>
             </div>
           </div>
@@ -170,7 +171,7 @@ const RevenueAutopilot = ({ user, tenant, onLogout, embedded }) => {
               </div>
               {autopilotMode === 'supervised' && <Check className="w-4 h-4 text-blue-600" />}
             </div>
-            <h3 className="font-semibold text-slate-900 text-sm mb-1">Supervised</h3>
+            <h3 className="font-semibold text-slate-900 text-sm mb-1">{interfaceLabel("cm.pages_RevenueAutopilotMonitor.mode_supervised", "Supervised")}</h3>
             <p className="text-xs text-slate-500 leading-relaxed mb-4">
               Değişiklikler yayınlanmadan önce sizin onayınızı bekler.
             </p>
@@ -193,7 +194,7 @@ const RevenueAutopilot = ({ user, tenant, onLogout, embedded }) => {
               </div>
               {autopilotMode === 'advisory' && <Check className="w-4 h-4 text-blue-600" />}
             </div>
-            <h3 className="font-semibold text-slate-900 text-sm mb-1">Advisory</h3>
+            <h3 className="font-semibold text-slate-900 text-sm mb-1">{interfaceLabel("cm.pages_RevenueAutopilotMonitor.mode_advisory", "Advisory")}</h3>
             <p className="text-xs text-slate-500 leading-relaxed mb-4">
               Sadece rapor ve öneri sunar. İşlem yapmaz (Pasif Mod).
             </p>

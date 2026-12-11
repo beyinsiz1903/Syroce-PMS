@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import React, { useState, useEffect } from "react";
 
 import axios from "axios";
@@ -119,8 +120,8 @@ const FrontdeskAuditChecklist = ({ user, tenant, onLogout }) => {
                         <th className="py-2 pr-3">Misafir</th>
                         <th className="py-2 pr-3">Oda</th>
                         <th className="py-2 pr-3">VIP</th>
-                        <th className="py-2 pr-3">Check-in</th>
-                        <th className="py-2 pr-3">Check-out</th>
+                        <th className="py-2 pr-3">{interfaceLabel("interfaceCopy.CheckIn", "Check-in")}</th>
+                        <th className="py-2 pr-3">{interfaceLabel("interfaceCopy.CheckOut", "Check-out")}</th>
                         <th className="py-2 pr-3">Kanal</th>
                         <th className="py-2 pr-3">Notlar</th>
                       </tr>
@@ -178,7 +179,7 @@ const FrontdeskAuditChecklist = ({ user, tenant, onLogout }) => {
                   <table className="w-full text-xs md:text-sm">
                     <thead>
                       <tr className="border-b text-left text-gray-600">
-                        <th className="py-2 pr-3">Folio</th>
+                        <th className="py-2 pr-3">{interfaceLabel("pmsComponents.frontdesk.folio", "Folio")}</th>
                         <th className="py-2 pr-3">Tip</th>
                         <th className="py-2 pr-3">Sahip</th>
                         <th className="py-2 pr-3 text-right">Bakiye</th>
@@ -227,7 +228,7 @@ const FrontdeskAuditChecklist = ({ user, tenant, onLogout }) => {
                   <table className="w-full text-xs md:text-sm">
                     <thead>
                       <tr className="border-b text-left text-gray-600">
-                        <th className="py-2 pr-3">Folio</th>
+                        <th className="py-2 pr-3">{interfaceLabel("pmsComponents.frontdesk.folio", "Folio")}</th>
                         <th className="py-2 pr-3">Sahip</th>
                         <th className="py-2 pr-3 text-right">Bakiye</th>
                         <th className="py-2 pr-3 text-right">Gün</th>
@@ -275,7 +276,7 @@ const FrontdeskAuditChecklist = ({ user, tenant, onLogout }) => {
                         <th className="py-2 pr-3">Rezervasyon</th>
                         <th className="py-2 pr-3">Misafir</th>
                         <th className="py-2 pr-3">Oda</th>
-                        <th className="py-2 pr-3">Check-out</th>
+                        <th className="py-2 pr-3">{interfaceLabel("interfaceCopy.CheckOut", "Check-out")}</th>
                         <th className="py-2 pr-3 text-right">Bakiye</th>
                       </tr>
                     </thead>

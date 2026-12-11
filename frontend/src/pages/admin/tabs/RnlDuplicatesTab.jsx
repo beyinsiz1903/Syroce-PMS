@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useCallback, useEffect, useState } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -41,7 +42,7 @@ const RnlDuplicatesTab = () => {
       const { data } = await axios.get(BASE, { params: { limit: 200 } });
       setPlan(data);
     } catch (e) {
-      toast.error(e.response?.data?.detail || t('rnlDuplicates.fetchError'));
+      toast.error(displayErrorMessage(e.response?.data?.detail || t('rnlDuplicates.fetchError')));
       setPlan(null);
     }
     setLoading(false);
@@ -72,7 +73,7 @@ const RnlDuplicatesTab = () => {
       );
       await fetchPlan();
     } catch (e) {
-      toast.error(e.response?.data?.detail || t('rnlDuplicates.resolveError'));
+      toast.error(displayErrorMessage(e.response?.data?.detail || t('rnlDuplicates.resolveError')));
     }
     setResolving(false);
   }, [plan, fetchPlan, t]);
@@ -122,7 +123,7 @@ const RnlDuplicatesTab = () => {
       }
       await fetchPlan();
     } catch (e) {
-      toast.error(e.response?.data?.detail || t('rnlDuplicates.manualResolveError'));
+      toast.error(displayErrorMessage(e.response?.data?.detail || t('rnlDuplicates.manualResolveError')));
     }
     setManualBusyKey(null);
   }, [fetchPlan, t]);

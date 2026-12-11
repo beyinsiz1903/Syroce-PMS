@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState } from 'react';
 import axios from 'axios';
 import { Button } from '@/components/ui/button';
@@ -16,7 +17,7 @@ export default function GolfTaxSettings({ course }) {
       setStatus(data);
     } catch (e) {
       setStatus(null);
-      setError(e.response?.status === 403 ? 'Golf vergi tarifesini finans yetkilisi yönetir.' : 'Golf vergi durumu alınamadı.');
+      setError(displayErrorMessage(e.response?.status === 403 ? 'Golf vergi tarifesini finans yetkilisi yönetir.' : 'Golf vergi durumu alınamadı.'));
     }
   };
   const save = async event => {

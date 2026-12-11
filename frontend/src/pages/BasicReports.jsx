@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { reportPaymentMethodLabel } from '@/lib/reportPaymentLabels';
 import React, { lazy, Suspense, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -341,7 +342,7 @@ const BasicReports = ({
         setReportRefreshedAt(new Date().toLocaleString('tr-TR'));
       }
     } catch (err) {
-      if (requestSequence === requestSequenceRef.current) setError(err && err.status ? 'Veri yüklenemedi' : err.message || 'Veri yüklenemedi');
+      if (requestSequence === requestSequenceRef.current) setError(displayErrorMessage(err && err.status ? 'Veri yüklenemedi' : err.message || 'Veri yüklenemedi'));
     } finally {
       if (requestSequence === requestSequenceRef.current) setLoading(false);
     }

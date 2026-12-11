@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -65,13 +66,13 @@ const BackgroundWorkerTab = () => {
   return (
     <div data-testid="background-worker-dashboard" className="space-y-4">
       <div className="flex items-center justify-between">
-        <h3 className="text-lg font-semibold text-white flex items-center gap-2"><Zap className="w-5 h-5 text-amber-400" /> Background Worker</h3>
+        <h3 className="text-lg font-semibold text-white flex items-center gap-2"><Zap className="w-5 h-5 text-amber-400" /> {interfaceLabel("adminPanel2.backgroundWorker", "Background Worker")}</h3>
         <div className="flex gap-2">
           <Button data-testid="run-all-jobs-btn" size="sm" onClick={runAll} disabled={running === 'all'}>
             {running === 'all' ? <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" /> : <Play className="w-3.5 h-3.5 mr-1" />} Run All
           </Button>
           <Button data-testid="refresh-worker-btn" variant="outline" size="sm" onClick={fetchData} className="border-slate-700 text-slate-300">
-            <RefreshCw className="w-3.5 h-3.5 mr-1" /> Refresh
+            <RefreshCw className="w-3.5 h-3.5 mr-1" /> {interfaceLabel("common.refresh", "Refresh")}
           </Button>
         </div>
       </div>
@@ -114,9 +115,9 @@ const BackgroundWorkerTab = () => {
           ) : (
             <table className="w-full text-xs">
               <thead><tr className="text-slate-500 border-b border-slate-700/50">
-                <th className="text-left py-2 px-3">Type</th><th className="text-left py-2 px-3">Status</th>
+                <th className="text-left py-2 px-3">{interfaceLabel("common.type", "Type")}</th><th className="text-left py-2 px-3">{interfaceLabel("common.status", "Status")}</th>
                 <th className="text-left py-2 px-3">Connector</th><th className="text-left py-2 px-3">Started</th>
-                <th className="text-left py-2 px-3">Completed</th><th className="text-left py-2 px-3">Retries</th>
+                <th className="text-left py-2 px-3">Completed</th><th className="text-left py-2 px-3">{interfaceLabel("migrationObs.retries", "Retries")}</th>
               </tr></thead>
               <tbody>{jobs.map(j => (
                 <tr key={j.id} className="border-b border-slate-800/50 hover:bg-slate-800/30">

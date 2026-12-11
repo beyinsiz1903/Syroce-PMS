@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -144,7 +145,7 @@ const SalesCRM = ({ user, tenant, onLogout }) => {
       setNewLead(emptyNew);
       await Promise.all([loadLeads(statusFilter, search), loadFunnel()]);
     } catch (err) {
-      toast.error(err?.response?.data?.detail || 'Lead oluşturulamadı');
+      toast.error(displayErrorMessage(err?.response?.data?.detail || 'Lead oluşturulamadı'));
     } finally {
       setCreating(false);
     }
@@ -177,7 +178,7 @@ const SalesCRM = ({ user, tenant, onLogout }) => {
       await openDetail(detail.lead.id);
       await Promise.all([loadLeads(statusFilter, search), loadFunnel()]);
     } catch (err) {
-      toast.error(err?.response?.data?.detail || 'Aşama güncellenemedi');
+      toast.error(displayErrorMessage(err?.response?.data?.detail || 'Aşama güncellenemedi'));
     } finally {
       setStageSaving(false);
     }
@@ -197,7 +198,7 @@ const SalesCRM = ({ user, tenant, onLogout }) => {
       setActDraft({ activity_type: 'call', subject: '', description: '', follow_up_at: '' });
       await Promise.all([openDetail(detail.lead.id), loadFunnel()]);
     } catch (err) {
-      toast.error(err?.response?.data?.detail || 'Aktivite kaydedilemedi');
+      toast.error(displayErrorMessage(err?.response?.data?.detail || 'Aktivite kaydedilemedi'));
     } finally {
       setActSaving(false);
     }
@@ -211,7 +212,7 @@ const SalesCRM = ({ user, tenant, onLogout }) => {
       toast.success(result.data?.idempotent ? 'Takip zaten tamamlanmış' : 'Takip tamamlandı');
       await Promise.all([openDetail(detail.lead.id), loadFunnel()]);
     } catch (err) {
-      toast.error(err?.response?.data?.detail || 'Takip tamamlanamadı');
+      toast.error(displayErrorMessage(err?.response?.data?.detail || 'Takip tamamlanamadı'));
     } finally {
       setCompletingFollowUpId(null);
     }
@@ -228,7 +229,7 @@ const SalesCRM = ({ user, tenant, onLogout }) => {
       setDetail(null);
       await Promise.all([loadLeads(statusFilter, search), loadFunnel()]);
     } catch (err) {
-      toast.error(err?.response?.data?.detail || 'Lead silinemedi');
+      toast.error(displayErrorMessage(err?.response?.data?.detail || 'Lead silinemedi'));
     }
   };
 

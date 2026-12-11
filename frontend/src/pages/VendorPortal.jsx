@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useEffect, useMemo, useState } from "react";
 import axios from "axios";
 import { toast, Toaster } from "react-hot-toast";
@@ -111,7 +112,7 @@ function VendorAuth({
       toast.success(mode === "login" ? "Giriş başarılı" : "Kayıt alındı, onay bekleniyor");
       onAuthed(data.vendor);
     } catch (err) {
-      toast.error(err?.response?.data?.detail || "İşlem başarısız");
+      toast.error(displayErrorMessage(err?.response?.data?.detail || "İşlem başarısız"));
     } finally {
       setBusy(false);
     }
@@ -276,7 +277,7 @@ function VendorDashboard({
       setEditing(null);
       loadProducts();
     } catch (e) {
-      toast.error(e?.response?.data?.detail || "Kaydedilemedi");
+      toast.error(displayErrorMessage(e?.response?.data?.detail || "Kaydedilemedi"));
     }
   };
   const deleteProduct = async id => {
@@ -297,7 +298,7 @@ function VendorDashboard({
       toast.success("Sipariş onaylandı");
       loadOrders();
     } catch (e) {
-      toast.error(e?.response?.data?.detail || "İşlem başarısız");
+      toast.error(displayErrorMessage(e?.response?.data?.detail || "İşlem başarısız"));
     }
   };
   const cancelOrder = async id => {
@@ -310,7 +311,7 @@ function VendorDashboard({
       toast.success("Sipariş iptal edildi");
       loadOrders();
     } catch (e) {
-      toast.error(e?.response?.data?.detail || "İşlem başarısız");
+      toast.error(displayErrorMessage(e?.response?.data?.detail || "İşlem başarısız"));
     }
   };
   const submitShipment = async e => {
@@ -326,7 +327,7 @@ function VendorDashboard({
       });
       loadOrders();
     } catch (err) {
-      toast.error(err?.response?.data?.detail || "Kaydedilemedi");
+      toast.error(displayErrorMessage(err?.response?.data?.detail || "Kaydedilemedi"));
     }
   };
   return <div className="min-h-screen bg-gray-50">

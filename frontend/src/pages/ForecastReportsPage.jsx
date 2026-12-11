@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import { lazy, Suspense, useEffect, useState, useCallback, useRef } from "react";
 import api from "@/api/axios";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -99,7 +100,7 @@ export default function ForecastReportsPage({ initialTab = 'operational' }) {
     <div className="space-y-4 min-w-0">
       <div>
         <h2 className="text-2xl font-semibold flex items-center gap-2">
-          <TrendingUp className="h-6 w-6" /> Doluluk / Forecast
+          <TrendingUp className="h-6 w-6" /> {interfaceLabel("interfaceCopy.DolulukForecast", "Doluluk / Forecast")}
         </h2>
         <p className="text-sm text-muted-foreground">
           Tarih tarih dolu oda, kalan oda ve doluluk yüzdesi.

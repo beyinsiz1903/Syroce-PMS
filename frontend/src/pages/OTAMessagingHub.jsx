@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -145,7 +146,7 @@ const OTAMessagingHub = () => {
             size="sm"
             onClick={() => setFilter('all')}
           >
-            All
+            {interfaceLabel("common.all", "All")}
           </Button>
           <Button
             variant={filter === 'booking.com' ? 'default' : 'outline'}
@@ -323,7 +324,7 @@ const OTAMessagingHub = () => {
                   <Textarea
                     value={newMessage}
                     onChange={(e) => setNewMessage(e.target.value)}
-                    placeholder="Type your message..."
+                    placeholder={interfaceLabel("aiModule.typeMessage", "Type your message...")}
                     rows={3}
                     onKeyPress={(e) => {
                       if (e.key === 'Enter' && !e.shiftKey) {

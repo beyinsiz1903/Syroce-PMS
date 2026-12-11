@@ -1,3 +1,5 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import axios from "axios";
 
@@ -62,7 +64,7 @@ export default function CapXIntegration({ user, tenant, onLogout }) {
       const resp = await axios.get("/capx/status");
       setStatus(resp.data);
     } catch (e) {
-      toast.error("Durum okunamadı: " + (e?.response?.data?.detail || e.message));
+      toast.error(displayErrorMessage("Durum okunamadı: " + (e?.response?.data?.detail || e.message)));
     } finally {
       setLoading(false);
     }
@@ -203,7 +205,7 @@ export default function CapXIntegration({ user, tenant, onLogout }) {
                   Base URL {status.base_url_set ? "OK" : "Eksik"}
                 </StatusBadge>
                 <StatusBadge intent={status.api_key_set ? "success" : "danger"} icon={status.api_key_set ? CheckCircle2 : XCircle}>
-                  API Key {status.api_key_set ? "OK" : "Eksik"}
+                  {interfaceLabel("interfaceCopy.ApiKey", "API Key")} {status.api_key_set ? "OK" : "Eksik"}
                 </StatusBadge>
                 <StatusBadge intent={status.webhook_secret_set ? "success" : "danger"} icon={status.webhook_secret_set ? CheckCircle2 : XCircle}>
                   Webhook Secret {status.webhook_secret_set ? "OK" : "Eksik"}

@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState, useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import axios from 'axios';
@@ -38,7 +39,7 @@ const ResetPasswordPage = () => {
       setDone(true);
       setTimeout(() => navigate('/auth', { replace: true }), 1200);
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Şifre sıfırlanamadı.');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Şifre sıfırlanamadı.'));
     } finally {
       setLoading(false);
     }

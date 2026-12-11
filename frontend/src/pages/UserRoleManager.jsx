@@ -1,3 +1,5 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 
@@ -66,7 +68,7 @@ const UserRoleManager = ({ user, tenant, onLogout, roleOptions }) => {
       await loadUsers(); // Reload list
     } catch (err) {
       console.error('Failed to update role', err);
-      setError(err.response?.data?.detail || 'Role güncellenirken hata oluştu');
+      setError(displayErrorMessage(err.response?.data?.detail || 'Role güncellenirken hata oluştu'));
     } finally {
       setUpdating(false);
     }
@@ -133,7 +135,7 @@ const UserRoleManager = ({ user, tenant, onLogout, roleOptions }) => {
                 <table className="w-full text-sm">
                   <thead className="bg-gray-50 border-b">
                     <tr>
-                      <th className="px-4 py-3 text-left">Email</th>
+                      <th className="px-4 py-3 text-left">{interfaceLabel("experience.email", "Email")}</th>
                       <th className="px-4 py-3 text-left">İsim</th>
                       <th className="px-4 py-3 text-left">Mevcut Role</th>
                       <th className="px-4 py-3 text-left">Tenant ID</th>

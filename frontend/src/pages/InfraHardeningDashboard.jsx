@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useTranslation } from 'react-i18next';
 import React, { useState, useEffect, useCallback } from "react";
 import { toast } from "sonner";
@@ -123,7 +124,7 @@ export default function InfraHardeningDashboard({
       setData(json);
       setError(null);
     } catch (e) {
-      setError(e.message);
+      setError(displayErrorMessage(e.message));
     } finally {
       setLoading(false);
     }
@@ -146,7 +147,7 @@ export default function InfraHardeningDashboard({
       await fetchData();
     } catch (error) {
       setVerificationMessage(error.message);
-      toast.error(error.message);
+      toast.error(displayErrorMessage(error.message));
     } finally {
       setVerifyingEvidence(false);
     }

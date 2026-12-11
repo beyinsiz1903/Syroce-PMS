@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
@@ -102,9 +103,9 @@ const DynamicPricing = ({ user, tenant, onLogout, embedded }) => {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="Standard">Standard</SelectItem>
+                    <SelectItem value="Standard">{interfaceLabel("pmsComponents.housekeeping.roomGrid.standardType", "Standard")}</SelectItem>
                     <SelectItem value="Deluxe">Deluxe</SelectItem>
-                    <SelectItem value="Suite">Suite</SelectItem>
+                    <SelectItem value="Suite">{interfaceLabel("pmsComponents.allotment.roomTypes.suite", "Suite")}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>

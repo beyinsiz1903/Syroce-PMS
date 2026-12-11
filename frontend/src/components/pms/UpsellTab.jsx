@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -154,7 +155,7 @@ const UpsellTab = ({
       setSettingsOpen(false);
       setSettingsReady(false);
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Fiyat kaydı başarısız');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Fiyat kaydı başarısız'));
     }
     settingsSavingRef.current = false;
     setSettingsSaving(false);
@@ -238,9 +239,9 @@ const UpsellTab = ({
     } catch (err) {
       if (selectionRequestRef.current !== requestId) return;
       if (err.response?.status === 404) {
-        toast.error(err.response?.data?.detail || 'Rezervasyon bulunamadı');
+        toast.error(displayErrorMessage(err.response?.data?.detail || 'Rezervasyon bulunamadı'));
       } else {
-        toast.error(err.response?.data?.detail || 'Teklif üretilemedi');
+        toast.error(displayErrorMessage(err.response?.data?.detail || 'Teklif üretilemedi'));
       }
     } finally {
       if (selectionRequestRef.current === requestId) setLoading(false);
@@ -259,7 +260,7 @@ const UpsellTab = ({
       loadInsights();
     } catch (err) {
       if (selectionRequestRef.current !== requestId) return;
-      toast.error(err.response?.data?.detail || 'Teklif üretilemedi');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Teklif üretilemedi'));
     } finally {
       if (selectionRequestRef.current === requestId) setLoading(false);
     }
@@ -276,7 +277,7 @@ const UpsellTab = ({
       loadAllOffers();
       loadInsights();
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'İşlem başarısız');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'İşlem başarısız'));
     }
     setLoadingAction(null);
   };

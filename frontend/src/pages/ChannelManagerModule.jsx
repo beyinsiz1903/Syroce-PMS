@@ -1,3 +1,5 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
@@ -235,7 +237,7 @@ const ChannelManagerModule = ({ user, tenant, onLogout }) => {
       loadRoomMappings();
     } catch (error) {
       console.error('Oda eşleştirmesi oluşturulamadı:', error);
-      toast.error(error.response?.data?.detail || 'Oda eşleştirmesi oluşturulamadı');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'Oda eşleştirmesi oluşturulamadı'));
     }
   };
 
@@ -252,7 +254,7 @@ const ChannelManagerModule = ({ user, tenant, onLogout }) => {
       loadRoomMappings();
     } catch (error) {
       console.error('Oda eşleştirmesi silinemedi:', error);
-      toast.error(error.response?.data?.detail || 'Oda eşleştirmesi silinemedi');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'Oda eşleştirmesi silinemedi'));
     }
   };
 
@@ -319,7 +321,7 @@ const ChannelManagerModule = ({ user, tenant, onLogout }) => {
       toast.success(response.data?.message || 'Rates updated successfully');
     } catch (error) {
       console.error('Fiyatlar güncellenemedi:', error);
-      toast.error(error.response?.data?.detail || 'Fiyatlar güncellenemedi');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'Fiyatlar güncellenemedi'));
     } finally {
       setLoading(false);
     }
@@ -334,7 +336,7 @@ const ChannelManagerModule = ({ user, tenant, onLogout }) => {
       loadExceptions();
     } catch (error) {
       console.error('Failed to import reservation:', error);
-      toast.error(error.response?.data?.detail || 'Failed to import reservation');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'Failed to import reservation'));
     } finally {
       setLoading(false);
     }
@@ -369,18 +371,18 @@ const ChannelManagerModule = ({ user, tenant, onLogout }) => {
         <div className="flex justify-between items-center">
           <div>
             <h1 className="text-4xl font-bold mb-2" style={{ fontFamily: 'Space Grotesk' }}>
-              Channel Manager
+              {interfaceLabel("interfaceCopy.ChannelManager", "Channel Manager")}
             </h1>
-            <p className="text-gray-600">Manage OTA connections and reservations</p>
+            <p className="text-gray-600">{interfaceLabel("interfaceCopy.ManageOtaConnectionsAndReservations", "Manage OTA connections and reservations")}</p>
           </div>
           <Dialog open={showAddMapping} onOpenChange={setShowAddMapping}>
             <DialogContent className="max-w-lg">
               <DialogHeader>
-                <DialogTitle>Yeni Room Mapping Ekle</DialogTitle>
+                <DialogTitle>{interfaceLabel("interfaceCopy.YeniRoomMappingEkle", "Yeni Room Mapping Ekle")}</DialogTitle>
               </DialogHeader>
               <div className="space-y-4 mt-2">
                       <div>
-                        <Label>Channel</Label>
+                        <Label>{interfaceLabel("interfaceCopy.Channel", "Channel")}</Label>
                         <select
                           className="w-full border rounded-md p-2 mt-1"
                           value={newMapping.channel_id}
@@ -395,7 +397,7 @@ const ChannelManagerModule = ({ user, tenant, onLogout }) => {
                         </select>
                       </div>
                       <div>
-                        <Label>PMS Room Type</Label>
+                        <Label>{interfaceLabel("interfaceCopy.PmsRoomType", "PMS Room Type")}</Label>
                         <select
                           className="w-full border rounded-md p-2 mt-1"
                           value={newMapping.pms_room_type}
@@ -408,7 +410,7 @@ const ChannelManagerModule = ({ user, tenant, onLogout }) => {
                         </select>
                       </div>
                       <div>
-                        <Label>Channel Room Type</Label>
+                        <Label>{interfaceLabel("interfaceCopy.ChannelRoomType", "Channel Room Type")}</Label>
                         <Input
                           className="mt-1"
                           value={newMapping.channel_room_type}
@@ -417,7 +419,7 @@ const ChannelManagerModule = ({ user, tenant, onLogout }) => {
                         />
                       </div>
                       <div>
-                        <Label>Channel Room ID</Label>
+                        <Label>{interfaceLabel("interfaceCopy.ChannelRoomId", "Channel Room ID")}</Label>
                         <Input
                           className="mt-1"
                           value={newMapping.channel_room_id}
@@ -469,16 +471,16 @@ const ChannelManagerModule = ({ user, tenant, onLogout }) => {
             <DialogTrigger asChild>
               <Button>
                 <Plus className="w-4 h-4 mr-2" />
-                Add Connection
+                {interfaceLabel("interfaceCopy.AddConnection", "Add Connection")}
               </Button>
             </DialogTrigger>
             <DialogContent className="max-w-lg">
               <DialogHeader>
-                <DialogTitle>Add Channel Connection</DialogTitle>
+                <DialogTitle>{interfaceLabel("interfaceCopy.AddChannelConnection", "Add Channel Connection")}</DialogTitle>
               </DialogHeader>
               <form onSubmit={handleAddConnection} className="space-y-4">
                 <div>
-                  <Label>Channel Type</Label>
+                  <Label>{interfaceLabel("interfaceCopy.ChannelType", "Channel Type")}</Label>
                   <select
                     className="w-full border rounded-md p-2"
                     value={newConnection.channel_type}
@@ -492,7 +494,7 @@ const ChannelManagerModule = ({ user, tenant, onLogout }) => {
                   </select>
                 </div>
                 <div>
-                  <Label>Channel Name</Label>
+                  <Label>{interfaceLabel("channelManager.channelName", "Channel Name")}</Label>
                   <Input
                     value={newConnection.channel_name}
                     onChange={(e) => setNewConnection({...newConnection, channel_name: e.target.value})}
@@ -501,7 +503,7 @@ const ChannelManagerModule = ({ user, tenant, onLogout }) => {
                   />
                 </div>
                 <div>
-                  <Label>Property ID</Label>
+                  <Label>{interfaceLabel("interfaceCopy.PropertyId", "Property ID")}</Label>
                   <Input
                     value={newConnection.property_id}
                     onChange={(e) => setNewConnection({...newConnection, property_id: e.target.value})}
@@ -510,20 +512,20 @@ const ChannelManagerModule = ({ user, tenant, onLogout }) => {
                   />
                 </div>
                 <div>
-                  <Label>API Key</Label>
+                  <Label>{interfaceLabel("interfaceCopy.ApiKey", "API Key")}</Label>
                   <Input
                     value={newConnection.api_key}
                     onChange={(e) => setNewConnection({...newConnection, api_key: e.target.value})}
-                    placeholder="API Key"
+                    placeholder={interfaceLabel("interfaceCopy.ApiKey", "API Key")}
                   />
                 </div>
                 <div>
-                  <Label>API Secret</Label>
+                  <Label>{interfaceLabel("interfaceCopy.ApiSecret", "API Secret")}</Label>
                   <Input
                     type="password"
                     value={newConnection.api_secret}
                     onChange={(e) => setNewConnection({...newConnection, api_secret: e.target.value})}
-                    placeholder="API Secret"
+                    placeholder={interfaceLabel("interfaceCopy.ApiSecret", "API Secret")}
                   />
                 </div>
                 <Button type="submit" className="w-full" disabled={loading}>
@@ -541,23 +543,23 @@ const ChannelManagerModule = ({ user, tenant, onLogout }) => {
           <TabsList className="grid w-full grid-cols-5">
             <TabsTrigger value="connections">
               <Network className="w-4 h-4 mr-2" />
-              Connections
+              {interfaceLabel("ai.radar.connectionsTab", "Connections")}
             </TabsTrigger>
             <TabsTrigger value="mappings">
               <Network className="w-4 h-4 mr-2" />
-              Room Mappings
+              {interfaceLabel("interfaceCopy.RoomMappings", "Room Mappings")}
             </TabsTrigger>
             <TabsTrigger value="rates">
               <Settings className="w-4 h-4 mr-2" />
-              Rate & Availability
+              {interfaceLabel("navKeys.unified_rate_manager", "Rate & Availability")}
             </TabsTrigger>
             <TabsTrigger value="reservations">
               <Download className="w-4 h-4 mr-2" />
-              OTA Reservations
+              {interfaceLabel("interfaceCopy.OtaReservations", "OTA Reservations")}
             </TabsTrigger>
             <TabsTrigger value="exceptions">
               <AlertTriangle className="w-4 h-4 mr-2" />
-              Exceptions
+              {interfaceLabel("pmsOperations.exceptions", "Exceptions")}
             </TabsTrigger>
           </TabsList>
 
@@ -565,17 +567,17 @@ const ChannelManagerModule = ({ user, tenant, onLogout }) => {
           <TabsContent value="connections" className="space-y-4">
             <Card>
               <CardHeader>
-                <CardTitle>Active Connections</CardTitle>
+                <CardTitle>{interfaceLabel("interfaceCopy.ActiveConnections", "Active Connections")}</CardTitle>
                 <CardDescription>
-                  Manage your OTA channel connections and credentials
+                  {interfaceLabel("interfaceCopy.ManageYourOtaChannelConnectionsAndCredentials", "Manage your OTA channel connections and credentials")}
                 </CardDescription>
               </CardHeader>
               <CardContent>
                 {connections.length === 0 ? (
                   <div className="text-center py-8 text-gray-500">
                     <Network className="w-12 h-12 mx-auto mb-4 opacity-50" />
-                    <p>No channel connections yet</p>
-                    <p className="text-sm">Add your first connection to start receiving OTA reservations</p>
+                    <p>{interfaceLabel("interfaceCopy.NoChannelConnectionsYet", "No channel connections yet")}</p>
+                    <p className="text-sm">{interfaceLabel("interfaceCopy.AddYourFirstConnectionToStartReceivingOtaReservations", "Add your first connection to start receiving OTA reservations")}</p>
                   </div>
                 ) : (
                   <div className="space-y-4">
@@ -592,12 +594,12 @@ const ChannelManagerModule = ({ user, tenant, onLogout }) => {
                           {parityInfo.parity_status === 'good' ? (
                             <span className="inline-flex items-center text-green-700">
                               <span className="w-2 h-2 rounded-full bg-green-500 mr-1" />
-                              Rate Parity İyi
+                              {interfaceLabel("interfaceCopy.RateParityYi", "Rate Parity İyi")}
                             </span>
                           ) : (
                             <span className="inline-flex items-center text-amber-700">
                               <span className="w-2 h-2 rounded-full bg-amber-500 mr-1" />
-                              Rate Parity Sorunları
+                              {interfaceLabel("interfaceCopy.RateParitySorunlar", "Rate Parity Sorunları")}
                             </span>
                           )}
                         </CardTitle>
@@ -673,7 +675,7 @@ const ChannelManagerModule = ({ user, tenant, onLogout }) => {
             <Card>
               <CardHeader className="flex items-center justify-between">
                 <div>
-                  <CardTitle>Room & Rate Mappings</CardTitle>
+                  <CardTitle>{interfaceLabel("interfaceCopy.RoomRateMappings", "Room & Rate Mappings")}</CardTitle>
                   <CardDescription>
                     PMS varlıklarınızı provider varlıkları ile eşleştirin. Detaylı mapping yönetimi için aşağıdaki butonu kullanın.
                   </CardDescription>
@@ -692,7 +694,7 @@ const ChannelManagerModule = ({ user, tenant, onLogout }) => {
                     data-testid="go-to-mapping-manager"
                   >
                     <Settings className="w-4 h-4 mr-2" />
-                    Mapping Yönetimine Git
+                    {interfaceLabel("interfaceCopy.MappingYNetimineGit", "Mapping Yönetimine Git")}
                   </Button>
                 </div>
               </CardContent>
@@ -733,7 +735,7 @@ const ChannelManagerModule = ({ user, tenant, onLogout }) => {
           <Card className="border-gray-200">
             <CardHeader className="pb-3 flex items-center justify-between">
               <div>
-                <CardTitle className="text-lg">Channel Sync History (Last 7 Days)</CardTitle>
+                <CardTitle className="text-lg">{interfaceLabel("interfaceCopy.ChannelSyncHistoryLast7Days", "Channel Sync History (Last 7 Days)")}</CardTitle>
                 <CardDescription>
                   Son 7 gündeki kanal senkronizasyon özetini görüntüleyin.
                 </CardDescription>
@@ -771,7 +773,7 @@ const ChannelManagerModule = ({ user, tenant, onLogout }) => {
 
               {syncLogs.length === 0 ? (
                 <div className="text-center py-4 text-gray-500 text-sm">
-                  Son 7 günde herhangi bir sync log kaydı bulunamadı.
+                  {interfaceLabel("interfaceCopy.Son7GNdeHerhangiBirSyncLogKaydBulunamad", "Son 7 günde herhangi bir sync log kaydı bulunamadı.")}
                 </div>
               ) : (
                 <div className="max-h-64 overflow-y-auto border rounded">
@@ -834,9 +836,9 @@ const ChannelManagerModule = ({ user, tenant, onLogout }) => {
               <CardHeader>
                 <div className="flex justify-between items-center">
                   <div>
-                    <CardTitle>OTA Reservations</CardTitle>
+                    <CardTitle>{interfaceLabel("interfaceCopy.OtaReservations", "OTA Reservations")}</CardTitle>
                     <CardDescription>
-                      Import reservations from connected channels
+                      {interfaceLabel("interfaceCopy.ImportReservationsFromConnectedChannels", "Import reservations from connected channels")}
                     </CardDescription>
                   </div>
                   <div className="flex space-x-2">
@@ -846,7 +848,7 @@ const ChannelManagerModule = ({ user, tenant, onLogout }) => {
                       onClick={() => navigate('/reservation-lineage')}
                       data-testid="go-to-lineage"
                     >
-                      Lineage & Geçmiş
+                      {interfaceLabel("interfaceCopy.LineageGeMi", "Lineage & Geçmiş")}
                     </Button>
                     <Button
                       variant={reservationFilter === 'pending' ? 'default' : 'outline'}
@@ -856,7 +858,7 @@ const ChannelManagerModule = ({ user, tenant, onLogout }) => {
                         setTimeout(() => loadOtaReservations(), 100);
                       }}
                     >
-                      Pending
+                      {interfaceLabel("interfaceCopy.Pending", "Pending")}
                     </Button>
                     <Button
                       variant={reservationFilter === 'imported' ? 'default' : 'outline'}
@@ -866,7 +868,7 @@ const ChannelManagerModule = ({ user, tenant, onLogout }) => {
                         setTimeout(() => loadOtaReservations(), 100);
                       }}
                     >
-                      Imported
+                      {interfaceLabel("interfaceCopy.Imported", "Imported")}
                     </Button>
                     <Button
                       variant={reservationFilter === 'failed' ? 'default' : 'outline'}
@@ -876,7 +878,7 @@ const ChannelManagerModule = ({ user, tenant, onLogout }) => {
                         setTimeout(() => loadOtaReservations(), 100);
                       }}
                     >
-                      Failed
+                      {interfaceLabel("interfaceCopy.Failed", "Failed")}
                     </Button>
                   </div>
                 </div>
@@ -885,8 +887,8 @@ const ChannelManagerModule = ({ user, tenant, onLogout }) => {
                 {otaReservations.length === 0 ? (
                   <div className="text-center py-8 text-gray-500">
                     <Download className="w-12 h-12 mx-auto mb-4 opacity-50" />
-                    <p>No {reservationFilter} reservations</p>
-                    <p className="text-sm">OTA reservations will appear here automatically</p>
+                    <p>No {reservationFilter} {interfaceLabel("reports.reservations", "reservations")}</p>
+                    <p className="text-sm">{interfaceLabel("interfaceCopy.OtaReservationsWillAppearHereAutomatically", "OTA reservations will appear here automatically")}</p>
                   </div>
                 ) : (
                   <div className="space-y-4">
@@ -901,7 +903,7 @@ const ChannelManagerModule = ({ user, tenant, onLogout }) => {
                             <div className="text-sm text-gray-600 space-y-1">
                               <p>{reservation.guest_email}</p>
                               <p>{reservation.guest_phone}</p>
-                              <p>Room: {reservation.room_type}</p>
+                              <p>{interfaceLabel("pmsComponents.staff.room", "Room:")} {reservation.room_type}</p>
                               <p>{reservation.check_in} → {reservation.check_out}</p>
                               <p>${reservation.total_amount}</p>
                               <p className="text-xs text-gray-500">
@@ -917,19 +919,19 @@ const ChannelManagerModule = ({ user, tenant, onLogout }) => {
                                 disabled={loading}
                               >
                                 <Download className="w-4 h-4 mr-2" />
-                                Import
+                                {interfaceLabel("common.import", "Import")}
                               </Button>
                             )}
                             {reservation.status === 'imported' && (
                               <div className="flex items-center text-green-600 text-sm">
                                 <CheckCircle className="w-4 h-4 mr-1" />
-                                Imported
+                                {interfaceLabel("interfaceCopy.Imported", "Imported")}
                               </div>
                             )}
                             {reservation.status === 'failed' && (
                               <div className="flex items-center text-red-600 text-sm">
                                 <XCircle className="w-4 h-4 mr-1" />
-                                Failed
+                                {interfaceLabel("interfaceCopy.Failed", "Failed")}
                               </div>
                             )}
                           </div>
@@ -948,9 +950,9 @@ const ChannelManagerModule = ({ user, tenant, onLogout }) => {
               <CardHeader>
                 <div className="flex justify-between items-center">
                   <div>
-                    <CardTitle>Exception Queue</CardTitle>
+                    <CardTitle>{interfaceLabel("interfaceCopy.ExceptionQueue", "Exception Queue")}</CardTitle>
                     <CardDescription>
-                      Review and resolve channel integration issues
+                      {interfaceLabel("interfaceCopy.ReviewAndResolveChannelIntegrationIssues", "Review and resolve channel integration issues")}
                     </CardDescription>
                   </div>
                   <div className="flex space-x-2">
@@ -962,7 +964,7 @@ const ChannelManagerModule = ({ user, tenant, onLogout }) => {
                         setTimeout(() => loadExceptions(), 100);
                       }}
                     >
-                      All
+                      {interfaceLabel("common.all", "All")}
                     </Button>
                     <Button
                       variant={exceptionFilter === 'pending' ? 'default' : 'outline'}
@@ -972,7 +974,7 @@ const ChannelManagerModule = ({ user, tenant, onLogout }) => {
                         setTimeout(() => loadExceptions(), 100);
                       }}
                     >
-                      Pending
+                      {interfaceLabel("interfaceCopy.Pending", "Pending")}
                     </Button>
                     <Button
                       variant={exceptionFilter === 'resolved' ? 'default' : 'outline'}
@@ -982,7 +984,7 @@ const ChannelManagerModule = ({ user, tenant, onLogout }) => {
                         setTimeout(() => loadExceptions(), 100);
                       }}
                     >
-                      Resolved
+                      {interfaceLabel("interfaceCopy.Resolved", "Resolved")}
                     </Button>
                   </div>
                 </div>
@@ -991,8 +993,8 @@ const ChannelManagerModule = ({ user, tenant, onLogout }) => {
                 {exceptions.length === 0 ? (
                   <div className="text-center py-8 text-green-600">
                     <CheckCircle className="w-12 h-12 mx-auto mb-4" />
-                    <p className="font-semibold">No Exceptions!</p>
-                    <p className="text-sm">All channel operations are running smoothly</p>
+                    <p className="font-semibold">{interfaceLabel("interfaceCopy.NoExceptions", "No Exceptions!")}</p>
+                    <p className="text-sm">{interfaceLabel("interfaceCopy.AllChannelOperationsAreRunningSmoothly", "All channel operations are running smoothly")}</p>
                   </div>
                 ) : (
                   <div className="space-y-4">
@@ -1020,7 +1022,7 @@ const ChannelManagerModule = ({ user, tenant, onLogout }) => {
                             {exception.status === 'pending' && (
                               <Button size="sm" variant="outline">
                                 <RefreshCw className="w-4 h-4 mr-2" />
-                                Retry
+                                {interfaceLabel("interfaceCopy.Retry", "Retry")}
                               </Button>
                             )}
                           </div>

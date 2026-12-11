@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import axios from 'axios';
@@ -450,7 +451,7 @@ const KBSNotification = ({ tenantId = '' }) => {
       toast.success('Eklenti paketi indirildi');
     } catch (error) {
       const detail = error?.response?.data?.detail;
-      toast.error(typeof detail === 'string' ? detail : 'Eklenti paketi indirilemedi');
+      toast.error(displayErrorMessage(typeof detail === 'string' ? detail : 'Eklenti paketi indirilemedi'));
     } finally {
       setDownloadingExt(false);
     }
@@ -604,7 +605,7 @@ const KBSNotification = ({ tenantId = '' }) => {
                 <Button variant="outline" size="sm" className="h-7 px-2 text-xs"
                   onClick={drainViaExtension} disabled={draining || ((authority === 'polis' || extInfo.backgroundSupported) && backgroundOwned)}>
                   <Send className={`w-3 h-3 mr-1 ${draining ? 'animate-pulse' : ''}`} />
-                  Simdi gonder
+                  Simdi gönder
                 </Button>
               </>
             )}

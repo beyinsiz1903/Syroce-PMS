@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import React, { useState } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -110,7 +111,7 @@ const LoyaltyTierBenefitsManager = () => {
                   <span className="text-2xl">{tier.icon}</span>
                   <span>{tier.name}</span>
                 </div>
-                <Badge className={`bg-${tier.color}-500`}>Tier</Badge>
+                <Badge className={`bg-${tier.color}-500`}>{interfaceLabel("loyalty.tier", "Tier")}</Badge>
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-4 pt-4">

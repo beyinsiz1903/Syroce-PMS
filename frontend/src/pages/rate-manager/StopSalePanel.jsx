@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -209,7 +210,7 @@ export const StopSalePanel = ({
         toast.success(`${data.saved} kayıt için satış acildi`);
       }
       if (data.all_pushed) {
-        toast.success('Kanal yoneticisi push basarili');
+        toast.success("Kanal yoneticisi push başarılı");
       } else if (data.background_push) {
         const failed = data.push_results?.filter(r => !r.success) || [];
         const succeeded = data.push_results?.filter(r => r.success) || [];
@@ -240,7 +241,7 @@ export const StopSalePanel = ({
       loadActiveStopSales();
       if (fetchGrid) setTimeout(() => fetchGrid(), 500);
     } catch (e) {
-      toast.error(e.response?.data?.detail || 'Stop sale işleminde hata olustu');
+      toast.error(displayErrorMessage(e.response?.data?.detail || 'Stop sale işleminde hata olustu'));
     }
     setSaving(false);
   };
@@ -303,7 +304,7 @@ export const StopSalePanel = ({
       setScheduleName('');
       if (fetchGrid) setTimeout(() => fetchGrid(), 500);
     } catch (e) {
-      toast.error(e.response?.data?.detail || 'Zamanlayici oluşturulamadı');
+      toast.error(displayErrorMessage(e.response?.data?.detail || 'Zamanlayici oluşturulamadı'));
     }
     setSavingSchedule(false);
   };
@@ -404,14 +405,14 @@ export const StopSalePanel = ({
           {/* Date Fields (always editable) */}
           <div className="grid grid-cols-2 gap-3 pt-2 border-t border-gray-100">
             <div>
-              <Label className="text-xs text-gray-500">Baslangic</Label>
+              <Label className="text-xs text-gray-500">Başlangıç</Label>
               <Input type="date" value={dateFrom} onChange={e => {
               setDateFrom(e.target.value);
               setSelectedHoliday('manual');
             }} className="mt-1 h-9" data-testid="stop-sale-date-from" />
             </div>
             <div>
-              <Label className="text-xs text-gray-500">Bitis</Label>
+              <Label className="text-xs text-gray-500">Bitiş</Label>
               <Input type="date" value={dateTo} onChange={e => {
               setDateTo(e.target.value);
               setSelectedHoliday('manual');
@@ -498,7 +499,7 @@ export const StopSalePanel = ({
               <Input placeholder="Zamanlayici adi (opsiyonel)" value={scheduleName} onChange={e => setScheduleName(e.target.value)} className="h-8 text-sm" data-testid="schedule-name-input" />
               <Button className="w-full bg-indigo-600 hover:bg-indigo-700 text-white" size="sm" onClick={saveSchedule} disabled={savingSchedule || selectedRoomTypes.size === 0} data-testid="save-schedule-btn">
                 {savingSchedule ? <Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" /> : <Clock className="w-3.5 h-3.5 mr-1.5" />}
-                Zamanlayici Olustur & Uygula
+                Zamanlayici Oluştur & Uygula
               </Button>
             </div>
 
@@ -585,7 +586,7 @@ export const StopSalePanel = ({
                     <div className="flex items-center gap-1.5 ml-3">
                       <Button variant="ghost" size="sm" className="h-7 px-2 text-red-500 hover:text-red-700 hover:bg-red-50" onClick={() => deleteSchedule(s.id, true)} title={t('cm.pages_ratemanager_StopSalePanel.sil_ve_stop_sale_i_kaldir')} data-testid={`schedule-delete-restore-${s.id}`}>
                         <Unlock className="w-3.5 h-3.5 mr-1" />
-                        <span className="text-xs">Kaldir</span>
+                        <span className="text-xs">Kaldır</span>
                       </Button>
                       <Button variant="ghost" size="sm" className="h-7 px-2 text-gray-400 hover:text-gray-600" onClick={() => deleteSchedule(s.id, false)} title="Sadece zamanlayiciyi sil" data-testid={`schedule-delete-${s.id}`}>
                         <Trash2 className="w-3.5 h-3.5" />
@@ -643,7 +644,7 @@ export const StopSalePanel = ({
                       </div>
                     </div>
                     <Badge className="bg-red-100 text-red-700 border-0 text-xs">
-                      {dateList.length} gun
+                      {dateList.length} gün
                     </Badge>
                   </div>;
           })}

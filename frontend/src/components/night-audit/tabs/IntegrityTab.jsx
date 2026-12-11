@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
@@ -28,7 +29,7 @@ async function navigateToItem(it, navigate) {
         }
         toast.error('Bu rezervasyon için açık folyo bulunamadı');
       } catch (e) {
-        toast.error('Folyo açılamadı: ' + (e.response?.data?.detail || e.message));
+        toast.error(displayErrorMessage('Folyo açılamadı: ' + (e.response?.data?.detail || e.message)));
       }
       return;
     }

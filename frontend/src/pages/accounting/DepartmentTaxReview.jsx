@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useRef, useState } from 'react';
 import axios from 'axios';
 import { Button } from '@/components/ui/button';
@@ -49,7 +50,7 @@ export default function DepartmentTaxReview({ runId, source, onApplied }) {
     } catch (failure) {
       setReview(null);
       const detail = failure?.response?.data?.detail;
-      setError(typeof detail === 'string' ? detail : 'Vergi incelemesi doğrulanamadı; yeniden önizleyin.');
+      setError(displayErrorMessage(typeof detail === 'string' ? detail : 'Vergi incelemesi doğrulanamadı; yeniden önizleyin.'));
     } finally { inFlight.current = false; setBusy(false); }
   };
   return <section className="space-y-3 rounded-lg border border-amber-300 p-3" aria-label="Hizmet vergi incelemesi">

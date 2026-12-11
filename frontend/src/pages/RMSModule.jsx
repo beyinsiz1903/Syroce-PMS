@@ -1,3 +1,5 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -187,7 +189,7 @@ const RMSModule = ({ user, tenant, onLogout, embedded = false }) => {
       // Toggle sonrası backend cache'i invalidate'liyor; client de fresh ister.
       loadData(true);
     } catch (e) {
-      toast.error(t('common.error') || 'Error');
+      toast.error(t('common.error') || interfaceLabel("common.error", "Error"));
     } finally {
       setDemoToggling(false);
     }
@@ -209,7 +211,7 @@ const RMSModule = ({ user, tenant, onLogout, embedded = false }) => {
       if (detail && detail.error === 'insufficient_data_for_pricing') {
         toast.error(t('rmsModule.generate_error_insufficient'));
       } else if (detail && detail.message) {
-        toast.error(detail.message);
+        toast.error(displayErrorMessage(detail.message));
       } else {
         toast.error(t('rmsModule.generate_failed'));
       }

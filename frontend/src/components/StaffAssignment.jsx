@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -113,7 +114,7 @@ const StaffAssignment = () => {
             </CardTitle>
             <Button variant="outline" size="sm" onClick={loadStaff}>
               <RefreshCw className="w-4 h-4 mr-2" />
-              Refresh
+              {interfaceLabel("common.refresh", "Refresh")}
             </Button>
           </div>
         </CardHeader>
@@ -152,9 +153,9 @@ const StaffAssignment = () => {
                     </span>
                   </div>
                   {member.active ? (
-                    <Badge className="mt-2 bg-green-100 text-green-700">Active</Badge>
+                    <Badge className="mt-2 bg-green-100 text-green-700">{interfaceLabel("common.active", "Active")}</Badge>
                   ) : (
-                    <Badge className="mt-2 bg-gray-100 text-gray-700">Inactive</Badge>
+                    <Badge className="mt-2 bg-gray-100 text-gray-700">{interfaceLabel("common.inactive", "Inactive")}</Badge>
                   )}
                 </div>
               </div>
@@ -182,7 +183,7 @@ const StaffAssignment = () => {
               <div className="flex items-center justify-between p-3 bg-white rounded">
                 <div>
                   <p className="font-medium">Current Assignment</p>
-                  <p className="text-sm text-gray-600">{selectedStaff.assigned_rooms} rooms</p>
+                  <p className="text-sm text-gray-600">{selectedStaff.assigned_rooms} {interfaceLabel("pmsComponents.allotment.rooms", "rooms")}</p>
                 </div>
                 <Button
                   onClick={() => {
@@ -213,7 +214,7 @@ const StaffAssignment = () => {
               <Users className="w-5 h-5 text-blue-600" />
             </div>
             <div>
-              <h4 className="font-semibold text-gray-900 mb-1">Staff Management</h4>
+              <h4 className="font-semibold text-gray-900 mb-1">{interfaceLabel("dashboard.staffManagement", "Staff Management")}</h4>
               <p className="text-sm text-gray-600">
                 {stats && `${stats.total} staff members managing ${stats.totalRooms} rooms. Average efficiency: ${stats.avgEfficiency}%.`}
                 Click on any staff member to view details and assign rooms.
