@@ -27,6 +27,12 @@ class HRv2AuthError(HRv2Error):
     status_hint = 401
 
 
+class HRv2ConfigurationError(HRv2AuthError):
+    """The selected property has no usable connector configuration."""
+
+    status_hint = 409
+
+
 class HRv2ValidationError(HRv2Error):
     category = "validation"
     retryable = False

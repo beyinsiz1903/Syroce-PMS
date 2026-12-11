@@ -20,7 +20,7 @@ from domains.channel_manager.providers.hotelrunner.production_safety import (
 
 from .client import HRv2Client
 from .endpoint_map import get_path
-from .errors import HRv2AuthError, HRv2Error
+from .errors import HRv2ConfigurationError, HRv2Error
 from .mapper import (
     compute_idempotency_key,
     compute_payload_hash,
@@ -87,12 +87,12 @@ class HotelRunnerV2Service:
         sm = get_secrets_manager()
         creds = await sm.get_provider_credentials(tenant_id, "hotelrunner", property_id)
         if not creds:
-            raise HRv2AuthError(f"No credentials found for tenant={tenant_id} property={property_id}")
+            raise HRv2ConfigurationError(f"No credentials found for tenant={tenant_id} property={property_id}")
 
         token = creds.get("token", "")
         hr_id = creds.get("hr_id", property_id)
         if not token or not hr_id:
-            raise HRv2AuthError("Incomplete credentials (token or hr_id missing)")
+            raise HRv2ConfigurationError("Incomplete credentials (token or hr_id missing)")
 
         env = environment or creds.get("environment", "production")
         base_url = ENV_URLS.get(env, ENV_URLS["production"])
