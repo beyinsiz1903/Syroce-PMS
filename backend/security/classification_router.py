@@ -15,9 +15,11 @@ import logging
 import os
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from core.database import db
+from core.tenant_db import get_current_tenant_id
+from models.schemas import User
 from security.ops_guard import require_ops_access
 
 logger = logging.getLogger("security.classification_router")
@@ -112,9 +114,19 @@ async def pii_policy():
     }
 
 
+def _audit_tenant(
+    tenant_id: str | None = Query(None),
+    user: User = Depends(require_ops_access),
+) -> str:
+    active = user.tenant_id
+    if not active or get_current_tenant_id() not in (None, active) or tenant_id not in (None, active):
+        raise HTTPException(403, "Bu rapor yalnızca etkin tesis için görüntülenebilir.")
+    return active
+
+
 @router.get("/pii/audit")
 async def pii_audit_trail(
-    tenant_id: str | None = Query(None),
+    tenant_id: str = Depends(_audit_tenant),
     user_id: str | None = Query(None),
     unmasked_only: bool = Query(False),
     limit: int = Query(50, ge=1, le=200),
@@ -137,7 +149,7 @@ async def pii_audit_trail(
 @router.get("/pii/anomalies")
 async def pii_anomalies(
     hours: int = Query(24, ge=1, le=168),
-    tenant_id: str | None = Query(None),
+    tenant_id: str = Depends(_audit_tenant),
 ):
     """Detect anomalous PII access patterns."""
     from security.pii_audit import get_pii_audit

@@ -18,7 +18,8 @@ async def main():
 
     from channel_manager.connectors.hotelrunner_v2.client import HRv2Client
     from channel_manager.connectors.hotelrunner_v2.endpoint_map import ENV_URLS
-    from channel_manager.connectors.hotelrunner_v2.service import HotelRunnerV2Service, HRv2AuthError
+    from channel_manager.connectors.hotelrunner_v2.errors import HRv2AuthError
+    from channel_manager.connectors.hotelrunner_v2.service import HotelRunnerV2Service
     from core import database
     from core.secrets import get_secrets_manager
 
