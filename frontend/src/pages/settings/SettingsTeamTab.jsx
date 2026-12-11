@@ -92,7 +92,7 @@ export default function SettingsTeamTab({ Users, team, UserCheck, teamMeta, Shie
                           <div className="flex items-center gap-3 sm:pl-4">
                             {member.role === 'super_admin' ? <div className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 rounded-md border border-slate-200">
                                 <Crown className="w-3.5 h-3.5 text-slate-500" />
-                                <span className="text-xs font-semibold text-slate-700">Super Admin</span>
+                                <span className="text-xs font-semibold text-slate-700">Süper Admin</span>
                               </div> : <Select value={member.role} onValueChange={v => handleUpdateRole(member.id, v)} disabled={editDisabled}>
                                 <SelectTrigger className={`h-9 w-[170px] text-[13px] font-semibold ${roleInfo.color} shadow-sm disabled:opacity-60 disabled:cursor-not-allowed transition-all focus:ring-2`}>
                                   <SelectValue />

@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import React, { useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Switch } from '@/components/ui/switch';
@@ -24,7 +25,7 @@ const GuestPreferences = ({ guest }) => {
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <Star className="w-5 h-5 text-yellow-600" />
-          Guest Preferences
+          {interfaceLabel("pmsComponents.guests.preferences", "Guest Preferences")}
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -46,7 +47,7 @@ const GuestPreferences = ({ guest }) => {
             onChange={(e) => setPrefs({...prefs, pillow_type: e.target.value})}
             className="w-full border rounded px-3 py-2 text-sm"
           >
-            <option value="standard">Standard</option>
+            <option value="standard">{interfaceLabel("pmsComponents.housekeeping.roomGrid.standardType", "Standard")}</option>
             <option value="firm">Firm</option>
             <option value="soft">Soft</option>
             <option value="memory_foam">Memory Foam</option>

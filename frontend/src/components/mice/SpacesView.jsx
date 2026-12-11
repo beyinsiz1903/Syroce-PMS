@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -35,7 +36,7 @@ export default function SpacesView({ spaces, reload, canManage, limitReached }) 
       toast.success('Mekan kaydedildi');
       await reload();
     } catch (error) {
-      toast.error(typeof error.response?.data?.detail === 'string' ? error.response.data.detail : 'Mekan kaydedilemedi; alanları kontrol edin');
+      toast.error(displayErrorMessage(typeof error.response?.data?.detail === 'string' ? error.response.data.detail : 'Mekan kaydedilemedi; alanları kontrol edin'));
     } finally { setSaving(false); }
   };
   const remove = async space => {
@@ -44,7 +45,7 @@ export default function SpacesView({ spaces, reload, canManage, limitReached }) 
       await axios.delete(`/mice/spaces/${space.id}`);
       await reload();
       toast.success('Mekan silindi');
-    } catch (error) { toast.error(error.response?.data?.detail || 'Mekan silinemedi'); }
+    } catch (error) { toast.error(displayErrorMessage(error.response?.data?.detail || 'Mekan silinemedi')); }
   };
   return <div className="space-y-4">
     <div className="flex flex-wrap items-center justify-between gap-3">

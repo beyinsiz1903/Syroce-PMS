@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight, BedDouble, Building2, CalendarDays, FileText, Mail,
@@ -153,7 +154,7 @@ const ReservationSidebar = ({
       toast.success('Ödeme kaydedildi');
       finishQuickAction();
     } catch (error) {
-      toast.error('İşlem Hatası: ' + (error.response?.data?.detail || error.message));
+      toast.error(displayErrorMessage('İşlem Hatası: ' + (error.response?.data?.detail || error.message)));
     } finally {
       setActionBusy('');
     }
@@ -175,7 +176,7 @@ const ReservationSidebar = ({
       toast.success('Misafir bilgileri güncellendi');
       finishQuickAction();
     } catch (error) {
-      toast.error('İşlem Hatası: ' + (error.response?.data?.detail || error.message));
+      toast.error(displayErrorMessage('İşlem Hatası: ' + (error.response?.data?.detail || error.message)));
     } finally {
       setActionBusy('');
     }
@@ -198,7 +199,7 @@ const ReservationSidebar = ({
       finishQuickAction();
       onClose?.();
     } catch (error) {
-      toast.error('İşlem Hatası: ' + (error.response?.data?.detail || error.message));
+      toast.error(displayErrorMessage('İşlem Hatası: ' + (error.response?.data?.detail || error.message)));
     } finally {
       setActionBusy('');
     }
@@ -234,7 +235,7 @@ const ReservationSidebar = ({
     } catch (error) {
       const detail = error.response?.data?.detail || error.message;
       if (error.response?.status === 402) setQuickForm('payment');
-      toast.error('İşlem Hatası: ' + detail);
+      toast.error(displayErrorMessage('İşlem Hatası: ' + detail));
     } finally {
       setActionBusy('');
     }
@@ -334,7 +335,7 @@ const ReservationSidebar = ({
               toast.success('Rezervasyon başarıyla iptal edildi'); onClose(); onDataRefresh?.();
             } catch (error) {
               const detail = error.response?.data?.detail;
-              toast.error(typeof detail === 'string' ? detail : detail?.error || 'İptal işlemi başarısız');
+              toast.error(displayErrorMessage(typeof detail === 'string' ? detail : detail?.error || 'İptal işlemi başarısız'));
             } finally { setCancelling(false); }
           }}>{cancelling ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <XCircle className="mr-2 h-4 w-4" />} Rezervasyonu iptal et</Button>
         )}

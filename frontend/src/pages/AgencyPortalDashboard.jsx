@@ -1,3 +1,5 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { currencyTotalsText, formatAgencyMoney } from '@/utils/agencyMoney';
 import { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
@@ -225,7 +227,7 @@ const AgencyPortalDashboard = () => {
       setProfileError('');
       toast.success('Acente hesabınıza güvenli giriş yapıldı.');
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Giriş bilgileri doğrulanamadı. E-posta ve şifrenizi kontrol edin.');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Giriş bilgileri doğrulanamadı. E-posta ve şifrenizi kontrol edin.'));
     } finally {
       setLoginLoading(false);
     }
@@ -349,7 +351,7 @@ const AgencyPortalDashboard = () => {
     try {
       await agencyApi.post(`/marketplace/v1/notices/${encodeURIComponent(notice.id)}/read`);
       setNotices(current => current.map(item => (item.id === notice.id ? { ...item, read: true } : item)));
-    } catch (err) { toast.error(err.response?.data?.detail || 'Bildirim güncellenemedi.'); }
+    } catch (err) { toast.error(displayErrorMessage(err.response?.data?.detail || 'Bildirim güncellenemedi.')); }
   };
 
   // Load content
@@ -422,7 +424,7 @@ const AgencyPortalDashboard = () => {
         setAvailability(data);
       }
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Müsaitlik sonuçları alınamadı. Lütfen aramanızı yeniden deneyin.');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Müsaitlik sonuçları alınamadı. Lütfen aramanızı yeniden deneyin.'));
     } finally {
       setSearchLoading(false);
     }
@@ -494,7 +496,7 @@ const AgencyPortalDashboard = () => {
       setAvailability(null);
       loadReservations();
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Rezervasyon oluşturulamadı. Müsaitlik değişmiş olabilir; lütfen yeniden arayın.');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Rezervasyon oluşturulamadı. Müsaitlik değişmiş olabilir; lütfen yeniden arayın.'));
     } finally {
       setBookingLoading(false);
     }
@@ -536,7 +538,7 @@ const AgencyPortalDashboard = () => {
       toast.success(accept ? 'Karşılıklı iptal onaylandı.' : 'İptal talebi reddedildi; rezervasyon korunuyor.');
       setNegotiationDecision(null);
       loadReservations();
-    } catch (err) { toast.error(err.response?.data?.detail || 'Yanıtınız kaydedilemedi. Lütfen yeniden deneyin.'); }
+    } catch (err) { toast.error(displayErrorMessage(err.response?.data?.detail || 'Yanıtınız kaydedilemedi. Lütfen yeniden deneyin.')); }
     finally { setNegotiationLoading(false); }
   };
   const openCancellationDialog = reservation => {
@@ -554,7 +556,7 @@ const AgencyPortalDashboard = () => {
       setCancelReason('');
       loadReservations();
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'İptal talebi iletilemedi. Lütfen yeniden deneyin.');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'İptal talebi iletilemedi. Lütfen yeniden deneyin.'));
     } finally {
       setCancelLoading(false);
     }
@@ -586,7 +588,7 @@ const AgencyPortalDashboard = () => {
       toast.success('Değişiklik talebi otele iletildi. Onay verilene kadar mevcut rezervasyon korunur.');
       setModificationTarget(null);
       loadReservations();
-    } catch (err) { toast.error(err.response?.data?.detail || 'Değişiklik talebi iletilemedi. Lütfen yeniden deneyin.'); }
+    } catch (err) { toast.error(displayErrorMessage(err.response?.data?.detail || 'Değişiklik talebi iletilemedi. Lütfen yeniden deneyin.')); }
     finally { setModificationLoading(false); }
   };
   const printVoucher = async reservation => {
@@ -601,7 +603,7 @@ const AgencyPortalDashboard = () => {
         link.click();
       }
       window.setTimeout(() => URL.revokeObjectURL(url), 60000);
-    } catch (err) { toast.error(err.response?.data?.detail || 'Rezervasyon belgesi oluşturulamadı. Lütfen yeniden deneyin.'); }
+    } catch (err) { toast.error(displayErrorMessage(err.response?.data?.detail || 'Rezervasyon belgesi oluşturulamadı. Lütfen yeniden deneyin.')); }
   };
   const openVoucherEmailDialog = reservation => {
     setVoucherEmailTarget(reservation);
@@ -616,7 +618,7 @@ const AgencyPortalDashboard = () => {
       toast.success('Rezervasyon belgesi e-posta ile gönderildi.');
       setVoucherEmailTarget(null);
       setVoucherEmail('');
-    } catch (err) { toast.error(err.response?.data?.detail || 'Rezervasyon belgesi gönderilemedi. Lütfen e-posta adresini kontrol edin.'); }
+    } catch (err) { toast.error(displayErrorMessage(err.response?.data?.detail || 'Rezervasyon belgesi gönderilemedi. Lütfen e-posta adresini kontrol edin.')); }
     finally { setVoucherEmailLoading(false); }
   };
   const reconPeriodParams = () => {
@@ -644,7 +646,7 @@ const AgencyPortalDashboard = () => {
     try { const { data } = await agencyApi.get('/marketplace/v1/reconciliation/agency', { params }); setReconciliation(data); }
     catch (err) {
       setReconciliation({ error: err.response?.data?.detail || 'Mutabakat özeti yüklenemedi.' });
-      if (err.response?.status !== 401) toast.error(err.response?.data?.detail || 'Mutabakat özeti yüklenemedi. Lütfen yeniden deneyin.');
+      if (err.response?.status !== 401) toast.error(displayErrorMessage(err.response?.data?.detail || 'Mutabakat özeti yüklenemedi. Lütfen yeniden deneyin.'));
     }
   };
   const loadContracts = async () => {
@@ -660,7 +662,7 @@ const AgencyPortalDashboard = () => {
       setContractHotels(hotelData.hotels || []);
       setPartnershipRequests(requestData.requests || []);
       setContractForm(current => ({ ...current, commission_pct: current.commission_pct || String(Math.round(Number(agencyInfo?.default_commission_pct ?? 12)) || 12) }));
-    } catch (err) { toast.error(err.response?.data?.detail || 'Sözleşmeler yüklenemedi.'); }
+    } catch (err) { toast.error(displayErrorMessage(err.response?.data?.detail || 'Sözleşmeler yüklenemedi.')); }
     finally { setContractsLoading(false); }
   };
   // A pending proposal (e.g. sent to the wrong hotel) can be withdrawn
@@ -673,7 +675,7 @@ const AgencyPortalDashboard = () => {
       setWithdrawingId(null);
       await loadContracts();
       await loadPending();
-    } catch (err) { toast.error(err.response?.data?.detail || 'Teklif geri çekilemedi.'); }
+    } catch (err) { toast.error(displayErrorMessage(err.response?.data?.detail || 'Teklif geri çekilemedi.')); }
     finally { setWithdrawBusy(false); }
   };
   const acceptCounteroffer = async contract => {
@@ -682,13 +684,13 @@ const AgencyPortalDashboard = () => {
       await agencyApi.post(`/marketplace/v1/contracts/${encodeURIComponent(contract.id)}/accept`);
       toast.success('Karşı teklif onaylandı. Sözleşme geçerlilik tarihlerinde satış açılabilir.');
       await loadContracts(); await loadPending();
-    } catch (err) { toast.error(err.response?.data?.detail || 'Karşı teklif onaylanamadı.'); }
+    } catch (err) { toast.error(displayErrorMessage(err.response?.data?.detail || 'Karşı teklif onaylanamadı.')); }
     finally { setContractDecisionBusy(false); }
   };
   const declinePartnership = async request => {
     setContractDecisionBusy(true);
     try { await agencyApi.post(`/marketplace/v1/partnership-requests/${encodeURIComponent(request.id)}/decline`); await loadContracts(); }
-    catch (err) { toast.error(err.response?.data?.detail || 'Talep reddedilemedi.'); }
+    catch (err) { toast.error(displayErrorMessage(err.response?.data?.detail || 'Talep reddedilemedi.')); }
     finally { setContractDecisionBusy(false); }
   };
   const proposeContract = async event => {
@@ -712,7 +714,7 @@ const AgencyPortalDashboard = () => {
       setSelectedHotelIds([]);
       await loadContracts();
       await loadPending();
-    } catch (err) { toast.error(err.response?.data?.detail || 'Sözleşme teklifi gönderilemedi.'); }
+    } catch (err) { toast.error(displayErrorMessage(err.response?.data?.detail || 'Sözleşme teklifi gönderilemedi.')); }
     finally { setProposing(false); }
   };
 
@@ -726,7 +728,7 @@ const AgencyPortalDashboard = () => {
       const url = URL.createObjectURL(new Blob([data], { type: 'text/csv;charset=utf-8' }));
       const link = document.createElement('a'); link.href = url; link.download = `acente-mutabakat-${params.period_start}-${params.period_end}.csv`; link.click();
       URL.revokeObjectURL(url);
-    } catch (err) { toast.error(err.response?.data?.detail || 'Mutabakat dosyası indirilemedi. Lütfen yeniden deneyin.'); }
+    } catch (err) { toast.error(displayErrorMessage(err.response?.data?.detail || 'Mutabakat dosyası indirilemedi. Lütfen yeniden deneyin.')); }
   };
   const loadPortalSettings = async () => {
     if (portalMode !== 'marketplace') return;
@@ -741,7 +743,7 @@ const AgencyPortalDashboard = () => {
       setProfile({ name: me.user?.name || '', email: me.user?.email || '', can_edit: !me.impersonation });
       setWidgetOriginsText((data.widget?.allowed_origins || []).join('\n'));
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Hesap ayarları yüklenemedi. Lütfen yeniden deneyin.');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Hesap ayarları yüklenemedi. Lütfen yeniden deneyin.'));
     } finally {
       setSettingsLoading(false);
     }
@@ -753,7 +755,7 @@ const AgencyPortalDashboard = () => {
       const { data } = await agencyApi.patch('/marketplace/v1/extranet/profile', { name: profile.name.trim() });
       setProfile(current => ({ ...current, name: data.name }));
       toast.success('Profiliniz güncellendi.');
-    } catch (err) { toast.error(err.response?.data?.detail || 'Profil güncellenemedi.'); }
+    } catch (err) { toast.error(displayErrorMessage(err.response?.data?.detail || 'Profil güncellenemedi.')); }
     finally { setProfileBusy(false); }
   };
   const changePassword = async event => {
@@ -769,7 +771,7 @@ const AgencyPortalDashboard = () => {
       setToken(data.token);
       setPasswordForm({ current: '', next: '', repeat: '' });
       toast.success('Şifreniz değişti. Diğer cihazlardaki oturumlar kapatıldı.');
-    } catch (err) { toast.error(err.response?.data?.detail || 'Şifre değiştirilemedi.'); }
+    } catch (err) { toast.error(displayErrorMessage(err.response?.data?.detail || 'Şifre değiştirilemedi.')); }
     finally { setProfileBusy(false); }
   };
   const updateAgencyField = (field, value) => setPortalSettings(current => ({
@@ -801,7 +803,7 @@ const AgencyPortalDashboard = () => {
       await loadPortalSettings();
     } catch (err) {
       const detail = err.response?.data?.detail;
-      toast.error(typeof detail === 'string' ? detail : 'Ayarlar kaydedilemedi. Bilgileri kontrol edip yeniden deneyin.');
+      toast.error(displayErrorMessage(typeof detail === 'string' ? detail : 'Ayarlar kaydedilemedi. Bilgileri kontrol edip yeniden deneyin.'));
     } finally {
       setSettingsSaving(false);
     }
@@ -1129,7 +1131,7 @@ const AgencyPortalDashboard = () => {
                           {r.payment_status && <span className="ml-1 font-medium text-slate-700">· {PAYMENT_STATUS_LABELS[r.payment_status] || r.payment_status}</span>}
                         </div>}
                         <div className="flex flex-wrap gap-1.5 mt-2 sm:justify-end">
-                          <Button size="sm" variant="outline" onClick={() => printVoucher(r)}><Printer size={13} className="mr-1" />Voucher</Button>
+                          <Button size="sm" variant="outline" onClick={() => printVoucher(r)}><Printer size={13} className="mr-1" />{interfaceLabel("folio.voucher", "Voucher")}</Button>
                           {portalMode === 'marketplace' && <Button size="sm" variant="outline" onClick={() => openPaymentHistory(r)}><WalletCards size={13} className="mr-1" />Ödemeler</Button>}
                           {portalMode === 'marketplace' && <Button size="sm" variant="outline" onClick={() => openVoucherEmailDialog(r)}><Mail size={13} className="mr-1" />E-posta</Button>}
                           {!['cancelled', 'checked_in', 'checked_out'].includes(r.status) && portalMode === 'marketplace' && <Button size="sm" variant="outline" onClick={() => proposeModification(r)}>Değişiklik</Button>}

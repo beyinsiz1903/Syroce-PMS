@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -130,7 +131,7 @@ const MessagingTemplates = () => {
             <div className="flex items-center space-x-2">
               <Button variant="outline" size="sm" onClick={loadTemplates}>
                 <RefreshCw className="w-4 h-4 mr-2" />
-                Refresh
+                {interfaceLabel("common.refresh", "Refresh")}
               </Button>
             </div>
           </div>
@@ -148,7 +149,7 @@ const MessagingTemplates = () => {
             </Badge>
             <Badge className="bg-blue-100 text-blue-700 hover:bg-blue-100">
               <Mail className="w-3 h-3 mr-1" />
-              Email
+              {interfaceLabel("experience.email", "Email")}
             </Badge>
           </div>
 
@@ -199,7 +200,7 @@ const MessagingTemplates = () => {
                         }}
                       >
                         <Send className="w-4 h-4 mr-1" />
-                        Send
+                        {interfaceLabel("guestPortal.send", "Send")}
                       </Button>
                     </div>
                   </div>
@@ -261,7 +262,7 @@ const MessagingTemplates = () => {
             )}
 
             <div>
-              <label className="text-sm font-medium mb-2 block">Preview</label>
+              <label className="text-sm font-medium mb-2 block">{interfaceLabel("common.preview", "Preview")}</label>
               <Textarea
                 value={selectedTemplate.content}
                 readOnly
@@ -273,7 +274,7 @@ const MessagingTemplates = () => {
             <div className="flex space-x-2">
               <Button onClick={handleSendMessage} className="flex-1">
                 <Send className="w-4 h-4 mr-2" />
-                Send Message
+                {interfaceLabel("guestPortal.sendMessage", "Send Message")}
               </Button>
               <Button
                 variant="outline"
@@ -303,7 +304,7 @@ const MessagingTemplates = () => {
               <MessageSquare className="w-5 h-5 text-blue-600" />
             </div>
             <div>
-              <h4 className="font-semibold text-gray-900 mb-1">Multi-Channel Messaging</h4>
+              <h4 className="font-semibold text-gray-900 mb-1">{interfaceLabel("featuresShowcase.messagingTitle", "Multi-Channel Messaging")}</h4>
               <p className="text-sm text-gray-600">
                 Send automated messages via WhatsApp, SMS, and Email. 
                 Templates support dynamic variables for personalization. 

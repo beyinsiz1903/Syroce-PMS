@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useEffect, useState } from 'react';
 import axios from '@/api/axios';
 import { Button } from '@/components/ui/button';
@@ -76,7 +77,7 @@ export default function ControlReportSection({ reportKey, businessDate, initialS
         setResult({ requestKey, data });
       })
       .catch(error => {
-        if (!controller.signal.aborted) setError({ requestKey, message: error.response?.data?.detail });
+        if (!controller.signal.aborted) setError(displayErrorMessage({ requestKey, message: error.response?.data?.detail }));
       });
     return () => controller.abort();
   }, [endpoint, reportKey, start, end, department, workspace, valid, requestKey]);

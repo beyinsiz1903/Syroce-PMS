@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useTranslation } from "react-i18next";
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import axios from 'axios';
@@ -59,8 +60,8 @@ export default function InventoryTransferHistory() {
       setTotalCount(r.data?.total_count ?? r.data?.count ?? 0);
     } catch (e) {
       if (request !== requestId.current) return;
-      toast.error(e.response?.data?.detail || 'Transfer geçmişi yüklenemedi');
-      setError(e.response?.data?.detail || 'Transfer geçmişi yüklenemedi');
+      toast.error(displayErrorMessage(e.response?.data?.detail || 'Transfer geçmişi yüklenemedi'));
+      setError(displayErrorMessage(e.response?.data?.detail || 'Transfer geçmişi yüklenemedi'));
       setTransfers([]);
       setCount(0);
     } finally {

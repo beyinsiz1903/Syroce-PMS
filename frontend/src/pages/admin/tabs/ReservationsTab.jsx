@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import { useState, useEffect, useCallback } from 'react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -140,7 +141,7 @@ const ReservationDetailDialog = ({
             <StatusBadge status={r.import_status} />
             <AckBadge status={r.ack_status} />
             {r.is_modification && <Badge className="bg-blue-500/15 text-blue-400 border-blue-500/30 border text-[10px]">Modification</Badge>}
-            {r.is_cancellation && <Badge className="bg-slate-500/15 text-slate-300 border-slate-500/30 border text-[10px]">Cancellation</Badge>}
+            {r.is_cancellation && <Badge className="bg-slate-500/15 text-slate-300 border-slate-500/30 border text-[10px]">{interfaceLabel("common.cancellationSingle", "Cancellation")}</Badge>}
           </div>
 
           {/* Guest Info */}
@@ -204,7 +205,7 @@ const ReservationDetailDialog = ({
                 <RotateCcw className="w-3 h-3 mr-1" /> Reprocess
               </Button>
               <Button data-testid="dismiss-btn" size="sm" variant="outline" className="border-slate-600 text-slate-300 text-xs" onClick={() => onDismiss(r.id)}>
-                <Ban className="w-3 h-3 mr-1" /> Dismiss
+                <Ban className="w-3 h-3 mr-1" /> {interfaceLabel("interfaceCopy.Dismiss", "Dismiss")}
               </Button>
             </div>}
         </div>
@@ -328,7 +329,7 @@ const ReservationsTab = () => {
           </button>)}
         <div className="flex-1" />
         <Button data-testid="refresh-reservations" size="sm" variant="ghost" onClick={loadData} className="text-slate-400 hover:text-white text-xs">
-          <RefreshCw className="w-3 h-3 mr-1" /> Refresh
+          <RefreshCw className="w-3 h-3 mr-1" /> {interfaceLabel("common.refresh", "Refresh")}
         </Button>
       </div>
 
@@ -337,7 +338,7 @@ const ReservationsTab = () => {
           {/* Metric Cards */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             <MetricCard title="Total Imports" value={stats?.total_reservations || 0} icon={Package} color="text-blue-400" />
-            <MetricCard title="Success Rate" value={`${stats?.success_rate || 0}%`} icon={CheckCircle2} color={stats?.success_rate >= 80 ? 'text-emerald-400' : 'text-amber-400'} />
+            <MetricCard title={interfaceLabel("interfaceCopy.SuccessRate", "Success Rate")} value={`${stats?.success_rate || 0}%`} icon={CheckCircle2} color={stats?.success_rate >= 80 ? 'text-emerald-400' : 'text-amber-400'} />
             <MetricCard title="Review Queue" value={stats?.review_queue_count || 0} icon={AlertTriangle} color={stats?.review_queue_count > 0 ? 'text-amber-400' : 'text-slate-400'} />
             <MetricCard title="ACK Failed" value={stats?.ack_failed_count || 0} icon={XCircle} color={stats?.ack_failed_count > 0 ? 'text-red-400' : 'text-slate-400'} />
           </div>
@@ -387,7 +388,7 @@ const ReservationsTab = () => {
           <div className="flex items-center gap-2">
             <Filter className="w-3.5 h-3.5 text-slate-400" />
             <select data-testid="status-filter" value={statusFilter} onChange={e => setStatusFilter(e.target.value)} className="bg-slate-800 border border-slate-700 text-xs text-slate-300 rounded px-2 py-1">
-              <option value="">All Statuses</option>
+              <option value="">{interfaceLabel("pmsComponents.staff.allStatuses", "All Statuses")}</option>
               {['created', 'modified', 'cancelled', 'duplicate', 'conflict', 'review', 'failed', 'out_of_order', 'dismissed'].map(s => <option key={s} value={s}>{s.replace(/_/g, ' ')}</option>)}
             </select>
             <span className="text-[10px] text-slate-500">{reservations.length} reservation(s)</span>
@@ -399,13 +400,13 @@ const ReservationsTab = () => {
               <table data-testid="reservations-table" className="w-full text-xs">
                 <thead>
                   <tr className="border-b border-slate-700 text-slate-400">
-                    <th className="text-left p-2.5 font-medium">Guest</th>
-                    <th className="text-left p-2.5 font-medium">Channel</th>
-                    <th className="text-left p-2.5 font-medium">Status</th>
+                    <th className="text-left p-2.5 font-medium">{interfaceLabel("experience.guest", "Guest")}</th>
+                    <th className="text-left p-2.5 font-medium">{interfaceLabel("interfaceCopy.Channel", "Channel")}</th>
+                    <th className="text-left p-2.5 font-medium">{interfaceLabel("common.status", "Status")}</th>
                     <th className="text-left p-2.5 font-medium">ACK</th>
-                    <th className="text-left p-2.5 font-medium">Dates</th>
-                    <th className="text-left p-2.5 font-medium">Amount</th>
-                    <th className="text-right p-2.5 font-medium">Actions</th>
+                    <th className="text-left p-2.5 font-medium">{interfaceLabel("agentArap.dates", "Dates")}</th>
+                    <th className="text-left p-2.5 font-medium">{interfaceLabel("common.amount", "Amount")}</th>
+                    <th className="text-right p-2.5 font-medium">{interfaceLabel("common.actions", "Actions")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -455,7 +456,7 @@ const ReservationsTab = () => {
                           {r.review_reason_code && <Badge className="bg-amber-500/10 text-amber-400 border-amber-500/30 border text-[10px]">
                               {r.review_reason_code.replace(/_/g, ' ')}
                             </Badge>}
-                          {r.is_cancellation && <Badge className="bg-slate-500/15 text-slate-300 border text-[10px]">Cancellation</Badge>}
+                          {r.is_cancellation && <Badge className="bg-slate-500/15 text-slate-300 border text-[10px]">{interfaceLabel("common.cancellationSingle", "Cancellation")}</Badge>}
                         </div>
                         <p className="text-xs text-slate-200">{r.guest_name || 'Unknown Guest'}</p>
                         <p className="text-[10px] text-slate-400 mt-0.5">
@@ -470,7 +471,7 @@ const ReservationsTab = () => {
                           {actionLoading === r.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <><RotateCcw className="w-3 h-3 mr-1" />Reprocess</>}
                         </Button>
                         <Button data-testid={`dismiss-review-${r.id?.slice(0, 8)}`} size="sm" variant="outline" className="border-slate-600 text-slate-300 text-[10px] h-7 px-2" onClick={() => handleDismiss(r.id)} disabled={actionLoading === r.id}>
-                          <Ban className="w-3 h-3 mr-1" />Dismiss
+                          <Ban className="w-3 h-3 mr-1" />{interfaceLabel("interfaceCopy.Dismiss", "Dismiss")}
                         </Button>
                         <button onClick={() => handleViewDetail(r.id)} className="text-blue-400 hover:text-blue-300 p-1.5">
                           <Eye className="w-3.5 h-3.5" />

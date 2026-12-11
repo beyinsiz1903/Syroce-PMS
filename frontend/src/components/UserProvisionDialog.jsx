@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import React, { useState, useCallback } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -67,7 +68,7 @@ export default function UserProvisionDialog({ departments = [], onCreated, disab
     e.preventDefault();
     if (!form.name.trim()) { toast.error('Ad Soyad zorunludur'); return; }
     if (!form.email.trim()) { toast.error('E-posta zorunludur'); return; }
-    if (!form.role) { toast.error('Rol secin'); return; }
+    if (!form.role) { toast.error("Rol seçin"); return; }
     setSaving(true);
     try {
       const { data } = await axios.post('/admin/users', {
@@ -82,19 +83,19 @@ export default function UserProvisionDialog({ departments = [], onCreated, disab
       });
       if (data.mode === 'temp' && data.temp_password) {
         setResult({ temp_password: data.temp_password, email: form.email.trim() });
-        toast.success('Kullanici olusturuldu — gecici sifreyi guvenli iletin');
+        toast.success("Kullanıcı oluşturuldu — geçici şifreyi güvenli iletin");
       } else {
         if (data.email_sent) {
-          toast.success('Kullanici olusturuldu — davet e-postasi gonderildi');
+          toast.success("Kullanıcı oluşturuldu — davet e-postası gönderildi");
         } else {
-          toast.warning('Kullanici olusturuldu ancak davet e-postasi gonderilemedi. Gecici sifre yontemini kullanin veya e-posta ayarlarini kontrol edin.');
+          toast.warning("Kullanıcı oluşturuldu ancak davet e-postası gönderilemedi. Geçici şifre yöntemini kullanın veya e-posta ayarlarını kontrol edin.");
         }
         setOpen(false);
       }
       onCreated?.();
     } catch (e2) {
       const msg = e2?.response?.data?.detail;
-      toast.error(typeof msg === 'string' ? msg : 'Kullanici olusturulamadi');
+      toast.error(typeof msg === 'string' ? msg : 'Kullanıcı oluşturulamadı');
     } finally {
       setSaving(false);
     }
@@ -106,27 +107,27 @@ export default function UserProvisionDialog({ departments = [], onCreated, disab
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      toast.error('Kopyalanamadi');
+      toast.error('Kopyalanamadı');
     }
   };
 
   return (
     <>
       <Button size="sm" onClick={openDialog} disabled={disabled} data-testid="btn-provision-user">
-        <UserPlus className="w-4 h-4 mr-1.5" />Kullanici Ekle
+        <UserPlus className="w-4 h-4 mr-1.5" />{interfaceLabel("cm.pages_AgencyManagement.kullanici_ekle", "Kullanici Ekle")}
       </Button>
 
       <Dialog open={open} onOpenChange={(o) => { if (!o) { setOpen(false); setResult(null); } }}>
         <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>{result ? 'Gecici Sifre' : 'Kullanici Ekle (Giris Hesabi)'}</DialogTitle>
+            <DialogTitle>{result ? 'Geçici şifre' : 'Kullanıcı hesabı oluştur'}</DialogTitle>
           </DialogHeader>
 
           {result ? (
             <div className="space-y-3">
               <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-                Bu sifre yalnizca bir kez gosterilir. <b>{result.email}</b> kullanicisina guvenli
-                bir kanaldan iletin. Kullanici ilk giriste sifresini degistirmek zorundadir.
+                Bu şifre yalnızca bir kez gösterilir. <b>{result.email}</b> kullanıcısına güvenli
+                bir kanaldan iletin. Kullanıcı ilk girişte şifresini değiştirmek zorundadır.
               </div>
               <div className="flex items-center gap-2">
                 <Input readOnly value={result.temp_password} className="font-mono" />
@@ -159,7 +160,7 @@ export default function UserProvisionDialog({ departments = [], onCreated, disab
                   onChange={(e) => set('department', e.target.value)}
                   className="w-full rounded-md border border-input px-3 py-2 text-sm"
                 >
-                  <option value="">— Secin —</option>
+                  <option value="">— Seçin —</option>
                   {departments.map((d) => <option key={d.id} value={d.code || d.name}>{d.name}</option>)}
                 </select>
               </div>
@@ -176,30 +177,30 @@ export default function UserProvisionDialog({ departments = [], onCreated, disab
                   className="w-full rounded-md border border-input px-3 py-2 text-sm"
                   disabled={loadingRoles}
                 >
-                  <option value="">{loadingRoles ? 'Yukleniyor…' : '— Secin —'}</option>
+                  <option value="">{loadingRoles ? 'Yükleniyor…' : 'Seçin'}</option>
                   {roles.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
                 </select>
                 <p className="mt-1 text-[11px] text-muted-foreground">
-                  Departman organizasyoneldir (or. Spa); rol erisim yetkisini belirler.
-                  Hat calisanlari icin <b>Personel</b> secin.
+                  Departman, çalışanın bağlı olduğu birimdir. Rol, erişim yetkisini belirler.
+                  Operasyon çalışanları için <b>Personel</b> seçin.
                 </p>
               </div>
               <div className="md:col-span-2">
-                <Label className="text-xs">Hesap Acma Yontemi</Label>
+                <Label className="text-xs">Hesap açma yöntemi</Label>
                 <div className="mt-1 grid grid-cols-2 gap-2">
                   <button type="button" onClick={() => set('mode', 'invite')}
                     className={`flex items-center gap-2 rounded-md border px-3 py-2 text-sm ${form.mode === 'invite' ? 'border-black bg-gray-50' : 'border-input'}`}>
-                    <Mail className="w-4 h-4" /> Davet e-postasi
+                    <Mail className="w-4 h-4" /> Davet e-postası
                   </button>
                   <button type="button" onClick={() => set('mode', 'temp')}
                     className={`flex items-center gap-2 rounded-md border px-3 py-2 text-sm ${form.mode === 'temp' ? 'border-black bg-gray-50' : 'border-input'}`}>
-                    <KeyRound className="w-4 h-4" /> Gecici sifre
+                    <KeyRound className="w-4 h-4" /> Geçici şifre
                   </button>
                 </div>
                 <p className="mt-1 text-[11px] text-muted-foreground">
                   {form.mode === 'invite'
-                    ? 'Kullanici e-postadaki baglantidan kendi sifresini belirler.'
-                    : 'Gecici sifre ekranda bir kez gosterilir; kullanici ilk giriste degistirir.'}
+                    ? 'Kullanıcı, e-postadaki bağlantıdan şifresini belirler.'
+                    : 'Geçici şifre bir kez gösterilir. Kullanıcı ilk girişte şifresini değiştirir.'}
                 </p>
               </div>
               <div className="md:col-span-2">
@@ -211,9 +212,9 @@ export default function UserProvisionDialog({ departments = [], onCreated, disab
                 />
               </div>
               <DialogFooter className="md:col-span-2">
-                <Button type="button" variant="outline" onClick={() => setOpen(false)}>Vazgec</Button>
+                <Button type="button" variant="outline" onClick={() => setOpen(false)}>{interfaceLabel("cm.pages_AcademyManage.vazgec", "Vazgec")}</Button>
                 <Button type="submit" disabled={saving} data-testid="btn-submit-provision">
-                  {saving ? 'Olusturuluyor…' : 'Olustur'}
+                  {saving ? 'Oluşturuluyor…' : 'Oluştur'}
                 </Button>
               </DialogFooter>
             </form>

@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useState, useEffect, useCallback } from "react";
 import AccountingPendingNotice from '@/components/night-audit/AccountingPendingNotice';
 import { useTranslation } from 'react-i18next';
@@ -327,14 +328,14 @@ const NightAuditDashboard = ({ user, tenant, onLogout }) => {
           setActiveTab("preparation");
           setPrepRefreshKey((k) => k + 1);
         } else if (detail.message) {
-          toast.error(detail.message);
+          toast.error(displayErrorMessage(detail.message));
         } else if (detail.error) {
-          toast.error(detail.error);
+          toast.error(displayErrorMessage(detail.error));
         } else {
           toast.error("Gece denetimi başarısız oldu");
         }
       } else if (typeof detail === "string") {
-        toast.error(detail);
+        toast.error(displayErrorMessage(detail));
       } else {
         toast.error("Gece denetimi başarısız oldu");
       }
@@ -364,7 +365,7 @@ const NightAuditDashboard = ({ user, tenant, onLogout }) => {
         }));
         toast.error("Denetim hâlâ engelli; aşağıdaki maddeleri çözün");
       } else {
-        toast.error(detail?.error || detail || "Denetim devam ettirilemedi");
+        toast.error(displayErrorMessage(detail?.error || detail || "Denetim devam ettirilemedi"));
       }
     } finally {
       setRunActionId(null);
@@ -386,7 +387,7 @@ const NightAuditDashboard = ({ user, tenant, onLogout }) => {
       setPrepRefreshKey((key) => key + 1);
     } catch (err) {
       const detail = err.response?.data?.detail;
-      toast.error(detail?.error || detail || "Denetim iptal edilemedi");
+      toast.error(displayErrorMessage(detail?.error || detail || "Denetim iptal edilemedi"));
     } finally {
       setRunActionId(null);
     }
@@ -960,7 +961,7 @@ const NightAuditDashboard = ({ user, tenant, onLogout }) => {
                   {running ? (
                     <>
                       <Loader2 className="w-4 h-4 mr-1 animate-spin" />
-                      Calisiyor...
+                      Çalışıyor...
                     </>
                   ) : runOptions.dry_run ? (
                     <>

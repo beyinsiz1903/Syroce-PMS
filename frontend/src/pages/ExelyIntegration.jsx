@@ -1,3 +1,5 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -203,7 +205,7 @@ const ExelyIntegration = ({
       setAutoMapSuggestions(data);
       setAutoMapOpen(true);
     } catch (e) {
-      toast.error(e.response?.data?.detail || 'Otomatik esleme onerisi alinamadi');
+      toast.error(displayErrorMessage(e.response?.data?.detail || "Otomatik eşleme onerisi alinamadi"));
     } finally {
       setAutoMapLoading(false);
     }
@@ -215,11 +217,11 @@ const ExelyIntegration = ({
     }))) return;
     try {
       await axios.delete(`/channel-manager/exely/room-mappings/${mappingId}`, requestConfig);
-      toast.success('Esleme silindi');
+      toast.success("Eşleme silindi");
       fetchAll();
       fetchMappingStatus();
     } catch (e) {
-      toast.error(e.response?.data?.detail || 'Silme hatası');
+      toast.error(displayErrorMessage(e.response?.data?.detail || 'Silme hatası'));
     }
   };
   const handleCreateMapping = async () => {
@@ -274,7 +276,7 @@ const ExelyIntegration = ({
       fetchConnection();
       fetchAll();
     } catch (e) {
-      toast.error(e.response?.data?.detail || 'Bağlantı hatası');
+      toast.error(displayErrorMessage(e.response?.data?.detail || 'Bağlantı hatası'));
     } finally {
       setLoading(false);
     }
@@ -286,12 +288,12 @@ const ExelyIntegration = ({
     }))) return;
     try {
       await axios.delete(`/channel-manager/exely/disconnect`, requestConfig);
-      toast.success('Exely baglantisi kesildi');
+      toast.success("Exely bağlantısı kesildi");
       setConnection({
         connected: false
       });
     } catch (e) {
-      toast.error(e.response?.data?.detail || 'Hata');
+      toast.error(displayErrorMessage(e.response?.data?.detail || 'Hata'));
     }
   };
   const handleCurrencyChange = async newCurrency => {
@@ -306,7 +308,7 @@ const ExelyIntegration = ({
       toast.success(`Para birimi ${newCurrency} olarak güncellendi`);
       fetchConnection();
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Para birimi güncellenemedi');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Para birimi güncellenemedi'));
     }
   };
   const handleTest = async () => {
@@ -370,7 +372,7 @@ const ExelyIntegration = ({
       toast.success(`${data.message} - Oda: ${data.room_number}`);
       fetchAll();
     } catch (e) {
-      toast.error(e.response?.data?.detail || 'Import hatası');
+      toast.error(displayErrorMessage(e.response?.data?.detail || 'Import hatası'));
     }
   };
   const handleAriWriteToggle = async () => {
@@ -440,7 +442,7 @@ const ExelyIntegration = ({
             <p className="text-sm text-slate-500 mt-1">{t('cm.pages_ExelyIntegration.soap_channel_manager_ota_standart_rezerv')}</p>
           </div>
           <Badge data-testid="exely-connection-badge" variant={isConnected ? 'default' : 'destructive'} className={isConnected ? 'bg-emerald-600' : ''}>
-            {isConnected ? <><CheckCircle className="w-3 h-3 mr-1" /> Bagli</> : <><XCircle className="w-3 h-3 mr-1" /> Bagli Degil</>}
+            {isConnected ? <><CheckCircle className="w-3 h-3 mr-1" /> Bağlı</> : <><XCircle className="w-3 h-3 mr-1" /> Bagli Degil</>}
           </Badge>
         </div>
 
@@ -450,7 +452,7 @@ const ExelyIntegration = ({
             <TabsTrigger value="rooms" data-testid="exely-tab-rooms" disabled={!isConnected}><Building2 className="w-4 h-4 mr-1" /> Odalar</TabsTrigger>
             <TabsTrigger value="reservations" data-testid="exely-tab-reservations" disabled={!isConnected}><CalendarCheck className="w-4 h-4 mr-1" /> Rezervasyonlar</TabsTrigger>
             <TabsTrigger value="test-booking" data-testid="exely-tab-test-booking" disabled={!isConnected}><FlaskConical className="w-4 h-4 mr-1" /> Test Booking</TabsTrigger>
-            <TabsTrigger value="mappings" data-testid="exely-tab-mappings" disabled={!isConnected}><ArrowDownUp className="w-4 h-4 mr-1" /> Eslemeler</TabsTrigger>
+            <TabsTrigger value="mappings" data-testid="exely-tab-mappings" disabled={!isConnected}><ArrowDownUp className="w-4 h-4 mr-1" /> Eşlemeler</TabsTrigger>
             <TabsTrigger value="logs" data-testid="exely-tab-logs" disabled={!isConnected}><Activity className="w-4 h-4 mr-1" /> Loglar</TabsTrigger>
           </TabsList>
 
@@ -458,7 +460,7 @@ const ExelyIntegration = ({
           <TabsContent value="connection" className="space-y-4 mt-4">
             {!isConnected ? <Card>
                 <CardHeader>
-                  <CardTitle className="flex items-center gap-2"><Network className="w-5 h-5" /> Exely SOAP Baglantisi Kur</CardTitle>
+                  <CardTitle className="flex items-center gap-2"><Network className="w-5 h-5" /> Exely SOAP Bağlantısı Kur</CardTitle>
                   <CardDescription>Exely PMSConnect kullanıcı adı, şifre ve otel kodunu girin</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
@@ -721,7 +723,7 @@ const ExelyIntegration = ({
                           <th className="pb-2 pr-4">{t('cm.pages_ExelyIntegration.cikis')}</th>
                           <th className="pb-2 pr-4">{t('cm.pages_ExelyIntegration.tutar')}</th>
                           <th className="pb-2 pr-4">{t('cm.pages_ExelyIntegration.durum')}</th>
-                          <th className="pb-2">PMS</th>
+                          <th className="pb-2">{interfaceLabel("nav.pms", "PMS")}</th>
                           <th className="pb-2">{t('cm.pages_ExelyIntegration.islem')}</th>
                         </tr>
                       </thead>
@@ -771,7 +773,7 @@ const ExelyIntegration = ({
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-4">
                       <div className="text-sm">
-                        <span className="font-medium">Esleme Durumu:</span>{' '}
+                        <span className="font-medium">Eşleme Durumu:</span>{' '}
                         <span className="text-emerald-600 font-bold">{mappingStatus.mapped_count}</span>
                         <span className="text-slate-400"> / {mappingStatus.total_pms_types} PMS oda tipi</span>
                       </div>
@@ -811,7 +813,7 @@ const ExelyIntegration = ({
                 {mappings.length === 0 ? <div className="text-center py-8">
                     <ArrowDownUp className="w-10 h-10 text-slate-300 mx-auto mb-3" />
                     <p className="text-sm text-slate-500">{t('cm.pages_ExelyIntegration.henuz_oda_eslemesi_yok')}</p>
-                    <p className="text-xs text-slate-400 mt-1">Odalar kesfedildikten sonra esleme yapilabilir</p>
+                    <p className="text-xs text-slate-400 mt-1">Odalar kesfedildikten sonra eşleme yapilabilir</p>
                   </div> : <div className="overflow-x-auto">
                     <table className="w-full text-sm" data-testid="exely-mappings-table">
                       <thead>
@@ -821,7 +823,7 @@ const ExelyIntegration = ({
                           <th className="pb-2 pr-4">Exely Rate Plan</th>
                           <th className="pb-2 pr-4">PMS API kodları</th>
                           <th className="pb-2 pr-4">{t('cm.pages_ExelyIntegration.exely_oda_adi')}</th>
-                          <th className="pb-2 pr-4">Sync</th>
+                          <th className="pb-2 pr-4">{interfaceLabel("invoice.incoming.sync", "Sync")}</th>
                           <th className="pb-2 text-right">{t('cm.pages_ExelyIntegration.islem_792e7')}</th>
                         </tr>
                       </thead>
@@ -967,7 +969,7 @@ const ExelyIntegration = ({
                               <AlertTriangle className="w-3 h-3 mr-1" /> {t.name} ({t.room_count} oda)
                             </Badge>)}
                         </div>
-                        <p className="text-xs text-slate-500 mt-2">Bu oda tiplerini Exely panelinden olusturup tekrar esleme yapabilirsiniz.</p>
+                        <p className="text-xs text-slate-500 mt-2">Bu oda tiplerini Exely panelinden olusturup tekrar eşleme yapabilirsiniz.</p>
                       </div>}
 
                     {/* Unmapped provider rooms */}

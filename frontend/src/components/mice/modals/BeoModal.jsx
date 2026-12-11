@@ -1,3 +1,5 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -33,7 +35,7 @@ const downloadBeoPdf = async (eventId, eventName) => {
     a.remove();
     URL.revokeObjectURL(url);
   } catch (err) {
-    toast.error(err?.response?.data?.detail || 'PDF indirilemedi');
+    toast.error(displayErrorMessage(err?.response?.data?.detail || 'PDF indirilemedi'));
   }
 };
 const emailBeoPdf = async (eventId, eventEmail, setSending) => {
@@ -76,7 +78,7 @@ const emailBeoPdf = async (eventId, eventEmail, setSending) => {
       toast.success(`${sent}/${total} alıcıya gönderildi`);
     }
   } catch (err) {
-    toast.error(err?.response?.data?.detail || 'PDF gönderilemedi');
+    toast.error(displayErrorMessage(err?.response?.data?.detail || 'PDF gönderilemedi'));
   } finally {
     setSending(false);
   }
@@ -100,7 +102,7 @@ const BeoModal = ({
       const { data } = await axios.post(`/mice/events/${beoData.event.id}/signature/request`, { client_email: email, expires_in_days: 7 });
       setApprovalLink(new URL(data.signature_url, window.location.origin).href);
       toast.success('7 gün geçerli özel onay bağlantısı oluşturuldu; henüz gönderilmedi');
-    } catch (error) { toast.error(error.response?.data?.detail || 'Onay bağlantısı oluşturulamadı'); }
+    } catch (error) { toast.error(displayErrorMessage(error.response?.data?.detail || 'Onay bağlantısı oluşturulamadı')); }
   };
   const postToFolio = async () => {
     try {
@@ -125,7 +127,7 @@ const BeoModal = ({
       await axios.post(`/mice/events/${beoData.event.id}/post-to-folio`, payload);
       toast.success('BEO tutarı başarıyla Genel Muhasebeye işlendi.');
     } catch(err) {
-      toast.error(err?.response?.data?.detail || 'Genel Muhasebeye işlenemedi.');
+      toast.error(displayErrorMessage(err?.response?.data?.detail || 'Genel Muhasebeye işlenemedi.'));
     }
   };
   return <Modal title={`BEO — ${beoData.event.name}`} onClose={onClose} wide>
@@ -146,7 +148,7 @@ const BeoModal = ({
           <thead className="bg-slate-50"><tr>
             <th className="border p-1 text-left">Mekan</th>
             <th className="border p-1">Düzen</th>
-            <th className="border p-1">Pax</th>
+            <th className="border p-1">{interfaceLabel("interfaceCopy.Pax", "Pax")}</th>
             <th className="border p-1">Başla</th>
             <th className="border p-1">Bitir</th>
           </tr></thead>

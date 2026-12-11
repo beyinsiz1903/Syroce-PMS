@@ -1,3 +1,5 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import React, { useState, useEffect, useMemo } from 'react';
 import axios from 'axios';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -333,7 +335,7 @@ const CreateTenantModal = ({ open, onOpenChange, onSuccess }) => {
       onOpenChange(false);
       resetForm();
     } catch (err) {
-      setError(err.response?.data?.detail || 'Tesis oluşturulurken hata oluştu');
+      setError(displayErrorMessage(err.response?.data?.detail || 'Tesis oluşturulurken hata oluştu'));
     } finally {
       setSaving(false);
     }
@@ -642,9 +644,9 @@ const CreateTenantModal = ({ open, onOpenChange, onSuccess }) => {
                   <Label>Plan</Label>
                   <select data-testid="create-tenant-tier" className="w-full border rounded-lg px-3 py-2 text-sm mt-1" value={form.subscription_tier} onChange={(e) => { setTierTouched(true); handleChange('subscription_tier', e.target.value); }}>
                     <option value="mini">Mini</option>
-                    <option value="basic">Basic</option>
-                    <option value="professional">Professional</option>
-                    <option value="enterprise">Enterprise</option>
+                    <option value="basic">{interfaceLabel("common.basic", "Basic")}</option>
+                    <option value="professional">{interfaceLabel("settings.professional", "Professional")}</option>
+                    <option value="enterprise">{interfaceLabel("settings.enterprise", "Enterprise")}</option>
                   </select>
                   {tierBelowNeeds && (
                     <p className="text-[11px] text-red-600 mt-1" data-testid="create-tenant-tier-below-needs">

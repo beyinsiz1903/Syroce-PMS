@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -46,7 +47,7 @@ export function VCCTab({
       const res = await axios.get(`/pms/reservations/${bookingId}/vcc/status`);
       setStatus(res.data);
     } catch (e) {
-      toast.error('Kart durumu alınamadı: ' + (e.response?.data?.detail || e.message));
+      toast.error(displayErrorMessage('Kart durumu alınamadı: ' + (e.response?.data?.detail || e.message)));
     } finally {
       setLoading(false);
     }
@@ -91,7 +92,7 @@ export function VCCTab({
       await load();
       onRefresh?.();
     } catch (e) {
-      toast.error('Kayıt hatası: ' + (e.response?.data?.detail || e.message));
+      toast.error(displayErrorMessage('Kayıt hatası: ' + (e.response?.data?.detail || e.message)));
     } finally {
       setBusy(false);
     }
@@ -109,7 +110,7 @@ export function VCCTab({
       });
       await load();
     } catch (e) {
-      toast.error('Görüntüleme hatası: ' + (e.response?.data?.detail || e.message));
+      toast.error(displayErrorMessage('Görüntüleme hatası: ' + (e.response?.data?.detail || e.message)));
     } finally {
       setBusy(false);
     }
@@ -125,7 +126,7 @@ export function VCCTab({
       await load();
       onRefresh?.();
     } catch (e) {
-      toast.error('Silme hatası: ' + (e.response?.data?.detail || e.message));
+      toast.error(displayErrorMessage('Silme hatası: ' + (e.response?.data?.detail || e.message)));
     } finally {
       setBusy(false);
     }

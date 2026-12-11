@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import { Button } from '@/components/ui/button';
@@ -52,7 +53,7 @@ export default function DailyOccupancyReport() {
         throw new Error('Doluluk yanıtının kapsamı seçiminizle eşleşmiyor.');
       }
       setResult({ query, data }); setTypes(data.room_types || []);
-    }).catch(e => { if (active && version === request.current) setError(e.response?.data?.detail || e.message || 'Doluluk raporu yüklenemedi.'); })
+    }).catch(e => { if (active && version === request.current) setError(displayErrorMessage(e.response?.data?.detail || e.message || 'Doluluk raporu yüklenemedi.')); })
       .finally(() => { if (active && version === request.current) setLoading(false); });
     return () => { active = false; };
   }, [query]);

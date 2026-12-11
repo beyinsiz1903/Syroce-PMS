@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import axios from 'axios';
@@ -37,7 +38,7 @@ const PublicReviewPage = () => {
         setName(res.data?.guest_name || '');
       } catch (err) {
         if (!active) return;
-        setError(err?.response?.data?.detail || 'Bağlantı doğrulanamadı');
+        setError(displayErrorMessage(err?.response?.data?.detail || 'Bağlantı doğrulanamadı'));
       }
       if (active) setLoading(false);
     })();
@@ -55,7 +56,7 @@ const PublicReviewPage = () => {
       });
       setDone(true);
     } catch (err) {
-      setError(err?.response?.data?.detail || 'Değerlendirme gönderilemedi');
+      setError(displayErrorMessage(err?.response?.data?.detail || 'Değerlendirme gönderilemedi'));
     }
     setSubmitting(false);
   };

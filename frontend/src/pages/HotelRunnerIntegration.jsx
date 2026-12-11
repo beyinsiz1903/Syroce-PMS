@@ -1,3 +1,5 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -219,7 +221,7 @@ const HotelRunnerIntegration = ({
       toast.success(`Hazırlık zinciri başarılı (${data.success_count}/${data.step_count})`);
       await fetchActivationStatus();
     } catch (e) {
-      toast.error(getHotelRunnerErrorMessage(e, e.message || 'Hazırlık zinciri tamamlanamadı'));
+      toast.error(displayErrorMessage(getHotelRunnerErrorMessage(e, e.message || 'Hazırlık zinciri tamamlanamadı')));
     } finally {
       setRunningActivationCheck(false);
     }
@@ -243,7 +245,7 @@ const HotelRunnerIntegration = ({
     } catch (e) {
       const detail = e?.response?.data?.detail;
       const message = typeof detail === 'string' ? detail : detail?.code;
-      toast.error(message || e.message || 'Canlı gönderim açılamadı');
+      toast.error(displayErrorMessage(message || e.message || 'Canlı gönderim açılamadı'));
       await fetchActivationStatus();
     } finally {
       setActivatingLiveWrite(false);
@@ -271,7 +273,7 @@ const HotelRunnerIntegration = ({
       setAutoMapSuggestions(data);
       setAutoMapOpen(true);
     } catch (e) {
-      toast.error(e.response?.data?.detail || 'Otomatik esleme onerisi alinamadi');
+      toast.error(displayErrorMessage(e.response?.data?.detail || "Otomatik eşleme onerisi alinamadi"));
     } finally {
       setAutoMapLoading(false);
     }
@@ -300,7 +302,7 @@ const HotelRunnerIntegration = ({
       fetchAll();
       fetchMappingStatus();
     } catch (e) {
-      toast.error(e.response?.data?.detail || 'Esleme uygulanamadi');
+      toast.error(displayErrorMessage(e.response?.data?.detail || "Eşleme uygulanamadi"));
     } finally {
       setAutoMapLoading(false);
     }
@@ -325,7 +327,7 @@ const HotelRunnerIntegration = ({
       fetchConnection();
       fetchAll();
     } catch (e) {
-      toast.error(e.response?.data?.detail || 'Bağlantı hatası');
+      toast.error(displayErrorMessage(e.response?.data?.detail || 'Bağlantı hatası'));
     } finally {
       setLoading(false);
     }
@@ -344,7 +346,7 @@ const HotelRunnerIntegration = ({
         connected: false
       });
     } catch (e) {
-      toast.error(e.response?.data?.detail || 'Hata');
+      toast.error(displayErrorMessage(e.response?.data?.detail || 'Hata'));
     }
   };
   const handleTestConnection = async () => {
@@ -374,7 +376,7 @@ const HotelRunnerIntegration = ({
       setRooms(data.rooms || []);
       toast.success(`${data.count} oda/fiyat plani yüklendi`);
     } catch (e) {
-      toast.error(e.response?.data?.detail || 'Oda listesi alinamadi');
+      toast.error(displayErrorMessage(e.response?.data?.detail || 'Oda listesi alinamadi'));
     } finally {
       setLoading(false);
     }
@@ -419,7 +421,7 @@ const HotelRunnerIntegration = ({
       toast.success(`${room.name} → ${pmsType} eslendi`);
       fetchAll();
     } catch (e) {
-      toast.error(e.response?.data?.detail || 'Esleme hatası');
+      toast.error(displayErrorMessage(e.response?.data?.detail || "Eşleme hatası"));
     } finally {
       setSavingMapping(null);
     }
@@ -433,10 +435,10 @@ const HotelRunnerIntegration = ({
       await axios.delete(`/channel-manager/hotelrunner/room-mappings/${mappingId}`, {
         ...requestConfig
       });
-      toast.success('Esleme silindi');
+      toast.success("Eşleme silindi");
       fetchAll();
     } catch (e) {
-      toast.error(e.response?.data?.detail || 'Silme hatası');
+      toast.error(displayErrorMessage(e.response?.data?.detail || 'Silme hatası'));
     }
   };
   const handleSaveAllMappings = async () => {
@@ -445,7 +447,7 @@ const HotelRunnerIntegration = ({
       return d?.pms_room_type;
     });
     if (toSave.length === 0) {
-      toast.error('Kaydedilecek esleme yok. Her oda için PMS tipi seçin.');
+      toast.error("Kaydedilecek eşleme yok. Her oda için PMS tipi seçin.");
       return;
     }
     setLoading(true);
@@ -470,7 +472,7 @@ const HotelRunnerIntegration = ({
       toast.success(data.message);
       fetchAll();
     } catch (e) {
-      toast.error(e.response?.data?.detail || 'Toplu esleme hatası');
+      toast.error(displayErrorMessage(e.response?.data?.detail || "Toplu eşleme hatası"));
     } finally {
       setLoading(false);
     }
@@ -517,7 +519,7 @@ const HotelRunnerIntegration = ({
             <p className="text-sm text-slate-500 mt-1">{t('cm.pages_HotelRunnerIntegration.channel_manager_ari_push_rezervasyon_syn')}</p>
           </div>
           <Badge data-testid="hr-connection-badge" variant={isConnected ? 'default' : 'destructive'} className={isConnected ? 'bg-emerald-600' : ''}>
-            {isConnected ? <><CheckCircle className="w-3 h-3 mr-1" /> Bagli</> : <><XCircle className="w-3 h-3 mr-1" /> Bagli Degil</>}
+            {isConnected ? <><CheckCircle className="w-3 h-3 mr-1" /> Bağlı</> : <><XCircle className="w-3 h-3 mr-1" /> Bagli Degil</>}
           </Badge>
         </div>
 
@@ -526,7 +528,7 @@ const HotelRunnerIntegration = ({
             <TabsTrigger value="connection" data-testid="tab-connection"><Link2 className="w-4 h-4 mr-1" /> {t('cm.pages_HotelRunnerIntegration.baglanti')}</TabsTrigger>
             <TabsTrigger value="rooms" data-testid="tab-rooms" disabled={!isConnected}><Building2 className="w-4 h-4 mr-1" /> Odalar</TabsTrigger>
             <TabsTrigger value="reservations" data-testid="tab-reservations" disabled={!isConnected}><CalendarCheck className="w-4 h-4 mr-1" /> Rezervasyonlar</TabsTrigger>
-            <TabsTrigger value="mappings" data-testid="tab-mappings" disabled={!isConnected}><ArrowDownUp className="w-4 h-4 mr-1" /> Eslemeler</TabsTrigger>
+            <TabsTrigger value="mappings" data-testid="tab-mappings" disabled={!isConnected}><ArrowDownUp className="w-4 h-4 mr-1" /> Eşlemeler</TabsTrigger>
             <TabsTrigger value="logs" data-testid="tab-logs" disabled={!isConnected}><Activity className="w-4 h-4 mr-1" /> Loglar</TabsTrigger>
           </TabsList>
 
@@ -534,7 +536,7 @@ const HotelRunnerIntegration = ({
           <TabsContent value="connection" className="space-y-4 mt-4">
             {!isConnected ? <Card>
                 <CardHeader>
-                  <CardTitle className="flex items-center gap-2"><Network className="w-5 h-5" /> HotelRunner Baglantisi Kur</CardTitle>
+                  <CardTitle className="flex items-center gap-2"><Network className="w-5 h-5" /> HotelRunner Bağlantısı Kur</CardTitle>
                   <CardDescription>HotelRunner Custom App bilgilerinizi girin</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
@@ -813,7 +815,7 @@ const HotelRunnerIntegration = ({
                           <th className="pb-2 pr-4">{t('cm.pages_HotelRunnerIntegration.cikis')}</th>
                           <th className="pb-2 pr-4">{t('cm.pages_HotelRunnerIntegration.tutar')}</th>
                           <th className="pb-2 pr-4">{t('cm.pages_HotelRunnerIntegration.durum_074f4')}</th>
-                          <th className="pb-2">PMS</th>
+                          <th className="pb-2">{interfaceLabel("nav.pms", "PMS")}</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -862,7 +864,7 @@ const HotelRunnerIntegration = ({
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-4">
                       <div className="text-sm">
-                        <span className="font-medium">Esleme Durumu:</span>{' '}
+                        <span className="font-medium">Eşleme Durumu:</span>{' '}
                         <span className="text-emerald-600 font-bold">{mappingStatus.mapped_count}</span>
                         <span className="text-slate-400"> / {mappingStatus.total_pms_types} PMS oda tipi</span>
                       </div>
@@ -932,7 +934,7 @@ const HotelRunnerIntegration = ({
                             <th className="pb-2 pr-3">{t('cm.pages_HotelRunnerIntegration.hr_oda_adi')}</th>
                             <th className="pb-2 pr-3">Inv / Rate Code</th>
                             <th className="pb-2 pr-3 min-w-[200px]">{t('cm.pages_HotelRunnerIntegration.pms_oda_tipi')}</th>
-                            <th className="pb-2 pr-2 text-center">Musaitlik</th>
+                            <th className="pb-2 pr-2 text-center">Müsaitlik</th>
                             <th className="pb-2 pr-2 text-center">Fiyat</th>
                             <th className="pb-2 pr-2 text-center">Kisitlama</th>
                             <th className="pb-2 text-center">{t('cm.pages_HotelRunnerIntegration.islem')}</th>
@@ -1007,7 +1009,7 @@ const HotelRunnerIntegration = ({
             <Dialog open={autoMapOpen} onOpenChange={setAutoMapOpen}>
               <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
                 <DialogHeader>
-                  <DialogTitle className="flex items-center gap-2"><Wand2 className="w-5 h-5" /> Otomatik Esleme Onerileri</DialogTitle>
+                  <DialogTitle className="flex items-center gap-2"><Wand2 className="w-5 h-5" /> Otomatik Eşleme Onerileri</DialogTitle>
                 </DialogHeader>
                 {autoMapSuggestions && <div className="space-y-4 mt-2">
                     {autoMapSuggestions.suggestions.length > 0 ? <>

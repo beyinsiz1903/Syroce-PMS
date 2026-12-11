@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
@@ -382,13 +383,13 @@ const ExecutiveDashboard = ({ user, embedded = false }) => {
                           <div className="text-2xl font-bold">{dailySummary.summary.new_bookings}</div>
                         </div>
                         <div>
-                          <div className="text-gray-300 mb-1">Check-in</div>
+                          <div className="text-gray-300 mb-1">{interfaceLabel("interfaceCopy.CheckIn", "Check-in")}</div>
                           <div className="text-2xl font-bold text-green-400">
                             {dailySummary.summary.check_ins}
                           </div>
                         </div>
                         <div>
-                          <div className="text-gray-300 mb-1">Check-out</div>
+                          <div className="text-gray-300 mb-1">{interfaceLabel("interfaceCopy.CheckOut", "Check-out")}</div>
                           <div className="text-2xl font-bold text-blue-400">
                             {dailySummary.summary.check_outs}
                           </div>

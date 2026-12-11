@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import api from '@/api/axios';
 import { Button } from '@/components/ui/button';
@@ -111,7 +112,7 @@ export default function AccountingStatementsSection({ type, reportDate, reportPe
       const response = await api.get(config.endpoint, { params });
       if (id === requestId.current) setData(response.data);
     } catch (requestError) {
-      if (id === requestId.current) setError(requestError?.response?.data?.detail || requestError?.message || 'Rapor yüklenemedi');
+      if (id === requestId.current) setError(displayErrorMessage(requestError?.response?.data?.detail || requestError?.message || 'Rapor yüklenemedi'));
     } finally {
       if (id === requestId.current) setLoading(false);
     }

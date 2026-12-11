@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { Bar, Doughnut } from 'react-chartjs-2';
@@ -175,7 +176,7 @@ const RevenueDashboard = () => {
           <CardContent className="pt-6">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm text-gray-600">Occupancy</p>
+                <p className="text-sm text-gray-600">{interfaceLabel("reports.occupancy", "Occupancy")}</p>
                 <p className="text-2xl font-bold">{(revenueData.occupancy_rate || 0).toFixed(1)}%</p>
               </div>
               <TrendingUp className="w-8 h-8 text-amber-500" />

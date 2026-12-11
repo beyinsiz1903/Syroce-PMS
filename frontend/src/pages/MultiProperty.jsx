@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
@@ -105,7 +106,7 @@ export default function MultiProperty({ embedded = false }) {
       setData(dashboardResult.value.data);
       setPlatformData(platformResult.status === 'fulfilled' ? platformResult.value.data : null);
     } catch (requestError) {
-      setError(requestError?.response?.data?.detail || 'Zincir operasyon verileri yüklenemedi.');
+      setError(displayErrorMessage(requestError?.response?.data?.detail || 'Zincir operasyon verileri yüklenemedi.'));
     } finally {
       setLoading(false);
     }
@@ -180,7 +181,7 @@ export default function MultiProperty({ embedded = false }) {
       toast.success(`${property.property_name} çalışma alanına geçiliyor`);
       navigate('/app/dashboard', { replace: true });
     } catch (requestError) {
-      toast.error(requestError?.response?.data?.detail || 'Otel çalışma alanına geçilemedi.');
+      toast.error(displayErrorMessage(requestError?.response?.data?.detail || 'Otel çalışma alanına geçilemedi.'));
       setSwitchingPropertyId('');
     }
   };

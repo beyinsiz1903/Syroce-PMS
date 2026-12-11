@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import axios from "axios";
 
@@ -41,7 +42,7 @@ export default function VoiceNumberMapping({ user }) {
       const r = await axios.get("/contact-center/voice/numbers");
       setItems(r.data?.items || []);
     } catch (e) {
-      toast.error(e.response?.data?.detail || "Eşlemeler yüklenemedi");
+      toast.error(displayErrorMessage(e.response?.data?.detail || "Eşlemeler yüklenemedi"));
     } finally {
       setLoading(false);
     }
@@ -104,7 +105,7 @@ export default function VoiceNumberMapping({ user }) {
       resetForm();
       await load();
     } catch (e) {
-      toast.error(e.response?.data?.detail || "Kaydetme hatası");
+      toast.error(displayErrorMessage(e.response?.data?.detail || "Kaydetme hatası"));
     } finally {
       setSaving(false);
     }
@@ -125,7 +126,7 @@ export default function VoiceNumberMapping({ user }) {
       if (form.id === it.id) resetForm();
       await load();
     } catch (e) {
-      toast.error(e.response?.data?.detail || "Silme hatası");
+      toast.error(displayErrorMessage(e.response?.data?.detail || "Silme hatası"));
     }
   };
 

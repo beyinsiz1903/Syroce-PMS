@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useEffect, useState } from 'react';
 import axios from 'axios';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -45,7 +46,7 @@ export default function UserAccessDialog({ target, onClose, onSaved }) {
       onClose();
     } catch (err) {
       const detail = err.response?.data?.detail;
-      setError(typeof detail === 'string' ? detail : 'Yetkiler kaydedilemedi.');
+      setError(displayErrorMessage(typeof detail === 'string' ? detail : 'Yetkiler kaydedilemedi.'));
     } finally { setSaving(false); }
   };
   return <Dialog open onOpenChange={open => { if (!open && !saving) onClose(); }}>

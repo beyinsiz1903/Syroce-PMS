@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useEffect, useRef, useState } from 'react';
 import api from '@/api/axios';
 import { Button } from '@/components/ui/button';
@@ -27,7 +28,7 @@ export default function ScheduledServiceFolioPanel({ kind, bookings, names = {},
     setQuote(null); setError('');
     api.get(`${prefix}/bookings/${source.id}/folio-quote`, { params: { billing_basis: basis } })
       .then(({ data }) => { if (current) setQuote(data); })
-      .catch(e => { if (current) setError(e.response?.data?.detail || 'Hizmet önizlemesi alınamadı'); });
+      .catch(e => { if (current) setError(displayErrorMessage(e.response?.data?.detail || 'Hizmet önizlemesi alınamadı')); });
     return () => { current = false; };
   }, [source, basis, prefix]);
   const open = row => {
@@ -46,7 +47,7 @@ export default function ScheduledServiceFolioPanel({ kind, bookings, names = {},
       setTarget(data); setFolios(windows);
       if (windows.length === 1) setFolioId(windows[0].folio_id);
     } catch (e) {
-      if (version === lookupVersion.current) setError(e.response?.data?.detail || e.message);
+      if (version === lookupVersion.current) setError(displayErrorMessage(e.response?.data?.detail || e.message));
     } finally { if (version === lookupVersion.current) setBusy(false); }
   };
   const post = async () => {
@@ -56,7 +57,7 @@ export default function ScheduledServiceFolioPanel({ kind, bookings, names = {},
       const { data } = await api.post(`${prefix}/bookings/${source.id}/folio`, attempt.current);
       if (!data.success || !data.charge?.id) throw new Error('Ücret kaydı doğrulanamadı');
       attempt.current = null; setUncertain(false); setSource(null); onChanged?.();
-    } catch (e) { setUncertain(true); setError(e.response?.data?.detail || 'Sonuç belirsiz. Yalnız aynı kaynak ve aynı hedefle tekrar doğrulayın; yeni hizmet oluşturmayın.'); }
+    } catch (e) { setUncertain(true); setError(displayErrorMessage(e.response?.data?.detail || 'Sonuç belirsiz. Yalnız aynı kaynak ve aynı hedefle tekrar doğrulayın; yeni hizmet oluşturmayın.')); }
     finally { setBusy(false); }
   };
   if (!bookings.length) return null;

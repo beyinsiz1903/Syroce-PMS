@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import { PageHeader } from '@/components/ui/page-header';
 import React, { useState } from 'react';
 import axios from 'axios';
@@ -57,7 +58,7 @@ const FnbBeoGenerator = ({ user, tenant, onLogout }) => {
       <div className="space-y-5 p-4 sm:p-6">
         <PageHeader
           icon={FileText}
-          title="BEO Generator"
+          title={interfaceLabel("fnb.beoGenerator", "BEO Generator")}
           subtitle="Banquet Event Order detaylarını girin, kaydedilmiş bir BEO kaydı oluşturun."
           className="mb-0"
         />
@@ -206,7 +207,7 @@ const FnbBeoGenerator = ({ user, tenant, onLogout }) => {
                   )}
                   {createdBeo.setup && (
                     <div>
-                      <div className="font-semibold mt-2">Setup</div>
+                      <div className="font-semibold mt-2">{interfaceLabel("pmsComponents.staff.taskTypes.setup", "Setup")}</div>
                       <p className="whitespace-pre-line text-gray-700">{createdBeo.setup}</p>
                     </div>
                   )}

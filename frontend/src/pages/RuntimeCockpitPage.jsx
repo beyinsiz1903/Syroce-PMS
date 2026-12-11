@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import axios from 'axios';
 import { io } from 'socket.io-client';
@@ -325,7 +326,7 @@ export default function RuntimeCockpitPage({
             </div>
             <div>
               <h1 data-testid="cockpit-title" className="text-xl font-bold text-slate-900 flex items-center gap-3">
-                Runtime Cockpit
+                {interfaceLabel("navKeys.runtime_cockpit", "Runtime Cockpit")}
                 {tenant && <span className="px-3 py-1 bg-indigo-50 text-indigo-700 text-sm font-semibold rounded-full border border-indigo-200">🏨 {tenant.name}</span>}
               </h1>
               <p className="text-xs text-slate-500">{t('cm.pages_RuntimeCockpitPage.operasyonel_ucus_paneli')}</p>
@@ -391,7 +392,7 @@ export default function RuntimeCockpitPage({
             <div data-testid="cockpit-health-summary" className="grid grid-cols-2 md:grid-cols-5 gap-3">
               <Card className={`bg-white border-slate-200 ${!h.is_production_ready ? 'border-red-500/30 ring-1 ring-red-500/10' : 'border-emerald-200'}`}>
                 <CardContent className="p-3 text-center">
-                  <p className="text-[10px] text-slate-500 uppercase tracking-wider font-medium">Status</p>
+                  <p className="text-[10px] text-slate-500 uppercase tracking-wider font-medium">{interfaceLabel("common.status", "Status")}</p>
                   <p data-testid="health-status" className={`text-lg font-bold mt-0.5 ${h.is_production_ready ? 'text-emerald-700' : 'text-rose-700'}`}>
                     {h.is_production_ready ? 'READY' : 'NOT READY'}
                   </p>
@@ -444,7 +445,7 @@ export default function RuntimeCockpitPage({
                 </Section>
 
                 {/* Reliability */}
-                <Section title="Reliability" icon={HeartPulse} iconColor="text-emerald-700" testId="cockpit-reliability-section">
+                <Section title={interfaceLabel("adminPanel2.reliability", "Reliability")} icon={HeartPulse} iconColor="text-emerald-700" testId="cockpit-reliability-section">
                   <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
                     <MetricPill label="Verify Success Ratio" value={`${(rel.verify_success_ratio * 100).toFixed(1)}%`} good={rel.verify_success_ratio >= 0.95} alert={rel.verify_success_ratio < 0.8 && rel.verify_success_count + rel.verify_fail_count > 0} testId="rel-verify-ratio" />
                     <MetricPill label="Verify OK" value={rel.verify_success_count || 0} good testId="rel-verify-ok" />
@@ -583,7 +584,7 @@ export default function RuntimeCockpitPage({
 
             {/* Score Ring + Breakdown */}
             <div className="space-y-4">
-              <Section title="Hazirlik Skoru" icon={Target} iconColor="text-blue-700" testId="readiness-score-section">
+              <Section title="Hazırlık Skoru" icon={Target} iconColor="text-blue-700" testId="readiness-score-section">
                 <div className="flex flex-col items-center py-3 gap-3">
                   <ScoreRing score={rs.score || 0} testId="readiness-score-ring" />
                   <Badge className={`text-xs font-bold px-3 py-1 ${rs.is_ready ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-rose-50 text-rose-700 border-rose-200'} border`}>

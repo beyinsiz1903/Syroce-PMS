@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import axios from 'axios';
@@ -39,7 +40,7 @@ const BulkDeleteRoomsDialog = ({ open, onClose, selectedRooms, rooms, onDeleted 
       onDeleted();
       onClose();
     } catch (err) {
-      toast.error(err?.response?.data?.detail || 'Bulk delete failed');
+      toast.error(displayErrorMessage(err?.response?.data?.detail || 'Bulk delete failed'));
     } finally {
       submittingRef.current = false;
       setSubmitting(false);

@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -125,7 +126,7 @@ const POSOutletManagement = ({ onChange }) => {
       onChange?.();
     } catch (err) {
       const detail = err?.response?.data?.detail;
-      toast.error(typeof detail === 'string' ? detail : 'Kayıt başarısız');
+      toast.error(displayErrorMessage(typeof detail === 'string' ? detail : 'Kayıt başarısız'));
     } finally {
       setSaving(false);
     }

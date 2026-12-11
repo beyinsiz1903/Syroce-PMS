@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useEffect, useState } from 'react';
 import axios from 'axios';
 import { Button } from '@/components/ui/button';
@@ -36,7 +37,7 @@ export function VoucherPolicyControls({ onChange }) {
       setReason('');
       onChange(response);
     } catch (e) {
-      setError(e.response?.data?.detail || 'Politika kaydedilemedi. Yenileyip tekrar deneyin.');
+      setError(displayErrorMessage(e.response?.data?.detail || 'Politika kaydedilemedi. Yenileyip tekrar deneyin.'));
     } finally { setBusy(false); }
   };
 

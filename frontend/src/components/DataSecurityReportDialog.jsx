@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useEffect, useState } from 'react';
 import axios from 'axios';
 import { FileText, LockKeyhole, Printer, ShieldCheck } from 'lucide-react';
@@ -25,7 +26,7 @@ export default function DataSecurityReportDialog({ open, onClose }) {
       .then(({ data }) => setReport(data))
       .catch((requestError) => {
         if (requestError?.code !== 'ERR_CANCELED') {
-          setError(requestError?.response?.data?.detail || 'Veri güvenliği raporu yüklenemedi.');
+          setError(displayErrorMessage(requestError?.response?.data?.detail || 'Veri güvenliği raporu yüklenemedi.'));
         }
       });
     return () => controller.abort();

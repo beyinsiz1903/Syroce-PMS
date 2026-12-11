@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
@@ -103,7 +104,7 @@ const GuestJourney = ({ user, tenant, onLogout }) => {
       setLoading(true);
       await loadAll();
     } catch (err) {
-      toast.error('Kaydedilemedi: ' + (err.response?.data?.detail || err.message));
+      toast.error(displayErrorMessage('Kaydedilemedi: ' + (err.response?.data?.detail || err.message)));
     }
   };
 

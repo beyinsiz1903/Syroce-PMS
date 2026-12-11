@@ -65,7 +65,7 @@ export default function CrossPropertyGuests({
       <div className="p-6 space-y-6">
         <div>
           <h1 className="text-2xl font-bold">Cross-Property Misafir Profilleri</h1>
-          <p className="text-gray-500">Tek misafir kaydi tum otellerde geçerli</p>
+          <p className="text-gray-500">Tek misafir kaydı tum otellerde geçerli</p>
         </div>
 
         <Tabs value={activeTab} onValueChange={setActiveTab}>

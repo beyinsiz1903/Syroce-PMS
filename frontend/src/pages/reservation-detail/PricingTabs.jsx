@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -165,7 +166,7 @@ export function DailyRatesTab({
       toast.success('Comp konaklama tutarı düzeltildi');
       onRefresh?.();
     } catch (e) {
-      toast.error('Düzeltme yapılamadı: ' + (e.response?.data?.detail || e.message));
+      toast.error(displayErrorMessage('Düzeltme yapılamadı: ' + (e.response?.data?.detail || e.message)));
     } finally {
       setSaving(false);
     }
@@ -198,7 +199,7 @@ export function DailyRatesTab({
         ? 'Günlük fiyat güncelleme servisi bulunamadı. Uygulamanın backend sürümü güncel olmayabilir.'
         : (e.response?.data?.detail || e.message);
       setSaveError(detail);
-      toast.error('İşlem Hatası: ' + detail);
+      toast.error(displayErrorMessage('İşlem Hatası: ' + detail));
     }
     setSaving(false);
   };
@@ -224,7 +225,7 @@ export function DailyRatesTab({
       setCompReason('');
       onRefresh?.();
     } catch (e) {
-      toast.error('İşlem Hatası: ' + (e.response?.data?.detail || e.message));
+      toast.error(displayErrorMessage('İşlem Hatası: ' + (e.response?.data?.detail || e.message)));
     }
     setSaving(false);
   };
@@ -502,7 +503,7 @@ export function ExtraChargesTab({
       });
       onRefresh?.();
     } catch (e) {
-      toast.error('İşlem Hatası: ' + (e.response?.data?.detail || e.message));
+      toast.error(displayErrorMessage('İşlem Hatası: ' + (e.response?.data?.detail || e.message)));
     }
     setLoading(false);
   };
@@ -524,7 +525,7 @@ export function ExtraChargesTab({
       toast.success('Ek ücret iptal edildi');
       onRefresh?.();
     } catch (e) {
-      toast.error('İşlem Hatası: ' + (e.response?.data?.detail || e.message));
+      toast.error(displayErrorMessage('İşlem Hatası: ' + (e.response?.data?.detail || e.message)));
     } finally {
       setVoidingId(null);
     }

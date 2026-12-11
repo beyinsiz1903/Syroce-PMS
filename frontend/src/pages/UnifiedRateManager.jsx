@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -725,9 +726,9 @@ const UnifiedRateManager = ({
       setDeliveryReceipt({ data: { provider_delivery_state: !e.response || e.response.status >= 500 ? 'UNKNOWN' : 'NOT_SENT',
         provider_preflight_message: safeCode?.startsWith('EXELY_SINGLE_REQUEST_') || safeCode?.startsWith('EXELY_RATE_OCCUPANCY_') || safeCode?.startsWith('EXELY_RATE_PLACEMENT') || safeCode === 'EXELY_RATE_PLAN_PRICE_UPLOAD_DISABLED' ? netMessage : null,
         provider_error_codes: [safeCode || detailStr || 'İstek tamamlanamadı'] }, dateFrom, dateTo, roomCount: selectedRoomCodes.length, fields: Array.from(enabledFields) });
-      toast.error(entitlementText || (netMessage ? `${netMessage}${capacityContext}` : netAvailability && e.response?.status === 404
+      toast.error(displayErrorMessage(entitlementText || (netMessage ? `${netMessage}${capacityContext}` : netAvailability && e.response?.status === 404
         ? 'Net müsaitlik servisi bu sunucuda henüz hazır değil. Gönderim yapılmadı; güncel deployu kontrol edin.'
-        : safeCode ? `Güncelleme engellendi: ${safeCode}` : detailStr || 'Güncelleme hatası'), { duration: 8000 });
+        : safeCode ? `Güncelleme engellendi: ${safeCode}` : detailStr || 'Güncelleme hatası')), { duration: 8000 });
     }
     setSaving(false);
   };
@@ -1020,7 +1021,7 @@ const AgencyOverrideEditor = ({
   return <div className="bg-zinc-50 rounded p-2 space-y-1.5 w-full" data-testid={`agency-override-editor-${agency.id}`}>
       <div className="flex items-center gap-1">
         <button onClick={() => setOverrideType('multiplier')} className={`flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-medium transition-colors ${overrideType === 'multiplier' ? 'bg-sky-100 text-sky-700' : 'bg-zinc-200 text-zinc-500'}`}>
-          <Percent className="w-2.5 h-2.5" /> Carpan
+          <Percent className="w-2.5 h-2.5" /> Çarpan
         </button>
         <button onClick={() => setOverrideType('fixed')} className={`flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-medium transition-colors ${overrideType === 'fixed' ? 'bg-sky-100 text-sky-700' : 'bg-zinc-200 text-zinc-500'}`}>
           <DollarSign className="w-2.5 h-2.5" /> Sabit

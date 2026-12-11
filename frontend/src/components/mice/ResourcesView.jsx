@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -25,12 +26,12 @@ const ResourcesView = ({ resources, reload, canManage = false }) => {
       setShowForm(false);
       setForm({ name: '', type: 'av', total_stock: 1, unit: 'unit', unit_price: 0, currency: cachedTenantCurrency() });
       await reload();
-    } catch (err) { toast.error(err.response?.data?.detail || 'Hata'); }
+    } catch (err) { toast.error(displayErrorMessage(err.response?.data?.detail || 'Hata')); }
   };
   const remove = async (id) => {
     if (!await confirmDialog({ message: 'Silinsin mi?', variant: 'danger' })) return;
     try { await axios.delete(`/mice/resources/${id}`); await reload(); }
-    catch (err) { toast.error(err.response?.data?.detail || 'Silinemedi'); }
+    catch (err) { toast.error(displayErrorMessage(err.response?.data?.detail || 'Silinemedi')); }
   };
 
   return (

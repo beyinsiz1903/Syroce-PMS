@@ -1,3 +1,5 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useEffect, useState, useCallback } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -139,7 +141,7 @@ const SiteContentEditor = () => {
       setForm(mergeLandingContent(payload));
     } catch (err) {
       const detail = err?.response?.data?.detail;
-      toast.error(typeof detail === 'string' ? detail : 'Kaydedilemedi. Lutfen alanlari kontrol edin.');
+      toast.error(displayErrorMessage(typeof detail === 'string' ? detail : 'Kaydedilemedi. Lutfen alanlari kontrol edin.'));
     } finally {
       setSaving(false);
     }
@@ -178,7 +180,7 @@ const SiteContentEditor = () => {
           <CardTitle className="flex items-center gap-2 text-base">
             <FileText className="h-4 w-4 text-slate-500" /> Hero (Ust Bolum)
           </CardTitle>
-          <CardDescription>Sayfanin en ustundeki rozet, ana baslik ve aciklama.</CardDescription>
+          <CardDescription>Sayfanin en ustundeki rozet, ana baslik ve açıklama.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="space-y-1.5">
@@ -200,11 +202,11 @@ const SiteContentEditor = () => {
             </div>
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="hero-desc">Aciklama</Label>
+            <Label htmlFor="hero-desc">Açıklama</Label>
             <Textarea id="hero-desc" rows={3} value={form.hero.description} maxLength={LIMITS.hero.description} onChange={e => setNested('hero', 'description', e.target.value)} />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="hero-desc-accent">Aciklama (vurgulu son)</Label>
+            <Label htmlFor="hero-desc-accent">Açıklama (vurgulu son)</Label>
             <Input id="hero-desc-accent" value={form.hero.descriptionAccent} maxLength={LIMITS.hero.descriptionAccent} onChange={e => setNested('hero', 'descriptionAccent', e.target.value)} />
           </div>
         </CardContent>
@@ -214,7 +216,7 @@ const SiteContentEditor = () => {
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
-            <Phone className="h-4 w-4 text-slate-500" /> Iletisim
+            <Phone className="h-4 w-4 text-slate-500" /> İletişim
           </CardTitle>
           <CardDescription>Iletisim bolumunde gosterilen telefon, e-posta ve adres.</CardDescription>
         </CardHeader>
@@ -238,7 +240,7 @@ const SiteContentEditor = () => {
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
-            <LayoutGrid className="h-4 w-4 text-slate-500" /> Cozum Kartlari
+            <LayoutGrid className="h-4 w-4 text-slate-500" /> Çözüm Kartlari
           </CardTitle>
           <CardDescription>
             "Cozumler" bolumundeki kartlar (en fazla {LIMITS.maxSolutions}). Ikonlar sabittir.
@@ -254,11 +256,11 @@ const SiteContentEditor = () => {
               </div>
               <div className="space-y-3">
                 <div className="space-y-1.5">
-                  <Label htmlFor={`sol-title-${i}`}>Baslik</Label>
+                  <Label htmlFor={`sol-title-${i}`}>{interfaceLabel("cm.pages_AcademyManage.baslik", "Baslik")}</Label>
                   <Input id={`sol-title-${i}`} value={s.title} maxLength={LIMITS.solution.title} onChange={e => setSolution(i, 'title', e.target.value)} />
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor={`sol-desc-${i}`}>Aciklama</Label>
+                  <Label htmlFor={`sol-desc-${i}`}>Açıklama</Label>
                   <Textarea id={`sol-desc-${i}`} rows={2} value={s.desc} maxLength={LIMITS.solution.desc} onChange={e => setSolution(i, 'desc', e.target.value)} />
                 </div>
               </div>

@@ -1,3 +1,5 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useEffect, useState, useCallback } from "react";
 import axios from "axios";
 import { toast } from "sonner";
@@ -164,7 +166,7 @@ export default function AfsadakatLauncher({ user, tenant, onLogout }) {
       }
       window.open(url, "_blank", "noopener,noreferrer");
     } catch (e) {
-      toast.error(e.response?.data?.detail || "Açılamadı");
+      toast.error(displayErrorMessage(e.response?.data?.detail || "Açılamadı"));
     }
     setOpening(false);
   };
@@ -183,7 +185,7 @@ export default function AfsadakatLauncher({ user, tenant, onLogout }) {
       toast.success("Seviye eklendi");
       refreshLoyalty();
     } catch (err) {
-      toast.error(err?.response?.data?.detail || "Eklenemedi");
+      toast.error(displayErrorMessage(err?.response?.data?.detail || "Eklenemedi"));
     }
   };
 
@@ -197,7 +199,7 @@ export default function AfsadakatLauncher({ user, tenant, onLogout }) {
       toast.success("Misafir üye yapıldı");
       refreshLoyalty();
     } catch (err) {
-      toast.error(err?.response?.data?.detail || "Üye yapılamadı");
+      toast.error(displayErrorMessage(err?.response?.data?.detail || "Üye yapılamadı"));
     }
   };
 
@@ -216,7 +218,7 @@ export default function AfsadakatLauncher({ user, tenant, onLogout }) {
       toast.success("Puan eklendi");
       refreshLoyalty();
     } catch (err) {
-      toast.error(err?.response?.data?.detail || "Puan verilemedi");
+      toast.error(displayErrorMessage(err?.response?.data?.detail || "Puan verilemedi"));
     }
   };
 
@@ -233,7 +235,7 @@ export default function AfsadakatLauncher({ user, tenant, onLogout }) {
       toast.success("Ödül eklendi");
       refreshLoyalty();
     } catch (err) {
-      toast.error(err?.response?.data?.detail || "Eklenemedi");
+      toast.error(displayErrorMessage(err?.response?.data?.detail || "Eklenemedi"));
     }
   };
 
@@ -247,7 +249,7 @@ export default function AfsadakatLauncher({ user, tenant, onLogout }) {
       toast.success(`Ödül kullanıldı. Kalan bakiye: ${data.balance_after}`);
       refreshLoyalty();
     } catch (e) {
-      toast.error(e?.response?.data?.detail || "Ödül kullanılamadı");
+      toast.error(displayErrorMessage(e?.response?.data?.detail || "Ödül kullanılamadı"));
     }
   };
 
@@ -424,7 +426,7 @@ export default function AfsadakatLauncher({ user, tenant, onLogout }) {
                 <TableHeader>
                   <TableRow>
                     <TableHead>Misafir ID</TableHead>
-                    <TableHead>Tier</TableHead>
+                    <TableHead>{interfaceLabel("loyalty.tier", "Tier")}</TableHead>
                     <TableHead className="text-right">Bakiye</TableHead>
                     <TableHead className="text-right">Lifetime</TableHead>
                   </TableRow>

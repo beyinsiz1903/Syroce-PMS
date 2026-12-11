@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import { useTranslation } from 'react-i18next';
 import React, { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
@@ -500,7 +501,7 @@ function MultiPropertyPanel({
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b text-left">
-                  <th className="pb-2 text-slate-500 font-medium">Property</th>
+                  <th className="pb-2 text-slate-500 font-medium">{interfaceLabel("common.property", "Property")}</th>
                   <th className="pb-2 text-slate-500 font-medium text-right">Oda</th>
                   <th className="pb-2 text-slate-500 font-medium text-right">Doluluk</th>
                   <th className="pb-2 text-slate-500 font-medium text-right">Giriş</th>
@@ -560,7 +561,7 @@ function MultiPropertyPanel({
 
         <Card data-testid="mp-alerts-card">
           <CardHeader className="pb-3">
-            <CardTitle className="text-sm font-medium">Uyarilar ({alerts.count || 0})</CardTitle>
+            <CardTitle className="text-sm font-medium">Uyarılar ({alerts.count || 0})</CardTitle>
           </CardHeader>
           <CardContent>
             <div className="space-y-2 max-h-56 overflow-y-auto">
@@ -626,12 +627,12 @@ function CompetitivePanel({
             <input data-testid="competitor-name-input" value={addForm.name} onChange={e => setAddForm(p => ({
             ...p,
             name: e.target.value
-          }))} className="w-full border rounded-lg px-3 py-2 text-sm" placeholder="Otel adi..." />
+          }))} className="w-full border rounded-lg px-3 py-2 text-sm" placeholder="Otel adı..." />
             <select data-testid="competitor-star-select" value={addForm.star_rating} onChange={e => setAddForm(p => ({
             ...p,
             star_rating: parseInt(e.target.value)
           }))} className="w-full border rounded-lg px-3 py-2 text-sm">
-              {[3, 4, 5].map(s => <option key={s} value={s}>{s} Yildiz</option>)}
+              {[3, 4, 5].map(s => <option key={s} value={s}>{s} Yıldız</option>)}
             </select>
             <Button onClick={handleAddCompetitor} disabled={adding || !addForm.name} className="w-full" size="sm" data-testid="add-competitor-btn">
               {adding ? 'Ekleniyor...' : 'Rakip Ekle'}
@@ -653,7 +654,7 @@ function CompetitivePanel({
                     <div className="font-medium text-sm">{c.name}</div>
                     <div className="text-xs text-slate-500">{c.location || 'Konum belirtilmedi'}</div>
                   </div>
-                  <Badge variant="outline">{c.star_rating} Yildiz</Badge>
+                  <Badge variant="outline">{c.star_rating} Yıldız</Badge>
                 </div>)}
               {competitors.length === 0 && <p className="text-sm text-slate-400 text-center py-4">Rakip eklenmemis</p>}
             </div>

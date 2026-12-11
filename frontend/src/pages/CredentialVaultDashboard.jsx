@@ -1,3 +1,5 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import { useTranslation } from 'react-i18next';
@@ -101,7 +103,7 @@ export default function CredentialVaultDashboard() {
       setShowModal(false);
       fetchProviders();
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Failed to save credentials');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Failed to save credentials'));
     } finally {
       setSaving(false);
     }
@@ -130,7 +132,7 @@ export default function CredentialVaultDashboard() {
         </div>
         <Button onClick={fetchProviders} variant="outline" className="gap-2">
           <RefreshCw className="w-4 h-4" />
-          Refresh
+          {interfaceLabel("common.refresh", "Refresh")}
         </Button>
       </div>
 
@@ -139,7 +141,7 @@ export default function CredentialVaultDashboard() {
       ) : (
         <Tabs defaultValue="credentials" className="space-y-6">
           <TabsList className="bg-zinc-900 border border-zinc-800">
-            <TabsTrigger value="credentials">Credentials</TabsTrigger>
+            <TabsTrigger value="credentials">{interfaceLabel("adminPanel2.credentials", "Credentials")}</TabsTrigger>
             <TabsTrigger value="rollout">Rollout & Readiness</TabsTrigger>
           </TabsList>
           
@@ -256,7 +258,7 @@ export default function CredentialVaultDashboard() {
                           Finance ERP Sync
                         </h3>
                         {readiness.finance.status === 'Ready' ? (
-                          <Badge className="bg-emerald-500/10 text-emerald-500">Ready</Badge>
+                          <Badge className="bg-emerald-500/10 text-emerald-500">{interfaceLabel("pmsOperations.ready", "Ready")}</Badge>
                         ) : (
                           <Badge className="bg-red-500/10 text-red-500">Blocked</Badge>
                         )}
@@ -283,9 +285,9 @@ export default function CredentialVaultDashboard() {
                           Channel Manager ARI
                         </h3>
                         {readiness.channel.status === 'Ready' ? (
-                          <Badge className="bg-emerald-500/10 text-emerald-500">Ready</Badge>
+                          <Badge className="bg-emerald-500/10 text-emerald-500">{interfaceLabel("pmsOperations.ready", "Ready")}</Badge>
                         ) : readiness.channel.status === 'Warning' ? (
-                          <Badge className="bg-amber-500/10 text-amber-500">Warning</Badge>
+                          <Badge className="bg-amber-500/10 text-amber-500">{interfaceLabel("common.warning", "Warning")}</Badge>
                         ) : (
                           <Badge className="bg-red-500/10 text-red-500">Blocked</Badge>
                         )}
@@ -331,7 +333,7 @@ export default function CredentialVaultDashboard() {
       <Dialog open={showModal} onOpenChange={setShowModal}>
         <DialogContent className="sm:max-w-[425px] bg-zinc-950 border-zinc-800">
           <DialogHeader>
-            <DialogTitle>Configure {activeProvider?.display_name}</DialogTitle>
+            <DialogTitle>{interfaceLabel("common.configure", "Configure")} {activeProvider?.display_name}</DialogTitle>
           </DialogHeader>
           <div className="py-4 space-y-4">
             <div className="bg-amber-500/10 text-amber-500 p-3 rounded-md text-sm flex gap-2">

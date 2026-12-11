@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useTranslation } from "react-i18next";
 import { useEntitlements } from "@/context/EntitlementContext";
 import React, { useEffect, useMemo, useState, useCallback, useRef } from 'react';
@@ -439,7 +440,7 @@ const StaffManagement = ({ user }) => {
       // On error keep pendingIdemKeyRef so a retry uses the same key.
       // Release the submit lock so the user can retry.
       submitLockRef.current = false;
-      toast.error(err.response?.data?.detail || 'Kaydedilemedi');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Kaydedilemedi'));
     } finally {
       setSavingStaff(false);
       // If the request succeeded (lock was reset inside try), this is a no-op.
@@ -470,7 +471,7 @@ const StaffManagement = ({ user }) => {
       toast.success(`${expected} ayrılış olarak işaretlendi (kayıtlar korundu)`);
       loadAll();
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Ayrılış işlenemedi');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Ayrılış işlenemedi'));
     }
   }, [loadAll]); // promptDialog/confirmDialog/axios/toast are stable imports
   const addDepartment = async e => {
@@ -486,7 +487,7 @@ const StaffManagement = ({ user }) => {
       });
       loadAll();
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Eklenemedi');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Eklenemedi'));
     }
   };
   const removeDepartment = async (id, name) => {
@@ -499,7 +500,7 @@ const StaffManagement = ({ user }) => {
       toast.success('Departman pasifleştirildi');
       loadAll();
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'İşlem yapılamadı');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'İşlem yapılamadı'));
     }
   };
   const syncDepartmentsFromStaff = async () => {
@@ -513,7 +514,7 @@ const StaffManagement = ({ user }) => {
       toast.success(count > 0 ? `${count} yeni departman eklendi` : 'Eklenecek yeni departman yok');
       loadAll();
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Senkronizasyon başarısız');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Senkronizasyon başarısız'));
     } finally {
       setSyncingDepts(false);
     }
@@ -534,7 +535,7 @@ const StaffManagement = ({ user }) => {
       });
       loadAll();
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Eklenemedi');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Eklenemedi'));
     }
   };
   const removePosition = async (id, title) => {
@@ -547,7 +548,7 @@ const StaffManagement = ({ user }) => {
       toast.success('Pozisyon pasifleştirildi');
       loadAll();
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'İşlem yapılamadı');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'İşlem yapılamadı'));
     }
   };
   const headerActions = <div className="flex flex-wrap gap-2 items-center">

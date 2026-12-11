@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -95,7 +96,7 @@ const ProfilePage = ({ user, tenant, onLogout }) => {
       setMe(res.data);
       return res.data;
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Profil bilgileri alınamadı.');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Profil bilgileri alınamadı.'));
       return null;
     } finally {
       if (!silent) setRefreshing(false);
@@ -110,7 +111,7 @@ const ProfilePage = ({ user, tenant, onLogout }) => {
         if (!cancelled) setMe(res.data);
       } catch (err) {
         if (!cancelled) {
-          toast.error(err.response?.data?.detail || 'Profil bilgileri alınamadı.');
+          toast.error(displayErrorMessage(err.response?.data?.detail || 'Profil bilgileri alınamadı.'));
         }
       }
     })();
@@ -143,7 +144,7 @@ const ProfilePage = ({ user, tenant, onLogout }) => {
       setEditing(false);
       toast.success('Profil bilgileriniz güncellendi.');
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Profil güncellenemedi.');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Profil güncellenemedi.'));
     } finally {
       setSavingProfile(false);
     }
@@ -171,7 +172,7 @@ const ProfilePage = ({ user, tenant, onLogout }) => {
       toast.success('Şifreniz başarıyla güncellendi. Güvenlik için diğer cihazlardan tekrar giriş yapın.');
       setPwd({ current_password: '', new_password: '', confirm_password: '' });
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Şifre değiştirilemedi.');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Şifre değiştirilemedi.'));
     } finally { setLoading(false); }
   };
 
@@ -351,7 +352,7 @@ function TwoFactorSection() {
       setStatusError(false);
     } catch (err) {
       setStatusError(true);
-      toast.error(err.response?.data?.detail || '2FA durumu alınamadı.');
+      toast.error(displayErrorMessage(err.response?.data?.detail || '2FA durumu alınamadı.'));
     }
   };
   useEffect(() => { loadStatus(); }, []);
@@ -375,7 +376,7 @@ function TwoFactorSection() {
       setSetup(r.data);
       setCode('');
     } catch (e) {
-      toast.error(e.response?.data?.detail || 'Başlatılamadı');
+      toast.error(displayErrorMessage(e.response?.data?.detail || 'Başlatılamadı'));
     } finally { setBusy(false); }
   };
 
@@ -390,7 +391,7 @@ function TwoFactorSection() {
       await loadStatus();
       toast.success('2FA etkinleştirildi');
     } catch (e) {
-      toast.error(e.response?.data?.detail || 'Doğrulama hatası');
+      toast.error(displayErrorMessage(e.response?.data?.detail || 'Doğrulama hatası'));
     } finally { setBusy(false); }
   };
 
@@ -406,7 +407,7 @@ function TwoFactorSection() {
       setDisableForm({ open: false, password: '', code: '' });
       await loadStatus();
     } catch (e) {
-      toast.error(e.response?.data?.detail || 'Devre dışı bırakılamadı');
+      toast.error(displayErrorMessage(e.response?.data?.detail || 'Devre dışı bırakılamadı'));
     } finally { setBusy(false); }
   };
 
@@ -420,7 +421,7 @@ function TwoFactorSection() {
       await loadStatus();
       toast.success('Yedek kodlar yenilendi');
     } catch (e) {
-      toast.error(e.response?.data?.detail || 'Yenilenemedi');
+      toast.error(displayErrorMessage(e.response?.data?.detail || 'Yenilenemedi'));
     } finally { setBusy(false); }
   };
 

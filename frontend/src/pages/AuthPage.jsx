@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
@@ -129,7 +130,7 @@ const AuthPage = ({ onLogin }) => {
         return;
       }
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Doğrulama başarısız');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Doğrulama başarısız'));
     } finally {
       setLoading(false);
     }
@@ -156,7 +157,7 @@ const AuthPage = ({ onLogin }) => {
       });
       toast.success(t('auth.registerSuccess'));
     } catch (error) {
-      toast.error(error.response?.data?.detail || t('auth.registerFailed'));
+      toast.error(displayErrorMessage(error.response?.data?.detail || t('auth.registerFailed')));
     } finally {
       setLoading(false);
     }
@@ -180,7 +181,7 @@ const AuthPage = ({ onLogin }) => {
       toast.success(t('auth.codeSentToEmail'));
       setRegistrationStep('verification');
     } catch (error) {
-      toast.error(error.response?.data?.detail || t('auth.errorOccurred'));
+      toast.error(displayErrorMessage(error.response?.data?.detail || t('auth.errorOccurred')));
     } finally {
       setLoading(false);
     }
@@ -199,7 +200,7 @@ const AuthPage = ({ onLogin }) => {
       onLogin(response.data.access_token, response.data.user, response.data.tenant, response.data.refresh_token);
 
     } catch (error) {
-      toast.error(error.response?.data?.detail || t('auth.verificationFailed'));
+      toast.error(displayErrorMessage(error.response?.data?.detail || t('auth.verificationFailed')));
     } finally {
       setLoading(false);
     }
@@ -214,7 +215,7 @@ const AuthPage = ({ onLogin }) => {
       toast.success(t('auth.resetCodeSent'));
       setForgotPasswordStep('code');
     } catch (error) {
-      toast.error(error.response?.data?.detail || t('auth.errorOccurred'));
+      toast.error(displayErrorMessage(error.response?.data?.detail || t('auth.errorOccurred')));
     } finally {
       setLoading(false);
     }
@@ -234,7 +235,7 @@ const AuthPage = ({ onLogin }) => {
       setForgotPasswordStep('email');
       setResetCode('');
     } catch (error) {
-      toast.error(error.response?.data?.detail || t('auth.resetFailed'));
+      toast.error(displayErrorMessage(error.response?.data?.detail || t('auth.resetFailed')));
     } finally {
       setLoading(false);
     }

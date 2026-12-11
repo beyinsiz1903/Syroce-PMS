@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useState } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -88,7 +89,7 @@ const WalkInBookingQuick = ({ onSuccess }) => {
         setBookingConflict(conflict);
       } else {
         const detail = error?.response?.data?.detail;
-        toast.error(typeof detail === 'string' ? detail : (detail?.message || 'Walk-in rezervasyon başarısız'));
+        toast.error(displayErrorMessage(typeof detail === 'string' ? detail : (detail?.message || 'Walk-in rezervasyon başarısız')));
       }
     } finally {
       setLoading(false);
@@ -189,7 +190,7 @@ const WalkInBookingQuick = ({ onSuccess }) => {
             >
               <option value="standard">Standart</option>
               <option value="deluxe">Deluxe</option>
-              <option value="suite">Suit</option>
+              <option value="suite">Süit</option>
             </select>
           </div>
           <div>

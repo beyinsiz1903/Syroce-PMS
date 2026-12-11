@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import { useState, useEffect } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -188,7 +189,7 @@ const MarketplaceModule = ({ user, tenant, onLogout }) => {
           </div>
           <div className="flex items-center space-x-4">
             <div className="text-right">
-              <div className="text-sm text-gray-600">Cart Total</div>
+              <div className="text-sm text-gray-600">{interfaceLabel("marketplace.cartTotal", "Cart Total")}</div>
               <div className="text-2xl font-bold">${cartTotal.toFixed(2)}</div>
             </div>
             <Button onClick={placeOrder} disabled={cart.length === 0} data-testid="place-order-btn">
@@ -225,7 +226,7 @@ const MarketplaceModule = ({ user, tenant, onLogout }) => {
                       
                       <div className="space-y-2 text-sm">
                         <div className="flex justify-between">
-                          <span className="text-gray-600">Supplier:</span>
+                          <span className="text-gray-600">{interfaceLabel("procurement.grnModal.supplier", "Supplier:")}</span>
                           <span className="font-medium">{product.supplier}</span>
                         </div>
                         <div className="flex justify-between">
@@ -295,7 +296,7 @@ const MarketplaceModule = ({ user, tenant, onLogout }) => {
                             variant="destructive"
                             onClick={() => removeFromCart(item.product.id)}
                           >
-                            Remove
+                            {interfaceLabel("experience.booking.remove", "Remove")}
                           </Button>
                         </div>
                       </div>
@@ -306,7 +307,7 @@ const MarketplaceModule = ({ user, tenant, onLogout }) => {
                 <Card className="bg-blue-50">
                   <CardContent className="pt-6">
                     <div className="flex justify-between items-center">
-                      <div className="text-lg font-semibold">Total</div>
+                      <div className="text-lg font-semibold">{interfaceLabel("common.total", "Total")}</div>
                       <div className="text-3xl font-bold text-blue-600">${cartTotal.toFixed(2)}</div>
                     </div>
                   </CardContent>
@@ -319,7 +320,7 @@ const MarketplaceModule = ({ user, tenant, onLogout }) => {
             {orders.length === 0 ? (
               <Card>
                 <CardContent className="py-12 text-center text-gray-500">
-                  <p>No orders yet</p>
+                  <p>{interfaceLabel("pmsComponents.pos.noOrders", "No orders yet")}</p>
                 </CardContent>
               </Card>
             ) : (
@@ -333,7 +334,7 @@ const MarketplaceModule = ({ user, tenant, onLogout }) => {
                           <p>Date: {new Date(order.created_at).toLocaleDateString()}</p>
                           <p>Items: {order.items.length}</p>
                           <p>Delivery: {order.delivery_address}</p>
-                          <p className="capitalize">Status: <span className={`font-medium ${
+                          <p className="capitalize">{interfaceLabel("procurement.poDetail.status", "Status:")} <span className={`font-medium ${
                             order.status === 'delivered' ? 'text-green-600' :
                             order.status === 'shipped' ? 'text-blue-600' :
                             'text-yellow-600'

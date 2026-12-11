@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import { useTranslation } from 'react-i18next';
 import { useState, useEffect, useCallback } from "react";
 import axios from "axios";
@@ -143,7 +144,7 @@ export default function EventBusDashboard() {
                 <div className="text-lg font-bold text-zinc-100">{metrics.redis_delivery_metrics.channel_cardinality}</div>
               </div>
               <div className="p-3 bg-zinc-800/60 rounded-lg">
-                <div className="text-xs text-zinc-400">Errors</div>
+                <div className="text-xs text-zinc-400">{interfaceLabel("migrationObs.errors", "Errors")}</div>
                 <div className="text-lg font-bold text-red-400">{metrics.redis_delivery_metrics.errors}</div>
               </div>
               <div className="p-3 bg-zinc-800/60 rounded-lg">

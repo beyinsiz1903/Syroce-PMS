@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useTranslation } from "react-i18next";
 import React, { useEffect, useState, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
@@ -159,7 +160,7 @@ const StaffProfile = ({ user }) => {
       const res = await axios.get(`/hr/staff/${id}/profile`);
       setData(res.data);
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Profil yüklenemedi');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Profil yüklenemedi'));
       setData(null);
     } finally {
       setLoading(false);
@@ -172,7 +173,7 @@ const StaffProfile = ({ user }) => {
     } catch (err) {
       // 404 beklenen — aktif personelde ayrılış kaydı olmayabilir
       if (err?.response?.status !== 404) {
-        toast.error(err?.response?.data?.detail || 'Ayrılış bilgisi yüklenemedi');
+        toast.error(displayErrorMessage(err?.response?.data?.detail || 'Ayrılış bilgisi yüklenemedi'));
       }
       setTermination(null);
     }
@@ -208,7 +209,7 @@ const StaffProfile = ({ user }) => {
       });
       certsPage.refresh();
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Eklenemedi');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Eklenemedi'));
     } finally {
       setSaving(false);
     }
@@ -222,7 +223,7 @@ const StaffProfile = ({ user }) => {
       toast.success('Silindi');
       certsPage.refresh();
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Silinemedi');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Silinemedi'));
     }
   };
 
@@ -255,7 +256,7 @@ const StaffProfile = ({ user }) => {
       });
       docsPage.refresh();
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Yüklenemedi');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Yüklenemedi'));
     } finally {
       setSaving(false);
     }
@@ -288,7 +289,7 @@ const StaffProfile = ({ user }) => {
       toast.success('Silindi');
       docsPage.refresh();
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Silinemedi');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Silinemedi'));
     }
   };
 
@@ -324,7 +325,7 @@ const StaffProfile = ({ user }) => {
       salaryPage.refresh();
       load();
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Kaydedilemedi');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Kaydedilemedi'));
     } finally {
       setSaving(false);
     }
@@ -374,9 +375,9 @@ const StaffProfile = ({ user }) => {
           ...s,
           outstanding: detail.outstanding_equipment || []
         }));
-        toast.error(detail.message || 'İade alınmamış zimmet var');
+        toast.error(displayErrorMessage(detail.message || 'İade alınmamış zimmet var'));
       } else {
-        toast.error(typeof detail === 'string' ? detail : detail?.message || 'İşlem başarısız');
+        toast.error(displayErrorMessage(typeof detail === 'string' ? detail : detail?.message || 'İşlem başarısız'));
       }
     } finally {
       setSaving(false);
@@ -395,7 +396,7 @@ const StaffProfile = ({ user }) => {
       }));
       equipmentPage.refresh();
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'İade alınamadı');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'İade alınamadı'));
     }
   };
 
@@ -448,7 +449,7 @@ const StaffProfile = ({ user }) => {
         form: null
       });
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Eklenemedi');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Eklenemedi'));
     } finally {
       setSaving(false);
     }
@@ -477,7 +478,7 @@ const StaffProfile = ({ user }) => {
       });
       equipmentPage.refresh();
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Kaydedilemedi');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Kaydedilemedi'));
     } finally {
       setSaving(false);
     }
@@ -494,7 +495,7 @@ const StaffProfile = ({ user }) => {
       toast.success('İade alındı');
       equipmentPage.refresh();
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'İade alınamadı');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'İade alınamadı'));
     }
   };
   const deleteEq = async eq => {
@@ -506,7 +507,7 @@ const StaffProfile = ({ user }) => {
       toast.success('Silindi');
       equipmentPage.refresh();
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Silinemedi');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Silinemedi'));
     }
   };
 
@@ -532,7 +533,7 @@ const StaffProfile = ({ user }) => {
       });
       warningsPage.refresh();
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Kaydedilemedi');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Kaydedilemedi'));
     } finally {
       setSaving(false);
     }
@@ -543,7 +544,7 @@ const StaffProfile = ({ user }) => {
       toast.success('Onaylandı');
       warningsPage.refresh();
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Onaylanamadı');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Onaylanamadı'));
     }
   };
   const deleteWarn = async w => {
@@ -555,7 +556,7 @@ const StaffProfile = ({ user }) => {
       toast.success('Silindi');
       warningsPage.refresh();
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Silinemedi');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Silinemedi'));
     }
   };
 
@@ -593,7 +594,7 @@ const StaffProfile = ({ user }) => {
       });
       trainingsPage.refresh();
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Kaydedilemedi');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Kaydedilemedi'));
     } finally {
       setSaving(false);
     }
@@ -607,7 +608,7 @@ const StaffProfile = ({ user }) => {
       toast.success('Silindi');
       trainingsPage.refresh();
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Silinemedi');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Silinemedi'));
     }
   };
   const headerActions = <>

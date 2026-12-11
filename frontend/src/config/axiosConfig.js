@@ -1,3 +1,4 @@
+import { errorMessage } from '../utils/errorMessage';
 /**
  * Axios Configuration — Centralized HTTP client setup.
  * Configures base URL, interceptors, and error handling.
@@ -413,7 +414,7 @@ axios.interceptors.response.use(
           });
         } else {
           error.response.data.detail = detail
-            .map((d) => (typeof d === "object" && d !== null ? d.msg || JSON.stringify(d) : d))
+            .map((d) => (typeof d === "object" && d !== null ? (typeof d.msg === "string" ? errorMessage(d) : JSON.stringify(d)) : d))
             .join("; ");
         }
       } else if (typeof detail === "object" && detail !== null) {
@@ -421,7 +422,7 @@ axios.interceptors.response.use(
         // Yapılandırılmış iş hatası nesneleri ({code, run, ...}) dokunulmadan
         // bırakılır; toString override ile legacy concat çağrıları korunur.
         if (typeof detail.msg === "string" && !detail.code) {
-          error.response.data.detail = detail.msg;
+          error.response.data.detail = errorMessage(detail);
         } else {
           wrapStructured(detail);
         }

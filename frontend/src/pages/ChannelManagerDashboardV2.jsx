@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
@@ -139,7 +140,7 @@ const ChannelManagerDashboardV2 = ({
       console.error('[CM Dashboard] fetch failed:', err?.response?.status, err?.response?.data || err?.message);
       if (!silent) {
         const detail = err?.response?.data?.detail || (err?.message?.includes('Network') ? 'Sunucuya ulaşılamıyor' : null);
-        toast.error(detail ? `Dashboard verileri yüklenemedi: ${detail}` : 'Dashboard verileri yüklenemedi');
+        toast.error(displayErrorMessage(detail ? `Dashboard verileri yüklenemedi: ${detail}` : 'Dashboard verileri yüklenemedi'));
       }
     } finally {
       if (requestId === dashboardRequestRef.current && activeTenantKeyRef.current === scopedTenantKey) {
@@ -260,7 +261,7 @@ const ChannelManagerDashboardV2 = ({
                     <thead>
                       <tr className="border-b bg-slate-50">
                         <th className="text-left px-4 py-2 text-xs font-medium text-slate-500">Connector</th>
-                        <th className="text-left px-3 py-2 text-xs font-medium text-slate-500">Saglayici</th>
+                        <th className="text-left px-3 py-2 text-xs font-medium text-slate-500">Sağlayıcı</th>
                         <th className="text-left px-3 py-2 text-xs font-medium text-slate-500">{t('cm.pages_ChannelManagerDashboardV2.durum')}</th>
                         <th className="text-left px-3 py-2 text-xs font-medium text-slate-500">Son Sync</th>
                         <th className="text-left px-3 py-2 text-xs font-medium text-slate-500">{t('cm.pages_ChannelManagerDashboardV2.son_hata')}</th>
@@ -359,7 +360,7 @@ const ChannelManagerDashboardV2 = ({
                 <div className="grid grid-cols-2 gap-2">
                   <div className="p-2.5 rounded-lg bg-emerald-50 text-center">
                     <div className="text-lg font-bold text-emerald-700">{mapping.connectors_with_mappings || 0}</div>
-                    <div className="text-[10px] text-emerald-600">Eslesmis</div>
+                    <div className="text-[10px] text-emerald-600">Eşleşmiş</div>
                   </div>
                   <div className={`p-2.5 rounded-lg text-center ${mapping.total_review_pending > 0 ? 'bg-amber-50' : 'bg-slate-50'}`}>
                     <div className={`text-lg font-bold ${mapping.total_review_pending > 0 ? 'text-amber-700' : 'text-slate-400'}`}>{mapping.total_review_pending || 0}</div>
@@ -369,7 +370,7 @@ const ChannelManagerDashboardV2 = ({
                 {mapping.total_conflicts > 0 && <div className="p-2.5 rounded-lg bg-red-50 flex items-center gap-2 cursor-pointer hover:bg-red-100 transition-colors" onClick={() => navigate('/room-mapping-wizard')} data-testid="mapping-conflict-cta">
                     <AlertTriangle className="w-4 h-4 text-red-500" />
                     <div className="flex-1">
-                      <div className="text-sm font-bold text-red-700">{mapping.total_conflicts} Cakisma</div>
+                      <div className="text-sm font-bold text-red-700">{mapping.total_conflicts} Çakışma</div>
                       <div className="text-[10px] text-red-600">Mapping Sihirbazi&apos;ndan cozun</div>
                     </div>
                     <ArrowRight className="w-3.5 h-3.5 text-red-400" />
@@ -421,7 +422,7 @@ const ChannelManagerDashboardV2 = ({
                   <Badge className={kpis.dlq_count > 0 ? 'bg-red-100 text-red-700' : 'bg-slate-100 text-slate-500'}>{kpis.dlq_count || 0}</Badge>
                 </div>
                 <div className="flex items-center justify-between text-sm">
-                  <span className="text-slate-600">Inceleme Kuyrugu</span>
+                  <span className="text-slate-600">İnceleme Kuyruğu</span>
                   <Badge className={kpis.review_queue > 0 ? 'bg-amber-100 text-amber-700' : 'bg-slate-100 text-slate-500'}>{kpis.review_queue || 0}</Badge>
                 </div>
                 {isSuperAdmin && <div className="pt-2 border-t mt-2">

@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState, useEffect, useRef } from 'react';
 
 /**
@@ -22,7 +23,7 @@ const useRealTimeData = (fetchFunction, interval = 30000, enabled = true) => {
       setError(null);
     } catch (err) {
       console.error('Error fetching real-time data:', err);
-      setError(err.message || 'Failed to fetch data');
+      setError(displayErrorMessage(err.message || 'Failed to fetch data'));
     } finally {
       setLoading(false);
     }

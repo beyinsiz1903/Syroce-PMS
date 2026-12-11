@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -27,7 +28,7 @@ export default function LegacyAgencyMigrationDialog({ marketplaceAgencies = [], 
       setPreview(data);
       setTargets(Object.fromEntries(data.agencies.map(row => [row.legacy_agency.id, row.suggested_target?.id || ''])));
       setSelected(Object.fromEntries(data.agencies.map(row => [row.legacy_agency.id, true])));
-    } catch (err) { toast.error(err.response?.data?.detail || 'Taşıma önizlemesi alınamadı.'); setOpen(false); }
+    } catch (err) { toast.error(displayErrorMessage(err.response?.data?.detail || 'Taşıma önizlemesi alınamadı.')); setOpen(false); }
   };
   const items = () => (preview?.agencies || [])
     .filter(row => selected[row.legacy_agency.id])
@@ -42,7 +43,7 @@ export default function LegacyAgencyMigrationDialog({ marketplaceAgencies = [], 
       toast[failed.length ? 'error' : 'success'](failed.length ? `${failed.length} acente taşınamadı.` : 'Acenteler marketplace\'e taşındı.');
       setPlan(data.results);
       onDone?.();
-    } catch (err) { toast.error(err.response?.data?.detail || 'Taşıma çalıştırılamadı.'); }
+    } catch (err) { toast.error(displayErrorMessage(err.response?.data?.detail || 'Taşıma çalıştırılamadı.')); }
     finally { setBusy(false); }
   };
 

@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import axios from 'axios';
@@ -248,7 +249,7 @@ const MinibarWorkspace = ({ user }) => {
       setShowItemDialog(false);
       loadItems();
     } catch (e) {
-      toast.error('İşlem Hatası: ' + (e.response?.data?.detail || e.message));
+      toast.error(displayErrorMessage('İşlem Hatası: ' + (e.response?.data?.detail || e.message)));
     }
   };
 
@@ -266,7 +267,7 @@ const MinibarWorkspace = ({ user }) => {
       toast.success('Ürün pasifleştirildi');
       loadItems();
     } catch (e) {
-      toast.error('İşlem Hatası: ' + (e.response?.data?.detail || e.message));
+      toast.error(displayErrorMessage('İşlem Hatası: ' + (e.response?.data?.detail || e.message)));
     }
   };
 
@@ -348,7 +349,7 @@ const MinibarWorkspace = ({ user }) => {
           setPendingRetry(false);
         } catch { setPendingRetry(true); }
       } else setPendingRetry(true);
-      toast.error('İşlem Hatası: ' + (e.response?.data?.detail || e.message));
+      toast.error(displayErrorMessage('İşlem Hatası: ' + (e.response?.data?.detail || e.message)));
     } finally {
       setSubmitting(false);
     }
@@ -381,7 +382,7 @@ const MinibarWorkspace = ({ user }) => {
       loadConsumptions(selectedRoom);
       loadInventoryProducts();
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'Stok işlemi doğrulanamadı; aynı işlem güvenle yeniden denenebilir');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'Stok işlemi doğrulanamadı; aynı işlem güvenle yeniden denenebilir'));
     } finally { setStockBusy(false); }
   };
 

@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useState } from "react";
 import axios from "axios";
@@ -328,19 +329,19 @@ export default function AcademyManage({
       const payload = buildPayload();
       if (isSystemEdit) {
         await axios.put(`/academy/admin/system-courses/${editing}/content`, payload);
-        toast.success("Hazir egitim guncellendi");
+        toast.success("Hazir egitim güncellendi");
       } else if (editing) {
         await axios.put(`/academy/admin/courses/${editing}`, payload);
-        toast.success("Kurs guncellendi");
+        toast.success("Kurs güncellendi");
       } else {
         await axios.post("/academy/admin/courses", payload);
-        toast.success("Kurs olusturuldu");
+        toast.success("Kurs oluşturuldu");
       }
       setEditorOpen(false);
       await loadAll();
     } catch (e) {
       const detail = e?.response?.data?.detail;
-      toast.error(typeof detail === "string" ? detail : "Kurs kaydedilemedi");
+      toast.error(displayErrorMessage(typeof detail === "string" ? detail : "Kurs kaydedilemedi"));
     } finally {
       setSaving(false);
     }
@@ -378,7 +379,7 @@ export default function AcademyManage({
         ...c,
         hidden: !nextHidden
       } : c));
-      toast.error("Gorunurluk degistirilemedi");
+      toast.error("Gorunurluk değiştirilemedi");
     }
   };
   const resetSystemCourse = async course => {
@@ -395,7 +396,7 @@ export default function AcademyManage({
       toast.success("Hazir egitim varsayilana sifirlandi");
       await loadAll();
     } catch (e) {
-      toast.error("Sifirlama basarisiz");
+      toast.error("Sıfırlama başarısız");
     }
   };
   if (!isAuthor) {

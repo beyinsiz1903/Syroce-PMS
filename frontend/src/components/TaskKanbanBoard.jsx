@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -132,7 +133,7 @@ const TaskKanbanBoard = () => {
         <h2 className="text-2xl font-bold">Task Management - Kanban Board</h2>
         <Button className="bg-blue-600 hover:bg-blue-700">
           <Plus className="w-4 h-4 mr-2" />
-          New Task
+          {interfaceLabel("pmsComponents.staff.newTask", "New Task")}
         </Button>
       </div>
 
@@ -240,7 +241,7 @@ const TaskKanbanBoard = () => {
             <div className="flex gap-4">
               <span className="text-blue-700">New: {tasks.new.length}</span>
               <span className="text-amber-700">In Progress: {tasks.in_progress.length}</span>
-              <span className="text-yellow-700">Waiting: {tasks.waiting_parts.length}</span>
+              <span className="text-yellow-700">{interfaceLabel("mobileApprovals.fields.waitingHours", "Waiting:")} {tasks.waiting_parts.length}</span>
               <span className="text-green-700">Completed: {tasks.completed.length}</span>
             </div>
           </div>

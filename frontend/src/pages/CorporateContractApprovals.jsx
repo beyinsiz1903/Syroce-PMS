@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useTranslation } from "react-i18next";
 import React, { useEffect, useMemo, useState } from 'react';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
@@ -141,7 +142,7 @@ const CorporateContractApprovals = () => {
       await loadContracts();
     } catch (err) {
       console.error('Failed to resubmit corporate contract', err);
-      toast.error(`Yeniden gönderilemedi: ${err.message || 'Bilinmeyen hata'}`);
+      toast.error(displayErrorMessage(`Yeniden gönderilemedi: ${err.message || 'Bilinmeyen hata'}`));
     } finally {
       setResubmittingId(null);
     }

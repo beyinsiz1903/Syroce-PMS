@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useState, useEffect, useMemo } from 'react';
 import axios from 'axios';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -74,7 +75,7 @@ const EditTenantModal = ({ open, onOpenChange, tenant, onSuccess }) => {
       onSuccess?.();
       onOpenChange(false);
     } catch (err) {
-      setError(err.response?.data?.detail || 'Güncelleme hatası');
+      setError(displayErrorMessage(err.response?.data?.detail || 'Güncelleme hatası'));
     } finally {
       setSaving(false);
     }
@@ -92,7 +93,7 @@ const EditTenantModal = ({ open, onOpenChange, tenant, onSuccess }) => {
       onSuccess?.();
       onOpenChange(false);
     } catch (err) {
-      setError(err.response?.data?.detail || 'Modül güncelleme hatası');
+      setError(displayErrorMessage(err.response?.data?.detail || 'Modül güncelleme hatası'));
     } finally {
       setSaving(false);
     }

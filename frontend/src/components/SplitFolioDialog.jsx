@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useMemo, useState } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -298,7 +299,7 @@ const SplitFolioDialog = ({ folio, onClose, onSuccess }) => {
     } catch (error) {
       const detail = error.response?.data?.detail;
       toast.error(
-        typeof detail === 'string' ? detail : detail?.error || 'Folio bölünemedi'
+        displayErrorMessage(typeof detail === 'string' ? detail : detail?.error || 'Folio bölünemedi')
       );
     } finally {
       setProcessing(false);

@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import React, { memo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -37,11 +38,11 @@ const ModuleCard = memo(({ module }) => {
         <CardContent className="p-4 pt-0">
           <div className="grid grid-cols-2 gap-2 text-xs">
             <div>
-              <div className="text-gray-500">Rooms</div>
+              <div className="text-gray-500">{interfaceLabel("common.rooms", "Rooms")}</div>
               <div className="text-lg font-bold">{module.stats.total_rooms || 0}</div>
             </div>
             <div>
-              <div className="text-gray-500">Occupancy</div>
+              <div className="text-gray-500">{interfaceLabel("reports.occupancy", "Occupancy")}</div>
               <div className="text-lg font-bold">{(module.stats.occupancy_rate || 0).toFixed(1)}%</div>
             </div>
           </div>

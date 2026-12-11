@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -59,7 +60,7 @@ const ModuleReport = () => {
       const res = await axios.get('/admin/module-report');
       setRows(res.data?.rows || []);
     } catch (err) {
-      toast.error(err?.response?.data?.detail || 'Modül raporu yüklenirken bir hata oluştu');
+      toast.error(displayErrorMessage(err?.response?.data?.detail || 'Modül raporu yüklenirken bir hata oluştu'));
     } finally {
       setLoading(false);
     }

@@ -1,3 +1,5 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import axios from 'axios';
@@ -341,7 +343,7 @@ const RoomsTab = ({
       toast.success(`Oda ${room.room_number} temiz olarak işaretlendi`);
       onDataRefresh?.();
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'Oda durumu güncellenemedi');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'Oda durumu güncellenemedi'));
     } finally {
       setMarkingCleanRoomId(null);
     }
@@ -357,7 +359,7 @@ const RoomsTab = ({
       toast.success(`Oda ${room.room_number} ${newStatus === 'dirty' ? 'kirli' : 'temiz'} olarak işaretlendi`);
       await Promise.resolve(onDataRefresh?.());
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'Oda durumu güncellenemedi');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'Oda durumu güncellenemedi'));
     } finally {
       setMarkingCleanRoomId(null);
     }
@@ -462,7 +464,7 @@ const RoomsTab = ({
       setPaymentTarget(null);
       onDataRefresh?.();
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'Ödeme işlemi başarısız');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'Ödeme işlemi başarısız'));
     } finally {
       setPaymentLoading(false);
     }
@@ -546,7 +548,7 @@ const RoomsTab = ({
     if (!quickResRoom) return;
     const { guest_name, check_in, check_out, total_amount } = quickResForm;
     if (!guest_name.trim()) { toast.error('Misafir adi giriniz'); return; }
-    if (!check_in || !check_out) { toast.error('Tarih seciniz'); return; }
+    if (!check_in || !check_out) { toast.error("Tarih seçiniz"); return; }
     if (check_in >= check_out) { toast.error('Çıkış tarihi giristen sonra olmalidir'); return; }
     const amount = parseMoneyInput(total_amount);
     if (!amount || amount <= 0) { toast.error('Geçerli bir fiyat giriniz'); return; }
@@ -580,7 +582,7 @@ const RoomsTab = ({
         setBookingConflict(conflict);
       } else {
         const detail = error.response?.data?.detail;
-        toast.error(typeof detail === 'string' ? detail : (detail?.message || 'Rezervasyon oluşturulamadı'));
+        toast.error(displayErrorMessage(typeof detail === 'string' ? detail : (detail?.message || 'Rezervasyon oluşturulamadı')));
       }
     } finally {
       setQuickResLoading(false);
@@ -1311,7 +1313,7 @@ const RoomsTab = ({
                 {paymentLoading ? (
                   <span className="flex items-center gap-2">
                     <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                    Isleniyor...
+                    İşleniyor...
                   </span>
                 ) : (
                   <span className="flex items-center gap-2">
@@ -1514,7 +1516,7 @@ const RoomsTab = ({
                 ) : (
                   <span className="flex items-center gap-2">
                     <CalendarPlus className="w-4 h-4" />
-                    Rezervasyon Olustur
+                    {interfaceLabel("cm.components_calendar_CalendarDialogs.rezervasyon_olustur", "Rezervasyon Olustur")}
                   </span>
                 )}
               </Button>

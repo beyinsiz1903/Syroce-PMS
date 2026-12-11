@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useEffect, useState } from 'react';
 import axios from 'axios';
 import { Link } from 'react-router-dom';
@@ -32,7 +33,7 @@ export default function AgencyActivate() {
       await api.post('/marketplace/v1/extranet/invitations/accept', { token, password });
       setPassword(''); setConfirmation(''); setDone(true);
     } catch (err) {
-      setError(typeof err.response?.data?.detail === 'string' ? err.response.data.detail : 'Etkinleştirme tamamlanamadı. Bağlantınızı kontrol edin; işlem tamamlanmışsa acente girişini deneyin.');
+      setError(displayErrorMessage(typeof err.response?.data?.detail === 'string' ? err.response.data.detail : 'Etkinleştirme tamamlanamadı. Bağlantınızı kontrol edin; işlem tamamlanmışsa acente girişini deneyin.'));
     } finally { setBusy(false); }
   };
   return <main className="min-h-screen bg-slate-50 p-6 flex items-center justify-center">

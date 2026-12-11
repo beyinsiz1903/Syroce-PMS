@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -81,7 +82,7 @@ const HRAdvancesTab = ({ user, tenant }) => {
       fetchAdvances();
     } catch (err) {
       console.error(err);
-      toast.error(err.response?.data?.detail || 'Talep yanıtı iletilemedi.');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Talep yanıtı iletilemedi.'));
     }
   };
 

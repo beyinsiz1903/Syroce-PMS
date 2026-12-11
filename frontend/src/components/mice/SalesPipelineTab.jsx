@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import { useEffect, useState, useCallback } from 'react';
 import axios from 'axios';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -166,7 +167,7 @@ export default function SalesPipelineTab({ accounts = [], onConvert }) {
                 <th className="p-2">{t('cm.components_mice_SalesPipelineTab.baslik')}</th>
                 <th className="p-2">{t('cm.components_mice_SalesPipelineTab.tur')}</th>
                 <th className="p-2">{t('cm.components_mice_SalesPipelineTab.tarih')}</th>
-                <th className="p-2 text-right">Pax</th>
+                <th className="p-2 text-right">{interfaceLabel("interfaceCopy.Pax", "Pax")}</th>
                 <th className="p-2 text-right">{t('cm.components_mice_SalesPipelineTab.tutar')}</th>
                 <th className="p-2 text-center">%</th>
                 <th className="p-2">{t('cm.components_mice_SalesPipelineTab.asama')}</th>
@@ -254,7 +255,7 @@ export default function SalesPipelineTab({ accounts = [], onConvert }) {
                      onChange={(e) => setForm({ ...form, expected_end: e.target.value })} />
             </div>
             <div>
-              <Label>Pax</Label>
+              <Label>{interfaceLabel("interfaceCopy.Pax", "Pax")}</Label>
               <Input type="number" value={form.pax}
                      onChange={(e) => setForm({ ...form, pax: e.target.value })} />
             </div>

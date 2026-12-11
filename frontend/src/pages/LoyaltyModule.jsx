@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -98,7 +99,7 @@ export default function LoyaltyModule() {
       ]);
       setPrograms(Array.isArray(programResponse.data) ? programResponse.data : []);
     } catch (error) {
-      setLoadError(error.response?.data?.detail || 'Sadakat verileri yüklenemedi.');
+      setLoadError(displayErrorMessage(error.response?.data?.detail || 'Sadakat verileri yüklenemedi.'));
       toast.error('Sadakat verileri yüklenemedi');
     } finally {
       setLoading(false);
@@ -120,7 +121,7 @@ export default function LoyaltyModule() {
         const response = await axios.get('/pms/guests/search', { params: { q: normalized, limit: 100 } });
         setSearchResults(Array.isArray(response.data) ? response.data : []);
       } catch (error) {
-        toast.error(error.response?.data?.detail || 'Misafir araması yapılamadı');
+        toast.error(displayErrorMessage(error.response?.data?.detail || 'Misafir araması yapılamadı'));
       } finally {
         setSearching(false);
       }
@@ -159,7 +160,7 @@ export default function LoyaltyModule() {
   const loadMoreGuests = async () => {
     setLoadingMore(true);
     try { await loadGuestPage({ offset: guestOffset, append: true }); }
-    catch (error) { toast.error(error.response?.data?.detail || 'Sonraki misafir sayfası yüklenemedi'); }
+    catch (error) { toast.error(displayErrorMessage(error.response?.data?.detail || 'Sonraki misafir sayfası yüklenemedi')); }
     finally { setLoadingMore(false); }
   };
 
@@ -170,7 +171,7 @@ export default function LoyaltyModule() {
       toast.success('Misafir sadakat programına kaydedildi');
       await loadData();
       setActiveTab('enrolled');
-    } catch (error) { toast.error(error.response?.data?.detail || 'Misafir kaydedilemedi'); }
+    } catch (error) { toast.error(displayErrorMessage(error.response?.data?.detail || 'Misafir kaydedilemedi')); }
     finally { setBusyGuestId(''); }
   };
 
@@ -180,7 +181,7 @@ export default function LoyaltyModule() {
       setTransactions(response.data?.transactions || []);
     } catch (error) {
       setTransactions([]);
-      toast.error(error.response?.data?.detail || 'Puan hareketleri yüklenemedi');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'Puan hareketleri yüklenemedi'));
     }
   };
 
@@ -209,7 +210,7 @@ export default function LoyaltyModule() {
       setOpenDialog(null);
       setNewTransaction({ guest_id: '', points: '', transaction_type: 'earned', description: '' });
       await loadData();
-    } catch (error) { toast.error(error.response?.data?.detail || 'Puan işlemi tamamlanamadı'); }
+    } catch (error) { toast.error(displayErrorMessage(error.response?.data?.detail || 'Puan işlemi tamamlanamadı')); }
     finally { setSubmitting(false); }
   };
 

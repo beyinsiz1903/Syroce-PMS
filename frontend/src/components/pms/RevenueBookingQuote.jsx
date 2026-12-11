@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import { Button } from '@/components/ui/button';
@@ -31,7 +32,7 @@ export default function RevenueBookingQuote({ roomId, arrival, departure, curren
     } catch (failure) {
       if (requestVersion === version.current) {
         setQuote(null);
-        setError(typeof failure.response?.data?.detail === 'string' ? failure.response.data.detail : 'Gelir planı hesaplanamadı; oda, tarih ve planı kontrol edin.');
+        setError(displayErrorMessage(typeof failure.response?.data?.detail === 'string' ? failure.response.data.detail : 'Gelir planı hesaplanamadı; oda, tarih ve planı kontrol edin.'));
       }
     } finally {
       if (requestVersion === version.current) { inFlight.current = false; setBusy(false); }

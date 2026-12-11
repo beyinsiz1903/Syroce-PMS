@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '@/api/axios';
@@ -123,7 +124,7 @@ const AIWhatsAppConcierge = () => {
         setSelectedPhoneId(phone_numbers[0].id);
       }
     } catch (error) {
-      toast.error(error.response?.data?.detail || t('messages.error.generic'));
+      toast.error(displayErrorMessage(error.response?.data?.detail || t('messages.error.generic')));
     } finally {
       setConfigLoading(false);
     }

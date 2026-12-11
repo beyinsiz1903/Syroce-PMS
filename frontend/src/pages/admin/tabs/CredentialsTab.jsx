@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -24,13 +25,13 @@ const CredentialsTab = () => {
 
   const handleTest = async (cid) => {
     setActionLoading(`test-${cid}`);
-    try { const { data } = await axios.post(`${API}/admin/credentials/${cid}/test`); toast.success(`Bağlantı testi: ${data.success ? 'Basarili' : 'Basarisiz'}`); } catch (e) { toast.error(e.response?.data?.detail || 'Test hatası'); }
+    try { const { data } = await axios.post(`${API}/admin/credentials/${cid}/test`); toast.success(`Bağlantı testi: ${data.success ? 'Basarili' : 'Basarisiz'}`); } catch (e) { toast.error(displayErrorMessage(e.response?.data?.detail || 'Test hatası')); }
     setActionLoading(null);
   };
 
   const handleDisable = async (cid) => {
     setActionLoading(`disable-${cid}`);
-    try { await axios.post(`${API}/admin/credentials/${cid}/disable`); toast.success('Connector devre dışı bırakıldı'); fetchCreds(); } catch (e) { toast.error(e.response?.data?.detail || 'Hata'); }
+    try { await axios.post(`${API}/admin/credentials/${cid}/disable`); toast.success('Connector devre dışı bırakıldı'); fetchCreds(); } catch (e) { toast.error(displayErrorMessage(e.response?.data?.detail || 'Hata')); }
     setActionLoading(null);
   };
 

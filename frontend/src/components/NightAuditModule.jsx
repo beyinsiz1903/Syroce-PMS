@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { Card, CardHeader, CardTitle, CardContent } from './ui/card';
@@ -155,7 +156,7 @@ const NightAuditModule = () => {
         <div>
           <h1 className="text-2xl font-bold flex items-center gap-2">
             <Moon className="w-7 h-7 text-blue-600" />
-            Night Audit
+            {interfaceLabel("nav.nightAudit", "Night Audit")}
           </h1>
           <p className="text-gray-600 text-sm">
             {t('cm.components_NightAuditModule.belirli_bir_is_gunu_icin_no_show_oda_gel')}
@@ -164,7 +165,7 @@ const NightAuditModule = () => {
         <div className="flex items-center gap-3">
           <div className="text-sm text-gray-600 flex items-center gap-2">
             <Calendar className="w-4 h-4" />
-            <span>Audit Date</span>
+            <span>{interfaceLabel("nightAudit.auditDate", "Audit Date")}</span>
           </div>
           <Input
             type="date"

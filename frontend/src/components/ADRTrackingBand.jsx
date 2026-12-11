@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -44,7 +45,7 @@ const ADRTrackingBand = () => {
             </div>
           </div>
           <div className="text-center">
-            <div className="text-xs text-gray-600 mb-1">Forecast</div>
+            <div className="text-xs text-gray-600 mb-1">{interfaceLabel("mobileRevenue.forecast", "Forecast")}</div>
             <div className="text-2xl font-bold text-blue-600">
               {formatCurrency(adrData.forecast_adr, adrData.currency || cachedTenantCurrency())}
             </div>

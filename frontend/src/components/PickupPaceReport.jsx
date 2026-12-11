@@ -1,3 +1,5 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import React, { useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
 import { Card, CardContent } from '@/components/ui/card';
@@ -65,7 +67,7 @@ const PickupPaceReport = () => {
       setData(res.data);
     } catch (err) {
       console.error('Pickup pace analizi yüklenemedi', err);
-      setError(err.response?.data?.detail || 'Pickup pace analizi yüklenemedi');
+      setError(displayErrorMessage(err.response?.data?.detail || 'Pickup pace analizi yüklenemedi'));
       toast.error('Pickup pace analizi yüklenemedi');
     } finally {
       setLoading(false);
@@ -105,9 +107,9 @@ const PickupPaceReport = () => {
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="30">Last 30 days</SelectItem>
+              <SelectItem value="30">{interfaceLabel("costMgmt.last30Days", "Last 30 days")}</SelectItem>
               <SelectItem value="60">Last 60 days</SelectItem>
-              <SelectItem value="90">Last 90 days</SelectItem>
+              <SelectItem value="90">{interfaceLabel("rmsModule.period_90d", "Last 90 days")}</SelectItem>
             </SelectContent>
           </Select>
         </div>
@@ -143,13 +145,13 @@ const PickupPaceReport = () => {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-2 text-sm">
           <Card>
             <CardContent className="py-3">
-              <div className="text-xs text-gray-500">Total Bookings</div>
+              <div className="text-xs text-gray-500">{interfaceLabel("reports.totalBookings", "Total Bookings")}</div>
               <div className="text-xl font-bold">{summary.total_bookings}</div>
             </CardContent>
           </Card>
           <Card>
             <CardContent className="py-3">
-              <div className="text-xs text-gray-500">Total Revenue</div>
+              <div className="text-xs text-gray-500">{interfaceLabel("reports.totalRevenue", "Total Revenue")}</div>
               <div className="text-xl font-bold text-blue-600">{formatCurrencyBreakdown(summary.total_revenue_by_currency)}</div>
             </CardContent>
           </Card>
@@ -168,7 +170,7 @@ const PickupPaceReport = () => {
               <Card key={ch.channel}>
                 <CardContent className="py-3">
                   <div className="text-xs text-gray-500">{bookingSourceLabel({ channel: ch.channel })}</div>
-                  <div className="text-lg font-semibold">{ch.bookings} bookings</div>
+                  <div className="text-lg font-semibold">{ch.bookings} {interfaceLabel("ai.rms.bookings", "bookings")}</div>
                   <div className="mt-1 h-1.5 bg-gray-200 rounded">
                     <div
                       className="h-1.5 bg-indigo-500 rounded"
@@ -208,7 +210,7 @@ const PickupPaceReport = () => {
         <div className="border rounded-md overflow-hidden">
           <div className="grid grid-cols-6 bg-gray-50 text-xs font-semibold text-gray-600 border-b">
             <div className="px-3 py-2">Days Before</div>
-            <div className="px-3 py-2">Date</div>
+            <div className="px-3 py-2">{interfaceLabel("common.date", "Date")}</div>
             <div className="px-3 py-2 text-right">Daily Pickup</div>
             <div className="px-3 py-2 text-right">Cumulative Bkgs</div>
             <div className="px-3 py-2 text-right">Cumulative Rev</div>

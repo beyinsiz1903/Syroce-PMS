@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { toast } from 'sonner';
 import axios from 'axios';
 import { useTranslation } from 'react-i18next';
@@ -57,7 +58,7 @@ const RoomImageUploadDialog = ({ open, onClose, selectedRoom, setSelectedRoom, o
                     await onDataRefresh();
                     setSelectedRoom(prev => prev ? ({ ...prev, images: res.data.images || prev.images }) : prev);
                   } catch (err) {
-                    toast.error(err?.response?.data?.detail || 'Fotoğraf yüklenemedi');
+                    toast.error(displayErrorMessage(err?.response?.data?.detail || 'Fotoğraf yüklenemedi'));
                   } finally {
                     e.target.value = '';
                   }

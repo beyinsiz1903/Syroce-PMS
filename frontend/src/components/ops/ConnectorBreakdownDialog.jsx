@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -62,7 +63,7 @@ const ConnectorBreakdownDialog = ({
       const resp = await axios.get(`/ops-events/early-warnings/connector/${connectorId}`);
       setData(resp.data);
     } catch (e) {
-      setError(e?.response?.data?.detail || 'Connector dökümü alınamadı');
+      setError(displayErrorMessage(e?.response?.data?.detail || 'Connector dökümü alınamadı'));
     } finally {
       setLoading(false);
     }

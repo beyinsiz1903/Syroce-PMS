@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -313,7 +314,7 @@ const ReportBuilder = () => {
       toast.success(`${result.total_count} ${t('reportBuilder.recordsFound')}`);
     } catch (err) {
       if (!isCurrentRequest()) return;
-      toast.error(err.message || 'Rapor oluşturulurken hata oluştu');
+      toast.error(displayErrorMessage(err.message || 'Rapor oluşturulurken hata oluştu'));
     } finally {
       if (isCurrentRequest()) setLoading(false);
     }
@@ -350,7 +351,7 @@ const ReportBuilder = () => {
       window.URL.revokeObjectURL(url);
       toast.success(t(format === 'excel' ? 'reportBuilder.excelDownloaded' : 'reportBuilder.pdfDownloaded'));
     } catch (err) {
-      toast.error(err.message || 'Dışa aktarma hatası');
+      toast.error(displayErrorMessage(err.message || 'Dışa aktarma hatası'));
     } finally {
       setExporting(false);
     }
@@ -378,7 +379,7 @@ const ReportBuilder = () => {
       setTemplateName('');
       fetchTemplates();
     } catch (err) {
-      toast.error(err.message);
+      toast.error(displayErrorMessage(err.message));
     }
   };
   const loadTemplate = tpl => {
@@ -436,7 +437,7 @@ const ReportBuilder = () => {
       fetchTemplates();
       toast.success(t('reportBuilder.templateDeleted'));
     } catch (err) {
-      toast.error(err.message || t('messages.error.deleteFailed'));
+      toast.error(displayErrorMessage(err.message || t('messages.error.deleteFailed')));
     }
   };
   const sourceColumns = dataSources[selectedSource]?.columns || {};

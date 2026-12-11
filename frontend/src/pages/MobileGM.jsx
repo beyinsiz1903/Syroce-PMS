@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
@@ -271,7 +272,7 @@ const MobileGM = ({ user, tenant, embedded = false }) => {
             </div>
             <div className="mt-2 pt-2 border-t border-gray-200">
               <div className="flex items-center space-x-2 text-xs text-gray-600">
-                <span>Dashboard</span>
+                <span>{interfaceLabel("nav.dashboard", "Dashboard")}</span>
                 <span>›</span>
                 <span className="font-medium text-blue-600">GM Panel</span>
               </div>
@@ -893,7 +894,7 @@ const MobileGM = ({ user, tenant, embedded = false }) => {
                   <Badge variant="secondary">Durum ölçülmüyor</Badge>
                 </div>
                 <div className="flex items-center justify-between p-2 bg-green-50 rounded">
-                  <span className="text-sm">Housekeeping</span>
+                  <span className="text-sm">{interfaceLabel("interfaceCopy.Housekeeping", "Housekeeping")}</span>
                   <Badge className="bg-green-500">
                     {formatMetric(roomStatus?.status_counts?.dirty)} kirli oda
                   </Badge>

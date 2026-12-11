@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -43,14 +44,14 @@ const AIActivityLog = () => {
       return (
         <Badge className="bg-green-100 text-green-700 hover:bg-green-100">
           <CheckCircle className="w-3 h-3 mr-1" />
-          Success
+          {interfaceLabel("common.success", "Success")}
         </Badge>
       );
     }
     return (
       <Badge className="bg-red-100 text-red-700 hover:bg-red-100">
         <XCircle className="w-3 h-3 mr-1" />
-        Failed
+        {interfaceLabel("interfaceCopy.Failed", "Failed")}
       </Badge>
     );
   };
@@ -71,7 +72,7 @@ const AIActivityLog = () => {
     return (
       <div className="text-center py-12">
         <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-indigo-600 mx-auto"></div>
-        <p className="mt-4 text-gray-600">Loading AI activity...</p>
+        <p className="mt-4 text-gray-600">{interfaceLabel("interfaceCopy.LoadingAiActivity", "Loading AI activity...")}</p>
       </div>
     );
   }
@@ -84,7 +85,7 @@ const AIActivityLog = () => {
           <CardContent className="pt-6">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm text-gray-600">Total AI Operations</p>
+                <p className="text-sm text-gray-600">{interfaceLabel("interfaceCopy.TotalAiOperations", "Total AI Operations")}</p>
                 <p className="text-3xl font-bold">{stats.total}</p>
               </div>
               <Brain className="w-10 h-10 text-indigo-500" />
@@ -96,7 +97,7 @@ const AIActivityLog = () => {
           <CardContent className="pt-6">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm text-gray-600">Successful</p>
+                <p className="text-sm text-gray-600">{interfaceLabel("interfaceCopy.Successful", "Successful")}</p>
                 <p className="text-3xl font-bold text-green-600">{stats.successful}</p>
               </div>
               <CheckCircle className="w-10 h-10 text-green-500" />
@@ -108,7 +109,7 @@ const AIActivityLog = () => {
           <CardContent className="pt-6">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm text-gray-600">Success Rate</p>
+                <p className="text-sm text-gray-600">{interfaceLabel("interfaceCopy.SuccessRate", "Success Rate")}</p>
                 <p className="text-3xl font-bold text-blue-600">
                   {stats.total > 0 ? ((stats.successful / stats.total) * 100).toFixed(1) : 0}%
                 </p>
@@ -124,15 +125,15 @@ const AIActivityLog = () => {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Brain className="w-6 h-6" />
-            AI Activity Log
+            {interfaceLabel("interfaceCopy.AiActivityLog", "AI Activity Log")}
           </CardTitle>
         </CardHeader>
         <CardContent>
           {activities.length === 0 ? (
             <div className="text-center py-12">
               <Brain className="w-16 h-16 mx-auto text-gray-400 mb-4" />
-              <p className="text-gray-600">No AI activities recorded yet</p>
-              <p className="text-sm text-gray-500 mt-2">AI operations will appear here once initiated</p>
+              <p className="text-gray-600">{interfaceLabel("interfaceCopy.NoAiActivitiesRecordedYet", "No AI activities recorded yet")}</p>
+              <p className="text-sm text-gray-500 mt-2">{interfaceLabel("interfaceCopy.AiOperationsWillAppearHereOnceInitiated", "AI operations will appear here once initiated")}</p>
             </div>
           ) : (
             <div className="space-y-3">
@@ -165,7 +166,7 @@ const AIActivityLog = () => {
                         {new Date(activity.timestamp).toLocaleString()}
                       </span>
                       {activity.execution_time && (
-                        <span>Execution time: {activity.execution_time}ms</span>
+                        <span>{interfaceLabel("interfaceCopy.ExecutionTime", "Execution time:")} {activity.execution_time}ms</span>
                       )}
                       {activity.model && (
                         <span>Model: {activity.model}</span>

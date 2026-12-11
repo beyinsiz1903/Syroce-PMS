@@ -199,7 +199,7 @@ function RotationPlanCard({
                   <span className="font-mono">{item.property_id}</span>
                 </div>
                 <div className="flex items-center gap-2">
-                  {item.age_days !== null && <span className="text-gray-500">{item.age_days} gun</span>}
+                  {item.age_days !== null && <span className="text-gray-500">{item.age_days} gün</span>}
                   <Badge variant="outline" className={`text-[9px] px-1.5 py-0 ${item.severity === "critical" ? "text-red-600 border-red-500/30" : item.severity === "warning" ? "text-amber-600 border-yellow-500/30" : "text-emerald-600 border-emerald-500/30"}`}>
                     {item.recommendation}
                   </Badge>

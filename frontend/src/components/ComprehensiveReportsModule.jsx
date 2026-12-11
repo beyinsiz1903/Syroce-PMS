@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import React, { useState, useEffect } from 'react';
 import { Card, CardHeader, CardTitle, CardContent } from './ui/card';
 import { Button } from './ui/button';
@@ -96,7 +97,7 @@ const ComprehensiveReportsModule = () => {
               <CardTitle>Menu Engineering Matrix</CardTitle>
             </CardHeader>
             <CardContent>
-              {loading ? <div className="text-center py-8">Loading...</div> : <div>
+              {loading ? <div className="text-center py-8">{interfaceLabel("interfaceCopy.Loading", "Loading...")}</div> : <div>
                   <div className="grid grid-cols-4 gap-4 mb-6">
                     <Card className="bg-green-50">
                       <CardContent className="p-4 text-center">
@@ -130,8 +131,8 @@ const ComprehensiveReportsModule = () => {
                     <table className="w-full">
                       <thead>
                         <tr className="border-b">
-                          <th className="text-left p-3">Item</th>
-                          <th className="text-left p-3">Category</th>
+                          <th className="text-left p-3">{interfaceLabel("procurement.prModalForm.itemHeader", "Item")}</th>
+                          <th className="text-left p-3">{interfaceLabel("common.category", "Category")}</th>
                           <th className="text-right p-3">Qty Sold</th>
                           <th className="text-right p-3">Revenue</th>
                           <th className="text-right p-3">Margin</th>
@@ -199,7 +200,7 @@ const ComprehensiveReportsModule = () => {
                               <div className="font-semibold">${campaign.cost_per_booking.toFixed(2)}</div>
                             </div>
                             <div>
-                              <div className="text-gray-600">ROI</div>
+                              <div className="text-gray-600">{interfaceLabel("displacement.roi", "ROI")}</div>
                               <div className="font-semibold text-blue-600">{campaign.roi_percentage}%</div>
                             </div>
                           </div>
@@ -254,10 +255,10 @@ const ComprehensiveReportsModule = () => {
                   <table className="w-full">
                     <thead>
                       <tr className="border-b">
-                        <th className="text-left p-3">Competitor</th>
-                        <th className="text-right p-3">Price</th>
-                        <th className="text-left p-3">Availability</th>
-                        <th className="text-left p-3">Source</th>
+                        <th className="text-left p-3">{interfaceLabel("ai.rms.competitor", "Competitor")}</th>
+                        <th className="text-right p-3">{interfaceLabel("invoice.price", "Price")}</th>
+                        <th className="text-left p-3">{interfaceLabel("channelManager.availability", "Availability")}</th>
+                        <th className="text-left p-3">{interfaceLabel("experience.source", "Source")}</th>
                         <th className="text-left p-3">Updated</th>
                       </tr>
                     </thead>

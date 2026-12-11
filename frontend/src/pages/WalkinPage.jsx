@@ -1,3 +1,5 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { PageHeader } from '@/components/ui/page-header';
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -182,7 +184,7 @@ export default function WalkinPage({ user, tenant, onLogout }) {
         replace: true,
         state: { openBookingId: data.booking_id },
       }), 1200);
-    } catch (e) { toast.error('İşlem Hatası: ' + (e.response?.data?.detail || e.message)); }
+    } catch (e) { toast.error(displayErrorMessage('İşlem Hatası: ' + (e.response?.data?.detail || e.message))); }
     finally { setSubmitting(false); }
   };
 
@@ -222,7 +224,7 @@ export default function WalkinPage({ user, tenant, onLogout }) {
       <div className="p-4 md:p-6 max-w-5xl mx-auto pb-28" data-testid="walkin-page">
         <PageHeader
           icon={UserPlus}
-          title="Walk-in Check-in"
+          title={interfaceLabel("navKeys.walkin", "Walk-in Check-in")}
           subtitle={t('cm.pages_WalkinPage.yeni_misafir_kaydi_oda_atama_check_in')}
           actions={businessDate && <p className="text-sm text-muted-foreground">Giriş iş günü: {businessDate}</p>}
           className="mb-4"

@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
@@ -156,7 +157,7 @@ const MessagingCenter = ({ user, tenant, onLogout }) => {
                         }`} />
                         <div className="text-xs font-semibold text-center">{channel.name}</div>
                         {!channel.active && (
-                          <Badge className="mt-1 text-xs">Soon</Badge>
+                          <Badge className="mt-1 text-xs">{interfaceLabel("messagingCenter.soon", "Soon")}</Badge>
                         )}
                       </button>
                     );
@@ -214,7 +215,7 @@ const MessagingCenter = ({ user, tenant, onLogout }) => {
               <CardContent>
                 <div className="space-y-4">
                   <div>
-                    <label className="block text-sm font-medium mb-2">Recipients</label>
+                    <label className="block text-sm font-medium mb-2">{interfaceLabel("messagingCenter.recipients", "Recipients")}</label>
                     <input
                       type="text"
                       value={recipients}
@@ -225,7 +226,7 @@ const MessagingCenter = ({ user, tenant, onLogout }) => {
                     <div className="flex gap-2 mt-2">
                       <Button size="sm" variant="outline" onClick={() => setRecipients('Today\'s Arrivals')}>
                         <Users className="w-3 h-3 mr-1" />
-                        Today's Arrivals
+                        {interfaceLabel("pms.todayArrivals", "Today's Arrivals")}
                       </Button>
                       <Button size="sm" variant="outline" onClick={() => setRecipients('In-House Guests')}>
                         <Users className="w-3 h-3 mr-1" />
@@ -239,7 +240,7 @@ const MessagingCenter = ({ user, tenant, onLogout }) => {
                   </div>
 
                   <div>
-                    <label className="block text-sm font-medium mb-2">Message</label>
+                    <label className="block text-sm font-medium mb-2">{interfaceLabel("messagingCenter.message", "Message")}</label>
                     <textarea
                       value={message}
                       onChange={(e) => setMessage(e.target.value)}
@@ -259,7 +260,7 @@ const MessagingCenter = ({ user, tenant, onLogout }) => {
                       className="flex-1"
                     >
                       <Send className="w-4 h-4 mr-2" />
-                      Send Message
+                      {interfaceLabel("guestPortal.sendMessage", "Send Message")}
                     </Button>
                     <Button
                       variant="outline"
@@ -279,7 +280,7 @@ const MessagingCenter = ({ user, tenant, onLogout }) => {
           <div>
             <Card>
               <CardHeader>
-                <CardTitle>Recent Messages</CardTitle>
+                <CardTitle>{interfaceLabel("messagingCenter.recentMessages", "Recent Messages")}</CardTitle>
                 <CardDescription>Last 24 hours</CardDescription>
               </CardHeader>
               <CardContent>

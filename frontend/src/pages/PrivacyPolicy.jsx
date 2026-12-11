@@ -47,7 +47,7 @@ export default function PrivacyPolicy() {
 
           <section>
             <h2 className="text-xl font-semibold text-gray-900 mb-3">4. Veri Paylasimi / Data Sharing</h2>
-            <p>Kisisel verilerinizi ucuncu taraflarla satmiyoruz. Verilerinizi yalnizca aşağıdaki durumlarda paylasabiliriz:</p>
+            <p>Kisisel verilerinizi ucuncu taraflarla satmiyoruz. Verilerinizi yalnızca aşağıdaki durumlarda paylasabiliriz:</p>
             <p className="mt-1">We do not sell your personal data. We may share your data only in these cases:</p>
             <ul className="list-disc pl-6 space-y-1 mt-2">
               <li>Yasal zorunluluklar gerektirdiginde / When required by law</li>
@@ -62,7 +62,7 @@ export default function PrivacyPolicy() {
             <ul className="list-disc pl-6 space-y-1 mt-2">
               <li>SSL/TLS sifreleme ile veri iletimi / Data transmission with SSL/TLS encryption</li>
               <li>Sifreler bcrypt ile hashlenir / Passwords are hashed with bcrypt</li>
-              <li>JWT tabanli guvenli kimlik doğrulama / JWT-based secure authentication</li>
+              <li>JWT tabanli güvenli kimlik doğrulama / JWT-based secure authentication</li>
               <li>Rol tabanli erişim kontrolu / Role-based access control</li>
               <li>Duzeli güvenlik denetimleri / Regular security audits</li>
             </ul>
@@ -75,7 +75,7 @@ export default function PrivacyPolicy() {
           </section>
 
           <section id="kvkk" className="scroll-mt-24">
-            <h2 className="text-xl font-semibold text-gray-900 mb-3">7. KVKK & GDPR — Kullanici Haklari / Your Rights</h2>
+            <h2 className="text-xl font-semibold text-gray-900 mb-3">7. KVKK & GDPR — Kullanıcı Haklari / Your Rights</h2>
             <p>KVKK ve GDPR kapsaminda aşağıdaki haklara sahipsiniz / Under KVKK and GDPR, you have the right to:</p>
             <ul className="list-disc pl-6 space-y-1 mt-2">
               <li>Verilerinize erişim talep etme / Request access to your data</li>

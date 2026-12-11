@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -238,9 +239,9 @@ const IncomingAgencyContracts = ({ user, tenant, onLogout }) => {
       if (axios.isCancel?.(e) || e?.name === 'CanceledError') return;
       console.error('[IncomingAgencyContracts] fetch failed:', e?.response?.status, e?.response?.data);
       setContracts([]);
-      setLoadError(e.response?.data?.detail || e.message || 'Acente talepleri yüklenemedi');
+      setLoadError(displayErrorMessage(e.response?.data?.detail || e.message || 'Acente talepleri yüklenemedi'));
       if (!silent) {
-        toast.error('Sözleşmeler yüklenemedi: ' + (e.response?.data?.detail || e.message));
+        toast.error(displayErrorMessage('Sözleşmeler yüklenemedi: ' + (e.response?.data?.detail || e.message)));
       }
     } finally {
       setLoading(false);
@@ -305,7 +306,7 @@ const IncomingAgencyContracts = ({ user, tenant, onLogout }) => {
       setApproveDlg(null);
       fetchContracts();
     } catch (e) {
-      toast.error('Onaylanamadı: ' + (e.response?.data?.detail || e.message));
+      toast.error(displayErrorMessage('Onaylanamadı: ' + (e.response?.data?.detail || e.message)));
     } finally {
       setActing(false);
     }
@@ -325,7 +326,7 @@ const IncomingAgencyContracts = ({ user, tenant, onLogout }) => {
       setRejectDlg(null);
       fetchContracts();
     } catch (e) {
-      toast.error('Reddedilemedi: ' + (e.response?.data?.detail || e.message));
+      toast.error(displayErrorMessage('Reddedilemedi: ' + (e.response?.data?.detail || e.message)));
     } finally {
       setActing(false);
     }
@@ -346,7 +347,7 @@ const IncomingAgencyContracts = ({ user, tenant, onLogout }) => {
       setTerminateDlg(null);
       fetchContracts();
     } catch (e) {
-      toast.error('Feshedilemedi: ' + (e.response?.data?.detail || e.message));
+      toast.error(displayErrorMessage('Feshedilemedi: ' + (e.response?.data?.detail || e.message)));
     } finally {
       setActing(false);
     }

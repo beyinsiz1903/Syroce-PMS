@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -44,12 +45,12 @@ const AccountsView = ({ accounts, reload, canManage = false, canFinance = false 
       setForm({ name: '', tax_no: '', city: '', industry: 'corporate',
                 credit_limit: 0, currency: cachedTenantCurrency(), payment_terms_days: 30 });
       await reload();
-    } catch (err) { toast.error(err.response?.data?.detail || 'Hata'); }
+    } catch (err) { toast.error(displayErrorMessage(err.response?.data?.detail || 'Hata')); }
   };
   const remove = async (id) => {
     if (!await confirmDialog({ message: 'Hesap silinsin mi?', variant: 'danger' })) return;
     try { await axios.delete(`/mice/accounts/${id}`); await reload(); }
-    catch (err) { toast.error(err.response?.data?.detail || 'Silinemedi'); }
+    catch (err) { toast.error(displayErrorMessage(err.response?.data?.detail || 'Silinemedi')); }
   };
   const expand = async (id) => {
     if (expandedId === id) { setExpandedId(null); return; }
@@ -69,7 +70,7 @@ const AccountsView = ({ accounts, reload, canManage = false, canFinance = false 
       setContactsCache((c) => ({ ...c, [contactForm.account_id]: r.data.contacts }));
       setContactForm(null);
       toast.success('Kişi eklendi');
-    } catch (err) { toast.error(err.response?.data?.detail || 'Eklenemedi'); }
+    } catch (err) { toast.error(displayErrorMessage(err.response?.data?.detail || 'Eklenemedi')); }
   };
 
   return (

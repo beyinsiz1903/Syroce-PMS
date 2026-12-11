@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -268,7 +269,7 @@ const DepartureList = () => {
       }
     } catch (e) {
       const detail = e.response?.data?.detail;
-      toast.error(typeof detail === 'string' ? detail : (detail?.message || 'Tahsilat başarısız'));
+      toast.error(displayErrorMessage(typeof detail === 'string' ? detail : (detail?.message || 'Tahsilat başarısız')));
     } finally {
       setPaySubmitting(false);
     }
@@ -295,7 +296,7 @@ const DepartureList = () => {
       load();
     } catch (e) {
       const detail = e.response?.data?.detail;
-      toast.error(typeof detail === 'string' ? detail : (detail?.message || 'Geç çıkış başarısız'));
+      toast.error(displayErrorMessage(typeof detail === 'string' ? detail : (detail?.message || 'Geç çıkış başarısız')));
     } finally {
       setLateSubmitting(false);
     }

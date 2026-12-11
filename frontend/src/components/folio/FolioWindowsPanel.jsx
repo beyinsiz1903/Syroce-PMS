@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState, useEffect, useCallback, useRef } from "react";
 import axios from "axios";
 import { toast } from "sonner";
@@ -102,7 +103,7 @@ export default function FolioWindowsPanel({
       setEditingId(''); setAccountId('');
       await refreshFolios();
     } catch (e) {
-      toast.error(e.response?.data?.detail || "Folyo hesabı açılamadı");
+      toast.error(displayErrorMessage(e.response?.data?.detail || "Folyo hesabı açılamadı"));
     } finally {
       setAdding(false);
     }

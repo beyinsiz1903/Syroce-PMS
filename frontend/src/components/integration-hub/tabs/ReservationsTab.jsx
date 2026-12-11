@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import React from 'react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -182,7 +183,7 @@ export default function ReservationsTab(props) {
                           </Button>
                           <Button size="sm" variant="outline" className="text-xs h-7 border-slate-200 text-slate-500"
                             onClick={() => handleDismissReview(r.id)} data-testid={`dismiss-res-${r.id?.slice(0, 8)}`}>
-                            Dismiss
+                            {interfaceLabel("interfaceCopy.Dismiss", "Dismiss")}
                           </Button>
                           <Button size="sm" variant="ghost" className="text-xs h-7 text-slate-500"
                             onClick={() => handleViewReservationDetail(r.id)}>

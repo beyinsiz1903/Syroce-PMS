@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import React, { useState, useEffect } from 'react';
 import { toast } from 'sonner';
 import axios from 'axios';
@@ -28,7 +29,7 @@ const RevenueBreakdownChart = () => {
     }
   };
 
-  if (loading) return <div>Loading...</div>;
+  if (loading) return <div>{interfaceLabel("interfaceCopy.Loading", "Loading...")}</div>;
   if (!data) return null;
 
   const chartData = (data.breakdown || []).map(item => ({
@@ -47,7 +48,7 @@ const RevenueBreakdownChart = () => {
       <CardContent>
         <div className="flex items-center justify-between mb-4">
           <div>
-            <p className="text-sm text-gray-600">Total Revenue</p>
+            <p className="text-sm text-gray-600">{interfaceLabel("reports.totalRevenue", "Total Revenue")}</p>
             <p className="text-3xl font-bold text-green-600">
               ${(data.total_revenue || 0).toLocaleString()}
             </p>

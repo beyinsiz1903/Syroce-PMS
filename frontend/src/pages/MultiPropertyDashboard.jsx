@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -178,7 +179,7 @@ const MultiPropertyDashboard = () => {
       {/* Performance Chart */}
       <Card>
         <CardHeader>
-          <CardTitle>{t('dashboard.multiProperty')} Comparison</CardTitle>
+          <CardTitle>{t('dashboard.multiProperty')} {interfaceLabel("reports.comparisonReports", "Comparison")}</CardTitle>
         </CardHeader>
         <CardContent>
           <div className="h-96">

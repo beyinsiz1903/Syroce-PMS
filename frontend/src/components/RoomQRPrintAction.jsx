@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useState } from "react";
 import axios from "axios";
 import { Printer, Loader2 } from "lucide-react";
@@ -142,7 +143,7 @@ export default function RoomQRPrintAction({
         try { popup.close(); } catch { /* ignore */ }
       }
       toast.dismiss(tid);
-      toast.error(e?.response?.data?.detail || "QR kodları yüklenemedi");
+      toast.error(displayErrorMessage(e?.response?.data?.detail || "QR kodları yüklenemedi"));
     } finally {
       setLoading(false);
     }

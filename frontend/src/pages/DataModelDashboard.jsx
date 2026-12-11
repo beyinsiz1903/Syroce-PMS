@@ -1,3 +1,5 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { t } from "i18next";
 import { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
@@ -123,7 +125,7 @@ const SlackConfigPanel = ({
       });
       if (data.success) toast.success('Test message sent to Slack!');else toast.error(data.message || 'Test failed');
     } catch (e) {
-      toast.error(e.response?.data?.detail || 'Test failed');
+      toast.error(displayErrorMessage(e.response?.data?.detail || 'Test failed'));
     }
     setTesting(false);
   };
@@ -366,7 +368,7 @@ const DataModelDashboard = ({
       toast.success('Case resolved');
       fetchAll();
     } catch {
-      toast.error('Resolve failed');
+      toast.error(interfaceLabel("rnlDuplicates.resolveError", "Resolve failed"));
     }
   };
   const ignoreCase = async caseId => {
@@ -474,7 +476,7 @@ const DataModelDashboard = ({
       toast.success('Alert resolved');
       fetchAll();
     } catch {
-      toast.error('Resolve failed');
+      toast.error(interfaceLabel("rnlDuplicates.resolveError", "Resolve failed"));
     }
   };
   const fetchMonitoringMetrics = async () => {
@@ -516,7 +518,7 @@ const DataModelDashboard = ({
       toast.success('Credentials saved');
       fetchProviderConfigs();
     } catch (e) {
-      toast.error(e.response?.data?.detail || 'Save failed');
+      toast.error(displayErrorMessage(e.response?.data?.detail || 'Save failed'));
     }
   };
   const deleteCredentials = async provider => {
@@ -583,7 +585,7 @@ const DataModelDashboard = ({
       }));
       fetchProviderConfigs();
     } catch (e) {
-      toast.error(e.response?.data?.detail || 'Connection test failed');
+      toast.error(displayErrorMessage(e.response?.data?.detail || 'Connection test failed'));
     }
     setValidationRunning(prev => ({
       ...prev,

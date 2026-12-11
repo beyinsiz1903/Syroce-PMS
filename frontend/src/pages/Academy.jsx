@@ -280,7 +280,7 @@ export default function Academy({
       setView("result");
       await loadList();
     } catch (e) {
-      toast.error("Sinav gonderilemedi");
+      toast.error("Sinav gönderilemedi");
     } finally {
       setSubmitting(false);
     }

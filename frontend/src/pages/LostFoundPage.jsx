@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import axios from 'axios';
@@ -112,7 +113,7 @@ const LostFoundPage = ({ user, tenant, onLogout }) => {
       });
       loadItems();
     } catch (e) {
-      toast.error('İşlem Hatası: ' + (e.response?.data?.detail || e.message));
+      toast.error(displayErrorMessage('İşlem Hatası: ' + (e.response?.data?.detail || e.message)));
     }
   };
 
@@ -133,7 +134,7 @@ const LostFoundPage = ({ user, tenant, onLogout }) => {
         setShowDetail(prev => prev?.id === item.id ? data.item : prev);
       }
     } catch (e) {
-      toast.error(e.response?.data?.detail || 'Güncelleme hatası');
+      toast.error(displayErrorMessage(e.response?.data?.detail || 'Güncelleme hatası'));
     } finally {
       setStatusUpdatingId(null);
     }

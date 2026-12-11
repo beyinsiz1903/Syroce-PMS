@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -46,8 +47,8 @@ const MultiPropertyTab = () => {
       {/* Summary Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
         <MetricCard title={t('cm.pages_admin_tabs_MultiPropertyTab.toplam_property')} value={data.total_properties} icon={Building2} color="text-blue-400" />
-        <MetricCard title="Saglikli" value={data.healthy_properties} icon={TrendingUp} color="text-emerald-400" />
-        <MetricCard title="Bozulmus" value={data.degraded_properties} icon={TrendingDown} color="text-amber-400" />
+        <MetricCard title="Sağlıklı" value={data.healthy_properties} icon={TrendingUp} color="text-emerald-400" />
+        <MetricCard title="Bozulmuş" value={data.degraded_properties} icon={TrendingDown} color="text-amber-400" />
         <MetricCard title="Kritik" value={data.critical_properties} icon={AlertTriangle} color="text-red-400" />
         <Card className="bg-slate-800/50 border-slate-700">
           <CardContent className="p-4 flex items-center gap-3">
@@ -94,18 +95,18 @@ const MultiPropertyTab = () => {
                   <div className="flex items-center gap-3">
                     <ScoreRing score={p.health_score} size={45} />
                     <div>
-                      <p className="text-sm font-medium text-white">Property {p.property_id?.slice(0, 8)}...</p>
+                      <p className="text-sm font-medium text-white">{interfaceLabel("common.property", "Property")} {p.property_id?.slice(0, 8)}...</p>
                       <p className="text-xs text-slate-500">{p.connector_count} connector, {p.active_connectors} aktif</p>
                     </div>
                   </div>
                   <Badge className={`border text-xs ${statusColors[p.health_status] || statusColors.degraded}`}>{p.health_status}</Badge>
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-                  <div className="bg-slate-900/50 rounded p-1.5 text-center"><p className="text-[9px] text-slate-500">Sync</p><p className="text-sm font-semibold text-white">{p.sync_success_rate}%</p></div>
+                  <div className="bg-slate-900/50 rounded p-1.5 text-center"><p className="text-[9px] text-slate-500">{interfaceLabel("invoice.incoming.sync", "Sync")}</p><p className="text-sm font-semibold text-white">{p.sync_success_rate}%</p></div>
                   <div className="bg-slate-900/50 rounded p-1.5 text-center"><p className="text-[9px] text-slate-500">ACK</p><p className="text-sm font-semibold text-white">{p.ack_success_rate}%</p></div>
-                  <div className="bg-slate-900/50 rounded p-1.5 text-center"><p className="text-[9px] text-slate-500">Retry</p><p className="text-sm font-semibold text-amber-400">{p.retry_rate}%</p></div>
+                  <div className="bg-slate-900/50 rounded p-1.5 text-center"><p className="text-[9px] text-slate-500">{interfaceLabel("interfaceCopy.Retry", "Retry")}</p><p className="text-sm font-semibold text-amber-400">{p.retry_rate}%</p></div>
                   <div className="bg-slate-900/50 rounded p-1.5 text-center"><p className="text-[9px] text-slate-500">Issues</p><p className="text-sm font-semibold text-red-400">{p.open_issues}</p></div>
-                  <div className="bg-slate-900/50 rounded p-1.5 text-center"><p className="text-[9px] text-slate-500">Failed</p><p className="text-sm font-semibold text-red-400">{p.failed_syncs}</p></div>
+                  <div className="bg-slate-900/50 rounded p-1.5 text-center"><p className="text-[9px] text-slate-500">{interfaceLabel("interfaceCopy.Failed", "Failed")}</p><p className="text-sm font-semibold text-red-400">{p.failed_syncs}</p></div>
                 </div>
               </CardContent>
             </Card>)}
@@ -117,7 +118,7 @@ const MultiPropertyTab = () => {
                 <table className="w-full text-xs">
                   <thead>
                     <tr className="text-slate-500 border-b border-slate-700">
-                      <th className="text-left p-2">Property</th>
+                      <th className="text-left p-2">{interfaceLabel("common.property", "Property")}</th>
                       <th className="text-center p-2">Saglik</th>
                       <th className="text-center p-2">Connector</th>
                       <th className="text-center p-2">Sync %</th>

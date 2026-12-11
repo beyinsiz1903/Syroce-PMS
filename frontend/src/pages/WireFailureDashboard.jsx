@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 
@@ -244,7 +245,7 @@ const WireFailureDashboard = ({ user }) => {
                   })}
                   <div className="flex items-center gap-4 mt-3 pt-2 border-t flex-wrap">
                     <div className="flex items-center gap-1 text-xs"><div className="w-3 h-3 bg-rose-400 rounded-sm" /> ARI</div>
-                    <div className="flex items-center gap-1 text-xs"><div className="w-3 h-3 bg-amber-400 rounded-sm" /> Sync</div>
+                    <div className="flex items-center gap-1 text-xs"><div className="w-3 h-3 bg-amber-400 rounded-sm" /> {interfaceLabel("invoice.incoming.sync", "Sync")}</div>
                     <div className="flex items-center gap-1 text-xs"><div className="w-3 h-3 bg-indigo-400 rounded-sm" /> DLQ</div>
                     <div className="flex items-center gap-1 text-xs"><div className="w-3 h-3 bg-slate-400 rounded-sm" /> CP</div>
                   </div>

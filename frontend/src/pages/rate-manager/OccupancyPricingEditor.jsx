@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useId, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -282,7 +283,7 @@ export const OccupancyPricingEditor = ({ roomType, open, onToggle, rule, onSave,
                   toast.success('Kural başarıyla kaydedildi');
                   onToggle();
                 } catch (err) {
-                  toast.error(err?.response?.data?.detail || err?.message || 'Kural kaydedilirken bir hata oluştu');
+                  toast.error(displayErrorMessage(err?.response?.data?.detail || err?.message || 'Kural kaydedilirken bir hata oluştu'));
                 } finally {
                   setSubmitting(false);
                 }

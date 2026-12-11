@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -16,7 +17,7 @@ export function NewBookingDialog({ open, onOpenChange, newBooking, setNewBooking
         <form onSubmit={handleCreateBooking} className="space-y-4">
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <Label>Room</Label>
+              <Label>{interfaceLabel("experience.room", "Room")}</Label>
               <Input value={selectedRoom?.room_number || ''} disabled />
             </div>
             <div>
@@ -66,11 +67,11 @@ export function NewBookingDialog({ open, onOpenChange, newBooking, setNewBooking
               <Input type="number" value={newBooking.total_amount} onChange={(e) => setNewBooking({...newBooking, total_amount: e.target.value})} />
             </div>
             <div>
-              <Label>Yetiskin</Label>
+              <Label>Yetişkin</Label>
               <Input type="number" min="1" value={newBooking.adults} onChange={(e) => setNewBooking({...newBooking, adults: parseInt(e.target.value) || 1})} />
             </div>
             <div>
-              <Label>Cocuk</Label>
+              <Label>Çocuk</Label>
               <Input type="number" min="0" value={newBooking.children} onChange={(e) => setNewBooking({...newBooking, children: parseInt(e.target.value) || 0})} />
             </div>
           </div>
@@ -114,11 +115,11 @@ export function MoveReasonDialog({ open, onOpenChange, moveData, moveReason, set
                 <option value="Room Maintenance">{t('cm.components_calendar_CalendarDialogs.oda_bakimi')}</option>
                 <option value="Upgrade">Upgrade</option>
                 <option value="Downgrade">Downgrade</option>
-                <option value="Overbooking">Overbooking</option>
+                <option value="Overbooking">{interfaceLabel("channelManager.overbooking", "Overbooking")}</option>
                 <option value="VIP Guest">{t('cm.components_calendar_CalendarDialogs.vip_misafir')}</option>
                 <option value="Room Issue">{t('cm.components_calendar_CalendarDialogs.oda_sorunu')}</option>
                 <option value="Operational">Operasyonel</option>
-                <option value="Other">Diger</option>
+                <option value="Other">Diğer</option>
               </select>
               {moveReason === 'Other' && <Input placeholder={t('cm.components_calendar_CalendarDialogs.aciklama')} onChange={(e) => setMoveReason(e.target.value)} />}
             </div>
@@ -158,7 +159,7 @@ export function FindRoomDialog({ open, onOpenChange, findRoomCriteria, setFindRo
             <div>
               <Label>{t('cm.components_calendar_CalendarDialogs.oda_tipi')}</Label>
               <select className="w-full border rounded-md p-2" value={findRoomCriteria.room_type} onChange={(e) => setFindRoomCriteria({...findRoomCriteria, room_type: e.target.value})}>
-                <option value="all">Tumu</option>
+                <option value="all">Tümü</option>
                 {roomTypes.map(t => <option key={t} value={t}>{t}</option>)}
               </select>
             </div>

@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import React from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -54,7 +55,7 @@ const CancellationPolicyDisplay = ({ booking }) => {
             <div className="flex-1">
               <p className="text-sm font-semibold">Late Cancellation</p>
               <p className="text-xs text-gray-600">
-                {policy.penalty_percentage}% penalty if cancelled within {policy.free_cancellation_until} hours
+                {policy.penalty_percentage}% penalty if cancelled within {policy.free_cancellation_until} {interfaceLabel("hkReports.hours", "hours")}
               </p>
             </div>
           </div>
@@ -62,7 +63,7 @@ const CancellationPolicyDisplay = ({ booking }) => {
           <div className="flex items-start gap-2">
             <XCircle className="w-4 h-4 text-red-600 mt-0.5" />
             <div className="flex-1">
-              <p className="text-sm font-semibold">No-Show</p>
+              <p className="text-sm font-semibold">{interfaceLabel("interfaceCopy.NoShow", "No-Show")}</p>
               <p className="text-xs text-gray-600">
                 {policy.no_show_penalty}% charge for no-show
               </p>

@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useEffect, useMemo, useState, useCallback, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import axios from "axios";
@@ -234,7 +235,7 @@ export default function OnboardingWizard({ user, tenant, onLogout }) {
       await refresh();
       setStepIdx(1);
     } catch (e) {
-      toast.error(e.response?.data?.detail || "Kaydedilemedi");
+      toast.error(displayErrorMessage(e.response?.data?.detail || "Kaydedilemedi"));
     } finally {
       setSaving(false);
     }

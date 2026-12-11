@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import { useEffect, useState } from 'react';
 import axios from 'axios';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '../components/ui/dialog';
@@ -194,7 +195,7 @@ const SalesModule = ({ user, tenant, onLogout }) => {
               New Opportunity
             </Button>
             <Button variant="outline" onClick={() => navigate('/pms')}>
-              Back to PMS
+              {interfaceLabel("messagingCenter.backToPms", "Back to PMS")}
             </Button>
           </div>
         </div>
@@ -240,7 +241,7 @@ const SalesModule = ({ user, tenant, onLogout }) => {
 
           <Card>
             <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-medium text-gray-600">Corporate Contracts</CardTitle>
+              <CardTitle className="text-sm font-medium text-gray-600">{interfaceLabel("nav.corporate", "Corporate Contracts")}</CardTitle>
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold">18</div>
@@ -293,7 +294,7 @@ const SalesModule = ({ user, tenant, onLogout }) => {
                       
                       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm mb-4">
                         <div>
-                          <div className="text-gray-600">Company</div>
+                          <div className="text-gray-600">{interfaceLabel("landing.footer.companyHeading", "Company")}</div>
                           <div className="font-semibold flex items-center">
                             <Building2 className="w-4 h-4 mr-1" />
                             {opp.company}
@@ -304,11 +305,11 @@ const SalesModule = ({ user, tenant, onLogout }) => {
                           <div className="font-semibold">{opp.rooms} rooms × {opp.nights} nights</div>
                         </div>
                         <div>
-                          <div className="text-gray-600">Value</div>
+                          <div className="text-gray-600">{interfaceLabel("reportBuilder.value", "Value")}</div>
                           <div className="font-semibold text-green-600">${opp.value.toLocaleString()}</div>
                         </div>
                         <div>
-                          <div className="text-gray-600">Probability</div>
+                          <div className="text-gray-600">{interfaceLabel("sales.probability", "Probability")}</div>
                           <div className="flex items-center">
                             <div className="w-full bg-gray-200 rounded-full h-2 mr-2">
                               <div 
@@ -403,7 +404,7 @@ const SalesModule = ({ user, tenant, onLogout }) => {
                       <div className="flex space-x-2">
                         <Button size="sm" variant="outline">
                           <Users className="w-4 h-4 mr-1" />
-                          Rooming List
+                          {interfaceLabel("groups.roomingList", "Rooming List")}
                         </Button>
                         <Button size="sm">
                           Manage
@@ -472,7 +473,7 @@ const SalesModule = ({ user, tenant, onLogout }) => {
                           </div>
                         </div>
                         <div>
-                          <div className="text-gray-600">Contact</div>
+                          <div className="text-gray-600">{interfaceLabel("landing.footer.contactHeading", "Contact")}</div>
                           <div className="font-semibold">{contract.contact_person || '-'}</div>
                         </div>
                       </div>

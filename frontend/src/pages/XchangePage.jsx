@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useEffect, useMemo, useState, useCallback, useRef } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -174,7 +175,7 @@ export default function XchangePage() {
     try {
       await Promise.all([loadCatalog(), loadDeliveries()]);
     } catch (e) {
-      toast.error(e.response?.data?.detail || 'Yüklenemedi');
+      toast.error(displayErrorMessage(e.response?.data?.detail || 'Yüklenemedi'));
     } finally {
       setLoading(false);
     }
@@ -231,7 +232,7 @@ export default function XchangePage() {
       setEditing(null);
       await loadCatalog();
     } catch (e) {
-      toast.error(e.response?.data?.detail || 'Kaydedilemedi');
+      toast.error(displayErrorMessage(e.response?.data?.detail || 'Kaydedilemedi'));
     } finally {
       setSaving(false);
     }
@@ -246,7 +247,7 @@ export default function XchangePage() {
       toast.success('Bağlantı kaldırıldı');
       await loadCatalog();
     } catch (e) {
-      toast.error(e.response?.data?.detail || 'Silinemedi');
+      toast.error(displayErrorMessage(e.response?.data?.detail || 'Silinemedi'));
     }
   };
   const replay = async id => {
@@ -255,7 +256,7 @@ export default function XchangePage() {
       toast.success(`Replay: ${STATUS_META[r.data.status]?.label || r.data.status} (deneme #${r.data.attempts})`);
       await loadDeliveries();
     } catch (e) {
-      toast.error(e.response?.data?.detail || 'Replay başarısız');
+      toast.error(displayErrorMessage(e.response?.data?.detail || 'Replay başarısız'));
     }
   };
   const replayBulk = async () => {
@@ -273,7 +274,7 @@ export default function XchangePage() {
       setSelected(new Set());
       await loadDeliveries();
     } catch (e) {
-      toast.error(e.response?.data?.detail || 'Toplu replay başarısız');
+      toast.error(displayErrorMessage(e.response?.data?.detail || 'Toplu replay başarısız'));
     }
   };
   const viewDetail = async id => {
@@ -281,7 +282,7 @@ export default function XchangePage() {
       const r = await axios.get(`/xchange/deliveries/${id}`);
       setDetail(r.data);
     } catch (e) {
-      toast.error(e.response?.data?.detail || 'Yüklenemedi');
+      toast.error(displayErrorMessage(e.response?.data?.detail || 'Yüklenemedi'));
     }
   };
   const toggleSelect = id => {

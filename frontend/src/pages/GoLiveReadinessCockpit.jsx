@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
@@ -193,12 +194,12 @@ const GoLiveReadinessCockpit = ({
         headers
       });
       if (data?.success) {
-        toast.success('Bağlantı testi basarili');
+        toast.success("Bağlantı testi başarılı");
       } else {
-        toast.error(data?.detail || 'Bağlantı testi başarısız');
+        toast.error(displayErrorMessage(data?.detail || 'Bağlantı testi başarısız'));
       }
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Bağlantı testi sirasinda hata');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Bağlantı testi sirasinda hata'));
     } finally {
       setTestingConnector(null);
       fetchAll();
@@ -222,7 +223,7 @@ const GoLiveReadinessCockpit = ({
         toast.error('Dry run başarısız');
       }
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Dry run sirasinda hata');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Dry run sirasinda hata'));
     } finally {
       setDryRunning(false);
     }
@@ -373,7 +374,7 @@ const GoLiveReadinessCockpit = ({
                   <CardTitle className="text-base" style={{
                   fontFamily: 'Manrope, sans-serif'
                 }}>
-                    Hazirlik Skoru
+                    Hazırlık Skoru
                   </CardTitle>
                 </div>
               </CardHeader>
