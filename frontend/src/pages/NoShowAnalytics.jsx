@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import axios from 'axios';
 import MaybeLayout from '@/components/MaybeLayout';
@@ -172,7 +173,7 @@ const ChannelLossTab = ({ period }) => {
               <thead>
                 <tr className="border-b text-left text-xs text-gray-500 uppercase tracking-wide">
                   <th className="pb-2 pr-3">Kanal</th>
-                  <th className="pb-2 pr-3 text-right">No-Show</th>
+                  <th className="pb-2 pr-3 text-right">{interfaceLabel("interfaceCopy.NoShow", "No-Show")}</th>
                   <th className="pb-2 pr-3 text-right">Rezervasyon bedeli</th>
                   <th className="pb-2 pr-3 text-right">Ortalama kayıt bedeli</th>
                   <th className="pb-2 pr-3 text-right">No-Show %</th>
@@ -830,7 +831,7 @@ const PredictionTab = () => {
                     <th className="pb-2 pr-3">Risk</th>
                     <th className="pb-2 pr-3">{t('cm.pages_NoShowAnalytics.misafir')}</th>
                     <th className="pb-2 pr-3">Kanal</th>
-                    <th className="pb-2 pr-3">Check-in</th>
+                    <th className="pb-2 pr-3">{interfaceLabel("interfaceCopy.CheckIn", "Check-in")}</th>
                     <th className="pb-2 pr-3">{t('cm.pages_NoShowAnalytics.oda_tipi')}</th>
                     <th className="pb-2 pr-3 text-right">{t('cm.pages_NoShowAnalytics.tutar')}</th>
                     <th className="pb-2 text-right">Skor</th>

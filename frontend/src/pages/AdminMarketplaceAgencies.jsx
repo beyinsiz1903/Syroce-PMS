@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { currencyTotalsText } from '@/utils/agencyMoney';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -90,7 +91,7 @@ export default function AdminMarketplaceAgencies() {
 
   useEffect(() => {
     if (agenciesQuery.error) {
-      toast.error(agenciesQuery.error.response?.data?.detail || 'Acenteler yüklenemedi');
+      toast.error(displayErrorMessage(agenciesQuery.error.response?.data?.detail || 'Acenteler yüklenemedi'));
     }
   }, [agenciesQuery.error]);
 
@@ -158,7 +159,7 @@ export default function AdminMarketplaceAgencies() {
       setDialogOpen(false);
       await load();
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'Acente kaydedilemedi');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'Acente kaydedilemedi'));
     } finally {
       setSaving(false);
     }
@@ -188,7 +189,7 @@ export default function AdminMarketplaceAgencies() {
       setAccessAgency(null);
       await load();
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'Erişim işlemi tamamlanamadı');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'Erişim işlemi tamamlanamadı'));
     } finally {
       setAccessBusy(false);
     }
@@ -200,7 +201,7 @@ export default function AdminMarketplaceAgencies() {
     try {
       await startAgencyPortalContext(accessAgency.id);
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'Acente hesabı güvenli şekilde açılamadı');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'Acente hesabı güvenli şekilde açılamadı'));
       setPortalContextBusy(false);
     }
   };

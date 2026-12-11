@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 /**
  * Shared Severity Badge — Consistent severity rendering across all modules.
  */
@@ -65,7 +66,7 @@ export function DegradedState({ message, lastUpdated, onRetry, className = "" })
           onClick={onRetry}
           className="text-xs text-amber-400 hover:text-amber-300 underline flex-shrink-0"
         >
-          Retry
+          {interfaceLabel("interfaceCopy.Retry", "Retry")}
         </button>
       )}
     </div>
@@ -94,7 +95,7 @@ export function NetworkError({ error, onRetry, className = "" }) {
           onClick={onRetry}
           className="px-3 py-1.5 text-xs bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded border border-zinc-700"
         >
-          Retry
+          {interfaceLabel("interfaceCopy.Retry", "Retry")}
         </button>
       )}
     </div>

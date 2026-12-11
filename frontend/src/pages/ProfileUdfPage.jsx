@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import { useEffect, useState, useCallback } from "react";
 import api from "@/api/axios";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -401,7 +402,7 @@ export default function ProfileUdfPage() {
                     <TableHeader>
                       <TableRow>
                         <TableHead>Ad</TableHead>
-                        <TableHead>Email</TableHead>
+                        <TableHead>{interfaceLabel("experience.email", "Email")}</TableHead>
                         <TableHead>Telefon</TableHead>
                         <TableHead className="w-[80px]" />
                       </TableRow>

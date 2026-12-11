@@ -1,3 +1,5 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { PageHeader } from '@/components/ui/page-header';
 import { useEffect, useMemo, useRef, useState, Suspense, lazy } from 'react';
 import axios from 'axios';
@@ -268,7 +270,7 @@ const MicePage = ({
       await Promise.all([loadEvents(), loadSpaces(), loadAccountsList()]);
     } catch (err) {
       setLoadError(err);
-      toast.error(err.response?.data?.detail || 'Yüklenemedi');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Yüklenemedi'));
     } finally {
       setLoading(false);
     }
@@ -283,7 +285,7 @@ const MicePage = ({
   // was opened (keeps cached badge counts in sync).
   const ensureTabLoaded = tab => {
     if (loadedTabs.has(tab)) return;
-    if (tab === 'menus') loadMenus().catch(e => toast.error(e.response?.data?.detail || 'Menüler yüklenemedi'));else if (tab === 'resources') loadResourcesList().catch(e => toast.error(e.response?.data?.detail || 'Envanter yüklenemedi'));
+    if (tab === 'menus') loadMenus().catch(e => toast.error(displayErrorMessage(e.response?.data?.detail || 'Menüler yüklenemedi')));else if (tab === 'resources') loadResourcesList().catch(e => toast.error(displayErrorMessage(e.response?.data?.detail || 'Envanter yüklenemedi')));
   };
   const handleTabChange = tab => {
     setActiveTab(tab);
@@ -463,7 +465,7 @@ const MicePage = ({
       toast.success('Durum güncellendi');
       await refreshEventSchedule();
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Hata');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Hata'));
     }
   };
   const remove = async id => {
@@ -534,7 +536,7 @@ const MicePage = ({
       setShowMenuForm(false);
       await loadMenus();
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Kaydedilemedi');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Kaydedilemedi'));
     }
   };
   const removeMenu = async (id, name) => {
@@ -547,7 +549,7 @@ const MicePage = ({
       toast.success('Silindi');
       await loadMenus();
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Silinemedi');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Silinemedi'));
     }
   };
   const toggleTag = (field, val) => {
@@ -579,7 +581,7 @@ const MicePage = ({
       const r = await axios.get(`/mice/events/${id}/kitchen-ticket`);
       setKitchenData(r.data);
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Mutfak fişi alınamadı');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Mutfak fişi alınamadı'));
     }
   };
   const showOpsSheet = async () => {
@@ -591,7 +593,7 @@ const MicePage = ({
       });
       setOpsData(r.data);
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Ops sheet alınamadı');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Ops sheet alınamadı'));
     }
   };
   const markPaid = async (eventId, idx) => {
@@ -611,7 +613,7 @@ const MicePage = ({
       // refresh BEO if open
       if (beoData?.event?.id === eventId) showBeo(eventId);
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'İşaretlenemedi');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'İşaretlenemedi'));
     }
   };
 
@@ -759,7 +761,7 @@ const MicePage = ({
     <div className="mx-auto max-w-7xl space-y-4 p-4 sm:p-6">
       <PageHeader
         icon={CalendarDays}
-        title="MICE & Banquet"
+        title={interfaceLabel("navKeys.mice", "MICE & Banquet")}
         subtitle={t('cm.pages_MicePage.toplanti_konferans_gala_ve_dugun_etkinli')}
         className="mb-0"
         actions={<>
@@ -839,7 +841,7 @@ const MicePage = ({
               <thead className="bg-slate-50 border-b text-left">
                 <tr>
                   <th className="p-2">Etkinlik</th><th className="p-2">{t('cm.pages_MicePage.musteri')}</th>
-                  <th className="p-2">{t('cm.pages_MicePage.tarih')}</th><th className="p-2">Pax</th>
+                  <th className="p-2">{t('cm.pages_MicePage.tarih')}</th><th className="p-2">{interfaceLabel("interfaceCopy.Pax", "Pax")}</th>
                   <th className="p-2">Mekanlar</th><th className="p-2">{t('cm.pages_MicePage.tutar')}</th>
                   <th className="p-2">{t('cm.pages_MicePage.durum')}</th><th className="p-2 text-right">{t('cm.pages_MicePage.islem')}</th>
                 </tr>

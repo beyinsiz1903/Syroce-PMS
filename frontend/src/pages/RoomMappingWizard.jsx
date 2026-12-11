@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -318,7 +319,7 @@ const RoomMappingWizard = ({
         toast.warning(`${totalCreated} başarılı, ${totalFailed} başarısız`);
       }
     } catch (e) {
-      toast.error(e?.response?.data?.detail || 'Eslestirme oluşturulamadı');
+      toast.error(displayErrorMessage(e?.response?.data?.detail || "Eşleştirme oluşturulamadı"));
     } finally {
       setSaving(false);
     }
@@ -423,7 +424,7 @@ const RoomMappingWizard = ({
                   <Badge className="bg-emerald-100 text-emerald-800">{roomData.summary.auto_matched} Otomatik</Badge>
                   <Badge className="bg-amber-100 text-amber-800">{roomData.summary.needs_review} Inceleme</Badge>
                   <Badge className="bg-red-100 text-red-800">{roomData.summary.unmatched} Eslesmedi</Badge>
-                  {(roomData.summary.conflicts || 0) > 0 && <Badge className="bg-red-500 text-white animate-pulse">{roomData.summary.conflicts} Cakisma</Badge>}
+                  {(roomData.summary.conflicts || 0) > 0 && <Badge className="bg-red-500 text-white animate-pulse">{roomData.summary.conflicts} Çakışma</Badge>}
                 </div>}
             </CardHeader>
             <CardContent>
@@ -550,7 +551,7 @@ const RoomMappingWizard = ({
                 <CardTitle className="text-lg" style={{
               fontFamily: 'Manrope, sans-serif'
             }}>
-                  Fiyat Plani Eslestirme
+                  Fiyat Plani Eşleştirme
                 </CardTitle>
                 <p className="text-sm text-slate-500 mt-1">
                   Fiyat planlarini kanal fiyat planlariyla eslestirin.

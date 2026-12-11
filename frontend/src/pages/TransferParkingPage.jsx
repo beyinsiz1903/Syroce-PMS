@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useEntitlements } from '@/context/EntitlementContext';
 import axios from 'axios';
@@ -190,7 +191,7 @@ const TransferParkingPage = () => {
       await axios.post(`/transfer-parking/external-payments/${encodeURIComponent(payment.id)}/post-to-gl`);
       toast.success('Otopark muhasebe fişi kaydedildi');
       await loadAnalytics();
-    } catch (error) { toast.error(error.response?.data?.detail || 'Muhasebe kaydı doğrulanamadı; aynı kaydın durumunu yenileyin'); }
+    } catch (error) { toast.error(displayErrorMessage(error.response?.data?.detail || 'Muhasebe kaydı doğrulanamadı; aynı kaydın durumunu yenileyin')); }
     finally { glLock.current = false; setGlBusy(null); }
   };
 
@@ -217,7 +218,7 @@ const TransferParkingPage = () => {
       await axios.post('/transfer-parking/valet', valetForm);
       toast.success('Vale kaydı açıldı');
       setShowValetDialog(false); setValetForm(EMPTY_VALET); await loadValet();
-    } catch (err) { toast.error(err?.response?.data?.detail || 'Vale kaydı açılamadı'); }
+    } catch (err) { toast.error(displayErrorMessage(err?.response?.data?.detail || 'Vale kaydı açılamadı')); }
     finally { setSubmitting(false); }
   };
 
@@ -225,7 +226,7 @@ const TransferParkingPage = () => {
     try {
       await axios.patch(`/transfer-parking/valet/${ticket.id}`, { status });
       toast.success('Vale durumu güncellendi'); await loadValet();
-    } catch (err) { toast.error(err?.response?.data?.detail || 'Vale durumu güncellenemedi'); }
+    } catch (err) { toast.error(displayErrorMessage(err?.response?.data?.detail || 'Vale durumu güncellenemedi')); }
   };
 
   const submitLpr = async () => {
@@ -238,7 +239,7 @@ const TransferParkingPage = () => {
       });
       toast.success('Plaka geçişi kaydedildi');
       setShowLprDialog(false); setLprForm(EMPTY_LPR); await loadLpr();
-    } catch (err) { toast.error(err?.response?.data?.detail || 'Plaka geçişi kaydedilemedi'); }
+    } catch (err) { toast.error(displayErrorMessage(err?.response?.data?.detail || 'Plaka geçişi kaydedilemedi')); }
     finally { setSubmitting(false); }
   };
 
@@ -266,7 +267,7 @@ const TransferParkingPage = () => {
       setResourceForm(EMPTY_RESOURCE);
       await loadResources();
     } catch (err) {
-      toast.error(err?.response?.data?.detail || 'Kaynak kaydedilemedi');
+      toast.error(displayErrorMessage(err?.response?.data?.detail || 'Kaynak kaydedilemedi'));
     }
   };
 
@@ -281,7 +282,7 @@ const TransferParkingPage = () => {
       toast.success('Kaynak pasifleştirildi');
       await loadResources();
     } catch (err) {
-      toast.error(err?.response?.data?.detail || 'İşlem başarısız');
+      toast.error(displayErrorMessage(err?.response?.data?.detail || 'İşlem başarısız'));
     }
   };
 
@@ -300,7 +301,7 @@ const TransferParkingPage = () => {
       });
       toast.success(refund ? 'Otopark iadesi kaydedildi' : 'Otopark ödemesi kaydedildi');
       setSettlement(null); await loadBookings(); await loadAnalytics();
-    } catch (e) { toast.error(e.response?.data?.detail || 'Sonuç doğrulanamadı. Kaydı yenileyip kontrol edin.'); }
+    } catch (e) { toast.error(displayErrorMessage(e.response?.data?.detail || 'Sonuç doğrulanamadı. Kaydı yenileyip kontrol edin.')); }
     finally { settlementBusy.current = false; setSubmitting(false); }
   };
 
@@ -369,9 +370,9 @@ const TransferParkingPage = () => {
       await Promise.all([loadBookings(), loadLateCharges()]);
     } catch (err) {
       if (err?.response?.status === 409) {
-        toast.error(err?.response?.data?.detail || 'Bu kaynak seçilen zaman diliminde dolu');
+        toast.error(displayErrorMessage(err?.response?.data?.detail || 'Bu kaynak seçilen zaman diliminde dolu'));
       } else {
-        toast.error(err?.response?.data?.detail || 'Rezervasyon oluşturulamadı');
+        toast.error(displayErrorMessage(err?.response?.data?.detail || 'Rezervasyon oluşturulamadı'));
       }
     } finally {
       setSubmitting(false);
@@ -391,7 +392,7 @@ const TransferParkingPage = () => {
       // views together so the badge and table never expose stale receivables.
       await Promise.all([loadBookings(), loadLateCharges()]);
     } catch (err) {
-      toast.error(err?.response?.data?.detail || 'İptal başarısız');
+      toast.error(displayErrorMessage(err?.response?.data?.detail || 'İptal başarısız'));
     }
   };
 

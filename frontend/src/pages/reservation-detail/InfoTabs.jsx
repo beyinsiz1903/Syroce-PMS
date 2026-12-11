@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatCancellationPolicy } from '@/lib/cancellationPolicy';
@@ -141,7 +142,7 @@ export function GeneralInfoTab({
       setEditing(false);
       onGuestUpdate?.();
     } catch (e) {
-      toast.error('İşlem Hatası: ' + (e.response?.data?.detail || e.message));
+      toast.error(displayErrorMessage('İşlem Hatası: ' + (e.response?.data?.detail || e.message)));
     }
   };
   const enableLongStay = async () => {
@@ -151,7 +152,7 @@ export function GeneralInfoTab({
       await api.post('/long-stay/configure', { booking_id: booking.id, billing_cycle: 'monthly', start_date: String(booking.check_in || '').slice(0, 10), notes: 'Rezervasyon detayından etkinleştirildi.' });
       toast.success('Aylık dönemsel faturalama etkinleştirildi');
     } catch (error) {
-      toast.error(error?.response?.data?.detail || 'Dönemsel faturalama etkinleştirilemedi');
+      toast.error(displayErrorMessage(error?.response?.data?.detail || 'Dönemsel faturalama etkinleştirilemedi'));
     } finally { setEnablingLongStay(false); }
   };
   const nights = booking?.check_in && booking?.check_out ? Math.max(1, reservationNights(booking.check_in, booking.check_out)) : 1;
@@ -652,7 +653,7 @@ export function GuestsTab({
       cancelEdit();
       onRefresh?.();
     } catch (e) {
-      toast.error('İşlem Hatası: ' + (e.response?.data?.detail || e.message));
+      toast.error(displayErrorMessage('İşlem Hatası: ' + (e.response?.data?.detail || e.message)));
     }
     setSaving(false);
   };
@@ -706,7 +707,7 @@ export function GuestsTab({
                 setAddingFromScan(false);
                 setForm({});
                 onRefresh?.();
-              } catch (e) { toast.error('İşlem Hatası: ' + (e.response?.data?.detail || e.message)); }
+              } catch (e) { toast.error(displayErrorMessage('İşlem Hatası: ' + (e.response?.data?.detail || e.message))); }
               setSaving(false);
             }} disabled={saving || !form.name?.trim()} className="h-8">{saving ? <Loader2 className="w-3 h-3 mr-1 animate-spin" /> : <Check className="w-3 h-3 mr-1" />} Ekle</Button>
             <Button size="sm" variant="outline" onClick={() => { setAddingGuest(false); setAddingFromScan(false); }} className="h-8">İptal</Button>
@@ -749,7 +750,7 @@ export function GuestsTab({
                         toast.success('Misafir odadan çıkarıldı');
                         onRefresh?.();
                       } catch (e) {
-                        toast.error('Silinemedi: ' + (e.response?.data?.detail || e.message));
+                        toast.error(displayErrorMessage('Silinemedi: ' + (e.response?.data?.detail || e.message)));
                       }
                     }}>
                       <X className="w-3.5 h-3.5" />
@@ -764,7 +765,7 @@ export function GuestsTab({
                         toast.success('Misafir çıkışı yapıldı');
                         onRefresh?.();
                       } catch (e) {
-                        toast.error('Çıkış yapılamadı: ' + (e.response?.data?.detail || e.message));
+                        toast.error(displayErrorMessage('Çıkış yapılamadı: ' + (e.response?.data?.detail || e.message)));
                       }
                     }}>
                       <LogOut className="w-3.5 h-3.5" />

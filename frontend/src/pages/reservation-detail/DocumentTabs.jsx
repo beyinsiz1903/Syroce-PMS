@@ -1,3 +1,5 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState, useEffect } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -36,7 +38,7 @@ export function DepositsTab({ deposits, booking, folios = [], onRefresh }) {
         ...(!['TRY', 'TL'].includes(currency) ? { received_to_try_rate: Number(depForm.received_to_try_rate) } : {}) },
         body => axios.post(`/pms/reservations/${booking.id}/record-deposit`, body));
       toast.success('Depozito kaydedildi'); setShowDeposit(false); setDepForm({ amount: '', method: 'cash', reference: '', received_to_try_rate: '' }); onRefresh?.();
-    } catch (e) { toast.error('İşlem Hatası: ' + (e.response?.data?.detail || e.message)); }
+    } catch (e) { toast.error(displayErrorMessage('İşlem Hatası: ' + (e.response?.data?.detail || e.message))); }
     setLoading(false);
   };
 
@@ -47,7 +49,7 @@ export function DepositsTab({ deposits, booking, folios = [], onRefresh }) {
       await submitDepositIntent(booking.id, 'refund', { deposit_id: depositId, ...refundForm, refund_amount: parseFloat(refundForm.refund_amount) },
         body => axios.post(`/pms/reservations/${booking.id}/refund-deposit`, body));
       toast.success('Depozito iade edildi'); setShowRefund(null); setRefundForm({ refund_amount: '', refund_method: 'cash', reason: '' }); onRefresh?.();
-    } catch (e) { toast.error('İşlem Hatası: ' + (e.response?.data?.detail || e.message)); }
+    } catch (e) { toast.error(displayErrorMessage('İşlem Hatası: ' + (e.response?.data?.detail || e.message))); }
     setLoading(false);
   };
 
@@ -153,7 +155,7 @@ export function VoucherTab({ booking, bookingId }) {
     try {
       const res = await axios.get(`/pms/reservations/${bookingId}/voucher`);
       setVoucherHtml(res.data?.voucher_html || '');
-    } catch (e) { toast.error('Voucher oluşturulamadı: ' + (e.response?.data?.detail || e.message)); }
+    } catch (e) { toast.error(displayErrorMessage('Voucher oluşturulamadı: ' + (e.response?.data?.detail || e.message))); }
     setLoading(false);
   };
 
@@ -170,7 +172,7 @@ export function VoucherTab({ booking, bookingId }) {
       <div className="flex items-center justify-between">
         <span className="text-sm font-semibold text-gray-700">{t('cm.pages_reservationdetail_DocumentTabs.misafir_voucher')}</span>
         <Button size="sm" onClick={generateVoucher} disabled={loading} className="bg-teal-600 hover:bg-teal-700 text-white h-8 text-xs" data-testid="generate-voucher-btn">
-          {loading ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : <FileText className="w-3 h-3 mr-1" />} Voucher Olustur
+          {loading ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : <FileText className="w-3 h-3 mr-1" />} Voucher Oluştur
         </Button>
       </div>
       {voucherHtml && (
@@ -179,7 +181,7 @@ export function VoucherTab({ booking, bookingId }) {
             <Button size="sm" onClick={printVoucher} className="h-8 text-xs" data-testid="print-voucher-btn">{t('cm.pages_reservationdetail_DocumentTabs.yazdir_pdf')}</Button>
           </div>
           <div className="border rounded-lg overflow-hidden">
-            <iframe srcDoc={voucherHtml} className="w-full h-[500px] border-0" title="Voucher" />
+            <iframe srcDoc={voucherHtml} className="w-full h-[500px] border-0" title={interfaceLabel("folio.voucher", "Voucher")} />
           </div>
         </div>
       )}
@@ -248,7 +250,7 @@ export function InvoiceTab({ booking, bookingId }) {
       });
       setInvoiceHtml(res.data?.invoice_html || '');
       toast.success('Fatura oluşturuldu');
-    } catch (e) { toast.error('Fatura oluşturulamadı: ' + (e.response?.data?.detail || e.message)); }
+    } catch (e) { toast.error(displayErrorMessage('Fatura oluşturulamadı: ' + (e.response?.data?.detail || e.message))); }
     setLoading(false);
   };
 
@@ -300,13 +302,13 @@ export function InvoiceTab({ booking, bookingId }) {
           )}
 
           <Button onClick={generateInvoice} disabled={loading || selectedIds.size === 0} className="w-full h-9 text-sm bg-blue-600 hover:bg-blue-700 text-white" data-testid="generate-invoice-btn">
-            {loading ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : <FileText className="w-4 h-4 mr-1" />} Fatura Olustur ({fmtCurrency(selectedTotal, currency)})
+            {loading ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : <FileText className="w-4 h-4 mr-1" />} Fatura Oluştur ({fmtCurrency(selectedTotal, currency)})
           </Button>
         </>
       ) : (
         <div className="space-y-3">
           <div className="flex items-center justify-between">
-            <span className="text-sm font-semibold text-gray-700">Fatura Onizleme</span>
+            <span className="text-sm font-semibold text-gray-700">Fatura Önizleme</span>
             <div className="flex gap-2">
               <Button size="sm" onClick={printInvoice} className="h-8 text-xs" data-testid="print-invoice-btn">{t('cm.pages_reservationdetail_DocumentTabs.yazdir_pdf_871eb')}</Button>
               <Button size="sm" variant="outline" onClick={() => setInvoiceHtml('')} className="h-8 text-xs">{t('cm.pages_reservationdetail_DocumentTabs.yeni_fatura')}</Button>

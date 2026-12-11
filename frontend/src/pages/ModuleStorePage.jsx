@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -134,11 +135,11 @@ export default function ModuleStorePage() {
   };
   const handlePurchase = (product, quantity = 1) => withBusy(product, async () => {
     try { const { data } = await axios.post("/module-store/purchase", { product_key: product.key, quantity }); if (!data.payment_page_url) throw new Error("missing_payment_url"); window.location.assign(data.payment_page_url); }
-    catch (error) { toast.error(error?.response?.data?.detail || copy(english, "Satın alma başlatılamadı", "Purchase could not be started")); }
+    catch (error) { toast.error(displayErrorMessage(error?.response?.data?.detail || copy(english, "Satın alma başlatılamadı", "Purchase could not be started"))); }
   });
   const handleTrial = product => withBusy(product, async () => {
     try { await axios.post("/module-store/start-trial", { product_key: product.key }); toast.success(copy(english, `${product.trial_days} günlük deneme etkinleştirildi`, `${product.trial_days}-day trial activated`)); await load(); }
-    catch (error) { toast.error(error?.response?.data?.detail || copy(english, "Deneme başlatılamadı", "Trial could not be started")); }
+    catch (error) { toast.error(displayErrorMessage(error?.response?.data?.detail || copy(english, "Deneme başlatılamadı", "Trial could not be started"))); }
   });
   const handleQuote = (product, quantity = 1) => withBusy(product, async () => {
     setQuoteReceipt(null);
@@ -148,19 +149,19 @@ export default function ModuleStorePage() {
       const shortId = data.request_id?.slice(0, 8);
       toast.success(copy(english, `Talebiniz süperadminin Satış ve modül talepleri ekranına kaydedildi${shortId ? ` · No: ${shortId}` : ''}.`, `Your request is in the platform administrator's Sales and module requests queue${shortId ? ` · ID: ${shortId}` : ''}.`));
     }
-    catch (error) { toast.error(error?.response?.data?.detail || copy(english, "Teklif talebi gönderilemedi", "Quote request could not be sent")); }
+    catch (error) { toast.error(displayErrorMessage(error?.response?.data?.detail || copy(english, "Teklif talebi gönderilemedi", "Quote request could not be sent"))); }
   });
   const handleLaunch = product => {
     if (product.key === "af_sadakat") return navigate("/app/afsadakat");
     if (product.route_path) return navigate(product.route_path);
     toast.info(copy(english, "Modül bağlantısı hazırlanıyor", "Module link is being prepared"));
   };
-  const loadBilling = async () => { try { const { data } = await axios.get("/module-store/billing"); setBilling(data || { invoices: [], payment_methods: [] }); } catch (error) { toast.error(error?.response?.data?.detail || copy(english, "Faturalama bilgileri yüklenemedi", "Billing could not be loaded")); } };
-  const cancelSubscription = async subscription => { try { await axios.post(`/module-store/subscriptions/${subscription.id}/cancel`, { reason: "Otel yöneticisi tarafından dönem sonunda iptal" }); toast.success(copy(english, "Otomatik yenileme kapatıldı", "Automatic renewal disabled")); await load(); } catch (error) { toast.error(error?.response?.data?.detail || copy(english, "Abonelik iptal edilemedi", "Subscription could not be cancelled")); } };
-  const removePaymentMethod = async method => { try { await axios.delete(`/module-store/payment-methods/${method.id}`); toast.success(copy(english, "Ödeme yöntemi kaldırıldı", "Payment method removed")); await loadBilling(); } catch (error) { toast.error(error?.response?.data?.detail || copy(english, "Ödeme yöntemi kaldırılamadı", "Payment method could not be removed")); } };
-  const requestRefund = async invoice => { try { await axios.post("/module-store/orders/refund-request", { order_id: invoice.order_id, reason: "Otel yöneticisi tarafından faturalama ekranından talep edildi" }); toast.success(copy(english, "İade talebiniz incelemeye alındı", "Refund request submitted for review")); } catch (error) { toast.error(error?.response?.data?.detail || copy(english, "İade talebi gönderilemedi", "Refund request could not be submitted")); } };
-  const loadReadiness = async subscription => { try { const { data } = await axios.get(`/module-store/subscriptions/${subscription.id}/readiness`); setReadiness(current => ({ ...current, [subscription.id]: data })); } catch (error) { toast.error(error?.response?.data?.detail || copy(english, "Kurulum planı yüklenemedi", "Setup plan could not be loaded")); } };
-  const toggleReadinessStep = async (subscription, step) => { try { await axios.patch(`/module-store/subscriptions/${subscription.id}/readiness`, { step_key: step.key, completed: step.status !== "complete" }); await loadReadiness(subscription); } catch (error) { toast.error(error?.response?.data?.detail || copy(english, "Kurulum adımı güncellenemedi", "Setup step could not be updated")); } };
+  const loadBilling = async () => { try { const { data } = await axios.get("/module-store/billing"); setBilling(data || { invoices: [], payment_methods: [] }); } catch (error) { toast.error(displayErrorMessage(error?.response?.data?.detail || copy(english, "Faturalama bilgileri yüklenemedi", "Billing could not be loaded"))); } };
+  const cancelSubscription = async subscription => { try { await axios.post(`/module-store/subscriptions/${subscription.id}/cancel`, { reason: "Otel yöneticisi tarafından dönem sonunda iptal" }); toast.success(copy(english, "Otomatik yenileme kapatıldı", "Automatic renewal disabled")); await load(); } catch (error) { toast.error(displayErrorMessage(error?.response?.data?.detail || copy(english, "Abonelik iptal edilemedi", "Subscription could not be cancelled"))); } };
+  const removePaymentMethod = async method => { try { await axios.delete(`/module-store/payment-methods/${method.id}`); toast.success(copy(english, "Ödeme yöntemi kaldırıldı", "Payment method removed")); await loadBilling(); } catch (error) { toast.error(displayErrorMessage(error?.response?.data?.detail || copy(english, "Ödeme yöntemi kaldırılamadı", "Payment method could not be removed"))); } };
+  const requestRefund = async invoice => { try { await axios.post("/module-store/orders/refund-request", { order_id: invoice.order_id, reason: "Otel yöneticisi tarafından faturalama ekranından talep edildi" }); toast.success(copy(english, "İade talebiniz incelemeye alındı", "Refund request submitted for review")); } catch (error) { toast.error(displayErrorMessage(error?.response?.data?.detail || copy(english, "İade talebi gönderilemedi", "Refund request could not be submitted"))); } };
+  const loadReadiness = async subscription => { try { const { data } = await axios.get(`/module-store/subscriptions/${subscription.id}/readiness`); setReadiness(current => ({ ...current, [subscription.id]: data })); } catch (error) { toast.error(displayErrorMessage(error?.response?.data?.detail || copy(english, "Kurulum planı yüklenemedi", "Setup plan could not be loaded"))); } };
+  const toggleReadinessStep = async (subscription, step) => { try { await axios.patch(`/module-store/subscriptions/${subscription.id}/readiness`, { step_key: step.key, completed: step.status !== "complete" }); await loadReadiness(subscription); } catch (error) { toast.error(displayErrorMessage(error?.response?.data?.detail || copy(english, "Kurulum adımı güncellenemedi", "Setup step could not be updated"))); } };
 
   return <main className="min-h-screen bg-slate-50/70 pb-12">
     <section className="border-b border-slate-200 bg-gradient-to-br from-slate-950 via-slate-900 to-blue-950 text-white">

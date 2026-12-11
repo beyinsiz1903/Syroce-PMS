@@ -1,3 +1,5 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
@@ -156,7 +158,7 @@ const GroupSales = ({ user, tenant, onLogout }) => {
         special_requirements: ''
       });
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'Grup oluşturulamadı');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'Grup oluşturulamadı'));
     } finally {
       setLoading(false);
     }
@@ -233,7 +235,7 @@ const GroupSales = ({ user, tenant, onLogout }) => {
       await loadGroupDetails(selectedGroup);
       loadGroups();
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'Rooming list yüklenemedi');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'Rooming list yüklenemedi'));
     } finally {
       setRoomingLoading(false);
     }
@@ -259,7 +261,7 @@ const GroupSales = ({ user, tenant, onLogout }) => {
       await loadGroupDetails(selectedGroup);
       loadGroups();
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'Serbest bırakma başarısız');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'Serbest bırakma başarısız'));
     } finally {
       setReleaseLoading(false);
     }
@@ -406,9 +408,9 @@ const GroupSales = ({ user, tenant, onLogout }) => {
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="Standard">Standard</SelectItem>
+                      <SelectItem value="Standard">{interfaceLabel("pmsComponents.housekeeping.roomGrid.standardType", "Standard")}</SelectItem>
                       <SelectItem value="Deluxe">Deluxe</SelectItem>
-                      <SelectItem value="Suite">Suite</SelectItem>
+                      <SelectItem value="Suite">{interfaceLabel("pmsComponents.allotment.roomTypes.suite", "Suite")}</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -528,7 +530,7 @@ const GroupSales = ({ user, tenant, onLogout }) => {
                     
                     <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mt-4">
                       <div>
-                        <p className="text-xs text-gray-500">Check-in</p>
+                        <p className="text-xs text-gray-500">{interfaceLabel("interfaceCopy.CheckIn", "Check-in")}</p>
                         <p className="font-semibold">{new Date(group.check_in).toLocaleDateString('tr-TR')}</p>
                       </div>
                       <div>
@@ -588,7 +590,7 @@ const GroupSales = ({ user, tenant, onLogout }) => {
               <TabsList className="grid w-full grid-cols-4">
                 <TabsTrigger value="overview">{t("loyalty.overview")}</TabsTrigger>
                 <TabsTrigger value="bookings">Rezervasyonlar ({groupDetails.bookings_count})</TabsTrigger>
-                <TabsTrigger value="rooming">Rooming List</TabsTrigger>
+                <TabsTrigger value="rooming">{interfaceLabel("groups.roomingList", "Rooming List")}</TabsTrigger>
                 <TabsTrigger value="folio">Master Folio</TabsTrigger>
               </TabsList>
 
@@ -695,8 +697,8 @@ const GroupSales = ({ user, tenant, onLogout }) => {
                       <div className="bg-gray-50 px-3 py-2 text-xs font-semibold text-gray-700 grid grid-cols-12 gap-2">
                         <div className="col-span-3">Misafir Adı *</div>
                         <div className="col-span-2">Oda Tipi *</div>
-                        <div className="col-span-2">Check-in *</div>
-                        <div className="col-span-2">Check-out *</div>
+                        <div className="col-span-2">{interfaceLabel("experience.booking.checkIn", "Check-in *")}</div>
+                        <div className="col-span-2">{interfaceLabel("experience.booking.checkOut", "Check-out *")}</div>
                         <div className="col-span-2">İletişim</div>
                         <div className="col-span-1"></div>
                       </div>
@@ -717,9 +719,9 @@ const GroupSales = ({ user, tenant, onLogout }) => {
                             >
                               <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
                               <SelectContent>
-                                <SelectItem value="Standard">Standard</SelectItem>
+                                <SelectItem value="Standard">{interfaceLabel("pmsComponents.housekeeping.roomGrid.standardType", "Standard")}</SelectItem>
                                 <SelectItem value="Deluxe">Deluxe</SelectItem>
-                                <SelectItem value="Suite">Suite</SelectItem>
+                                <SelectItem value="Suite">{interfaceLabel("pmsComponents.allotment.roomTypes.suite", "Suite")}</SelectItem>
                               </SelectContent>
                             </Select>
                           </div>

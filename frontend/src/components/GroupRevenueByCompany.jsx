@@ -1,3 +1,5 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import React, { useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
 import { Card, CardContent } from '@/components/ui/card';
@@ -44,7 +46,7 @@ const GroupRevenueByCompany = () => {
       setGroups(res.data?.groups || []);
     } catch (err) {
       console.error('Grup rezervasyonları yüklenemedi', err);
-      setError(err.response?.data?.detail || 'Grup rezervasyonları yüklenemedi');
+      setError(displayErrorMessage(err.response?.data?.detail || 'Grup rezervasyonları yüklenemedi'));
       toast.error('Grup rezervasyonları yüklenemedi');
     } finally {
       setLoading(false);
@@ -112,21 +114,21 @@ const GroupRevenueByCompany = () => {
       {/* Filters */}
       <div className="grid grid-cols-4 gap-3 mb-2">
         <div>
-          <Label className="text-xs text-gray-600">Start Date</Label>
+          <Label className="text-xs text-gray-600">{interfaceLabel("common.startDate", "Start Date")}</Label>
           <Input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
         </div>
         <div>
-          <Label className="text-xs text-gray-600">End Date</Label>
+          <Label className="text-xs text-gray-600">{interfaceLabel("common.endDate", "End Date")}</Label>
           <Input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
         </div>
         <div>
-          <Label className="text-xs text-gray-600">Company</Label>
+          <Label className="text-xs text-gray-600">{interfaceLabel("landing.footer.companyHeading", "Company")}</Label>
           <Select value={companyFilter} onValueChange={setCompanyFilter}>
             <SelectTrigger>
               <SelectValue placeholder="All companies" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All</SelectItem>
+              <SelectItem value="all">{interfaceLabel("common.all", "All")}</SelectItem>
               {companies.map((c) => (
                 <SelectItem key={c.id} value={c.id}>
                   {c.name}
@@ -178,10 +180,10 @@ const GroupRevenueByCompany = () => {
       ) : (
         <div className="border rounded-md overflow-hidden">
           <div className="grid grid-cols-5 bg-gray-50 text-xs font-semibold text-gray-600 border-b">
-            <div className="px-3 py-2">Company</div>
+            <div className="px-3 py-2">{interfaceLabel("landing.footer.companyHeading", "Company")}</div>
             <div className="px-3 py-2 text-right">Group Count</div>
-            <div className="px-3 py-2 text-right">Room Nights</div>
-            <div className="px-3 py-2 text-right">Total Revenue</div>
+            <div className="px-3 py-2 text-right">{interfaceLabel("reports.roomNights", "Room Nights")}</div>
+            <div className="px-3 py-2 text-right">{interfaceLabel("reports.totalRevenue", "Total Revenue")}</div>
             <div className="px-3 py-2 text-right">Avg Rate</div>
           </div>
           {aggregated.map((row) => {

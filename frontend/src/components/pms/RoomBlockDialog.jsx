@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -79,7 +80,7 @@ export default function RoomBlockDialog({ open, onOpenChange, rooms = [], defaul
       await onChanged?.();
       onOpenChange(false);
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'Oda bloklanamadı.');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'Oda bloklanamadı.'));
     } finally {
       setSaving(false);
     }
@@ -96,7 +97,7 @@ export default function RoomBlockDialog({ open, onOpenChange, rooms = [], defaul
       await refreshBlocks();
       await onChanged?.();
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'Oda bloğu kaldırılamadı.');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'Oda bloğu kaldırılamadı.'));
     } finally {
       setSaving(false);
     }

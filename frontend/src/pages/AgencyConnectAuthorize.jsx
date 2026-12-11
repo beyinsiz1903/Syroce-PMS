@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
 import { Building2, CheckCircle2, Loader2, LockKeyhole, ShieldCheck } from 'lucide-react';
@@ -36,7 +37,7 @@ export default function AgencyConnectAuthorize() {
         });
         if (active) setClientInfo(data);
       } catch (err) {
-        if (active) setError(detail(err));
+        if (active) setError(displayErrorMessage(detail(err)));
       } finally {
         if (active) setLoading(false);
       }
@@ -73,7 +74,7 @@ export default function AgencyConnectAuthorize() {
       setToken(data.token);
       setProfile({ agency: data.agency, user: data.user });
     } catch (err) {
-      setError(detail(err));
+      setError(displayErrorMessage(detail(err)));
     } finally {
       setSubmitting(false);
     }
@@ -91,7 +92,7 @@ export default function AgencyConnectAuthorize() {
       destination.searchParams.set('state', data.state);
       window.location.assign(destination.toString());
     } catch (err) {
-      setError(detail(err));
+      setError(displayErrorMessage(detail(err)));
       setSubmitting(false);
     }
   };

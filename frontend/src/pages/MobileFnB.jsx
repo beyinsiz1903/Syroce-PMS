@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
@@ -207,7 +208,7 @@ const MobileFnB = ({ user }) => {
     } catch (error) {
       // Hata → anahtar korunur; retry aynı anahtarı kullanır.
       const detail = error?.response?.data?.detail;
-      toast.error(typeof detail === 'string' ? detail : 'Sipariş oluşturulamadı. Tekrar deneyebilirsiniz.');
+      toast.error(displayErrorMessage(typeof detail === 'string' ? detail : 'Sipariş oluşturulamadı. Tekrar deneyebilirsiniz.'));
     } finally {
       setSubmittingOrder(false);
     }
@@ -234,7 +235,7 @@ const MobileFnB = ({ user }) => {
       await loadData(activeOutlet.id);
     } catch (error) {
       const detail = error?.response?.data?.detail;
-      toast.error(typeof detail === 'string' ? detail : 'Ürün eklenemedi.');
+      toast.error(displayErrorMessage(typeof detail === 'string' ? detail : 'Ürün eklenemedi.'));
     } finally {
       setSavingMenuItem(false);
     }

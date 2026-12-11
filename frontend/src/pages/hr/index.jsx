@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useEffect, useMemo, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
@@ -292,7 +293,7 @@ const HRComplete = () => {
       toast.success('Kıdem tavanı güncellendi');
       loadSeveranceCap();
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Güncellenemedi');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Güncellenemedi'));
     } finally {
       setSavingSeverance(false);
     }
@@ -315,7 +316,7 @@ const HRComplete = () => {
       toast.success('Vergi oranları güncellendi');
       loadTaxRates();
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Güncellenemedi');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Güncellenemedi'));
     } finally {
       setSavingTaxRates(false);
     }
@@ -361,7 +362,7 @@ const HRComplete = () => {
       toast.success(msg);
       loadOvertimeRequests();
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'İşlem başarısız');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'İşlem başarısız'));
     }
   };
   const onTemplateChange = async tplId => {
@@ -487,7 +488,7 @@ const HRComplete = () => {
       refreshApplicants();
       loadJobs();
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Aday eklenemedi');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Aday eklenemedi'));
     } finally {
       setSavingApplicant(false);
     }
@@ -500,7 +501,7 @@ const HRComplete = () => {
       toast.success('Durum güncellendi');
       refreshApplicants();
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Güncellenemedi');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Güncellenemedi'));
     }
   };
   const decideJob = async (jobId, action) => {
@@ -524,7 +525,7 @@ const HRComplete = () => {
       await loadJobs();
       toast.success(isApprove ? 'Talep onaylandı' : 'Talep reddedildi');
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'İşlem başarısız');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'İşlem başarısız'));
     }
   };
   const loadAll = useCallback(async () => {

@@ -200,7 +200,7 @@ export default function OperationalEventDashboard({
           </div>
           <div className="flex items-center gap-3">
             {unread?.total_unread > 0 && <Badge variant="destructive" className="text-sm" data-testid="unread-badge">
-                {unread.total_unread} Okunmamis
+                {unread.total_unread} Okunmamış
               </Badge>}
             <Button variant="outline" size="sm" onClick={() => fetchAll(false)} data-testid="event-refresh-btn">
               <RefreshCw className="w-4 h-4 mr-2" /> Yenile

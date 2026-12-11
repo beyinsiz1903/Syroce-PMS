@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import axios from 'axios';
@@ -53,15 +54,15 @@ const MaintenanceDialog = ({ open, onClose, maintenanceForm = {}, setMaintenance
         </DialogHeader>
         <div className="space-y-4 mt-2">
           <div>
-            <Label className="text-xs text-gray-600">Issue Type</Label>
+            <Label className="text-xs text-gray-600">{interfaceLabel("interfaceCopy.IssueType", "Issue Type")}</Label>
             <Select value={maintenanceForm.issue_type} onValueChange={(v) => setMaintenanceForm(prev => ({...prev, issue_type: v}))}>
               <SelectTrigger className="h-9 mt-1 text-sm"><SelectValue placeholder="Select issue type" /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="housekeeping_damage">Housekeeping Damage</SelectItem>
-                <SelectItem value="plumbing">Plumbing</SelectItem>
+                <SelectItem value="plumbing">{interfaceLabel("maintenance.workOrderPage.issue.plumbing", "Plumbing")}</SelectItem>
                 <SelectItem value="hvac">HVAC</SelectItem>
-                <SelectItem value="electrical">Electrical</SelectItem>
-                <SelectItem value="furniture">Furniture</SelectItem>
+                <SelectItem value="electrical">{interfaceLabel("maintenance.workOrderPage.issue.electrical", "Electrical")}</SelectItem>
+                <SelectItem value="furniture">{interfaceLabel("maintenance.workOrderPage.issue.furniture", "Furniture")}</SelectItem>
                 <SelectItem value="other">{t('folio.other')}</SelectItem>
               </SelectContent>
             </Select>

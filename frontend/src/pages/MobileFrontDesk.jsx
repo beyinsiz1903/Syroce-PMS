@@ -1,3 +1,5 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
@@ -147,9 +149,9 @@ const MobileFrontDesk = ({ user }) => {
         )),
       });
       if (result.offlineQueued) {
-        toast.info('Cevrimdisi: check-in kuyruga alindi, baglanti gelince gonderilecek.');
+        toast.info("Cevrimdisi: check-in kuyruga alındı, bağlantı gelince gonderilecek.");
       } else {
-        toast.success('Check-in tamamlandi');
+        toast.success("Check-in tamamlandı");
       }
       loadData();
     } catch (error) {
@@ -172,7 +174,7 @@ const MobileFrontDesk = ({ user }) => {
         toast.error('Çevrimdışı çıkış yapılamıyor: bakiye doğrulanamadı. Lütfen bağlantı sağlayın.');
         return;
       }
-      toast.success('Check-out');
+      toast.success(interfaceLabel("interfaceCopy.CheckOut", "Check-out"));
       loadData();
     } catch (error) {
       if (error.response?.status === 402) {
@@ -194,7 +196,7 @@ const MobileFrontDesk = ({ user }) => {
         : 'No-show işlendi');
       loadData();
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'No-show işlenemedi');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'No-show işlenemedi'));
     }
   };
 
@@ -282,7 +284,7 @@ const MobileFrontDesk = ({ user }) => {
       loadData();
     } catch (error) {
       const detail = error.response?.data?.detail;
-      toast.error((typeof detail === 'object' && detail?.message) || (typeof detail === 'string' ? detail : 'Oda atanamadı'));
+      toast.error(displayErrorMessage((typeof detail === 'object' && detail?.message) || (typeof detail === 'string' ? detail : 'Oda atanamadı')));
     } finally {
       setAssigningRoom(false);
     }
@@ -493,7 +495,7 @@ const MobileFrontDesk = ({ user }) => {
             onClick={() => navigate('/walkin')}
           >
             <UserPlus className="w-5 h-5 mb-1" />
-            <span className="text-[10px] font-medium">Walk-In</span>
+            <span className="text-[10px] font-medium">{interfaceLabel("pms.walkIn", "Walk-In")}</span>
           </Button>
           
           <Button
@@ -504,7 +506,7 @@ const MobileFrontDesk = ({ user }) => {
               todayArrivals.filter(booking => booking.status === 'confirmed'), handleNoShow)}
           >
             <AlertCircle className="w-5 h-5 mb-1" />
-            <span className="text-[10px] font-medium">No-Show</span>
+            <span className="text-[10px] font-medium">{interfaceLabel("interfaceCopy.NoShow", "No-Show")}</span>
           </Button>
         </div>
 

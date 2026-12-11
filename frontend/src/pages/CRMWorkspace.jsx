@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
 import { AlertTriangle, Brain, RefreshCw, ShieldCheck, Users } from 'lucide-react';
@@ -110,7 +111,7 @@ const CRMWorkspace = (props) => {
         loadSource('duplicates', { force: true, page: duplicatePage }),
         loadSource('intelligence', { force: true }),
       ]);
-    } catch (err) { toast.error(err?.response?.data?.detail || 'Birleştirme geri alınamadı.'); }
+    } catch (err) { toast.error(displayErrorMessage(err?.response?.data?.detail || 'Birleştirme geri alınamadı.')); }
   };
 
   const mergeProfiles = async () => {
@@ -124,7 +125,7 @@ const CRMWorkspace = (props) => {
       toast.success(message, result.data?.merge_id ? { action: { label: 'Geri al', onClick: () => undoMerge(result.data.merge_id) } } : undefined);
       setMergeCandidate(null); setMergeVerified(false);
       await loadSource('duplicates', { force: true, page: duplicatePage });
-    } catch (err) { toast.error(err?.response?.data?.detail || 'Profiller birleştirilemedi.'); }
+    } catch (err) { toast.error(displayErrorMessage(err?.response?.data?.detail || 'Profiller birleştirilemedi.')); }
     finally { setMerging(false); }
   };
 

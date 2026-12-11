@@ -1,3 +1,5 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -28,7 +30,7 @@ const SchedulerTab = () => {
       const { data } = await axios.post(`${API}/admin/scheduler/trigger/${connectorId}`);
       toast.success(`Scheduler calisti: ${data.total_actions || 0} aksiyon`);
       fetchStatus();
-    } catch (e) { toast.error(e.response?.data?.detail || 'Hata'); }
+    } catch (e) { toast.error(displayErrorMessage(e.response?.data?.detail || 'Hata')); }
     setTriggerLoading(null);
   };
 
@@ -74,7 +76,7 @@ const SchedulerTab = () => {
               <div className="bg-slate-900/50 rounded p-2"><p className="text-[10px] text-slate-500">Stale Jobs</p><p className={`text-lg font-semibold ${c.stale_jobs > 0 ? 'text-amber-400' : 'text-white'}`}>{c.stale_jobs}</p></div>
               <div className="bg-slate-900/50 rounded p-2"><p className="text-[10px] text-slate-500">Failed Jobs</p><p className={`text-lg font-semibold ${c.failed_jobs > 0 ? 'text-red-400' : 'text-white'}`}>{c.failed_jobs}</p></div>
               <div className="bg-slate-900/50 rounded p-2"><p className="text-[10px] text-slate-500">Consecutive Fails</p><p className={`text-lg font-semibold ${c.consecutive_failures > 2 ? 'text-red-400' : 'text-white'}`}>{c.consecutive_failures}</p></div>
-              <div className="bg-slate-900/50 rounded p-2"><p className="text-[10px] text-slate-500">Last Sync</p><p className="text-xs text-white truncate">{c.last_successful_sync ? new Date(c.last_successful_sync).toLocaleString('tr-TR') : 'Yok'}</p></div>
+              <div className="bg-slate-900/50 rounded p-2"><p className="text-[10px] text-slate-500">{interfaceLabel("channelManager.lastSync", "Last Sync")}</p><p className="text-xs text-white truncate">{c.last_successful_sync ? new Date(c.last_successful_sync).toLocaleString('tr-TR') : 'Yok'}</p></div>
             </div>
           </CardContent>
         </Card>

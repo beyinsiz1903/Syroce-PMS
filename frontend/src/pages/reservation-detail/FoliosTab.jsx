@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { lazy, Suspense, useMemo, useState, useEffect, useCallback } from 'react';
 import { folioPaymentLabel, isNonCashPayment, isRefundPayment, signedFolioPayment } from '@/lib/folioPayments';
 import { useTranslation } from 'react-i18next';
@@ -369,7 +370,7 @@ export function FoliosTab({ folios, charges, payments, extra_charges, summary, b
       setCashExchangeForm({ source_currency: code, source_amount: (Number(first.amount) - (used[code] || 0)).toFixed(2), rate: String(currentRates[code] || ''), note: '' });
       setShowCashExchange(true);
     } catch (e) {
-      toast.error('Döviz kayıtları alınamadı: ' + (e.response?.data?.detail || e.message));
+      toast.error(displayErrorMessage('Döviz kayıtları alınamadı: ' + (e.response?.data?.detail || e.message)));
     } finally {
       setLoading(false);
     }
@@ -757,7 +758,7 @@ export function FoliosTab({ folios, charges, payments, extra_charges, summary, b
                 setShowNewCari(false);
                 setNewCariForm({ name: '', account_type: 'agency', tax_id: '', tax_office: '', address: '', phone: '', email: '' });
                 loadCari();
-              } catch (e) { toast.error('İşlem Hatası: ' + (e.response?.data?.detail || e.message)); }
+              } catch (e) { toast.error(displayErrorMessage('İşlem Hatası: ' + (e.response?.data?.detail || e.message))); }
               setLoading(false);
             }} disabled={loading} className="bg-indigo-600 hover:bg-indigo-700 text-white h-8 text-xs" data-testid="create-cari-btn">
               {loading ? <Loader2 className="w-3 h-3 animate-spin" /> : 'Oluştur'}

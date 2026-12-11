@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -75,7 +76,7 @@ const UpsellStore = ({
       loadOffers();
       loadPurchasedItems();
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'Purchase failed');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'Purchase failed'));
     }
   };
   const getOfferIcon = type => {

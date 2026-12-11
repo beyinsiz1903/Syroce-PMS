@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import React, { useState } from 'react';
 import axios from 'axios';
 import { useTranslation } from 'react-i18next';
@@ -198,7 +199,7 @@ const CompareTab = ({
                         </span>
                       </div>
                       <div className="flex justify-between text-xs">
-                        <span className="text-gray-400">ROI</span>
+                        <span className="text-gray-400">{interfaceLabel("displacement.roi", "ROI")}</span>
                         <span className="font-medium">{fmtPct(sc.roi_pct)}</span>
                       </div>
                     </div>

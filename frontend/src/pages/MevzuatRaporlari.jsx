@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useEffect, useMemo, useState } from "react";
 import axios from "axios";
 import { toast } from "sonner";
@@ -269,7 +270,7 @@ export default function MevzuatRaporlari({
       }));
       toast.success("TGA ayarları kaydedildi");
     } catch (e) {
-      toast.error(e?.response?.data?.detail || "Kayıt başarısız");
+      toast.error(displayErrorMessage(e?.response?.data?.detail || "Kayıt başarısız"));
     } finally {
       setTgaSaving(false);
     }
@@ -293,7 +294,7 @@ export default function MevzuatRaporlari({
       setTgaPreview(data.payload);
       toast.success("TGA v6 aylık gönderim önizlemesi hazırlandı; veri gönderilmedi");
     } catch (e) {
-      toast.error(e?.response?.data?.detail || "Önizleme alınamadı");
+      toast.error(displayErrorMessage(e?.response?.data?.detail || "Önizleme alınamadı"));
     } finally {
       setTgaPreviewing(false);
     }
@@ -318,7 +319,7 @@ export default function MevzuatRaporlari({
       if (data.status === "sent") toast.success(`TGA'ya gönderildi (HTTP ${data.http_status})`);else if (data.status === "skipped") toast.error(`Atlandı: ${data.reason}`);else toast.error(`Başarısız: ${data.error || "HTTP " + data.http_status}`);
       await loadTgaLog();
     } catch (e) {
-      toast.error(e?.response?.data?.detail || "Gönderim başarısız");
+      toast.error(displayErrorMessage(e?.response?.data?.detail || "Gönderim başarısız"));
     } finally {
       setTgaSending(false);
     }

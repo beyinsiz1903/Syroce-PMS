@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useTranslation } from 'react-i18next';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
@@ -177,7 +178,7 @@ export default function MLSchedulerDashboard() {
       toast.success(enabled ? 'Zamanlayıcı durduruldu.' : 'Zamanlayıcı etkinleştirildi.');
       load();
     } catch (e) {
-      toast.error(`Durum güncellenemedi: ${e.message}`);
+      toast.error(displayErrorMessage(`Durum güncellenemedi: ${e.message}`));
     }
   };
   if (loading) {

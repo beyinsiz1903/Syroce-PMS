@@ -1,3 +1,5 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import { useTranslation } from 'react-i18next';
 import React, { useState, useEffect, useCallback } from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/tabs';
@@ -129,7 +131,7 @@ function RevenueTab() {
       const d = await fetchAPI('/api/data-intelligence/revenue/forecast-dashboard', headers);
       setData(d);
     } catch (e) {
-      setError(e.message);
+      setError(displayErrorMessage(e.message));
     } finally {
       setLoading(false);
     }
@@ -150,7 +152,7 @@ function RevenueTab() {
       setPipelineResult(result);
       await loadData();
     } catch (e) {
-      setError(e.message);
+      setError(displayErrorMessage(e.message));
     } finally {
       setRunning(false);
     }
@@ -259,8 +261,8 @@ function RevenueTab() {
                     <th className="pb-2">Oda Tipi</th>
                     <th className="pb-2">Mevcut</th>
                     <th className="pb-2">Önerilen</th>
-                    <th className="pb-2">Degisim</th>
-                    <th className="pb-2">Guven</th>
+                    <th className="pb-2">Değişim</th>
+                    <th className="pb-2">Güven</th>
                     <th className="pb-2">Durum</th>
                   </tr>
                 </thead>
@@ -303,7 +305,7 @@ function OperationalTab() {
       const d = await fetchAPI('/api/data-intelligence/operations/dashboard', headers);
       setData(d);
     } catch (e) {
-      setError(e.message);
+      setError(displayErrorMessage(e.message));
     } finally {
       setLoading(false);
     }
@@ -324,7 +326,7 @@ function OperationalTab() {
   const checkinStaffing = checkin.staffing_recommendation || {};
   return <div data-testid="operational-tab" className="space-y-6">
       <div>
-        <h3 className="text-lg font-semibold">Operational AI</h3>
+        <h3 className="text-lg font-semibold">{interfaceLabel("aiModule.operationalAI", "Operational AI")}</h3>
         <p className="text-sm text-muted-foreground">Operasyon tahmin ve personel onerileri</p>
       </div>
 
@@ -469,7 +471,7 @@ function GuestTab() {
       const d = await fetchAPI('/api/data-intelligence/guests/dashboard?limit=20', headers);
       setData(d);
     } catch (e) {
-      setError(e.message);
+      setError(displayErrorMessage(e.message));
     } finally {
       setLoading(false);
     }
@@ -604,7 +606,7 @@ function GuestTab() {
                     <th className="pb-2">Misafir</th>
                     <th className="pb-2">Deger Skoru</th>
                     <th className="pb-2">Toplam Gelir</th>
-                    <th className="pb-2">Tier</th>
+                    <th className="pb-2">{interfaceLabel("loyalty.tier", "Tier")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -649,7 +651,7 @@ export default function DataIntelligenceDashboard() {
             <TrendingUp className="h-4 w-4" />Revenue Intelligence
           </TabsTrigger>
           <TabsTrigger data-testid="tab-operational" value="operational" className="gap-1.5">
-            <Activity className="h-4 w-4" />Operational AI
+            <Activity className="h-4 w-4" />{interfaceLabel("aiModule.operationalAI", "Operational AI")}
           </TabsTrigger>
           <TabsTrigger data-testid="tab-guests" value="guests" className="gap-1.5">
             <Users className="h-4 w-4" />Guest Intelligence

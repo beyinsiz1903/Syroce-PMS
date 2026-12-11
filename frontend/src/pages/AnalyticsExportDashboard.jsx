@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useTranslation } from 'react-i18next';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useBusinessDate } from '@/hooks/useBusinessDate';
@@ -160,7 +161,7 @@ export default function AnalyticsExportDashboard() {
       a.click();
       URL.revokeObjectURL(url);
     } catch (e) {
-      toast.error(`CSV oluşturulamadı: ${e.message}`);
+      toast.error(displayErrorMessage(`CSV oluşturulamadı: ${e.message}`));
     }
   };
   if (loading) {

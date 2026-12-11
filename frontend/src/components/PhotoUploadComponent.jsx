@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import React, { useState } from 'react';
 import { Camera, Upload, X, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -110,7 +111,7 @@ const PhotoUploadComponent = ({
               <div className="relative">
                 <img 
                   src={preview} 
-                  alt="Preview" 
+                  alt={interfaceLabel("common.preview", "Preview")}
                   className="w-full h-48 object-cover rounded-lg"
                 />
                 <Button

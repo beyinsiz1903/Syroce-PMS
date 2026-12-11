@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState, useRef } from "react";
 import { useParams } from "react-router-dom";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -51,7 +52,7 @@ export default function WebBookingEngine() {
         resultsRef.current?.scrollIntoView({ behavior: 'smooth' });
       }, 100);
     } catch (error) {
-      toast.error(error.response?.data?.detail || "Müsaitlik sorgulanamadı.");
+      toast.error(displayErrorMessage(error.response?.data?.detail || "Müsaitlik sorgulanamadı."));
     } finally {
       setLoading(false);
     }
@@ -75,7 +76,7 @@ export default function WebBookingEngine() {
       toast.success("Rezervasyonunuz başarıyla oluşturuldu!");
       window.scrollTo(0, 0);
     } catch (error) {
-      toast.error(error.response?.data?.detail || "Rezervasyon oluşturulamadı.");
+      toast.error(displayErrorMessage(error.response?.data?.detail || "Rezervasyon oluşturulamadı."));
     } finally {
       setLoading(false);
     }

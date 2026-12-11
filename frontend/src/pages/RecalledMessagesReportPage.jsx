@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 /**
  * Task #35 — Geri Alınan Mesajlar Raporu
  *
@@ -196,11 +197,11 @@ export default function RecalledMessagesReportPage() {
       });
     } catch (err) {
       const detail = err?.response?.data?.detail || "Rapor yüklenemedi.";
-      setError(detail);
+      setError(displayErrorMessage(detail));
       setEvents([]);
       setTotal(0);
       setSummary(emptySummary());
-      toast.error(detail);
+      toast.error(displayErrorMessage(detail));
     } finally {
       setLoading(false);
     }

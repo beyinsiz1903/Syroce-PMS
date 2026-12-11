@@ -167,7 +167,7 @@ const ReportsTab = () => {
         <Card className="border-l-4 border-l-blue-500">
           <CardContent className="pt-4 pb-3">
             <div className="flex items-center gap-2 text-sm text-gray-500 mb-1">
-              <Hotel className="w-4 h-4" /> Doluluk Orani
+              <Hotel className="w-4 h-4" /> Doluluk Oranı
             </div>
             <p className="text-2xl font-bold">{occupancy ? `%${occRate.toFixed(1)}` : loading ? '...' : 'Alınamadı'}</p>
             <p className="text-xs text-gray-400">{occupiedNights}/{occupancy?.total_room_nights ?? '-'} oda/gece</p>
@@ -526,7 +526,7 @@ const ReportsTab = () => {
 
               {staffData.length > 0 && <Card>
                   <CardHeader className="pb-3">
-                    <CardTitle className="text-base">Personel Performansi</CardTitle>
+                    <CardTitle className="text-base">Personel Performansı</CardTitle>
                     <CardDescription>{t('cm.components_pms_ReportsTab.gorev_tamamlama_sayisina_gore')}</CardDescription>
                   </CardHeader>
                   <CardContent>

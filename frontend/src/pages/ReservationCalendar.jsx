@@ -1,3 +1,5 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, Suspense } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import axios from 'axios';
@@ -197,7 +199,7 @@ const UnassignedCard = React.memo(function UnassignedCard({ data, index, style }
             onClick={e => { e.stopPropagation(); onNoShow(booking); }}
           >
             <svg className="w-3 h-3 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636" /></svg>
-            No-Show
+            {interfaceLabel("interfaceCopy.NoShow", "No-Show")}
           </button>
         </div>
       </div>
@@ -954,7 +956,7 @@ const ReservationCalendar = ({ user, tenant, onLogout }) => {
         guestId = response.data.id;
         toast.success('Misafir profili hazır');
       } catch (error) {
-        toast.error('Misafir oluşturulamadı: ' + (error.response?.data?.detail || error.message));
+        toast.error(displayErrorMessage('Misafir oluşturulamadı: ' + (error.response?.data?.detail || error.message)));
         return;
       }
     }
@@ -1004,7 +1006,7 @@ const ReservationCalendar = ({ user, tenant, onLogout }) => {
         setDetailModalBookingId(response.data.id);
         setShowDetailModal(true);
         toast.error(
-          `Rezervasyon oluşturuldu ancak ön ödeme kaydedilemedi. ${typeof detail === 'string' ? detail : prepaymentError.message || 'Ödeme / Folyo ekranından tekrar kaydedin.'}`,
+          displayErrorMessage(`Rezervasyon oluşturuldu ancak ön ödeme kaydedilemedi. ${typeof detail === 'string' ? detail : prepaymentError.message || 'Ödeme / Folyo ekranından tekrar kaydedin.'}`),
           { duration: 15000 },
         );
       } else {
@@ -1030,7 +1032,7 @@ const ReservationCalendar = ({ user, tenant, onLogout }) => {
       }
       console.log('CONFLICT_PARSE_FAILED', error);
       const detail = error.response?.data?.detail;
-      toast.error(typeof detail === 'string' ? detail : (detail?.message || 'Rezervasyon oluşturulamadı'));
+      toast.error(displayErrorMessage(typeof detail === 'string' ? detail : (detail?.message || 'Rezervasyon oluşturulamadı')));
     }
   };
 
@@ -1224,7 +1226,7 @@ const ReservationCalendar = ({ user, tenant, onLogout }) => {
         return;
       }
       const detail = error.response?.data?.detail;
-      toast.error(typeof detail === 'string' ? detail : (detail?.message || 'Konaklama süresi değiştirilemedi'));
+      toast.error(displayErrorMessage(typeof detail === 'string' ? detail : (detail?.message || 'Konaklama süresi değiştirilemedi')));
     }
   };
 
@@ -1279,9 +1281,9 @@ const ReservationCalendar = ({ user, tenant, onLogout }) => {
       setBookings(current => current.map(item => item.id === data.booking.id ? data.booking : item));
       const detail = error.response?.data?.detail;
       toast.error(
-        typeof detail === 'string'
+        displayErrorMessage(typeof detail === 'string'
           ? detail
-          : (detail?.message || 'Rezervasyon taşınamadı')
+          : (detail?.message || 'Rezervasyon taşınamadı'))
       );
       console.error('Move booking error:', error);
       return false;
@@ -1320,7 +1322,7 @@ const ReservationCalendar = ({ user, tenant, onLogout }) => {
         }));
       }
       const detail = error.response?.data?.detail;
-      toast.error(typeof detail === 'string' ? detail : (detail?.message || 'Oda takası yapılamadı'));
+      toast.error(displayErrorMessage(typeof detail === 'string' ? detail : (detail?.message || 'Oda takası yapılamadı')));
     } finally {
       setSwapSubmitting(false);
     }
@@ -1534,7 +1536,7 @@ const ReservationCalendar = ({ user, tenant, onLogout }) => {
   const handleSendConfirmation = async (booking) => {
     try {
       await axios.post(`/whatsapp/send-confirmation?booking_id=${booking.id}`);
-      toast.success('Onay mesaji gonderildi!');
+      toast.success("Onay mesaji gönderildi!");
     } catch (error) {
       const detail = error.response?.data?.detail;
       if (detail && detail.includes('telefon')) {
@@ -1569,7 +1571,7 @@ const ReservationCalendar = ({ user, tenant, onLogout }) => {
       setNoShowReason('misafir_gelmedi');
       loadCalendarData();
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'No-show işlemi başarısız');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'No-show işlemi başarısız'));
     } finally {
       setNoShowProcessing(false);
     }
@@ -2165,7 +2167,7 @@ const ReservationCalendar = ({ user, tenant, onLogout }) => {
                       setAllUnassignedBookings(prev => prev.filter(b => b.id !== bookingId));
                       loadCalendarData();
                     } catch (err) {
-                      toast.error(err.response?.data?.detail || 'Atama başarısız');
+                      toast.error(displayErrorMessage(err.response?.data?.detail || 'Atama başarısız'));
                     }
                   },
                   t,
@@ -2214,7 +2216,7 @@ const ReservationCalendar = ({ user, tenant, onLogout }) => {
                 <SelectContent>
                   <SelectItem value="misafir_gelmedi">{t('cm.pages_ReservationCalendar.misafir_gelmedi')}</SelectItem>
                   <SelectItem value="iptal_gec_islendi">{t('cm.pages_ReservationCalendar.iptal_edildi_ama_gec_islendi')}</SelectItem>
-                  <SelectItem value="overbooking">Overbooking</SelectItem>
+                  <SelectItem value="overbooking">{interfaceLabel("channelManager.overbooking", "Overbooking")}</SelectItem>
                 </SelectContent>
               </Select>
             </div>

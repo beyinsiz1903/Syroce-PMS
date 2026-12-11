@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useRef, useState } from 'react';
 import axios from 'axios';
 import { Button } from '@/components/ui/button';
@@ -30,7 +31,7 @@ export default function LegacyExtraOwnership({ bookingId, folios, extras, curren
       setSelected([]); setReason(''); attempt.current = null;
       await onChanged?.();
     } catch (e) {
-      setError(e.response?.data?.detail || 'Hesap seçimi kaydedilemedi. Yenileyip tekrar deneyin.');
+      setError(displayErrorMessage(e.response?.data?.detail || 'Hesap seçimi kaydedilemedi. Yenileyip tekrar deneyin.'));
     } finally { setSaving(false); }
   };
   return <section className="rounded-md border border-amber-200 bg-amber-50 p-3 space-y-3" aria-label="Hesabı belirlenmemiş ek ücretler">

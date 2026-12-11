@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import React, { useState, useEffect } from 'react';
 import { Card, CardHeader, CardTitle, CardContent } from './ui/card';
 import { Button } from './ui/button';
@@ -152,13 +153,13 @@ const GuestProfileComplete = ({
                     <Star className="w-3 h-3 mr-1" /> VIP
                   </Badge>}
                 {profile.blacklist_status && <Badge className="bg-red-500">
-                    <AlertTriangle className="w-3 h-3 mr-1" /> Blacklist
+                    <AlertTriangle className="w-3 h-3 mr-1" /> {interfaceLabel("guest.blacklist", "Blacklist")}
                   </Badge>}
               </div>
             </div>
             <div className="text-right space-y-1">
               <div className="text-3xl font-bold text-blue-600">{profile.total_stays}</div>
-              <div className="text-sm text-gray-600">Total Stays</div>
+              <div className="text-sm text-gray-600">{interfaceLabel("guest.totalStays", "Total Stays")}</div>
             </div>
           </div>
         </CardContent>
@@ -173,7 +174,7 @@ const GuestProfileComplete = ({
           </TabsTrigger>
           <TabsTrigger value="preferences">
             <Settings className="w-4 h-4 mr-2" />
-            Preferences
+            {interfaceLabel("guest.preferences", "Preferences")}
           </TabsTrigger>
           <TabsTrigger value="tags">
             <Tag className="w-4 h-4 mr-2" />
@@ -193,7 +194,7 @@ const GuestProfileComplete = ({
                       <div className="flex items-start justify-between">
                         <div className="space-y-1">
                           <div className="flex items-center gap-3">
-                            <div className="font-semibold">Room {stay.room_number}</div>
+                            <div className="font-semibold">{interfaceLabel("experience.room", "Room")} {stay.room_number}</div>
                             <Badge variant="outline">{stay.room_type}</Badge>
                             <Badge className={stay.status === 'checked_out' ? 'bg-gray-500' : 'bg-green-500'}>
                               {stay.status}
@@ -203,12 +204,12 @@ const GuestProfileComplete = ({
                             {new Date(stay.check_in).toLocaleDateString()} - {new Date(stay.check_out).toLocaleDateString()}
                           </div>
                           <div className="text-sm text-gray-600">
-                            {stay.nights} night{stay.nights !== 1 ? 's' : ''}
+                            {stay.nights} {interfaceLabel("displacement.night", "night")}{stay.nights !== 1 ? 's' : ''}
                           </div>
                         </div>
                         <div className="text-right">
                           <div className="text-lg font-bold">{formatCurrency(stay.total_amount, stay.currency || stay.currency_code || cachedTenantCurrency())}</div>
-                          <div className="text-xs text-gray-600">Total</div>
+                          <div className="text-xs text-gray-600">{interfaceLabel("common.total", "Total")}</div>
                         </div>
                       </div>
                     </div>)}
@@ -222,7 +223,7 @@ const GuestProfileComplete = ({
           <Card>
             <CardHeader>
               <div className="flex items-center justify-between">
-                <CardTitle>Guest Preferences</CardTitle>
+                <CardTitle>{interfaceLabel("pmsComponents.guests.preferences", "Guest Preferences")}</CardTitle>
                 <Button onClick={() => editingPreferences ? handleUpdatePreferences() : setEditingPreferences(true)} variant={editingPreferences ? 'default' : 'outline'}>
                   {editingPreferences ? 'Save' : 'Edit'}
                 </Button>
@@ -231,7 +232,7 @@ const GuestProfileComplete = ({
             <CardContent>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
-                  <Label>Pillow Type</Label>
+                  <Label>{interfaceLabel("pmsComponents.guests.pillowType", "Pillow Type")}</Label>
                   {editingPreferences ? <Select value={preferences.pillow_type || ''} onValueChange={value => setPreferences({
                   ...preferences,
                   pillow_type: value
@@ -248,7 +249,7 @@ const GuestProfileComplete = ({
                 </div>
 
                 <div>
-                  <Label>Floor Preference</Label>
+                  <Label>{interfaceLabel("pmsComponents.guests.floorPref", "Floor Preference")}</Label>
                   {editingPreferences ? <Select value={preferences.floor_preference || ''} onValueChange={value => setPreferences({
                   ...preferences,
                   floor_preference: value
@@ -266,7 +267,7 @@ const GuestProfileComplete = ({
                 </div>
 
                 <div>
-                  <Label>Room Temperature</Label>
+                  <Label>{interfaceLabel("pmsComponents.guests.roomTemp", "Room Temperature")}</Label>
                   {editingPreferences ? <Select value={preferences.room_temperature || ''} onValueChange={value => setPreferences({
                   ...preferences,
                   room_temperature: value
@@ -276,14 +277,14 @@ const GuestProfileComplete = ({
                       </SelectTrigger>
                       <SelectContent>
                         <SelectItem value="cool">Cool</SelectItem>
-                        <SelectItem value="moderate">Moderate</SelectItem>
+                        <SelectItem value="moderate">{interfaceLabel("pmsComponents.feedback.moderate", "Moderate")}</SelectItem>
                         <SelectItem value="warm">Warm</SelectItem>
                       </SelectContent>
                     </Select> : <div className="p-2 bg-gray-50 rounded">{preferences.room_temperature || 'Not specified'}</div>}
                 </div>
 
                 <div>
-                  <Label>Smoking</Label>
+                  <Label>{interfaceLabel("pmsComponents.guests.smoking", "Smoking")}</Label>
                   {editingPreferences ? <Select value={preferences.smoking ? 'yes' : 'no'} onValueChange={value => setPreferences({
                   ...preferences,
                   smoking: value === 'yes'
@@ -292,7 +293,7 @@ const GuestProfileComplete = ({
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="yes">Yes</SelectItem>
+                        <SelectItem value="yes">{interfaceLabel("common.yes", "Yes")}</SelectItem>
                         <SelectItem value="no">No</SelectItem>
                       </SelectContent>
                     </Select> : <div className="p-2 bg-gray-50 rounded">{preferences.smoking ? 'Yes' : 'No'}</div>}

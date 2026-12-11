@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import { useTranslation } from 'react-i18next';
 import { useState, useEffect, useCallback } from "react";
 import axios from "axios";
@@ -116,7 +117,7 @@ export default function DataPipelineDashboard() {
       <Tabs defaultValue="runs" className="space-y-4">
         <TabsList className="bg-slate-800/80 border-slate-700">
           <TabsTrigger value="runs" data-testid="tab-runs" className="data-[state=active]:bg-cyan-600">Pipeline Runs</TabsTrigger>
-          <TabsTrigger value="predictions" data-testid="tab-predictions" className="data-[state=active]:bg-cyan-600">Predictions</TabsTrigger>
+          <TabsTrigger value="predictions" data-testid="tab-predictions" className="data-[state=active]:bg-cyan-600">{interfaceLabel("ai.predictions", "Predictions")}</TabsTrigger>
           <TabsTrigger value="features" data-testid="tab-features" className="data-[state=active]:bg-cyan-600">Feature Store</TabsTrigger>
           <TabsTrigger value="stale" data-testid="tab-stale" className="data-[state=active]:bg-cyan-600">Stale Alerts</TabsTrigger>
         </TabsList>

@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import { useState, useEffect, useCallback } from "react";
 import axios from "axios";
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
@@ -287,7 +288,7 @@ export function CICDPipelineDashboard() {
       } else if (gate.verdict === "BLOCK") {
         toast.error(`${TIER_LABELS[tier]?.name || tier}: Deploy ENGELLENDI — ${gate.message}`);
       } else {
-        toast.warning(`${TIER_LABELS[tier]?.name || tier}: ${gate.message || "Tamamlandi"}`);
+        toast.warning(`${TIER_LABELS[tier]?.name || tier}: ${gate.message || interfaceLabel("cm.pages_Academy.tamamlandi", "Tamamlandi")}`);
       }
       await fetchAll();
     } catch {

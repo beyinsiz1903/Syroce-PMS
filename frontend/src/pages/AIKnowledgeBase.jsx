@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -25,7 +26,7 @@ const AIKnowledgeBase = () => {
       if (err.response?.status === 503) {
         setError("AI Bilgi Bankası (ChromaDB) şu anda aktif değil veya sunucuya bağlanılamıyor.");
       } else {
-        setError(err.response?.data?.detail || "Dökümanlar yüklenirken bir hata oluştu.");
+        setError(displayErrorMessage(err.response?.data?.detail || "Dökümanlar yüklenirken bir hata oluştu."));
       }
     } finally {
       setLoading(false);
@@ -59,7 +60,7 @@ const AIKnowledgeBase = () => {
       if (err.response?.status === 503) {
         setError("AI Bilgi Bankası (ChromaDB) şu anda aktif değil veya sunucuya bağlanılamıyor.");
       } else {
-        setError(err.response?.data?.detail || "Yükleme sırasında hata oluştu.");
+        setError(displayErrorMessage(err.response?.data?.detail || "Yükleme sırasında hata oluştu."));
       }
     } finally {
       setUploading(false);

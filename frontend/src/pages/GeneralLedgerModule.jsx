@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { PageHeader } from '@/components/ui/page-header';
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -569,7 +570,7 @@ const GeneralLedgerModule = () => {
       await fetchAccounts();
       toast.success('Gelir alt hesabı oluşturuldu.');
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'Gelir alt hesabı oluşturulamadı.');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'Gelir alt hesabı oluşturulamadı.'));
     } finally {
       setCreatingAccount(false);
     }
@@ -582,7 +583,7 @@ const GeneralLedgerModule = () => {
       await fetchAccounts();
       toast.success('Standart hesap planı oluşturuldu.');
     } catch (e) {
-      toast.error(e.response?.data?.detail || 'Hesap planı oluşturulamadı.');
+      toast.error(displayErrorMessage(e.response?.data?.detail || 'Hesap planı oluşturulamadı.'));
     } finally {
       setInitializingAccounts(false);
     }
@@ -694,7 +695,7 @@ const GeneralLedgerModule = () => {
       toast.success(res.data?.entry ? `Kur değerleme fişi oluşturuldu: ${res.data.entry.entry_no}` : res.data?.message || 'Kur farkı oluşmadı.');
       await fetchStatements();
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'Kur değerlemesi yapılamadı.');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'Kur değerlemesi yapılamadı.'));
     } finally {
       setFxBusy(false);
     }
@@ -716,7 +717,7 @@ const GeneralLedgerModule = () => {
       toast.success('Zincir içi mahsuplaşma mutabakatı kapatıldı.');
       await fetchStatements();
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'Mahsuplaşma kapatılamadı.');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'Mahsuplaşma kapatılamadı.'));
     } finally {
       setSettlementBusy('');
     }
@@ -740,7 +741,7 @@ const GeneralLedgerModule = () => {
       setIntercompanyForm({ name: '', kind: 'balance', tenant_a_id: '', account_a_code: '', tenant_b_id: '', account_b_code: '' });
       await fetchStatements();
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'Eliminasyon kuralı oluşturulamadı.');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'Eliminasyon kuralı oluşturulamadı.'));
     } finally {
       setIntercompanyBusy(false);
     }
@@ -754,7 +755,7 @@ const GeneralLedgerModule = () => {
       toast.success('Eliminasyon kuralı kaldırıldı.');
       await fetchStatements();
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'Eliminasyon kuralı kaldırılamadı.');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'Eliminasyon kuralı kaldırılamadı.'));
     } finally {
       setIntercompanyBusy(false);
     }
@@ -766,7 +767,7 @@ const GeneralLedgerModule = () => {
       const response = await axios.get(GL_ENDPOINTS.eledgerPreflight, { params: { period: eledgerPeriod } });
       setEledgerPreflight(response.data);
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'e-Defter ön kontrolü çalıştırılamadı.');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'e-Defter ön kontrolü çalıştırılamadı.'));
     } finally {
       setEledgerBusy('');
     }
@@ -786,7 +787,7 @@ const GeneralLedgerModule = () => {
       toast.success('e-Defter hazırlık bilgileri kaydedildi.');
       await refreshEledgerPreflight();
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'e-Defter hazırlık bilgileri kaydedilemedi.');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'e-Defter hazırlık bilgileri kaydedilemedi.'));
     } finally {
       setEledgerBusy('');
     }
@@ -802,7 +803,7 @@ const GeneralLedgerModule = () => {
       downloadBlob(response.data, `syroce-eledger-source-${eledgerPeriod}.zip`);
       toast.success('Kaynak paket indirildi; mali mühür veya GİB gönderimi yapılmadı.');
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'Kaynak paket indirilemedi.');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'Kaynak paket indirilemedi.'));
     } finally {
       setEledgerBusy('');
     }
@@ -818,7 +819,7 @@ const GeneralLedgerModule = () => {
       downloadBlob(response.data, `gl-${report}-${today}.${format}`);
       toast.success('Rapor indirildi.');
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'Rapor indirilemedi.');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'Rapor indirilemedi.'));
     }
   };
 
@@ -856,7 +857,7 @@ const GeneralLedgerModule = () => {
       toast.success('PMS/POS otomatik muhasebe köprüsü etkinleştirildi.');
       await fetchWorkspace();
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'Operasyonel muhasebe köprüsü etkinleştirilemedi.');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'Operasyonel muhasebe köprüsü etkinleştirilemedi.'));
     } finally {
       setOperationalBusy(false);
     }
@@ -870,7 +871,7 @@ const GeneralLedgerModule = () => {
       toast.success('Operasyonel hesap eşlemeleri kaydedildi. Önceki mühürlü kayıtlar değiştirilmedi.');
       await fetchWorkspace();
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'Hesap eşlemeleri kaydedilemedi.');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'Hesap eşlemeleri kaydedilemedi.'));
     } finally {
       setOperationalBusy(false);
     }
@@ -926,7 +927,7 @@ const GeneralLedgerModule = () => {
       toast.success('Nilvera muhasebe eşlemesi kaydedildi.');
       await fetchAccountingIntegrations();
     } catch (error) {
-      toast.error(error.response?.data?.detail || error.message || 'Nilvera muhasebe eşlemesi kaydedilemedi.');
+      toast.error(displayErrorMessage(error.response?.data?.detail || error.message || 'Nilvera muhasebe eşlemesi kaydedilemedi.'));
     } finally {
       setIntegrationBusy('');
     }
@@ -938,10 +939,10 @@ const GeneralLedgerModule = () => {
       const response = await axios.post(`${GL_ENDPOINTS.nilveraQueue}/${itemId}/post`);
       const status = response.data?.item?.status;
       if (status === 'posted') toast.success('Nilvera belgesi Genel Muhasebeye işlendi.');
-      else toast.error(response.data?.item?.error_detail || 'Belge inceleme kuyruğunda kaldı.');
+      else toast.error(displayErrorMessage(response.data?.item?.error_detail || 'Belge inceleme kuyruğunda kaldı.'));
       await fetchAccountingIntegrations();
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'Nilvera belgesi muhasebeleştirilemedi.');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'Nilvera belgesi muhasebeleştirilemedi.'));
     } finally {
       setIntegrationBusy('');
     }
@@ -954,7 +955,7 @@ const GeneralLedgerModule = () => {
       setApGLMapping(response.data.mapping);
       toast.success('Tedarikçi alt defteri GL eşlemesi kaydedildi.');
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'AP muhasebe eşlemesi kaydedilemedi.');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'AP muhasebe eşlemesi kaydedilemedi.'));
     } finally {
       setIntegrationBusy('');
     }
@@ -967,7 +968,7 @@ const GeneralLedgerModule = () => {
       setFixedAssetGLMapping(response.data.mapping);
       toast.success('Amortisman GL eşlemesi kaydedildi.');
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'Amortisman muhasebe eşlemesi kaydedilemedi.');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'Amortisman muhasebe eşlemesi kaydedilemedi.'));
     } finally {
       setIntegrationBusy('');
     }
@@ -980,7 +981,7 @@ const GeneralLedgerModule = () => {
       toast.success(`${periodYear} mali dönemleri hazırlandı.`);
       await fetchPeriods();
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'Mali dönemler oluşturulamadı.');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'Mali dönemler oluşturulamadı.'));
     } finally {
       setPeriodBusy('');
     }
@@ -992,7 +993,7 @@ const GeneralLedgerModule = () => {
       const response = await axios.get(`${GL_ENDPOINTS.closingCenter}/${period.id}/closing-center`);
       setClosingCenter(response.data);
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'ERP kapanış kontrolleri yüklenemedi.');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'ERP kapanış kontrolleri yüklenemedi.'));
     } finally {
       setClosingCenterBusy('');
     }
@@ -1007,7 +1008,7 @@ const GeneralLedgerModule = () => {
       setClosingCenter(null);
       return true;
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'Mali dönem güncellenemedi.');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'Mali dönem güncellenemedi.'));
       return false;
     } finally {
       setPeriodBusy('');
@@ -1026,7 +1027,7 @@ const GeneralLedgerModule = () => {
       await fetchPeriods();
       return true;
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'Mali yıl kapatılamadı.');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'Mali yıl kapatılamadı.'));
       return false;
     } finally {
       setPeriodBusy('');
@@ -1207,7 +1208,7 @@ const GeneralLedgerModule = () => {
       await fetchJournals();
       return true;
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'Ters kayıt oluşturulamadı.');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'Ters kayıt oluşturulamadı.'));
       return false;
     } finally {
       setReversalBusy('');

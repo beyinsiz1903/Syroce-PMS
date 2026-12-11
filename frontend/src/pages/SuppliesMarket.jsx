@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useEffect, useMemo, useState } from "react";
 import axios from "axios";
 import { toast } from "react-hot-toast";
@@ -126,7 +127,7 @@ export default function SuppliesMarket({ user, tenant, onLogout }) {
         toast("Bu kriterlerde uygun tedarikçi bulunamadı", { icon: "ℹ" });
       }
     } catch (e) {
-      toast.error(e?.response?.data?.detail || "Karşılaştırma yapılamadı");
+      toast.error(displayErrorMessage(e?.response?.data?.detail || "Karşılaştırma yapılamadı"));
     } finally {
       setCompareLoading(false);
     }
@@ -227,7 +228,7 @@ export default function SuppliesMarket({ user, tenant, onLogout }) {
       });
       setTab("orders");
     } catch (e) {
-      toast.error(e?.response?.data?.detail || "Sipariş oluşturulamadı");
+      toast.error(displayErrorMessage(e?.response?.data?.detail || "Sipariş oluşturulamadı"));
     } finally {
       setPlacing(false);
     }
@@ -239,7 +240,7 @@ export default function SuppliesMarket({ user, tenant, onLogout }) {
       toast.success("Teslim alındı olarak işaretlendi");
       loadOrders();
     } catch (e) {
-      toast.error(e?.response?.data?.detail || "İşlem başarısız");
+      toast.error(displayErrorMessage(e?.response?.data?.detail || "İşlem başarısız"));
     }
   };
 

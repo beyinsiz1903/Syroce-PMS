@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -62,7 +63,7 @@ const TestBookingVerification = () => {
         toast.info('Yeni rezervasyon bulunamadı. Lütfen birkaç dakika bekleyip tekrar deneyin.');
       }
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Doğrulama başarısız');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Doğrulama başarısız'));
     } finally {
       setLoading(false);
     }

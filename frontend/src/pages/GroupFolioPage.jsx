@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { lazy, Suspense, useState, useEffect, useCallback, useRef } from 'react';
 import axios from 'axios';
 import { previewGroupCollection } from '@/lib/groupCollectionAllocation';
@@ -250,7 +251,7 @@ const GroupFolioPage = ({
       loadGroupDetail(selectedGroup.id);
       loadSummary();
     } catch (e) {
-      toast.error('Birleştirme hatası: ' + (e.response?.data?.detail || e.message));
+      toast.error(displayErrorMessage('Birleştirme hatası: ' + (e.response?.data?.detail || e.message)));
     } finally {
       setMerging(false);
     }
@@ -277,7 +278,7 @@ const GroupFolioPage = ({
       loadGroupDetail(selectedGroup.id);
       loadSummary();
     } catch (e) {
-      toast.error('Ödeme hatası: ' + (e.response?.data?.detail || e.message));
+      toast.error(displayErrorMessage('Ödeme hatası: ' + (e.response?.data?.detail || e.message)));
     } finally {
       setPaying(false);
     }
@@ -310,7 +311,7 @@ const GroupFolioPage = ({
       loadGroupDetail(selectedGroup.id);
       loadSummary();
     } catch (e) {
-      toast.error('Toplu ödeme hatası: ' + (e.response?.data?.detail || e.message));
+      toast.error(displayErrorMessage('Toplu ödeme hatası: ' + (e.response?.data?.detail || e.message)));
     } finally {
       setBulkPaying(false);
     }
@@ -355,7 +356,7 @@ const GroupFolioPage = ({
           {/* Groups List Panel */}
           <div className="space-y-3">
             <div className="flex items-center gap-2">
-              <h2 className="text-sm font-semibold text-gray-600 uppercase flex-1">Grup Rezervasyonlari</h2>
+              <h2 className="text-sm font-semibold text-gray-600 uppercase flex-1">Grup Rezervasyonları</h2>
               <Badge variant="outline" className="text-xs">{filteredGroups.length}</Badge>
             </div>
 

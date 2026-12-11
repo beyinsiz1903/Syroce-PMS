@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -76,7 +77,7 @@ const ReservationReportsTab = () => {
     } catch (error) {
       if (request !== requestId.current) return;
       const detail = error?.response?.data?.detail;
-      setError(typeof detail === 'string' ? detail : (error.message?.startsWith('Rapor yanıtı') ? error.message : 'Rezervasyon raporu yüklenemedi. Lütfen tekrar deneyin.'));
+      setError(displayErrorMessage(typeof detail === 'string' ? detail : (error.message?.startsWith('Rapor yanıtı') ? error.message : 'Rezervasyon raporu yüklenemedi. Lütfen tekrar deneyin.')));
     } finally {
       if (request === requestId.current) setLoading(false);
     }

@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -67,13 +68,13 @@ const EnhancedReservationCalendar = () => {
       });
       setAiPricing(response.data);
       if (response.data.data_available === false || response.data.success === false) {
-        toast.error(response.data.message || 'Fiyat önerisi üretmek için yeterli gerçek veri yok.');
+        toast.error(displayErrorMessage(response.data.message || 'Fiyat önerisi üretmek için yeterli gerçek veri yok.'));
         return;
       }
       toast.success(`${response.data.published_rates?.length || 0} fiyat önerisi hazırlandı. Hiçbir fiyat yayınlanmadı.`);
     } catch (error) {
       console.error('Error fetching AI pricing:', error);
-      toast.error(error.response?.data?.detail || error.response?.data?.message || 'Fiyat önerileri alınamadı.');
+      toast.error(displayErrorMessage(error.response?.data?.detail || error.response?.data?.message || 'Fiyat önerileri alınamadı.'));
     } finally {
       setAiPricingLoading(false);
     }

@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useRef, useState } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -27,7 +28,7 @@ export default function GolfBookingActions({ booking, onChanged }) {
       toast.success(completing ? 'Golf turu tamamlandı.' : 'Golf girişi kaydedildi.');
     } catch (error) {
       const detail = error.response?.data?.detail;
-      toast.error(typeof detail === 'string' ? detail : 'Rezervasyon durumu güncellenemedi.');
+      toast.error(displayErrorMessage(typeof detail === 'string' ? detail : 'Rezervasyon durumu güncellenemedi.'));
     } finally {
       pending.current = false;
       setBusy(false);

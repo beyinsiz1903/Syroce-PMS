@@ -578,7 +578,7 @@ export function ChannelHealth() {
                   <div className="grid grid-cols-3 gap-2 text-[10px] font-mono">
                     <div><div className="text-gray-500 dark:text-slate-400">{t('cm.components_ChannelHealthDashboard.toplam')}</div><div className="text-gray-700 dark:text-slate-200">{pSync.total}</div></div>
                     <div><div className="text-gray-500 dark:text-slate-400">{t('cm.components_ChannelHealthDashboard.basarili')}</div><div className="text-emerald-600">{pSync.completed}</div></div>
-                    <div><div className="text-gray-500 dark:text-slate-400">Basarisiz</div><div className="text-red-600">{pSync.failed}</div></div>
+                    <div><div className="text-gray-500 dark:text-slate-400">Başarısız</div><div className="text-red-600">{pSync.failed}</div></div>
                   </div>
                   <div className="text-[10px] text-gray-500 dark:text-slate-400 mt-1 font-mono">avg duration: {pSync.avg_duration_ms}ms</div>
                 </div>)}

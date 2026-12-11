@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useEffect, useState } from "react";
 import axios from "axios";
 
@@ -18,7 +19,7 @@ const PROVIDERS = [
   { id: "gpt-4o", name: "GPT-4o", desc: "En yüksek doğruluk (OpenAI)" },
   { id: "gpt-4o-mini", name: "GPT-4o Mini", desc: "Hızlı ve ucuz (OpenAI)" },
   { id: "gemini-flash", name: "Gemini 2.0 Flash", desc: "Google alternatifi" },
-  { id: "tesseract", name: "Tesseract OCR", desc: "Offline, ücretsiz, düşük doğruluk" },
+  { id: "tesseract", name: "Tesseract OCR", desc: "Çevrim dışı, ücretsiz, düşük doğruluk" },
 ];
 
 export default function QuickIdSettings({ user, tenant, onLogout }) {
@@ -26,6 +27,7 @@ export default function QuickIdSettings({ user, tenant, onLogout }) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
+  const [loadError, setLoadError] = useState("");
   const [settings, setSettings] = useState(null);
   const [openaiKey, setOpenaiKey] = useState("");
   const [geminiKey, setGeminiKey] = useState("");
@@ -36,13 +38,14 @@ export default function QuickIdSettings({ user, tenant, onLogout }) {
 
   const load = async () => {
     setLoading(true);
+    setLoadError("");
     try {
       const r = await axios.get("/quick-id/settings");
       setSettings(r.data);
       setProvider(r.data.preferred_provider || AUTO_PROVIDER);
     } catch (e) {
       const msg = e.response?.data?.detail || e.message;
-      toast.error(`Ayarlar yüklenemedi: ${msg}`);
+      setLoadError(displayErrorMessage(msg) || "Kimlik okuma ayarları yüklenemedi.");
     } finally {
       setLoading(false);
     }
@@ -65,7 +68,7 @@ export default function QuickIdSettings({ user, tenant, onLogout }) {
       setGeminiKey("");
       toast.success("Ayarlar kaydedildi");
     } catch (e) {
-      toast.error(e.response?.data?.detail || "Kaydetme hatası");
+      toast.error(displayErrorMessage(e.response?.data?.detail || "Kaydetme hatası"));
     } finally {
       setSaving(false);
     }
@@ -78,7 +81,7 @@ export default function QuickIdSettings({ user, tenant, onLogout }) {
       const r = await axios.post("/quick-id/settings/test");
       setTestResults(r.data.results);
     } catch (e) {
-      toast.error(e.response?.data?.detail || "Test başarısız");
+      toast.error(displayErrorMessage(e.response?.data?.detail || "Test başarısız"));
     } finally {
       setTesting(false);
     }
@@ -94,7 +97,12 @@ export default function QuickIdSettings({ user, tenant, onLogout }) {
     );
   }
 
-  if (!settings) return null;
+  if (!settings) return (
+    <div role="alert" className="mx-auto max-w-md space-y-3 p-6 text-center">
+      <p>{loadError || "Kimlik okuma ayarları yüklenemedi."}</p>
+      <Button onClick={load}>Yeniden dene</Button>
+    </div>
+  );
 
   const StatusBadge = ({ cfg, env }) => {
     if (cfg) return <Badge variant="default" className="bg-emerald-600">{t('cm.pages_admin_QuickIdSettings.yapilandirilmis')}</Badge>;

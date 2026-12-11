@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import { useEffect, useState, useCallback } from 'react';
 import axios from 'axios';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -177,7 +178,7 @@ export default function PackagesTab() {
               <tr>
                 <th className="p-2">Paket</th>
                 <th className="p-2">{t('cm.components_mice_PackagesTab.tur')}</th>
-                <th className="p-2 text-center">Pax</th>
+                <th className="p-2 text-center">{interfaceLabel("interfaceCopy.Pax", "Pax")}</th>
                 <th className="p-2 text-right">Baz</th>
                 <th className="p-2 text-right">{t('cm.components_mice_PackagesTab.pax_basi')}</th>
                 <th className="p-2 text-center">Kalem</th>
@@ -344,7 +345,7 @@ export default function PackagesTab() {
           <div className="space-y-3">
             <div className="flex items-end gap-2">
               <div className="flex-1">
-                <Label>Pax</Label>
+                <Label>{interfaceLabel("interfaceCopy.Pax", "Pax")}</Label>
                 <Input type="number" min={1} value={quotePax} onChange={e => setQuotePax(e.target.value)} />
               </div>
               <Button onClick={runQuote}>Hesapla</Button>

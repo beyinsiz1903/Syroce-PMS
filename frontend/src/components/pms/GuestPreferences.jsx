@@ -115,7 +115,7 @@ const GuestPreferences = ({ guest, onSave }) => {
               </Select>
             </div>
             <div>
-              <Label className="flex items-center gap-1"><Cake className="h-3 w-3" /> Dogum Tarihi</Label>
+              <Label className="flex items-center gap-1"><Cake className="h-3 w-3" /> Doğum Tarihi</Label>
               <Input type="date" value={birthday} onChange={e => setBirthday(e.target.value)} />
             </div>
             <div>
@@ -161,7 +161,7 @@ const GuestPreferences = ({ guest, onSave }) => {
                     />
                   ) : (
                     <Select value={prefs[item.key] || ''} onValueChange={v => updatePref(item.key, v)}>
-                      <SelectTrigger className="h-8 text-sm"><SelectValue placeholder="Secin..." /></SelectTrigger>
+                      <SelectTrigger className="h-8 text-sm"><SelectValue placeholder="Seçin..." /></SelectTrigger>
                       <SelectContent>
                         {item.options.map(opt => <SelectItem key={opt} value={opt}>{opt}</SelectItem>)}
                       </SelectContent>

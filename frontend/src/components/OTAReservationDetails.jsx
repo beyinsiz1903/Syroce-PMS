@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import React, { useState, useEffect } from 'react';
 import { Card, CardHeader, CardTitle, CardContent } from './ui/card';
 import { Button } from './ui/button';
@@ -150,21 +151,21 @@ const OTAReservationDetails = ({
             })} placeholder="e.g., Airport Transfer" />
               </div>
               <div>
-                <Label>Amount</Label>
+                <Label>{interfaceLabel("common.amount", "Amount")}</Label>
                 <Input type="number" value={chargeData.charge_amount} onChange={e => setChargeData({
               ...chargeData,
               charge_amount: e.target.value
             })} placeholder="0.00" />
               </div>
               <div>
-                <Label>Notes</Label>
+                <Label>{interfaceLabel("common.notes", "Notes")}</Label>
                 <Input value={chargeData.notes} onChange={e => setChargeData({
               ...chargeData,
               notes: e.target.value
             })} placeholder="Optional notes" />
               </div>
               <div className="flex gap-2">
-                <Button onClick={handleAddExtraCharge}>Add</Button>
+                <Button onClick={handleAddExtraCharge}>{interfaceLabel("common.add", "Add")}</Button>
                 <Button variant="outline" onClick={() => setShowAddCharge(false)}>Cancel</Button>
               </div>
             </div>}

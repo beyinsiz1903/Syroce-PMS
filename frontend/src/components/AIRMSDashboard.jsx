@@ -1,3 +1,5 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -87,14 +89,14 @@ const AIRMSDashboard = () => {
         headers: {}
       });
       if (response.data.data_available === false || response.data.success === false) {
-        toast.error(response.data.message || t('ai.rms.publishErrorNoData'));
+        toast.error(displayErrorMessage(response.data.message || t('ai.rms.publishErrorNoData')));
       } else {
         setPricingPreview(response.data);
         toast.success(`${(response.data.published_rates || []).length} fiyat önerisi hazırlandı. Hiçbir fiyat yayınlanmadı.`);
       }
     } catch (error) {
       console.error('Error publishing rates:', error);
-      toast.error(error.response?.data?.detail || error.response?.data?.message || t('ai.rms.publishError'));
+      toast.error(displayErrorMessage(error.response?.data?.detail || error.response?.data?.message || t('ai.rms.publishError')));
     } finally {
       setLoading(false);
     }
@@ -230,7 +232,7 @@ const AIRMSDashboard = () => {
               <div>
                 <div className="text-sm text-gray-600 mb-1">{t('ai.rms.optimalPrice')}</div>
                 <div className="text-3xl font-bold text-green-600">${elasticity.optimal_price_point}</div>
-                <div className="text-sm text-green-600 mt-1">+{elasticity.expected_revenue_lift} revenue lift</div>
+                <div className="text-sm text-green-600 mt-1">+{elasticity.expected_revenue_lift} {interfaceLabel("ai.rms.revenueLift", "revenue lift")}</div>
               </div>
             </div>
             <div className="bg-yellow-50 border-l-4 border-yellow-500 p-4 rounded">

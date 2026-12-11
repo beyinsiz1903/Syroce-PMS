@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import React, { useState } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -50,7 +51,7 @@ const RoomNotesManager = ({ roomId, roomNumber }) => {
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center justify-between">
-          <span>Room {roomNumber} - Notes</span>
+          <span>{interfaceLabel("experience.room", "Room")} {roomNumber} - Notes</span>
           <Badge variant="outline">Next Maintenance: Dec 15</Badge>
         </CardTitle>
       </CardHeader>

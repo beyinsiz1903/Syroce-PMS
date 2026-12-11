@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import axios from 'axios';
 
@@ -51,7 +52,7 @@ export function useHRPagination(url, params = {}, options = {}) {
       setMeta(data);
     } catch (err) {
       if (axios.isCancel(err) || err?.name === 'CanceledError') return;
-      setError(err?.response?.data?.detail || err.message || 'Bilinmeyen hata');
+      setError(displayErrorMessage(err?.response?.data?.detail || err.message || 'Bilinmeyen hata'));
     } finally {
       setLoading(false);
     }

@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import { t } from "i18next";
 import { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
@@ -227,7 +228,7 @@ export default function ProductionRolloutDashboard() {
             <AlertTriangle className="w-8 h-8 text-amber-400 mx-auto mb-3" />
             <p className="text-sm text-zinc-300 mb-4">Production rollout data could not be loaded.</p>
             <Button onClick={loadData} data-testid="rollout-retry-btn">
-              <RefreshCw className="w-4 h-4 mr-2" /> Retry
+              <RefreshCw className="w-4 h-4 mr-2" /> {interfaceLabel("interfaceCopy.Retry", "Retry")}
             </Button>
           </CardContent>
         </Card>

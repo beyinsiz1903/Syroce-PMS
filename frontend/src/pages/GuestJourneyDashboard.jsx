@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import React, { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import { useTranslation } from 'react-i18next';
@@ -129,7 +130,7 @@ export default function GuestJourneyDashboard({
           </Card>
           <Card className="border-l-4 border-l-sky-500">
             <CardContent className="p-4">
-              <p className="text-xs text-slate-500 uppercase">Ort. Cozum</p>
+              <p className="text-xs text-slate-500 uppercase">Ort. Çözüm</p>
               <p className="text-2xl font-bold" data-testid="kpi-avg-resolution">{dashboard?.avg_resolution_minutes || 0} dk</p>
             </CardContent>
           </Card>
@@ -141,7 +142,7 @@ export default function GuestJourneyDashboard({
           </Card>
           <Card className="border-l-4 border-l-emerald-500">
             <CardContent className="p-4">
-              <p className="text-xs text-slate-500 uppercase">Online Check-in</p>
+              <p className="text-xs text-slate-500 uppercase">{interfaceLabel("nav.onlineCheckin", "Online Check-in")}</p>
               <p className="text-2xl font-bold" data-testid="kpi-online-checkins">{dashboard?.online_checkins || 0}</p>
             </CardContent>
           </Card>
@@ -167,7 +168,7 @@ export default function GuestJourneyDashboard({
         {activeTab === 'dashboard' && <div className="space-y-6">
             {/* Resolution by Type */}
             <Card>
-              <CardHeader><CardTitle className="text-base">Talep Tipi Bazli Cozum Suresi</CardTitle></CardHeader>
+              <CardHeader><CardTitle className="text-base">Talep Tipi Bazli Çözüm Suresi</CardTitle></CardHeader>
               <CardContent>
                 <div className="grid grid-cols-2 lg:grid-cols-3 gap-4" data-testid="resolution-by-type">
                   {Object.entries(dashboard?.avg_resolution_by_type || {}).map(([type, mins]) => <div key={type} className="flex items-center gap-3 p-3 bg-slate-50 rounded-lg">
@@ -233,10 +234,10 @@ export default function GuestJourneyDashboard({
                         <th className="text-left py-3 px-4 text-slate-500 font-medium">Tip</th>
                         <th className="text-left py-3 px-4 text-slate-500 font-medium">Açıklama</th>
                         <th className="text-center py-3 px-4 text-slate-500 font-medium">Oda</th>
-                        <th className="text-center py-3 px-4 text-slate-500 font-medium">Oncelik</th>
+                        <th className="text-center py-3 px-4 text-slate-500 font-medium">Öncelik</th>
                         <th className="text-center py-3 px-4 text-slate-500 font-medium">Durum</th>
                         <th className="text-center py-3 px-4 text-slate-500 font-medium">Tarih</th>
-                        <th className="text-center py-3 px-4 text-slate-500 font-medium">Islemler</th>
+                        <th className="text-center py-3 px-4 text-slate-500 font-medium">İşlemler</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -257,8 +258,8 @@ export default function GuestJourneyDashboard({
                             {r.created_at?.replace('T', ' ').slice(0, 16)}
                           </td>
                           <td className="py-2 px-4 text-center">
-                            {r.status === 'open' && <Button variant="outline" size="sm" onClick={() => updateRequestStatus(r.id, 'in_progress')} data-testid={`start-${r.id}`}>Basla</Button>}
-                            {r.status === 'in_progress' && <Button variant="outline" size="sm" onClick={() => updateRequestStatus(r.id, 'resolved')} data-testid={`resolve-${r.id}`}>Coz</Button>}
+                            {r.status === 'open' && <Button variant="outline" size="sm" onClick={() => updateRequestStatus(r.id, 'in_progress')} data-testid={`start-${r.id}`}>Başla</Button>}
+                            {r.status === 'in_progress' && <Button variant="outline" size="sm" onClick={() => updateRequestStatus(r.id, 'resolved')} data-testid={`resolve-${r.id}`}>Çöz</Button>}
                           </td>
                         </tr>)}
                       {(requests?.requests || []).length === 0 && <tr><td colSpan={7} className="text-center py-8 text-slate-400">Talep bulunamadı</td></tr>}

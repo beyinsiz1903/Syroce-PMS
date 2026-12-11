@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -69,7 +70,7 @@ export default function AdminModuleControlCenter() {
       setTenants(next);
       setSelectedId((current) => current || tenantId(next[0]) || '');
     } catch (err) {
-      setError(err.response?.data?.detail || 'Oteller yüklenemedi.');
+      setError(displayErrorMessage(err.response?.data?.detail || 'Oteller yüklenemedi.'));
     } finally {
       setLoading(false);
     }
@@ -98,14 +99,14 @@ export default function AdminModuleControlCenter() {
     try {
       await axios.patch(`/module-store/admin/setup-tasks/${task.id}`, { status, assignee: task.assignee || null });
       toast.success('Kurulum görevi güncellendi.'); await loadProducts();
-    } catch (err) { toast.error(err.response?.data?.detail || 'Kurulum görevi güncellenemedi.'); }
+    } catch (err) { toast.error(displayErrorMessage(err.response?.data?.detail || 'Kurulum görevi güncellenemedi.')); }
   };
 
   const approveRefund = async (request) => {
     try {
       await axios.post(`/module-store/admin/refund-requests/${request.id}/approve`);
       toast.success('İade ödeme sağlayıcısı üzerinden tamamlandı.'); await loadProducts();
-    } catch (err) { toast.error(err.response?.data?.detail || 'İade tamamlanamadı.'); }
+    } catch (err) { toast.error(displayErrorMessage(err.response?.data?.detail || 'İade tamamlanamadı.')); }
   };
 
   const toggleCatalog = () => {
@@ -120,7 +121,7 @@ export default function AdminModuleControlCenter() {
       await axios.post('/module-store/admin/products', draftProduct);
       toast.success(`${draftProduct.name} fiyatı ve ticari sözleşmesi güncellendi.`);
       await loadProducts();
-    } catch (err) { toast.error(err.response?.data?.detail || 'Ürün kaydedilemedi.'); }
+    } catch (err) { toast.error(displayErrorMessage(err.response?.data?.detail || 'Ürün kaydedilemedi.')); }
     finally { setSavingProduct(''); }
   };
 
@@ -230,7 +231,7 @@ export default function AdminModuleControlCenter() {
       setBaseline({ ...published });
       toast.success(`${changes.length} modül değişikliği yayınlandı.`);
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Modül değişiklikleri yayınlanamadı.');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Modül değişiklikleri yayınlanamadı.'));
     } finally {
       setSaving(false);
     }
@@ -246,7 +247,7 @@ export default function AdminModuleControlCenter() {
       persistEnteredTenantContext(response.data);
       navigate(item.path, { replace: true });
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Otel çalışma alanı açılamadı.');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Otel çalışma alanı açılamadı.'));
       setOpeningModule('');
     }
   };

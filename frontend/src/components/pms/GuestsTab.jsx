@@ -1,3 +1,5 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState, useMemo, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
@@ -114,7 +116,7 @@ const GuestsTab = ({ guests, setOpenDialog, setSelectedGuest360, loadGuest360, s
       setDirectoryRevision(value => value + 1);
       await onGuestsChanged?.();
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'Misafir profilleri birleştirilemedi');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'Misafir profilleri birleştirilemedi'));
     } finally {
       setMergeSaving(false);
     }
@@ -134,7 +136,7 @@ const GuestsTab = ({ guests, setOpenDialog, setSelectedGuest360, loadGuest360, s
       setDirectoryRevision(value => value + 1);
       await onGuestsChanged?.();
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'Misafir tercihleri kaydedilemedi');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'Misafir tercihleri kaydedilemedi'));
     } finally {
       setPreferencesSaving(false);
     }
@@ -316,8 +318,8 @@ const GuestsTab = ({ guests, setOpenDialog, setSelectedGuest360, loadGuest360, s
                 <Label>{tc('floorPref')}</Label>
                 <select className="w-full border rounded-md p-2 text-sm" value={preferences.floor_preference || ''} onChange={e => setPreferences(p => ({ ...p, floor_preference: e.target.value }))}>
                   <option value="">-</option>
-                  <option value="low">Low</option>
-                  <option value="high">High</option>
+                  <option value="low">{interfaceLabel("common.low", "Low")}</option>
+                  <option value="high">{interfaceLabel("common.high", "High")}</option>
                   <option value="any">Any</option>
                 </select>
               </div>

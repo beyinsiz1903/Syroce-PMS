@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import axios from 'axios';
 import { useTranslation } from 'react-i18next';
@@ -20,12 +21,12 @@ const StatusBadge = ({
   code
 }) => {
   if (status === 'success') {
-    return <Badge className="bg-emerald-500/10 text-emerald-500 border-emerald-500/20"><CheckCircle className="w-3 h-3 mr-1" /> Success {code ? `(${code})` : ''}</Badge>;
+    return <Badge className="bg-emerald-500/10 text-emerald-500 border-emerald-500/20"><CheckCircle className="w-3 h-3 mr-1" /> {interfaceLabel("common.success", "Success")} {code ? `(${code})` : ''}</Badge>;
   }
   if (status === 'noop') {
     return <Badge className="bg-slate-100 text-slate-500 border-slate-200"><AlertTriangle className="w-3 h-3 mr-1" /> No Data</Badge>;
   }
-  return <Badge className="bg-red-500/10 text-red-500 border-red-500/20"><XCircle className="w-3 h-3 mr-1" /> Failed {code ? `(${code})` : ''}</Badge>;
+  return <Badge className="bg-red-500/10 text-red-500 border-red-500/20"><XCircle className="w-3 h-3 mr-1" /> {interfaceLabel("interfaceCopy.Failed", "Failed")} {code ? `(${code})` : ''}</Badge>;
 };
 export default function IntegrationObservabilityDashboard() {
   const {
@@ -110,12 +111,12 @@ export default function IntegrationObservabilityDashboard() {
   return <div className="p-6 max-w-[1600px] mx-auto space-y-6">
       <div className="flex justify-between items-center">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">Integration Observability</h1>
+          <h1 className="text-3xl font-bold tracking-tight">{interfaceLabel("navKeys.integration_observability", "Integration Observability")}</h1>
           <p className="text-slate-500 mt-1">Monitor operational logs and drift states across Finance and Channel connectors.</p>
         </div>
         <Button onClick={refreshAll} variant="outline" className="gap-2">
           <RefreshCw className="w-4 h-4" />
-          Refresh
+          {interfaceLabel("common.refresh", "Refresh")}
         </Button>
       </div>
 
@@ -136,7 +137,7 @@ export default function IntegrationObservabilityDashboard() {
                 <Button variant={financeProviderFilter === 'all' ? 'default' : 'outline'} onClick={() => {
                 setFinanceProviderFilter('all');
                 fetchFinanceLogs(1, 'all');
-              }} size="sm">All</Button>
+              }} size="sm">{interfaceLabel("common.all", "All")}</Button>
                 <Button variant={financeProviderFilter === 'logo' ? 'default' : 'outline'} onClick={() => {
                 setFinanceProviderFilter('logo');
                 fetchFinanceLogs(1, 'logo');
@@ -154,10 +155,10 @@ export default function IntegrationObservabilityDashboard() {
                       <thead className="bg-slate-50 text-slate-500">
                         <tr>
                           <th className="px-4 py-3 font-medium">Otel (Tenant)</th>
-                          <th className="px-4 py-3 font-medium">Timestamp</th>
+                          <th className="px-4 py-3 font-medium">{interfaceLabel("migrationObs.timestamp", "Timestamp")}</th>
                           <th className="px-4 py-3 font-medium">Provider</th>
-                          <th className="px-4 py-3 font-medium">Status</th>
-                          <th className="px-4 py-3 font-medium">Invoices</th>
+                          <th className="px-4 py-3 font-medium">{interfaceLabel("common.status", "Status")}</th>
+                          <th className="px-4 py-3 font-medium">{interfaceLabel("nav.invoices", "Invoices")}</th>
                           <th className="px-4 py-3 font-medium">Payments</th>
                           <th className="px-4 py-3 font-medium">HTTP Codes</th>
                           <th className="px-4 py-3 font-medium">Error Details</th>
@@ -204,7 +205,7 @@ export default function IntegrationObservabilityDashboard() {
                   
                   {/* Pagination */}
                   <div className="flex items-center justify-between mt-4">
-                    <span className="text-sm text-slate-400">Page {financePage} of {financeTotalPages}</span>
+                    <span className="text-sm text-slate-400">{interfaceLabel("common.page", "Page")} {financePage} of {financeTotalPages}</span>
                     <div className="flex gap-2">
                       <Button variant="outline" size="sm" onClick={() => fetchFinanceLogs(Math.max(1, financePage - 1), financeProviderFilter)} disabled={financePage <= 1}>
                         <ChevronLeft className="w-4 h-4" />
@@ -233,8 +234,8 @@ export default function IntegrationObservabilityDashboard() {
                         <tr>
                           <th className="px-4 py-2">Otel (Tenant)</th>
                           <th className="px-4 py-2">Provider</th>
-                          <th className="px-4 py-2">Date</th>
-                          <th className="px-4 py-2">Status</th>
+                          <th className="px-4 py-2">{interfaceLabel("common.date", "Date")}</th>
+                          <th className="px-4 py-2">{interfaceLabel("common.status", "Status")}</th>
                           <th className="px-4 py-2">Diff</th>
                         </tr>
                       </thead>
@@ -267,10 +268,10 @@ export default function IntegrationObservabilityDashboard() {
                       <thead className="bg-slate-50 text-slate-500">
                         <tr>
                           <th className="px-4 py-2">Otel (Tenant)</th>
-                          <th className="px-4 py-2">Timestamp</th>
+                          <th className="px-4 py-2">{interfaceLabel("migrationObs.timestamp", "Timestamp")}</th>
                           <th className="px-4 py-2">Provider</th>
                           <th className="px-4 py-2">Trigger</th>
-                          <th className="px-4 py-2">Status</th>
+                          <th className="px-4 py-2">{interfaceLabel("common.status", "Status")}</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-200">

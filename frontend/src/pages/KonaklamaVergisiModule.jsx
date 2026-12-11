@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useEffect, useMemo, useState } from "react";
 import axios from "axios";
 import { toast } from "sonner";
@@ -118,7 +119,7 @@ export default function KonaklamaVergisiModule({ user, tenant, onLogout }) {
       toast.success(`${data.period} dönemi onaylandı (${data.id.slice(0, 8)})`);
       loadHistory();
     } catch (e) {
-      toast.error(e.response?.data?.detail || "Onay başarısız");
+      toast.error(displayErrorMessage(e.response?.data?.detail || "Onay başarısız"));
     } finally { setWorking(false); }
   };
 
@@ -134,7 +135,7 @@ export default function KonaklamaVergisiModule({ user, tenant, onLogout }) {
       setFinalized(data);
       loadHistory();
     } catch (e) {
-      toast.error(e.response?.data?.detail || "Gönderim kaydedilemedi");
+      toast.error(displayErrorMessage(e.response?.data?.detail || "Gönderim kaydedilemedi"));
     } finally { setWorking(false); }
   };
 
@@ -150,7 +151,7 @@ export default function KonaklamaVergisiModule({ user, tenant, onLogout }) {
       setFinalized(data);
       loadHistory();
     } catch (e) {
-      toast.error(e.response?.data?.detail || "Ödeme kaydedilemedi");
+      toast.error(displayErrorMessage(e.response?.data?.detail || "Ödeme kaydedilemedi"));
     } finally { setWorking(false); }
   };
 
@@ -209,7 +210,7 @@ export default function KonaklamaVergisiModule({ user, tenant, onLogout }) {
       }
       loadHistory();
     } catch (e) {
-      toast.error(e.response?.data?.detail || "E-posta gönderimi başarısız");
+      toast.error(displayErrorMessage(e.response?.data?.detail || "E-posta gönderimi başarısız"));
     } finally { setWorking(false); }
   };
 

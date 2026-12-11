@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import React, { useState, useEffect } from 'react';
 import { Card, CardHeader, CardTitle, CardContent } from './ui/card';
 import { Button } from './ui/button';
@@ -123,8 +124,8 @@ const SecurityGDPRModule = () => {
             <thead>
               <tr className="border-b">
                 <th className="text-left p-3">Guest Email</th>
-                <th className="text-left p-3">Request Type</th>
-                <th className="text-left p-3">Status</th>
+                <th className="text-left p-3">{interfaceLabel("pmsComponents.kvkk.requestType", "Request Type")}</th>
+                <th className="text-left p-3">{interfaceLabel("common.status", "Status")}</th>
                 <th className="text-left p-3">Requested</th>
                 <th className="text-left p-3">Completed</th>
               </tr>
@@ -158,11 +159,11 @@ const SecurityGDPRModule = () => {
             <table className="w-full">
               <thead className="sticky top-0 bg-white">
                 <tr className="border-b">
-                  <th className="text-left p-2 text-sm">Timestamp</th>
-                  <th className="text-left p-2 text-sm">User</th>
-                  <th className="text-left p-2 text-sm">Action</th>
+                  <th className="text-left p-2 text-sm">{interfaceLabel("migrationObs.timestamp", "Timestamp")}</th>
+                  <th className="text-left p-2 text-sm">{interfaceLabel("common.user", "User")}</th>
+                  <th className="text-left p-2 text-sm">{interfaceLabel("migrationObs.action", "Action")}</th>
                   <th className="text-left p-2 text-sm">IP Address</th>
-                  <th className="text-left p-2 text-sm">Status</th>
+                  <th className="text-left p-2 text-sm">{interfaceLabel("common.status", "Status")}</th>
                 </tr>
               </thead>
               <tbody>

@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -135,7 +136,7 @@ const POSMenuItems = ({ outletId, onItemSelect, allowEdit = true }) => {
       await load();
     } catch (err) {
       const detail = err?.response?.data?.detail;
-      toast.error(typeof detail === 'string' ? detail : 'Kayıt başarısız');
+      toast.error(displayErrorMessage(typeof detail === 'string' ? detail : 'Kayıt başarısız'));
     } finally {
       setSaving(false);
     }
@@ -148,7 +149,7 @@ const POSMenuItems = ({ outletId, onItemSelect, allowEdit = true }) => {
       await load();
     } catch (err) {
       const detail = err?.response?.data?.detail;
-      toast.error(typeof detail === 'string' ? detail : 'Ürün silinemedi');
+      toast.error(displayErrorMessage(typeof detail === 'string' ? detail : 'Ürün silinemedi'));
     }
   };
 
