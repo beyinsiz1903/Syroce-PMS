@@ -96,6 +96,8 @@ const MinibarWorkspace = ({ user }) => {
   const [restored] = useState(() => readPending(storageKey));
   const [storageError, setStorageError] = useState(restored.error || '');
   const [selectedRoom, setSelectedRoom] = useState(restored.request?.room_id || '');
+  const [chargeTarget, setChargeTarget] = useState(null);
+  const [targetError, setTargetError] = useState('');
   const [cart, setCart] = useState(() => Object.fromEntries((restored.request?.lines || []).map(line => [line.item_id, line.quantity])));
   const [submitting, setSubmitting] = useState(false);
   const [consumptions, setConsumptions] = useState([]);
@@ -190,6 +192,32 @@ const MinibarWorkspace = ({ user }) => {
   useEffect(() => {
     loadConsumptions(selectedRoom);
   }, [selectedRoom, loadConsumptions]);
+
+  useEffect(() => {
+    if (!selectedRoom || !canConsume || pendingRetry) return;
+    let current = true;
+    axios.get(`/minibar/rooms/${encodeURIComponent(selectedRoom)}/charge-target`)
+      .then(({ data }) => {
+        if (!current) return;
+        if (data?.booking_id) setChargeTarget({ ...data, roomId: selectedRoom });
+        else setTargetError('Aktif konaklama doğrulanamadı. Odayı yeniden seçin.');
+      })
+      .catch(error => {
+        if (current) setTargetError(
+          displayErrorMessage(error.response?.data?.detail) || 'Konaklama yüklenemedi. Odayı yeniden seçin.',
+        );
+      });
+    return () => { current = false; };
+  }, [selectedRoom, canConsume, pendingRetry]);
+
+  const selectRoom = (roomId) => {
+    setChargeTarget(null);
+    setTargetError('');
+    setCart({});
+    setSelectedRoom(roomId);
+  };
+
+  const hasChargeTarget = chargeTarget?.roomId === selectedRoom && Boolean(chargeTarget?.booking_id);
 
   // ── Katalog işlemleri ──
   const openCreateItem = () => {
@@ -308,8 +336,9 @@ const MinibarWorkspace = ({ user }) => {
       return;
     }
     if (!pendingKeyRef.current) {
+      if (!hasChargeTarget) return;
       pendingKeyRef.current = {
-        room_id: selectedRoom, lines,
+        room_id: selectedRoom, booking_id: chargeTarget.booking_id, lines,
         idempotency_key: (globalThis.crypto?.randomUUID?.() ?? `minibar-${selectedRoom}-${Date.now()}-${Math.random()}`),
       };
     }
@@ -323,7 +352,10 @@ const MinibarWorkspace = ({ user }) => {
     }
     setSubmitting(true);
     try {
-      const res = await axios.post('/minibar/consume', pendingKeyRef.current);
+      const pending = pendingKeyRef.current;
+      const res = pending.booking_id
+        ? await axios.post('/minibar/consume', pending)
+        : await axios.post('/minibar/consume', pending, { params: { replay_only: true } });
       if (res.data?.posted_to_folio) {
         toast.success('Tüketim folio\'ya işlendi');
       } else {
@@ -349,7 +381,12 @@ const MinibarWorkspace = ({ user }) => {
           setPendingRetry(false);
         } catch { setPendingRetry(true); }
       } else setPendingRetry(true);
-      toast.error(displayErrorMessage('İşlem Hatası: ' + (e.response?.data?.detail || e.message)));
+      const detail = e.response?.data?.detail;
+      if (detail?.code === 'MINIBAR_TARGET_CHANGED') {
+        selectRoom('');
+        setTargetError(detail.message);
+      }
+      toast.error(displayErrorMessage(detail || e.message) || 'Tüketim kaydedilemedi.');
     } finally {
       setSubmitting(false);
     }
@@ -434,7 +471,7 @@ const MinibarWorkspace = ({ user }) => {
                 <Label className="text-xs">Oda</Label>
                 <select
                   value={selectedRoom}
-                  onChange={(e) => setSelectedRoom(e.target.value)}
+                  onChange={(e) => selectRoom(e.target.value)}
                   disabled={loadingRooms || Boolean(roomsError) || submitting || pendingRetry || !canConsume}
                   className="h-9 w-full border rounded-md px-3 text-sm disabled:cursor-not-allowed disabled:opacity-60"
                   data-testid="minibar-room-select"
@@ -449,6 +486,14 @@ const MinibarWorkspace = ({ user }) => {
                       </option>
                     ))}
                 </select>
+                {targetError && <p className="mt-1.5 text-xs text-destructive" role="alert">{targetError}</p>}
+                {selectedRoom && !pendingRetry && !targetError && (
+                  <p className="mt-1.5 text-xs text-muted-foreground" role="status">
+                    {hasChargeTarget
+                      ? `Aktif konaklama doğrulandı${chargeTarget.booking_number ? ` · ${chargeTarget.booking_number}` : ''}`
+                      : 'Aktif konaklama kontrol ediliyor…'}
+                  </p>
+                )}
                 {roomsError && (
                   <p className="mt-1.5 text-xs text-destructive" role="alert">{roomsError}</p>
                 )}
@@ -522,7 +567,7 @@ const MinibarWorkspace = ({ user }) => {
                   </div>
                   <div className="flex gap-2">
                     <Button variant="outline" size="sm" onClick={() => setCart({})} disabled={submitting || pendingRetry}>Temizle</Button>
-                    <Button size="sm" onClick={submitConsumption} disabled={submitting || !selectedRoom || !canConsume || Boolean(storageError) || (!pendingRetry && Boolean(loadErrors.items))} data-testid="minibar-submit">
+                    <Button size="sm" onClick={submitConsumption} disabled={submitting || !selectedRoom || !canConsume || Boolean(storageError) || (!pendingRetry && (!hasChargeTarget || Boolean(loadErrors.items)))} data-testid="minibar-submit">
                       <Receipt className="w-4 h-4 mr-1.5" /> {submitting ? 'İşleniyor...' : 'Folio\'ya İşle'}
                     </Button>
                   </div>
