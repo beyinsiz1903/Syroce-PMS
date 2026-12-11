@@ -117,17 +117,6 @@ async def _ensure_minibar_consumption_index() -> None:
     )
 
 
-async def _find_active_booking(tenant_id: str, room_id: str) -> dict | None:
-    """Odadaki aktif rezervasyonu bulur (check-in yapmış misafir)."""
-    return await db.bookings.find_one(
-        {
-            "tenant_id": tenant_id,
-            "room_id": room_id,
-            "status": {"$in": ["checked_in", "in_house"]},
-        }
-    )
-
-
 def _serialize(doc: dict | None) -> dict | None:
     if not doc:
         return doc
@@ -278,6 +267,7 @@ class ConsumeLine(BaseModel):
 
 class ConsumeIn(BaseModel):
     room_id: str = Field(..., min_length=1)
+    booking_id: str | None = Field(None, min_length=1, max_length=100)
     lines: list[ConsumeLine] = Field(..., min_length=1, max_length=50)
     note: str | None = Field(None, max_length=500)
     # Aynı tüketim girişinin çift gönderimine karşı (UI double-submit, retry).
@@ -356,15 +346,31 @@ async def reconcile_stock(consumption_id: str, payload: StockReconcileIn, curren
         _actor_id(current_user), payload.reason.strip())
 
 
+@router.get("/rooms/{room_id}/charge-target")
+async def charge_target(room_id: str, current_user: User = Depends(get_current_user)):
+    _require_role(current_user, _CONSUME_ROLES)
+    from domains.pms.minibar_consumption import active_bookings
+
+    tenant_id = _tenant_of(current_user)
+    if not await db.rooms.find_one({"tenant_id": tenant_id, "id": room_id}, {"_id": 1}):
+        raise HTTPException(404, "Oda bulunamadı")
+    bookings = await active_bookings(db, tenant_id, room_id)
+    if len(bookings) != 1:
+        raise HTTPException(409, "Odada tek bir aktif konaklama doğrulanamadı.")
+    booking = bookings[0]
+    return {"booking_id": booking["id"], "booking_number": booking.get("booking_number")}
+
+
 @router.post("/consume")
 async def consume(
     payload: ConsumeIn,
     current_user: User = Depends(get_current_user),
+    replay_only: bool = False,
 ):
     _require_role(current_user, _CONSUME_ROLES)
     from domains.pms.minibar_consumption import consume_to_folio
 
-    return await consume_to_folio(db, payload, current_user)
+    return await consume_to_folio(db, payload, current_user, replay_only=replay_only)
 
 
 @router.get("/consumptions")
