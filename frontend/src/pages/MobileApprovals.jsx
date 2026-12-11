@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
@@ -95,7 +96,7 @@ const MobileApprovals = ({ user }) => {
       loadData();
     } catch (error) {
       console.error('Failed to approve:', error);
-      toast.error(error.response?.data?.detail || t('mobileApprovals.errors.approveFailed'));
+      toast.error(displayErrorMessage(error.response?.data?.detail || t('mobileApprovals.errors.approveFailed')));
     }
   };
 
@@ -118,7 +119,7 @@ const MobileApprovals = ({ user }) => {
       loadData();
     } catch (error) {
       console.error('Failed to reject:', error);
-      toast.error(error.response?.data?.detail || t('mobileApprovals.errors.rejectFailed'));
+      toast.error(displayErrorMessage(error.response?.data?.detail || t('mobileApprovals.errors.rejectFailed')));
     }
   };
 

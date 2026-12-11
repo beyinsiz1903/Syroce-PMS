@@ -1,3 +1,5 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import NightAuditModule from "@/components/NightAuditModule";
@@ -237,7 +239,7 @@ const Reports = ({ user, tenant, onLogout }) => {
     try {
       downloads = reports.map(report => ({ report, url: reportDownloadUrl(report) }));
     } catch (error) {
-      toast.error(error.message);
+      toast.error(displayErrorMessage(error.message));
       return;
     }
     downloadBusy.current = true;
@@ -318,7 +320,7 @@ const Reports = ({ user, tenant, onLogout }) => {
                   : 'border-transparent text-gray-500 hover:text-gray-700'
               }`}
             >
-              Night Audit
+              {interfaceLabel("nav.nightAudit", "Night Audit")}
             </button>
           )}
           <button
@@ -568,7 +570,7 @@ const Reports = ({ user, tenant, onLogout }) => {
                     onClick={() => navigate('/reports/corporate-contracts')}
                     className="text-xs"
                   >
-                    Corporate Contracts Dashboard
+                    {interfaceLabel("reports.corporatePerformance", "Corporate Contracts Dashboard")}
                   </Button>
                   <Button
                     size="sm"
@@ -589,7 +591,7 @@ const Reports = ({ user, tenant, onLogout }) => {
         <div className="mt-10">
           <h2 className="text-xl font-semibold text-gray-900 mb-4 flex items-center gap-2">
             <Calendar className="w-5 h-5 text-blue-600" />
-            Night Audit
+            {interfaceLabel("nav.nightAudit", "Night Audit")}
           </h2>
           <p className="text-sm text-gray-600 mb-4">
             Gece denetimi işlemlerinizi yönetin: oda gelirlerini post edin, no-show rezervasyonları işleyin ve gün sonu kapanışını tamamlayın.

@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useRef, useState } from 'react';
 import axios from 'axios';
 import { Button } from '@/components/ui/button';
@@ -54,7 +55,7 @@ export default function FolioAllocationPanel({ bookingId, currency, folios, char
     } catch (e) {
       const detail = e.response?.data?.detail;
       setUncertain(!e.response || e.response.status >= 500);
-      setError(typeof detail === 'string' ? detail : 'Paylaştırma sonucu doğrulanamadı. Aynı seçimle tekrar denemek aynı işlem anahtarını kullanır.');
+      setError(displayErrorMessage(typeof detail === 'string' ? detail : 'Paylaştırma sonucu doğrulanamadı. Aynı seçimle tekrar denemek aynı işlem anahtarını kullanır.'));
     } finally { inFlight.current = false; setBusy(false); }
   };
   return <form onSubmit={submit} className="space-y-4 rounded-xl border bg-card p-4 text-card-foreground" data-testid="folio-allocation-panel">

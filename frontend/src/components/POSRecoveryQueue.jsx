@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useCallback, useEffect, useState } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -9,7 +10,7 @@ export default function POSRecoveryQueue({ scope, version, onReplayed }) {
   const [busy, setBusy] = useState(false);
   const refresh = useCallback(() => {
     try { setRows(scope ? readQueue(scope) : []); }
-    catch (error) { toast.error(error.message); }
+    catch (error) { toast.error(displayErrorMessage(error.message)); }
   }, [scope]);
   useEffect(() => { refresh(); }, [refresh, version]);
   const replay = useCallback(async (onlyId) => {
@@ -21,7 +22,7 @@ export default function POSRecoveryQueue({ scope, version, onReplayed }) {
         await sendQueuedOrder(scope, row.id, axios);
         onReplayed?.(row);
       }
-    } catch (error) { toast.error(error.message || 'Bekleyen sipariş gönderilemedi.'); }
+    } catch (error) { toast.error(displayErrorMessage(error.message || 'Bekleyen sipariş gönderilemedi.')); }
     finally { setBusy(false); refresh(); }
   }, [scope, refresh, onReplayed]);
   useEffect(() => {

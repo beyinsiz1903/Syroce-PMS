@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -193,7 +194,7 @@ const MobileDashboard = ({ user, onLogout }) => {
             onClick={() => navigate('/pms')}
           >
             <Users className="w-6 h-6 mb-1" />
-            <span className="text-xs">PMS</span>
+            <span className="text-xs">{interfaceLabel("nav.pms", "PMS")}</span>
           </Button>
           <Button 
             variant="outline" 

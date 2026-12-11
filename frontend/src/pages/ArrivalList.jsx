@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
@@ -42,7 +43,7 @@ const ArrivalList = ({ user, tenant, onLogout }) => {
       toast.success('Kimlik bilgileri rezervasyona aktarıldı');
       loadTodayArrivals();
     } catch (e) {
-      toast.error(e.response?.data?.detail || 'Kimlik bilgileri rezervasyona aktarılamadı');
+      toast.error(displayErrorMessage(e.response?.data?.detail || 'Kimlik bilgileri rezervasyona aktarılamadı'));
     }
   };
 

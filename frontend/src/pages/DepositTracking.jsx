@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState, useEffect, useCallback } from 'react';
 import DOMPurify from 'dompurify';
 import axios from 'axios';
@@ -79,7 +80,7 @@ export default function DepositTracking({
       });
       setDeposits(res.data.deposits || []);
     } catch (e) {
-      setLoadError(e.response?.data?.detail || 'Depozito kayıtları yüklenemedi.');
+      setLoadError(displayErrorMessage(e.response?.data?.detail || 'Depozito kayıtları yüklenemedi.'));
     }
     setLoading(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- mevcut davranış korunuyor; toplu temizlik turunda eklendi, niyet inceleme bekliyor
@@ -162,7 +163,7 @@ export default function DepositTracking({
       setBookingSearch('');
       loadDeposits();
     } catch (e) {
-      toast.error(e.response?.data?.detail || 'Depozito kaydedilemedi');
+      toast.error(displayErrorMessage(e.response?.data?.detail || 'Depozito kaydedilemedi'));
     }
     setSavingDeposit(false);
   };
@@ -195,7 +196,7 @@ export default function DepositTracking({
       });
       loadDeposits();
     } catch (e) {
-      toast.error(e.response?.data?.detail || 'İade işlemi başarısız');
+      toast.error(displayErrorMessage(e.response?.data?.detail || 'İade işlemi başarısız'));
     }
     setSavingRefund(false);
   };

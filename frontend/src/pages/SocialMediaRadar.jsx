@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -88,7 +89,7 @@ const SocialMediaRadar = () => {
       .then(({ data }) => { if (active) setAutomationRules(Array.isArray(data) ? data : []); })
       .catch((error) => {
         console.error('Automation rules could not be loaded:', error);
-        toast.error(error?.response?.data?.detail || 'Otomasyon kuralları yüklenemedi');
+        toast.error(displayErrorMessage(error?.response?.data?.detail || 'Otomasyon kuralları yüklenemedi'));
       })
       .finally(() => { if (active) setRulesLoading(false); });
     return () => { active = false; };
@@ -243,7 +244,7 @@ const SocialMediaRadar = () => {
       setNewRule({ name: '', keywords: '', reply: '', active: true });
       toast.success(editingRuleId ? 'Kural güncellendi' : 'Kural oluşturuldu');
     } catch (error) {
-      toast.error(error?.response?.data?.detail || 'Kural kaydedilemedi');
+      toast.error(displayErrorMessage(error?.response?.data?.detail || 'Kural kaydedilemedi'));
     } finally {
       setRuleSaving(false);
     }
@@ -262,7 +263,7 @@ const SocialMediaRadar = () => {
       setAutomationRules(prev => prev.filter(item => item.id !== rule.id));
       toast.success('Kural silindi');
     } catch (error) {
-      toast.error(error?.response?.data?.detail || 'Kural silinemedi');
+      toast.error(displayErrorMessage(error?.response?.data?.detail || 'Kural silinemedi'));
     }
   };
 

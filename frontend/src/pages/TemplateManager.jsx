@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -123,7 +124,7 @@ const TemplateManager = ({ user, tenant, onLogout }) => {
                 <div className="flex gap-2">
                   <Button variant="outline" size="sm" onClick={() => openEdit(template)}>
                     <Edit className="w-4 h-4 mr-1" />
-                    Edit
+                    {interfaceLabel("common.edit", "Edit")}
                   </Button>
                   <Button variant="outline" size="sm" onClick={() => handleDelete(template.id)}>
                     <Trash2 className="w-4 h-4 mr-1" />
@@ -138,12 +139,12 @@ const TemplateManager = ({ user, tenant, onLogout }) => {
         <Dialog open={showDialog} onOpenChange={setShowDialog}>
           <DialogContent className="max-w-2xl">
             <DialogHeader>
-              <DialogTitle>{editingTemplate ? 'Edit' : 'Create'} Template</DialogTitle>
+              <DialogTitle>{editingTemplate ? 'Edit' : 'Create'} {interfaceLabel("common.template", "Template")}</DialogTitle>
             </DialogHeader>
             <div className="space-y-4">
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <Label>Template Name</Label>
+                  <Label>{interfaceLabel("reportBuilder.templateName", "Template Name")}</Label>
                   <Input
                     value={formData.name}
                     onChange={(e) => setFormData({ ...formData, name: e.target.value })}
@@ -151,13 +152,13 @@ const TemplateManager = ({ user, tenant, onLogout }) => {
                   />
                 </div>
                 <div>
-                  <Label>Channel</Label>
+                  <Label>{interfaceLabel("interfaceCopy.Channel", "Channel")}</Label>
                   <Select value={formData.channel} onValueChange={(v) => setFormData({ ...formData, channel: v })}>
                     <SelectTrigger>
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="email">Email</SelectItem>
+                      <SelectItem value="email">{interfaceLabel("experience.email", "Email")}</SelectItem>
                       <SelectItem value="sms">SMS</SelectItem>
                       <SelectItem value="whatsapp">WhatsApp</SelectItem>
                     </SelectContent>
@@ -166,17 +167,17 @@ const TemplateManager = ({ user, tenant, onLogout }) => {
               </div>
 
               <div>
-                <Label>Category</Label>
+                <Label>{interfaceLabel("common.category", "Category")}</Label>
                 <Select value={formData.category} onValueChange={(v) => setFormData({ ...formData, category: v })}>
                   <SelectTrigger>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="booking">Booking</SelectItem>
-                    <SelectItem value="checkin">Check-in</SelectItem>
-                    <SelectItem value="checkout">Check-out</SelectItem>
+                    <SelectItem value="booking">{interfaceLabel("folio.booking", "Booking")}</SelectItem>
+                    <SelectItem value="checkin">{interfaceLabel("interfaceCopy.CheckIn", "Check-in")}</SelectItem>
+                    <SelectItem value="checkout">{interfaceLabel("interfaceCopy.CheckOut", "Check-out")}</SelectItem>
                     <SelectItem value="upsell">Upsell</SelectItem>
-                    <SelectItem value="feedback">Feedback</SelectItem>
+                    <SelectItem value="feedback">{interfaceLabel("guestPortal.feedback", "Feedback")}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>

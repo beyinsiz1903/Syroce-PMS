@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
@@ -56,7 +57,7 @@ export default function RevenueSection({ reportDate, reportPeriod = 'monthly' })
       if (data.date_from !== first || data.date_to !== last || !Array.isArray(data.rows) || !data.totals_by_currency || !data.snapshot) throw new Error('Gelir yanıtı seçili tarih aralığıyla eşleşmiyor.');
       setReport({ scope, data });
       setCurrency(previous => previous in data.totals_by_currency ? previous : Object.keys(data.totals_by_currency)[0] || 'TRY');
-    }).catch(e => { if (alive && request === generation.current) setError(e.response?.data?.detail || e.message || 'Gelir alınamadı.'); })
+    }).catch(e => { if (alive && request === generation.current) setError(displayErrorMessage(e.response?.data?.detail || e.message || 'Gelir alınamadı.')); })
       .finally(() => { if (alive && request === generation.current) setLoading(false); });
     return () => { alive = false; };
   }, [first, last, scope, revision]);
@@ -79,7 +80,7 @@ export default function RevenueSection({ reportDate, reportPeriod = 'monthly' })
     } catch (e) {
       if (activeScope.current !== requestedScope) return;
       if (e.response?.status === 409) { setReport(null); setError('Gelir verisi değişti. Yenile düğmesiyle tekrar yükleyin.'); }
-      else setError(e.message || 'Excel indirilemedi.');
+      else setError(displayErrorMessage(e.message || 'Excel indirilemedi.'));
     } finally { setExporting(false); }
   };
   return <section data-testid="section-revenue" className="space-y-4">

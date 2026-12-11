@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useEffect, useState, useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import axios from 'axios';
@@ -99,7 +100,7 @@ const AdminTenants = ({ user, tenant, onLogout }) => {
 
   useEffect(() => {
     if (tenantsQuery.error) {
-      toast.error(tenantsQuery.error.response?.data?.detail || 'Otelleri yüklerken bir hata oluştu');
+      toast.error(displayErrorMessage(tenantsQuery.error.response?.data?.detail || 'Otelleri yüklerken bir hata oluştu'));
     }
   }, [tenantsQuery.error]);
 
@@ -114,7 +115,7 @@ const AdminTenants = ({ user, tenant, onLogout }) => {
         tenants: (current?.tenants || []).map((t) => (t.id || t._id) === tenantId ? { ...t, modules: res.data.modules } : t),
       }));
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Modül güncellenemedi');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Modül güncellenemedi'));
     } finally {
       setSaving(false);
     }
@@ -133,7 +134,7 @@ const AdminTenants = ({ user, tenant, onLogout }) => {
         await loadTenants();
       }
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Plan güncellenemedi');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Plan güncellenemedi'));
     } finally {
       setSaving(false);
     }
@@ -152,7 +153,7 @@ const AdminTenants = ({ user, tenant, onLogout }) => {
       toast.success('Üyelik süresi güncellendi');
       await loadTenants();
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Üyelik güncellenemedi');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Üyelik güncellenemedi'));
     } finally {
       setSaving(false);
     }
@@ -189,7 +190,7 @@ const AdminTenants = ({ user, tenant, onLogout }) => {
       toast.success(`${contextTarget.property_name || 'Otel'} çalışma alanına geçiliyor`);
       navigate('/app/dashboard', { replace: true });
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Otel çalışma alanına geçilemedi');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Otel çalışma alanına geçilemedi'));
       setSwitchingContext(false);
     }
   };

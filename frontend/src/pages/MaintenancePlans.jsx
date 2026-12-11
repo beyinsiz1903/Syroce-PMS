@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import { Clock, ListChecks, Plus, RefreshCw } from 'lucide-react';
@@ -66,7 +67,7 @@ export default function MaintenancePlans() {
         setAssets(equipment.data.items || []);
       })
       .catch((error) => {
-        if (!request.signal.aborted) setLoadError(error.response?.status === 403 ? 'view_denied' : 'load_error');
+        if (!request.signal.aborted) setLoadError(displayErrorMessage(error.response?.status === 403 ? 'view_denied' : 'load_error'));
       })
       .finally(() => {
         if (!request.signal.aborted) setLoading(false);
@@ -113,7 +114,7 @@ export default function MaintenancePlans() {
       setScheduleResult({ created: data.created_count ?? 0, skipped: data.skipped_count ?? 0 });
       setRevision((value) => value + 1);
     } catch (error) {
-      toast.error(t(error.response?.status === 403 ? 'run_denied' : 'run_error'));
+      toast.error(displayErrorMessage(t(error.response?.status === 403 ? 'run_denied' : 'run_error')));
     } finally {
       actionInFlight.current = false;
       setAction(null);

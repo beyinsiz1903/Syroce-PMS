@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -211,7 +212,7 @@ const ARIPushDashboard = ({
       refreshActiveTab();
     } catch (e) {
       const detail = e?.response?.data?.detail || e?.message || '';
-      toast.error(`Gönderim başarısız ${detail ? '— ' + detail : ''}`);
+      toast.error(displayErrorMessage(`Gönderim başarısız ${detail ? '— ' + detail : ''}`));
     }
   };
   const toggleDriftMode = async () => {
@@ -236,7 +237,7 @@ const ARIPushDashboard = ({
       toast.success(`Drift modu: ${data.current_mode || data.mode} (${data.interval}s)`);
     } catch (e) {
       const detail = e?.response?.data?.detail || e?.message || '';
-      toast.error(`Mod değiştirilemedi ${detail ? '— ' + detail : ''}`);
+      toast.error(displayErrorMessage(`Mod değiştirilemedi ${detail ? '— ' + detail : ''}`));
     }
   };
   const runProviderTest = async provider => {
@@ -266,7 +267,7 @@ const ARIPushDashboard = ({
       }
     } catch (e) {
       const detail = e?.response?.data?.detail || e?.message || '';
-      toast.error(`${provider} testi başarısız ${detail ? '— ' + detail : ''}`);
+      toast.error(displayErrorMessage(`${provider} testi başarısız ${detail ? '— ' + detail : ''}`));
     }
     setTestRunning(null);
   };

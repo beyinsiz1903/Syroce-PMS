@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useState, useEffect } from 'react';
 import { runIdle } from '@/lib/idle';
 import { useNavigate } from 'react-router-dom';
@@ -107,7 +108,7 @@ const HotelInventory = ({
       setKitForm(null);
       loadKits();
     } catch (e) {
-      toast.error(e.response?.data?.detail || 'Kit kaydedilemedi');
+      toast.error(displayErrorMessage(e.response?.data?.detail || 'Kit kaydedilemedi'));
     } finally {
       setSaving(false);
     }
@@ -314,11 +315,11 @@ const HotelInventory = ({
       const status = e.response?.status;
       const detail = e.response?.data?.detail;
       if (status === 409) {
-        toast.error(typeof detail === 'string' ? detail : 'Kaynakta yeterli stok yok');
+        toast.error(displayErrorMessage(typeof detail === 'string' ? detail : 'Kaynakta yeterli stok yok'));
       } else if (status === 422) {
-        toast.error(typeof detail === 'string' ? detail : 'Kaynak ve hedef ürün farklı olmalı');
+        toast.error(displayErrorMessage(typeof detail === 'string' ? detail : 'Kaynak ve hedef ürün farklı olmalı'));
       } else {
-        toast.error(typeof detail === 'string' ? detail : 'Transfer başarısız');
+        toast.error(displayErrorMessage(typeof detail === 'string' ? detail : 'Transfer başarısız'));
       }
     } finally {
       setSaving(false);
@@ -365,7 +366,7 @@ const HotelInventory = ({
       loadInventory();
       loadAlerts();
     } catch (e) {
-      toast.error(e.response?.data?.detail || 'Stok hareketi kaydedilemedi');
+      toast.error(displayErrorMessage(e.response?.data?.detail || 'Stok hareketi kaydedilemedi'));
     } finally {
       setSaving(false);
     }
@@ -394,7 +395,7 @@ const HotelInventory = ({
       loadInventory();
       loadAlerts();
     } catch (e) {
-      toast.error(e.response?.data?.detail || 'Ürün eklenemedi');
+      toast.error(displayErrorMessage(e.response?.data?.detail || 'Ürün eklenemedi'));
     } finally {
       setSaving(false);
     }

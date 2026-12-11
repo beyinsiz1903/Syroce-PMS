@@ -1,3 +1,5 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { PageHeader } from '@/components/ui/page-header';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -191,7 +193,7 @@ const SpaWellness = ({ user, tenant, onLogout }) => {
       setBookForm({ ...bookForm, guest_name: '', guest_phone: '', reservation_id: '', folio_id: '', charge_to_room: false });
       await load();
     } catch (err) {
-      toast.error(err.response?.data?.detail || err.message || 'Oluşturulamadı');
+      toast.error(displayErrorMessage(err.response?.data?.detail || err.message || 'Oluşturulamadı'));
     }
   };
 
@@ -241,7 +243,7 @@ const SpaWellness = ({ user, tenant, onLogout }) => {
       await axios.post(`/spa/appointments/${id}/status`, { status });
       toast.success('Durum güncellendi');
       await load();
-    } catch (e) { toast.error(e.response?.data?.detail || 'Hata'); }
+    } catch (e) { toast.error(displayErrorMessage(e.response?.data?.detail || 'Hata')); }
     finally { statusLock.current = false; setStatusBusy(false); }
   };
 
@@ -258,17 +260,17 @@ const SpaWellness = ({ user, tenant, onLogout }) => {
       await axios.post('/spa/services', { ...values, tax_rate: Number(tax_percent) / 100 });
       setShowServiceForm(false); await load();
     }
-    catch (err) { toast.error(err.response?.data?.detail || 'Eklenemedi'); }
+    catch (err) { toast.error(displayErrorMessage(err.response?.data?.detail || 'Eklenemedi')); }
   };
   const addTherapist = async (e) => {
     e.preventDefault();
     try { await axios.post('/spa/therapists', therapistForm); setShowTherapistForm(false); await load(); }
-    catch (err) { toast.error(err.response?.data?.detail || 'Eklenemedi'); }
+    catch (err) { toast.error(displayErrorMessage(err.response?.data?.detail || 'Eklenemedi')); }
   };
   const addRoom = async (e) => {
     e.preventDefault();
     try { await axios.post('/spa/rooms', roomForm); setShowRoomForm(false); await load(); }
-    catch (err) { toast.error(err.response?.data?.detail || 'Eklenemedi'); }
+    catch (err) { toast.error(displayErrorMessage(err.response?.data?.detail || 'Eklenemedi')); }
   };
 
   if (loading && !loadedOnce) {
@@ -313,7 +315,7 @@ const SpaWellness = ({ user, tenant, onLogout }) => {
     <div className="mx-auto max-w-7xl space-y-4 p-4 sm:p-6">
       <PageHeader
         icon={Sparkles}
-        title="Spa & Wellness"
+        title={interfaceLabel("dashboard.spaWellness", "Spa & Wellness")}
         subtitle={t('cm.pages_SpaWellness.hizmet_katalogu_terapist_oda_yonetimi_ca')}
         className="mb-0"
         actions={<>

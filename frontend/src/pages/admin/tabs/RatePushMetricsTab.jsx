@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import { useState, useEffect, useCallback } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { BarChart3, RefreshCcw, CheckCircle2, XCircle, Clock, Zap } from 'lucide-react';
@@ -56,7 +57,7 @@ const RatePushMetricsTab = () => {
         </select>
         <button data-testid="refresh-rate-push-btn" onClick={fetchMetrics} className="flex items-center gap-1.5 px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-sm transition">
           <RefreshCcw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-          Refresh
+          {interfaceLabel("common.refresh", "Refresh")}
         </button>
       </div>
 
@@ -67,7 +68,7 @@ const RatePushMetricsTab = () => {
               <CardContent className="py-4">
                 <div className="flex items-center gap-2 mb-1">
                   <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                  <span className="text-xs text-slate-400">Success Rate</span>
+                  <span className="text-xs text-slate-400">{interfaceLabel("interfaceCopy.SuccessRate", "Success Rate")}</span>
                 </div>
                 <div className="text-2xl font-bold text-emerald-400">{metrics.rate_push_success_rate}%</div>
               </CardContent>
@@ -116,11 +117,11 @@ const RatePushMetricsTab = () => {
                     <span className="text-white font-medium">{metrics.total_pushes}</span>
                   </div>
                   <div className="flex justify-between text-sm">
-                    <span className="text-slate-400">Success</span>
+                    <span className="text-slate-400">{interfaceLabel("common.success", "Success")}</span>
                     <span className="text-emerald-400 font-medium">{metrics.success_count}</span>
                   </div>
                   <div className="flex justify-between text-sm">
-                    <span className="text-slate-400">Failed</span>
+                    <span className="text-slate-400">{interfaceLabel("interfaceCopy.Failed", "Failed")}</span>
                     <span className="text-red-400 font-medium">{metrics.failure_count}</span>
                   </div>
                 </div>

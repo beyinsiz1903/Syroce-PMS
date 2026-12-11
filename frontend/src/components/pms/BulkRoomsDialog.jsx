@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import axios from 'axios';
@@ -67,7 +68,7 @@ const BulkRoomsDialog = ({ open, onClose, onRoomsCreated, user }) => {
       handleClose();
       onRoomsCreated?.();
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Toplu oluşturma başarısız.');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Toplu oluşturma başarısız.'));
     } finally {
       setSubmitting(false);
     }
@@ -85,7 +86,7 @@ const BulkRoomsDialog = ({ open, onClose, onRoomsCreated, user }) => {
       handleClose();
       onRoomsCreated?.();
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Toplu oluşturma başarısız.');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Toplu oluşturma başarısız.'));
     } finally {
       setSubmitting(false);
     }
@@ -105,7 +106,7 @@ const BulkRoomsDialog = ({ open, onClose, onRoomsCreated, user }) => {
       handleClose();
       onRoomsCreated?.();
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'CSV içe aktarma başarısız.');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'CSV içe aktarma başarısız.'));
     } finally {
       setSubmitting(false);
     }

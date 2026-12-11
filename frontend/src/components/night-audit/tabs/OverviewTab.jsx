@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import React from 'react';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -276,7 +277,7 @@ export default function OverviewTab(props) {
                             <p className="font-semibold">{runMoney(run, 'total_tax_amount')}</p>
                           </div>
                           <div>
-                            <span className="text-gray-500 text-xs">No-Show</span>
+                            <span className="text-gray-500 text-xs">{interfaceLabel("interfaceCopy.NoShow", "No-Show")}</span>
                             <p className="font-semibold">{run.no_shows_processed}</p>
                           </div>
                           <div>

@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useEffect, useRef, useState } from 'react';
 import { Bar, CartesianGrid, ComposedChart, LabelList, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { ChevronLeft, ChevronRight, Download, Printer, RefreshCw } from 'lucide-react';
@@ -70,7 +71,7 @@ export default function FrontdeskForecastReport() {
       setResult({ query, data }); setTypes(data.room_types || []);
       const currencies = Object.keys(data.totals.room_revenue_by_currency || {});
       setChartCurrency(currencies.includes(data.currency) ? data.currency : currencies[0] || data.currency);
-    }).catch(e => { if (alive && generation.current === request) setError(typeof e.response?.data?.detail === 'string' ? e.response.data.detail : e.message || 'Forecast yüklenemedi.'); })
+    }).catch(e => { if (alive && generation.current === request) setError(displayErrorMessage(typeof e.response?.data?.detail === 'string' ? e.response.data.detail : e.message || 'Forecast yüklenemedi.')); })
       .finally(() => { if (alive && generation.current === request) setLoading(false); });
     return () => { alive = false; };
   }, [query]);
@@ -85,11 +86,11 @@ export default function FrontdeskForecastReport() {
   const currencies = knownCurrencies.length ? knownCurrencies : data ? [data.currency] : [];
   const submitRange = (start = first, end = last, kind = roomType) => {
     try { validRange(start, end); setFirst(start); setLast(end); setRoomType(kind); setError(''); setQuery({ start_date: start, end_date: end, room_type: kind }); }
-    catch (e) { setError(e.message); }
+    catch (e) { setError(displayErrorMessage(e.message)); }
   };
   const moveRange = direction => {
     try { validRange(first, last); const days = (validateReportDate(last) - validateReportDate(first)) / 86400000 + 1; submitRange(shift(first, days * direction), shift(last, days * direction)); }
-    catch (e) { setError(e.message); }
+    catch (e) { setError(displayErrorMessage(e.message)); }
   };
   const download = async () => {
     if (!data || exporting) return;
@@ -104,7 +105,7 @@ export default function FrontdeskForecastReport() {
       document.body.appendChild(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (e) {
       if (e.response?.status === 409) { setResult(null); setError('Forecast verisi değişti. Yenile düğmesiyle raporu tekrar yükleyin.'); }
-      else setError(e.message || 'Excel indirilemedi.');
+      else setError(displayErrorMessage(e.message || 'Excel indirilemedi.'));
     } finally { setExporting(false); }
   };
   const valueText = (row, column) => column.type === 'money' ? moneyText(row[column.key], data.currency)

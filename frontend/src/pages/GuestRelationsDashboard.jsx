@@ -1,3 +1,5 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import axios from 'axios';
@@ -77,7 +79,7 @@ const GuestRelationsDashboard = ({ user, tenant, onLogout, embedded = false }) =
       toast.success('Hazırlık direktifi ve bağlı görev tamamlandı.');
       await fetchDirectives();
     } catch (err) {
-      toast.error(err?.response?.data?.detail || 'Hazırlık direktifi güncellenemedi.');
+      toast.error(displayErrorMessage(err?.response?.data?.detail || 'Hazırlık direktifi güncellenemedi.'));
     } finally {
       setCompletingId(null);
     }
@@ -200,7 +202,7 @@ const GuestRelationsDashboard = ({ user, tenant, onLogout, embedded = false }) =
                           <p className="text-sm text-gray-600">{directiveText || 'Özel hazırlık direktifi'}</p>
                           {checkIn && (
                             <p className="text-xs text-gray-400 mt-2 flex items-center gap-1">
-                              <Clock className="w-3 h-3" /> Check-in: {new Date(checkIn).toLocaleDateString('tr-TR')}
+                              <Clock className="w-3 h-3" /> {interfaceLabel("pmsComponents.kbs.checkinDate", "Check-in:")} {new Date(checkIn).toLocaleDateString('tr-TR')}
                             </p>
                           )}
                         </div>

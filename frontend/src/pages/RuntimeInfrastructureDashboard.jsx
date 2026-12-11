@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import { useTranslation } from 'react-i18next';
 import { useState, useEffect, useCallback } from "react";
 import axios from "axios";
@@ -168,8 +169,8 @@ export default function RuntimeInfrastructureDashboard() {
 
       {/* Status Overview Cards */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4" data-testid="status-overview">
-        <MetricCard title="Event Bus" value={eb.mode === "redis" ? "Redis" : "In-Memory"} subtitle={<StatusIndicator status={eb.status || "healthy"} />} icon={Radio} variant={eb.status === "healthy" ? "success" : "warning"} />
-        <MetricCard title="Database" value={db_status === "healthy" ? "Connected" : "Disconnected"} subtitle={<StatusIndicator status={db_status} />} icon={Database} variant={db_status === "healthy" ? "success" : "danger"} />
+        <MetricCard title={interfaceLabel("navKeys.event_bus", "Event Bus")} value={eb.mode === "redis" ? "Redis" : "In-Memory"} subtitle={<StatusIndicator status={eb.status || "healthy"} />} icon={Radio} variant={eb.status === "healthy" ? "success" : "warning"} />
+        <MetricCard title={interfaceLabel("adminPanel.database", "Database")} value={db_status === "healthy" ? "Connected" : "Disconnected"} subtitle={<StatusIndicator status={db_status} />} icon={Database} variant={db_status === "healthy" ? "success" : "danger"} />
         <MetricCard title="Events (1h)" value={eventMetrics.events_last_hour || 0} subtitle={`${eventMetrics.published || 0} toplam, ${eventMetrics.dropped || 0} kayip`} icon={Activity} />
         <MetricCard title="Aktif Alertler" value={alerts.length} subtitle={alerts.length > 0 ? "Onay bekliyor" : "Temiz"} icon={AlertTriangle} variant={alerts.length > 0 ? "danger" : "success"} />
       </div>

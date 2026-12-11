@@ -1,3 +1,5 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState, useCallback } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -43,7 +45,7 @@ const SandboxValidationTab = () => {
       setReport(data);
       toast.success('Validation tamamlandi');
     } catch (e) {
-      toast.error(e.response?.data?.detail || 'Validation hatası');
+      toast.error(displayErrorMessage(e.response?.data?.detail || 'Validation hatası'));
     }
     setLoading(false);
   };
@@ -83,7 +85,7 @@ const SandboxValidationTab = () => {
               </div>
               <div className="flex gap-4 text-xs mb-4">
                 <span className="text-emerald-400">{report.passed_checks} passed</span>
-                <span className="text-red-400">{report.failed_checks} failed</span>
+                <span className="text-red-400">{report.failed_checks} {interfaceLabel("rnlDuplicates.indexFailed", "failed")}</span>
                 <span className="text-slate-400">{report.total_checks} total</span>
               </div>
 

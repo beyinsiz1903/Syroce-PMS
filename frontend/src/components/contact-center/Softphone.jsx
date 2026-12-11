@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 /**
  * Syroce Contact Center — Faz 2 sesli softphone (WebRTC).
  *
@@ -991,8 +992,8 @@ export default function Softphone({ user, hideLauncher = false }) {
                         <option value="">-- Hedef Seçin --</option>
                         <option value="client:reception">Resepsiyon</option>
                         <option value="client:restaurant">Restoran</option>
-                        <option value="client:spa">Spa & Wellness</option>
-                        <option value="client:concierge">Concierge</option>
+                        <option value="client:spa">{interfaceLabel("dashboard.spaWellness", "Spa & Wellness")}</option>
+                        <option value="client:concierge">{interfaceLabel("settings.roles.concierge", "Concierge")}</option>
                         <option value="custom">Diğer Numara (Dış Hat)...</option>
                       </select>
                       

@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import React, { useState, useEffect, useMemo } from 'react';
 import axios from 'axios';
 import { Search, User, Calendar, Home, X, FileText } from 'lucide-react';
@@ -238,7 +239,7 @@ const GlobalSearch = ({ onSelectResult, user }) => {
                       >
                         <Home className="w-4 h-4 text-indigo-500" />
                         <div>
-                          <div className="font-medium">Room {room.room_number}</div>
+                          <div className="font-medium">{interfaceLabel("experience.room", "Room")} {room.room_number}</div>
                           <div className="text-xs text-gray-500 capitalize">{room.room_type} - {room.status}</div>
                         </div>
                       </button>

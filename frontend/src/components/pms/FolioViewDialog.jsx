@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState, useMemo, useRef, useEffect } from 'react';
 import { toast } from 'sonner';
 import POSRoomChargeReversal from '@/components/folio/POSRoomChargeReversal';
@@ -214,7 +215,7 @@ const FolioViewDialog = ({
       await refreshAfterWrite(onChargePosted);
     } catch (error) {
       if (intent && error.response?.status >= 400 && error.response?.status < 500 && error.response?.status !== 409) delete writeIntents.current[intent.scope];
-      toast.error(error.response?.data?.detail || error.message || 'İşlem eklenemedi');
+      toast.error(displayErrorMessage(error.response?.data?.detail || error.message || 'İşlem eklenemedi'));
     } finally {
       writeLock.current = false;
       setWriting(false);
@@ -257,7 +258,7 @@ const FolioViewDialog = ({
       await refreshAfterWrite(onPaymentPosted);
     } catch (error) {
       if (intent && error.response?.status >= 400 && error.response?.status < 500 && error.response?.status !== 409) delete writeIntents.current[intent.scope];
-      toast.error(error.response?.data?.detail || error.message || 'Ödeme eklenemedi');
+      toast.error(displayErrorMessage(error.response?.data?.detail || error.message || 'Ödeme eklenemedi'));
     } finally {
       writeLock.current = false;
       setWriting(false);
@@ -302,11 +303,11 @@ const FolioViewDialog = ({
       if (e?.response?.status === 429) {
         const retry = e.response.headers?.['retry-after'] ?? e.response.data?.retry_after ?? null;
         const detail = e.response?.data?.detail || 'Çok fazla PIN denemesi, lütfen bekleyin';
-        toast.error(retry ? `${detail} (${retry}s)` : detail);
+        toast.error(displayErrorMessage(retry ? `${detail} (${retry}s)` : detail));
       } else if (e?.response?.status === 401) {
-        toast.error(e.response?.data?.detail || 'PIN hatalı');
+        toast.error(displayErrorMessage(e.response?.data?.detail || 'PIN hatalı'));
       } else {
-        toast.error('PIN doğrulanamadı: ' + (e.response?.data?.detail || e.message));
+        toast.error(displayErrorMessage('PIN doğrulanamadı: ' + (e.response?.data?.detail || e.message)));
       }
       setPinSubmitting(false);
     }
@@ -324,7 +325,7 @@ const FolioViewDialog = ({
       setVoidTarget(null);
       setVoidReason('');
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'İade başarısız');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'İade başarısız'));
     }
     writeLock.current = false;
     setVoidLoading(false);
@@ -348,7 +349,7 @@ const FolioViewDialog = ({
       setSubDialog('proforma');
     } catch (error) {
       if (generation !== viewGeneration.current) return;
-      toast.error(error.response?.data?.detail || 'Proforma alınamadı');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'Proforma alınamadı'));
     }
     setProformaLoading(false);
   };
@@ -363,7 +364,7 @@ const FolioViewDialog = ({
       setSubDialog('operations');
     } catch (error) {
       if (generation !== viewGeneration.current) return;
-      toast.error(error.response?.data?.detail || 'Geçmiş alınamadı');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'Geçmiş alınamadı'));
     }
     setOpsLoading(false);
   };
@@ -385,7 +386,7 @@ const FolioViewDialog = ({
       setOpenFolios(list);
     } catch (error) {
       if (generation !== viewGeneration.current) return;
-      toast.error(error.response?.data?.detail || 'Açık folio listesi alınamadı');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'Açık folio listesi alınamadı'));
       setOpenFolios([]);
     }
     if (generation === viewGeneration.current) setSubDialog('transfer');
@@ -425,7 +426,7 @@ const FolioViewDialog = ({
       await refreshAfterWrite(onChargePosted);
     } catch (error) {
       if (intent && error.response?.status >= 400 && error.response?.status < 500 && error.response?.status !== 409) delete writeIntents.current[intent.scope];
-      toast.error(error.response?.data?.detail || error.message || 'Aktarım başarısız');
+      toast.error(displayErrorMessage(error.response?.data?.detail || error.message || 'Aktarım başarısız'));
     } finally {
       writeLock.current = false;
       setTransferLoading(false);

@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
 import { Button } from '@/components/ui/button';
@@ -30,7 +31,7 @@ function TenantUserList() {
       if (!active) return;
       setUsers([]);
       const detail = err.response?.data?.detail;
-      setError(typeof detail === 'string' ? detail : 'Otel kullanıcıları yüklenemedi.');
+      setError(displayErrorMessage(typeof detail === 'string' ? detail : 'Otel kullanıcıları yüklenemedi.'));
     }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; controller.abort(); };
   }, [revision]);

@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { useTranslation } from 'react-i18next';
 import axios from "axios";
@@ -615,7 +616,7 @@ export function RotationOpsPanel() {
       fetchData();
     } catch (err) {
       const detail = err.response?.data?.detail || err.response?.data?.error || t('common.operationFailed');
-      toast.error(detail);
+      toast.error(displayErrorMessage(detail));
     } finally {
       setActionLoading(false);
     }

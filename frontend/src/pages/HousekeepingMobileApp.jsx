@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -97,7 +98,7 @@ const HousekeepingMobileApp = ({ user }) => {
         <div className="mobile-module-header p-4 sticky top-0 z-10">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h1 className="text-xl font-bold">Room {selectedRoom.room_number}</h1>
+              <h1 className="text-xl font-bold">{interfaceLabel("experience.room", "Room")} {selectedRoom.room_number}</h1>
               <p className="text-sm text-muted-foreground">{selectedRoom.room_type}</p>
             </div>
             <Badge className="bg-primary text-primary-foreground">Cleaning</Badge>
@@ -168,7 +169,7 @@ const HousekeepingMobileApp = ({ user }) => {
     <div className="max-w-md mx-auto bg-background min-h-screen">
       {/* Header */}
       <div className="mobile-module-header p-4 sticky top-0 z-10">
-        <h1 className="text-xl font-bold">Housekeeping</h1>
+        <h1 className="text-xl font-bold">{interfaceLabel("interfaceCopy.Housekeeping", "Housekeeping")}</h1>
         <p className="text-sm text-muted-foreground">{user?.name || 'Staff Member'}</p>
       </div>
 
@@ -197,7 +198,7 @@ const HousekeepingMobileApp = ({ user }) => {
               filter === 'inspected' ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-600'
             }`}
           >
-            Inspected
+            {interfaceLabel("housekeeping.inspected", "Inspected")}
           </button>
         </div>
       </div>
@@ -209,7 +210,7 @@ const HousekeepingMobileApp = ({ user }) => {
             <CardContent className="p-4">
               <div className="flex items-center justify-between mb-3">
                 <div>
-                  <h3 className="text-2xl font-bold">Room {room.room_number}</h3>
+                  <h3 className="text-2xl font-bold">{interfaceLabel("experience.room", "Room")} {room.room_number}</h3>
                   <p className="text-sm text-gray-600">{room.room_type} - Floor {room.floor}</p>
                 </div>
                 <Badge className={getRoomStatusBadge(getRoomHousekeepingStatus(room))}>

@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import { useState, useEffect } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -193,7 +194,7 @@ const BanquetEventOrder = () => {
                   <div className="flex items-center gap-4 text-sm text-muted-foreground">
                     <span className="flex items-center gap-1"><Calendar className="h-3 w-3" />{event.date}</span>
                     <span className="flex items-center gap-1"><Clock className="h-3 w-3" />{event.start_time}-{event.end_time}</span>
-                    <span className="flex items-center gap-1"><Users className="h-3 w-3" />{event.attendees} kisi</span>
+                    <span className="flex items-center gap-1"><Users className="h-3 w-3" />{event.attendees} {interfaceLabel("cm.pages_POSWaiterTerminal.kisi", "kisi")}</span>
                     <span>{event.room_name}</span>
                     {event.company && <span className="flex items-center gap-1">• {event.company}</span>}
                   </div>
@@ -226,7 +227,7 @@ const BanquetEventOrder = () => {
                   <div><Label className="text-xs text-muted-foreground">{t('cm.components_pms_BanquetEventOrder.tarih_saat')}</Label><p className="font-medium">{selectedEvent.date} / {selectedEvent.start_time} - {selectedEvent.end_time}</p></div>
                   <div><Label className="text-xs text-muted-foreground">Katilimci/Garanti</Label><p className="font-medium">{selectedEvent.attendees} / {selectedEvent.guaranteed_pax}</p></div>
                 </div>
-                {selectedEvent.menu_details && <div><Label className="text-xs text-muted-foreground">Menu</Label><p className="text-sm">{selectedEvent.menu_details}</p></div>}
+                {selectedEvent.menu_details && <div><Label className="text-xs text-muted-foreground">{interfaceLabel("pos.menu", "Menu")}</Label><p className="text-sm">{selectedEvent.menu_details}</p></div>}
                 {selectedEvent.av_equipment?.length > 0 && <div><Label className="text-xs text-muted-foreground">AV Ekipman</Label><div className="flex flex-wrap gap-1 mt-1">{selectedEvent.av_equipment.map(eq => <Badge key={eq} variant="outline">{eq}</Badge>)}</div></div>}
                 {selectedEvent.decorations && <div><Label className="text-xs text-muted-foreground">Dekorasyon</Label><p className="text-sm">{selectedEvent.decorations}</p></div>}
                 {selectedEvent.special_requests && <div><Label className="text-xs text-muted-foreground">{t('cm.components_pms_BanquetEventOrder.ozel_istekler')}</Label><p className="text-sm">{selectedEvent.special_requests}</p></div>}
@@ -260,8 +261,8 @@ const BanquetEventOrder = () => {
               </div>
               <div className="grid grid-cols-3 gap-3">
                 <div><Label>{t('cm.components_pms_BanquetEventOrder.tarih')}</Label><Input type="date" value={newEvent.date} onChange={e => setNewEvent(p => ({ ...p, date: e.target.value }))} /></div>
-                <div><Label>Baslangic</Label><Input type="time" value={newEvent.start_time} onChange={e => setNewEvent(p => ({ ...p, start_time: e.target.value }))} /></div>
-                <div><Label>Bitis</Label><Input type="time" value={newEvent.end_time} onChange={e => setNewEvent(p => ({ ...p, end_time: e.target.value }))} /></div>
+                <div><Label>Başlangıç</Label><Input type="time" value={newEvent.start_time} onChange={e => setNewEvent(p => ({ ...p, start_time: e.target.value }))} /></div>
+                <div><Label>Bitiş</Label><Input type="time" value={newEvent.end_time} onChange={e => setNewEvent(p => ({ ...p, end_time: e.target.value }))} /></div>
               </div>
               <div className="grid grid-cols-3 gap-3">
                 <div><Label>{t('cm.components_pms_BanquetEventOrder.iletisim_adi')}</Label><Input value={newEvent.contact_name} onChange={e => setNewEvent(p => ({ ...p, contact_name: e.target.value }))} /></div>
@@ -270,7 +271,7 @@ const BanquetEventOrder = () => {
               </div>
               <div className="grid grid-cols-3 gap-3">
                 <div><Label>Duzen</Label><Select value={newEvent.setup_type} onValueChange={v => setNewEvent(p => ({ ...p, setup_type: v }))}><SelectTrigger><SelectValue placeholder="Duzen..." /></SelectTrigger><SelectContent>{SETUP_TYPES.map(s => <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>)}</SelectContent></Select></div>
-                <div><Label>Katilimci</Label><Input type="number" value={newEvent.attendees} onChange={e => setNewEvent(p => ({ ...p, attendees: e.target.value }))} /></div>
+                <div><Label>Katılımcı</Label><Input type="number" value={newEvent.attendees} onChange={e => setNewEvent(p => ({ ...p, attendees: e.target.value }))} /></div>
                 <div><Label>{t('cm.components_pms_BanquetEventOrder.garanti_kisi')}</Label><Input type="number" value={newEvent.guaranteed_pax} onChange={e => setNewEvent(p => ({ ...p, guaranteed_pax: e.target.value }))} /></div>
               </div>
             </TabsContent>
@@ -301,7 +302,7 @@ const BanquetEventOrder = () => {
               <div><Label>Notlar</Label><Input value={newEvent.notes} onChange={e => setNewEvent(p => ({ ...p, notes: e.target.value }))} /></div>
             </TabsContent>
           </Tabs>
-          <Button className="w-full mt-4" onClick={createEvent}>Etkinlik Olustur</Button>
+          <Button className="w-full mt-4" onClick={createEvent}>Etkinlik Oluştur</Button>
         </DialogContent>
       </Dialog>
     </div>

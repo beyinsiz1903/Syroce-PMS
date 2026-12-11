@@ -1,3 +1,5 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -42,7 +44,7 @@ const MarketplaceContentTargeting = ({ onVisibilityChange }) => {
       toast.success(visible ? 'Tesisiniz acentelerin otel listesinde görünür.' : 'Tesisiniz acente listesinden gizlendi; mevcut sözleşmeler devam eder.');
       await load();
       onVisibilityChange?.();
-    } catch (err) { toast.error(err.response?.data?.detail || 'Görünürlük güncellenemedi.'); }
+    } catch (err) { toast.error(displayErrorMessage(err.response?.data?.detail || 'Görünürlük güncellenemedi.')); }
     finally { setSaving(false); }
   };
   const offeredRoomTypes = (state.allowed_room_types || []).length ? state.allowed_room_types : (state.room_types || []);
@@ -54,7 +56,7 @@ const MarketplaceContentTargeting = ({ onVisibilityChange }) => {
       await axios.put('/hotel-content/agency-room-types', { room_types: next });
       toast.success('Acentelere açık oda tipleri güncellendi.');
       await load();
-    } catch (err) { toast.error(err.response?.data?.detail || 'Oda tipleri güncellenemedi.'); }
+    } catch (err) { toast.error(displayErrorMessage(err.response?.data?.detail || 'Oda tipleri güncellenemedi.')); }
     finally { setSaving(false); }
   };
   const save = async () => {
@@ -64,7 +66,7 @@ const MarketplaceContentTargeting = ({ onVisibilityChange }) => {
       await axios.put('/hotel-content/marketplace-distribution', { mode: state.mode, agency_ids: state.agency_ids });
       toast.success('Acente extranet içerik dağıtımı kaydedildi.');
       await load();
-    } catch (err) { toast.error(err.response?.data?.detail || 'Acente extranet içerik dağıtımı kaydedilemedi.'); }
+    } catch (err) { toast.error(displayErrorMessage(err.response?.data?.detail || 'Acente extranet içerik dağıtımı kaydedilemedi.')); }
     finally { setSaving(false); }
   };
   return (
@@ -190,7 +192,7 @@ const AgencyContentDistribution = ({ user }) => {
       if (axios.isCancel?.(e) || e?.name === 'CanceledError') return;
       console.error('[AgencyContent] load failed:', e?.response?.status, e?.response?.data);
       if (!silent) {
-        toast.error('Veriler yüklenemedi: ' + (e.response?.data?.detail || e.message));
+        toast.error(displayErrorMessage('Veriler yüklenemedi: ' + (e.response?.data?.detail || e.message)));
       }
     } finally {
       if (!silent) setLoading(false);
@@ -219,7 +221,7 @@ const AgencyContentDistribution = ({ user }) => {
       setPendingDeletes({ rooms: new Set(), services: new Set() });
       toast.success('İçerik kaydedildi. Mevcut yayınlara güncel içerik yansır; kayıt işlemi acente satışını açmaz.');
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Kaydetme hatası');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Kaydetme hatası'));
     } finally {
       setSaving(false);
     }
@@ -245,7 +247,7 @@ const AgencyContentDistribution = ({ user }) => {
       }
       toast.success(`${data.uploaded || 0} görsel yüklendi. Yayınlamak için Kaydet'e basın.`);
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'Görsel yüklenemedi');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'Görsel yüklenemedi'));
     } finally {
       setUploadingImages(false);
     }
@@ -281,7 +283,7 @@ const AgencyContentDistribution = ({ user }) => {
       setReadiness(fresh);
       setDistributeDialog({ preview: data, readiness: fresh, acknowledged: false, unpublishOmitted: false });
     } catch (e) {
-      toast.error('Önizleme alınamadı: ' + (e.response?.data?.detail || e.message));
+      toast.error(displayErrorMessage('Önizleme alınamadı: ' + (e.response?.data?.detail || e.message)));
     } finally {
       setPreviewLoading(false);
     }
@@ -304,11 +306,11 @@ const AgencyContentDistribution = ({ user }) => {
       const detail = err.response?.data?.detail;
       // Backend icerik validasyonu hatasi (#6): yapilandirilmis errors[]
       if (detail?.code === 'content_incomplete') {
-        toast.error(detail.message || 'İçerik eksik', {
+        toast.error(displayErrorMessage(detail.message || 'İçerik eksik'), {
           description: (detail.errors || []).join('  •  '),
         });
       } else {
-        toast.error(typeof detail === 'string' ? detail : (detail?.message || 'Dağıtım hatası'));
+        toast.error(displayErrorMessage(typeof detail === 'string' ? detail : (detail?.message || 'Dağıtım hatası')));
       }
     } finally {
       setDistributing(false);
@@ -556,7 +558,7 @@ const AgencyContentDistribution = ({ user }) => {
                       <div className="grid grid-cols-2 gap-3">
                         <div>
                           <Label className="text-xs">Tip Kodu</Label>
-                          <Input value={rt.room_type} onChange={e => updateRoomType(idx, 'room_type', e.target.value)} placeholder="Standard" className="text-sm" />
+                          <Input value={rt.room_type} onChange={e => updateRoomType(idx, 'room_type', e.target.value)} placeholder={interfaceLabel("pmsComponents.housekeeping.roomGrid.standardType", "Standard")} className="text-sm" />
                         </div>
                         <div>
                           <Label className="text-xs">{t('cm.pages_AgencyContentDistribution.gorunen_ad')}</Label>

@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState, useEffect, useRef } from 'react';
 import api from '@/api/axios';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
@@ -42,7 +43,7 @@ export default function EarlyLateChargeModal({ open, onClose, bookingId, directi
         booking_id: bookingId, direction, actual_hour: h,
       });
       if (request === requestRef.current) setCalc(data);
-    } catch (e) { toast.error('Tutar hesaplanırken bir hata oluştu: ' + (e.response?.data?.detail || e.message)); }
+    } catch (e) { toast.error(displayErrorMessage('Tutar hesaplanırken bir hata oluştu: ' + (e.response?.data?.detail || e.message))); }
     finally { if (request === requestRef.current) setBusy(false); }
   };
 
@@ -77,7 +78,7 @@ export default function EarlyLateChargeModal({ open, onClose, bookingId, directi
       onClose();
     } catch (e) {
       if (!e.response || e.response.status >= 500) setUncertain(true);
-      toast.error('İşlem Hatası: ' + (e.response?.data?.detail || e.message));
+      toast.error(displayErrorMessage('İşlem Hatası: ' + (e.response?.data?.detail || e.message)));
     }
     finally { applyingRef.current = false; setBusy(false); }
   };

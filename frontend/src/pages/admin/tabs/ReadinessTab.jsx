@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -67,7 +68,7 @@ const ReadinessTab = () => {
             </div>
             <div className="flex gap-4 mb-3 text-xs">
               <span className="text-emerald-400">{r.passed_checks} passed</span>
-              <span className="text-red-400">{r.failed_checks} failed</span>
+              <span className="text-red-400">{r.failed_checks} {interfaceLabel("rnlDuplicates.indexFailed", "failed")}</span>
               <span className="text-amber-400">{r.warning_checks} warnings</span>
             </div>
             <div className="space-y-1.5">

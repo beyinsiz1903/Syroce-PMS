@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import React from 'react';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -132,13 +133,13 @@ export default function CashierShiftModal(props) {
                     </p>
                   </div>
                   <div className="text-center p-3 bg-blue-50 rounded">
-                    <p className="text-xs text-blue-600">Check-in</p>
+                    <p className="text-xs text-blue-600">{interfaceLabel("interfaceCopy.CheckIn", "Check-in")}</p>
                     <p className="text-2xl font-bold text-blue-900">
                       {shiftReportData.checkin_count ?? 'Doğrulanmadı'}
                     </p>
                   </div>
                   <div className="text-center p-3 bg-indigo-50 rounded">
-                    <p className="text-xs text-indigo-600">Check-out</p>
+                    <p className="text-xs text-indigo-600">{interfaceLabel("interfaceCopy.CheckOut", "Check-out")}</p>
                     <p className="text-2xl font-bold text-indigo-900">
                       {shiftReportData.checkout_count ?? 'Doğrulanmadı'}
                     </p>

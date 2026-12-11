@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -272,7 +273,7 @@ const LaundryTab = () => {
           toast.success('Sipariş teslim edildi');
         }
       } else {
-        toast.success('Sipariş durumu guncellendi');
+        toast.success("Sipariş durumu güncellendi");
       }
       loadOrders();
     } catch (error) {
@@ -322,7 +323,7 @@ const LaundryTab = () => {
       });
       loadItems();
     } catch (e) {
-      toast.error(e?.response?.data?.detail || 'Ürün eklenemedi');
+      toast.error(displayErrorMessage(e?.response?.data?.detail || 'Ürün eklenemedi'));
     }
   };
   const startEdit = it => {
@@ -345,11 +346,11 @@ const LaundryTab = () => {
         name: editDraft.name.trim(),
         price, currency: editDraft.currency, vat_rate: vatRate
       });
-      toast.success('Guncellendi');
+      toast.success("Güncellendi");
       setEditingId(null);
       loadItems();
     } catch {
-      toast.error('Guncellenemedi');
+      toast.error("Güncellenemedi");
     }
   };
   const toggleActive = async it => {
@@ -359,7 +360,7 @@ const LaundryTab = () => {
       });
       loadItems();
     } catch {
-      toast.error('Durum degistirilemedi');
+      toast.error("Durum değiştirilemedi");
     }
   };
   const deleteItem = async id => {
@@ -422,7 +423,7 @@ const LaundryTab = () => {
 
       <Tabs defaultValue="orders" className="space-y-4">
         <TabsList>
-          <TabsTrigger value="orders">Siparisler</TabsTrigger>
+          <TabsTrigger value="orders">Siparişler</TabsTrigger>
           <TabsTrigger value="settings">
             <Settings className="w-4 h-4 mr-1" /> Ayarlar
           </TabsTrigger>
@@ -448,7 +449,7 @@ const LaundryTab = () => {
               <SelectContent>
                 <SelectItem value="all">{t('cm.components_pms_LaundryTab.tum_durumlar')}</SelectItem>
                 <SelectItem value="pending">Bekliyor</SelectItem>
-                <SelectItem value="in_progress">Isleniyor</SelectItem>
+                <SelectItem value="in_progress">İşleniyor</SelectItem>
                 <SelectItem value="ready">{t('cm.components_pms_LaundryTab.hazir')}</SelectItem>
                 <SelectItem value="delivered">Teslim Edildi</SelectItem>
                 <SelectItem value="cancelled">İptal Edildi</SelectItem>
@@ -676,7 +677,7 @@ const LaundryTab = () => {
                 </Select>
               </div>
               <div>
-                <Label>Oncelik</Label>
+                <Label>Öncelik</Label>
                 <Select disabled={locked} value={orderForm.priority} onValueChange={v => setOrderForm(p => ({
                 ...p,
                 priority: v

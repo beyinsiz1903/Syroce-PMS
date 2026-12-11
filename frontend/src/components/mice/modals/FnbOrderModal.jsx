@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -43,7 +44,7 @@ const FnbOrderModal = ({ event, onClose, canManage = true }) => {
       const r = await axios.get(`/mice/events/${event.id}/fnb-orders`);
       setOrders(r.data.orders || []);
     } catch (err) {
-      toast.error(err?.response?.data?.detail || 'Gönderilen siparişler alınamadı');
+      toast.error(displayErrorMessage(err?.response?.data?.detail || 'Gönderilen siparişler alınamadı'));
     } finally {
       setLoading(false);
     }
@@ -76,7 +77,7 @@ const FnbOrderModal = ({ event, onClose, canManage = true }) => {
       sendKey.current = crypto.randomUUID();
       await loadOrders();
     } catch (err) {
-      toast.error(err?.response?.data?.detail || 'Sipariş gönderilemedi');
+      toast.error(displayErrorMessage(err?.response?.data?.detail || 'Sipariş gönderilemedi'));
     } finally {
       setSending(false);
     }
@@ -87,7 +88,7 @@ const FnbOrderModal = ({ event, onClose, canManage = true }) => {
     if (!reason) return;
     setTransitioningId(order.id);
     try { await axios.post(`/mice/events/${event.id}/fnb-orders/${order.id}/cancel`, { reason }); await loadOrders(); }
-    catch (error) { toast.error(error.response?.data?.detail || 'İptal talebi kaydedilemedi'); }
+    catch (error) { toast.error(displayErrorMessage(error.response?.data?.detail || 'İptal talebi kaydedilemedi')); }
     finally { setTransitioningId(null); }
   };
 
@@ -103,7 +104,7 @@ const FnbOrderModal = ({ event, onClose, canManage = true }) => {
     } catch (err) {
       // 409 = invalid lifecycle transition (e.g. another user already
       // advanced it); surface the backend's Turkish message.
-      toast.error(err?.response?.data?.detail || 'Sipariş durumu güncellenemedi');
+      toast.error(displayErrorMessage(err?.response?.data?.detail || 'Sipariş durumu güncellenemedi'));
       // Refresh so the buttons reflect the real current state after a 409.
       if (err?.response?.status === 409) await loadOrders();
     } finally {

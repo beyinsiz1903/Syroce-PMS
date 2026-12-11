@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -47,7 +48,7 @@ function ChannelForm({
       <CardContent className="p-4 space-y-3">
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="text-xs text-slate-400 block mb-1">Channel Type</label>
+            <label className="text-xs text-slate-400 block mb-1">{interfaceLabel("interfaceCopy.ChannelType", "Channel Type")}</label>
             <select data-testid="channel-type-select" value={form.channel_type} onChange={e => setForm({
             ...form,
             channel_type: e.target.value
@@ -84,7 +85,7 @@ function ChannelForm({
           <textarea data-testid="channel-config-textarea" value={configStr} onChange={e => setConfigStr(e.target.value)} rows={3} className="w-full bg-slate-700 border border-slate-600 rounded px-2 py-1.5 text-xs text-slate-200 font-mono" placeholder='{"webhook_url": "https://hooks.slack.com/..."}' />
         </div>
         <div className="flex gap-2">
-          <Button data-testid="save-channel-btn" size="sm" onClick={handleSave}>Save</Button>
+          <Button data-testid="save-channel-btn" size="sm" onClick={handleSave}>{interfaceLabel("common.save", "Save")}</Button>
           <Button variant="outline" size="sm" onClick={onCancel} className="border-slate-700 text-slate-300">Cancel</Button>
         </div>
       </CardContent>
@@ -128,7 +129,7 @@ const AlertDeliveryTab = () => {
   const deleteChannel = async id => {
     try {
       await axios.delete(`${API}/delivery/channels/${id}`);
-      toast.success('Deleted');
+      toast.success(interfaceLabel("procurement.toasts.supplierDeleted", "Deleted"));
       fetchChannels();
     } catch {
       toast.error('Delete failed');
@@ -160,7 +161,7 @@ const AlertDeliveryTab = () => {
             Delivery Log
           </Button>
           <Button data-testid="add-channel-btn" size="sm" onClick={() => setShowForm(true)} className="bg-emerald-600 hover:bg-emerald-500">
-            <Plus className="w-3.5 h-3.5 mr-1" /> Add
+            <Plus className="w-3.5 h-3.5 mr-1" /> {interfaceLabel("common.add", "Add")}
           </Button>
         </div>
       </div>
@@ -191,9 +192,9 @@ const AlertDeliveryTab = () => {
           <CardContent className="p-0">
             {logs.length === 0 ? <div className="text-center py-8 text-slate-500 text-sm">No delivery logs yet.</div> : <table className="w-full text-xs">
                 <thead><tr className="text-slate-500 border-b border-slate-700/50">
-                  <th className="text-left py-2 px-3">Time</th><th className="text-left py-2 px-3">Channel</th>
-                  <th className="text-left py-2 px-3">Type</th><th className="text-left py-2 px-3">Alert</th>
-                  <th className="text-left py-2 px-3">Status</th>
+                  <th className="text-left py-2 px-3">Time</th><th className="text-left py-2 px-3">{interfaceLabel("interfaceCopy.Channel", "Channel")}</th>
+                  <th className="text-left py-2 px-3">{interfaceLabel("common.type", "Type")}</th><th className="text-left py-2 px-3">Alert</th>
+                  <th className="text-left py-2 px-3">{interfaceLabel("common.status", "Status")}</th>
                 </tr></thead>
                 <tbody>{logs.map((l, i) => <tr key={l.id || i} className="border-b border-slate-800/50 hover:bg-slate-800/30">
                     <td className="py-1.5 px-3 text-slate-400">{l.delivered_at ? new Date(l.delivered_at).toLocaleString('tr-TR') : '-'}</td>

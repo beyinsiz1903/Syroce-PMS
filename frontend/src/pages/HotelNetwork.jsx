@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import api from '@/api/axios';
 import { toast } from 'sonner';
@@ -47,7 +48,7 @@ export default function HotelNetwork() {
       ]);
       setData({ feed: feed.data.listings || [], mine: mine.data.listings || [], requests: requests.data.requests || [], contracts: contracts.data.contracts || [], ledger: ledger.data.entries || [], summary: ledger.data.summary || {} });
       setPartners(partnerResult.data.partners || []); setAudit(auditResult.data.events || []); setBookingCandidates(candidateResult.data.bookings || []);
-    } catch (error) { toast.error(error.response?.data?.detail || 'Otel ağı verileri alınamadı'); }
+    } catch (error) { toast.error(displayErrorMessage(error.response?.data?.detail || 'Otel ağı verileri alınamadı')); }
     finally { setLoading(false); }
   }, []);
   useEffect(() => { load(); }, [load]);
@@ -57,18 +58,18 @@ export default function HotelNetwork() {
     try {
       await api.post('/hotel-network/listings', { ...listing, nightly_rate: Number(listing.nightly_rate), allotment: Number(listing.allotment) });
       toast.success('Kontenjan otel ağına açıldı'); setListing(blankListing); load();
-    } catch (error) { toast.error(error.response?.data?.detail || 'Paylaşım oluşturulamadı'); }
+    } catch (error) { toast.error(displayErrorMessage(error.response?.data?.detail || 'Paylaşım oluşturulamadı')); }
   };
   const propose = async event => {
     event.preventDefault();
     try { await api.post('/hotel-network/contracts', { ...contract, commission_pct: Number(contract.commission_pct), payment_terms_days: Number(contract.payment_terms_days) }); toast.success('Anlaşma teklifi gönderildi'); load(); }
-    catch (error) { toast.error(error.response?.data?.detail || 'Teklif gönderilemedi'); }
+    catch (error) { toast.error(displayErrorMessage(error.response?.data?.detail || 'Teklif gönderilemedi')); }
   };
   const decide = async (kind, id, accept) => {
     const reason = accept ? '' : window.prompt('Ret nedenini yazın') || '';
     if (!accept && reason.trim().length < 3) return;
     try { await api.post(`/hotel-network/${kind}/${id}/decision`, kind === 'requests' ? { accept, reason } : { accept, note: reason }); toast.success(accept ? 'Talep kabul edildi' : 'Talep reddedildi'); load(); }
-    catch (error) { toast.error(error.response?.data?.detail || 'İşlem tamamlanamadı'); }
+    catch (error) { toast.error(displayErrorMessage(error.response?.data?.detail || 'İşlem tamamlanamadı')); }
   };
   const submitRequest = async event => {
     event.preventDefault();
@@ -80,7 +81,7 @@ export default function HotelNetwork() {
       await api.post('/hotel-network/requests', { ...payload, listing_id: requestListing.id, adults: Number(request.adults), children: Number(request.children), child_ages: childAges });
       toast.success('Yönlendirme talebi gönderildi; hedef tesis bildirildi.');
       setRequestListing(null); setRequest(blankRequest); load();
-    } catch (error) { toast.error(error.response?.data?.detail || 'Talep gönderilemedi'); }
+    } catch (error) { toast.error(displayErrorMessage(error.response?.data?.detail || 'Talep gönderilemedi')); }
     finally { setSubmitting(false); }
   };
   const settle = async (entry, accept = null) => {
@@ -89,7 +90,7 @@ export default function HotelNetwork() {
       if (accept === null) await api.post(`/hotel-network/ledger/${entry.id}/settlements`);
       else await api.post(`/hotel-network/ledger/${entry.id}/settlements/decision`, { accept, note: accept ? '' : (window.prompt('İade nedenini yazın') || '') });
       toast.success(accept === null ? 'Mahsuplaşma onaya gönderildi.' : accept ? 'Cari kayıt kapatıldı.' : 'Cari kayıt tekrar açık duruma alındı.'); load();
-    } catch (error) { toast.error(error.response?.data?.detail || 'Mahsuplaşma işlemi tamamlanamadı'); }
+    } catch (error) { toast.error(displayErrorMessage(error.response?.data?.detail || 'Mahsuplaşma işlemi tamamlanamadı')); }
     finally { setSubmitting(false); }
   };
   const pendingIncoming = useMemo(() => data.requests.filter(row => row.direction === 'incoming' && row.status === 'pending').length, [data.requests]);

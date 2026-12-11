@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useState, useEffect, useRef } from 'react';
 import { useParams } from 'react-router-dom';
 import axios from 'axios';
@@ -55,7 +56,7 @@ const GuestQRMenu = () => {
         setMenuCurrency(response.data.currency || 'TRY');
       } catch (error) {
         if (!active) return;
-        setError(typeof error?.response?.data?.detail === 'string' ? error.response.data.detail : 'Menü yüklenemedi. Lütfen personelden yardım isteyin.');
+        setError(displayErrorMessage(typeof error?.response?.data?.detail === 'string' ? error.response.data.detail : 'Menü yüklenemedi. Lütfen personelden yardım isteyin.'));
         toast.error("Menü yüklenirken bir hata oluştu.");
       } finally {
         if (active) setLoading(false);
@@ -124,7 +125,7 @@ const GuestQRMenu = () => {
         sessionStorage.removeItem(storageKey);
         if (status === 409) { setCart({}); setReload(value => value + 1); }
       }
-      toast.error(typeof error?.response?.data?.detail === 'string' ? error.response.data.detail : error?.message?.startsWith('Siparişin güvenli') ? error.message : 'Sipariş sonucu belirsiz. Aynı siparişi yeniden göndermek için tekrar deneyin; yeni sipariş oluşturulmaz.');
+      toast.error(displayErrorMessage(typeof error?.response?.data?.detail === 'string' ? error.response.data.detail : error?.message?.startsWith('Siparişin güvenli') ? error.message : 'Sipariş sonucu belirsiz. Aynı siparişi yeniden göndermek için tekrar deneyin; yeni sipariş oluşturulmaz.'));
     } finally {
       submittingRef.current = false;
       setSubmitting(false);

@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
@@ -89,7 +90,7 @@ export default function RevenueEngineDashboard({
       toast.success('Fiyat kararı kaydedildi.');
       fetchAll();
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Fiyat kaydedilemedi.');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Fiyat kaydedilemedi.'));
     }
   };
   const tabs = [{

@@ -1,3 +1,5 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -38,7 +40,7 @@ const ReconciliationTab = () => {
       await axios.post(`${API}/admin/reconciliation/issues/${issueId}/${action}`);
       toast.success(`İşlem basarili: ${action}`);
       fetchIssues();
-    } catch (e) { toast.error(e.response?.data?.detail || 'Hata'); }
+    } catch (e) { toast.error(displayErrorMessage(e.response?.data?.detail || 'Hata')); }
     setActionLoading(null);
   };
 
@@ -62,7 +64,7 @@ const ReconciliationTab = () => {
             <SelectItem value="open">Open</SelectItem>
             <SelectItem value="investigating">Investigating</SelectItem>
             <SelectItem value="retrying">Retrying</SelectItem>
-            <SelectItem value="resolved">Resolved</SelectItem>
+            <SelectItem value="resolved">{interfaceLabel("interfaceCopy.Resolved", "Resolved")}</SelectItem>
             <SelectItem value="dismissed">Dismissed</SelectItem>
           </SelectContent>
         </Select>
@@ -70,10 +72,10 @@ const ReconciliationTab = () => {
           <SelectTrigger data-testid="filter-severity" className="w-32 bg-slate-800 border-slate-700 text-white"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">{t('cm.pages_admin_tabs_ReconciliationTab.tum_seviye')}</SelectItem>
-            <SelectItem value="critical">Critical</SelectItem>
-            <SelectItem value="high">High</SelectItem>
-            <SelectItem value="medium">Medium</SelectItem>
-            <SelectItem value="low">Low</SelectItem>
+            <SelectItem value="critical">{interfaceLabel("common.critical", "Critical")}</SelectItem>
+            <SelectItem value="high">{interfaceLabel("common.high", "High")}</SelectItem>
+            <SelectItem value="medium">{interfaceLabel("common.medium", "Medium")}</SelectItem>
+            <SelectItem value="low">{interfaceLabel("common.low", "Low")}</SelectItem>
           </SelectContent>
         </Select>
         <Button data-testid="refresh-issues" variant="outline" size="sm" onClick={fetchIssues} className="border-slate-700 text-slate-300">
@@ -124,7 +126,7 @@ const ReconciliationTab = () => {
                     )}
                     <Button size="sm" variant="ghost" className="text-slate-400 h-7 px-2" onClick={() => handleAction(issue.id, 'send-to-review')}><Eye className="w-3 h-3" /></Button>
                     <Button size="sm" variant="ghost" className="text-red-400 h-7 px-2"
-                      onClick={() => axios.post(`${API}/reconciliation/issues/${issue.id}/dismiss`, { reason: 'Admin dismissed' }).then(() => { toast.success('Kapatildi'); fetchIssues(); })}>
+                      onClick={() => axios.post(`${API}/reconciliation/issues/${issue.id}/dismiss`, { reason: 'Admin dismissed' }).then(() => { toast.success("Kapatıldı"); fetchIssues(); })}>
                       <XCircle className="w-3 h-3" />
                     </Button>
                   </div>

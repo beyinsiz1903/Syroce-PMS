@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -331,7 +332,7 @@ const Settings = ({
       });
     } catch (err) {
       console.error('Team load failed', err);
-      toast.error(err?.response?.data?.detail || 'Ekip listesi alınamadı');
+      toast.error(displayErrorMessage(err?.response?.data?.detail || 'Ekip listesi alınamadı'));
     } finally {
       setTeamLoading(false);
     }
@@ -342,7 +343,7 @@ const Settings = ({
       setSubscription(subscriptionRes.data);
     } catch (err) {
       console.error('Sub load failed', err);
-      toast.error(err?.response?.data?.detail || 'Abonelik bilgisi alınamadı');
+      toast.error(displayErrorMessage(err?.response?.data?.detail || 'Abonelik bilgisi alınamadı'));
     }
   }, []);
   const loadPlanCatalog = useCallback(async () => {
@@ -351,7 +352,7 @@ const Settings = ({
       setPlanCatalog(plansRes.data?.plans || []);
     } catch (err) {
       console.error('Plan catalog load failed', err);
-      toast.error(err?.response?.data?.detail || 'Plan kataloğu alınamadı');
+      toast.error(displayErrorMessage(err?.response?.data?.detail || 'Plan kataloğu alınamadı'));
     }
   }, []);
   const loadBillingHistory = useCallback(async () => {
@@ -361,7 +362,7 @@ const Settings = ({
       setBillingHistory(res.data?.records || []);
     } catch (err) {
       console.error('Billing load failed', err);
-      toast.error(err?.response?.data?.detail || 'Fatura geçmişi alınamadı');
+      toast.error(displayErrorMessage(err?.response?.data?.detail || 'Fatura geçmişi alınamadı'));
     } finally {
       setBillingLoading(false);
     }
@@ -373,7 +374,7 @@ const Settings = ({
       setInvoiceSettings(res.data || {});
     } catch (err) {
       console.error('Invoice settings load failed', err);
-      toast.error(err?.response?.data?.detail || 'Fatura ayarları alınamadı');
+      toast.error(displayErrorMessage(err?.response?.data?.detail || 'Fatura ayarları alınamadı'));
     } finally {
       setInvoiceLoading(false);
     }
@@ -386,7 +387,7 @@ const Settings = ({
       setRoomsList(res.data || []);
     } catch (err) {
       console.error('Rooms load failed', err);
-      toast.error(err?.response?.data?.detail || 'Oda listesi alınamadı');
+      toast.error(displayErrorMessage(err?.response?.data?.detail || 'Oda listesi alınamadı'));
     } finally {
       setRoomsLoading(false);
     }
@@ -400,7 +401,7 @@ const Settings = ({
       setB2bRequests(reqRes.data?.items || []);
     } catch (err) {
       console.error('B2B load failed', err);
-      toast.error(err?.response?.data?.detail || 'B2B bilgileri alınamadı');
+      toast.error(displayErrorMessage(err?.response?.data?.detail || 'B2B bilgileri alınamadı'));
     } finally {
       setB2bLoading(false);
     }
@@ -426,7 +427,7 @@ const Settings = ({
       toast.success('Bağlantı kodu üretildi. Yalnızca bir kez gösterilir.');
       await loadB2B();
     } catch (err) {
-      toast.error(err?.response?.data?.detail || 'Kod üretilemedi');
+      toast.error(displayErrorMessage(err?.response?.data?.detail || 'Kod üretilemedi'));
     } finally {
       setB2bBusy(false);
     }
@@ -441,7 +442,7 @@ const Settings = ({
       toast.success(res.data?.message || 'İstek onaylandı');
       await loadB2B();
     } catch (err) {
-      toast.error(err?.response?.data?.detail || 'Onaylanamadı');
+      toast.error(displayErrorMessage(err?.response?.data?.detail || 'Onaylanamadı'));
     } finally {
       setB2bBusy(false);
     }
@@ -459,7 +460,7 @@ const Settings = ({
       toast.success('İstek reddedildi');
       await loadB2B();
     } catch (err) {
-      toast.error(err?.response?.data?.detail || 'Reddedilemedi');
+      toast.error(displayErrorMessage(err?.response?.data?.detail || 'Reddedilemedi'));
     } finally {
       setB2bBusy(false);
     }
@@ -477,7 +478,7 @@ const Settings = ({
       setGrLoaded(true);
     } catch (err) {
       console.error('Guest request settings load failed', err);
-      toast.error(err?.response?.data?.detail || 'Misafir talep ayarları alınamadı');
+      toast.error(displayErrorMessage(err?.response?.data?.detail || 'Misafir talep ayarları alınamadı'));
     } finally {
       setGrLoading(false);
     }
@@ -505,7 +506,7 @@ const Settings = ({
       toast.success('Misafir talep görünürlüğü kaydedildi');
     } catch (err) {
       console.error('Guest request settings save failed', err);
-      toast.error(err?.response?.data?.detail || 'Ayar kaydedilemedi');
+      toast.error(displayErrorMessage(err?.response?.data?.detail || 'Ayar kaydedilemedi'));
     } finally {
       setGrSaving(false);
     }
@@ -590,7 +591,7 @@ const Settings = ({
       });
       await loadTeam();
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Ekip üyesi eklenemedi');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Ekip üyesi eklenemedi'));
     } finally {
       setSaving(false);
     }
@@ -603,7 +604,7 @@ const Settings = ({
       toast.success('Rol güncellendi');
       await loadTeam();
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Rol güncellenemedi');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Rol güncellenemedi'));
     }
   };
   const handleRemoveMember = async (userId, name) => {
@@ -616,7 +617,7 @@ const Settings = ({
       toast.success('Ekip üyesi silindi');
       await loadTeam();
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Silinemedi');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Silinemedi'));
     }
   };
 
@@ -638,7 +639,7 @@ const Settings = ({
       await Promise.all([loadSubscription(), loadPlanCatalog(), loadBillingHistory(), loadTeam()]);
       setTimeout(() => window.location.reload(), 600);
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Plan değiştirilemedi');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Plan değiştirilemedi'));
     } finally {
       setSaving(false);
     }
@@ -684,7 +685,7 @@ const Settings = ({
         } catch {/* ignore */}
       }
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Güncellenemedi');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Güncellenemedi'));
     } finally {
       setHotelSaving(false);
     }
@@ -707,7 +708,7 @@ const Settings = ({
         await refreshCurrency();
       } catch {/* ignore */}
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Kaydedilemedi');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Kaydedilemedi'));
     } finally {
       setInvoiceSaving(false);
     }
@@ -765,7 +766,7 @@ const Settings = ({
       setNewRoom({ ...EMPTY_ROOM_CONFIGURATION });
       await loadRooms();
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Oda oluşturulamadı');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Oda oluşturulamadı'));
     } finally {
       setRoomSaving(false);
     }
@@ -795,7 +796,7 @@ const Settings = ({
       setEditRoomForm({ ...EMPTY_ROOM_CONFIGURATION });
       await loadRooms();
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Oda güncellenemedi');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Oda güncellenemedi'));
     } finally {
       setRoomSaving(false);
     }
@@ -813,7 +814,7 @@ const Settings = ({
       toast.success(`Oda ${roomNumber} silindi`);
       loadRooms();
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Oda silinemedi');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Oda silinemedi'));
     }
   };
 

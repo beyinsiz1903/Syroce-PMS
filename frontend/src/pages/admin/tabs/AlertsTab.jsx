@@ -1,3 +1,5 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -55,7 +57,7 @@ const AlertsTab = () => {
       await axios.post(`${API}/alerts/${alertId}/${action}`, { reason: 'Admin action', hours: 24 });
       toast.success(`Alarm ${action} yapıldı`);
       fetchAlerts();
-    } catch (e) { toast.error(e.response?.data?.detail || 'Hata'); }
+    } catch (e) { toast.error(displayErrorMessage(e.response?.data?.detail || 'Hata')); }
     setActionLoading(null);
   };
 
@@ -72,7 +74,7 @@ const AlertsTab = () => {
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <MetricCard title={t('cm.pages_admin_tabs_AlertsTab.aktif_alarm')} value={summary.active || 0} icon={Bell} color="text-red-400" />
         <MetricCard title="Onaylanan" value={summary.acknowledged || 0} icon={Eye} color="text-amber-400" />
-        <MetricCard title="Cozulen" value={summary.resolved || 0} icon={Check} color="text-emerald-400" />
+        <MetricCard title="Çözülen" value={summary.resolved || 0} icon={Check} color="text-emerald-400" />
         <MetricCard title="Susturulan" value={summary.muted || 0} icon={BellOff} color="text-slate-400" />
       </div>
 
@@ -83,7 +85,7 @@ const AlertsTab = () => {
             <SelectItem value="all">{t('cm.pages_admin_tabs_AlertsTab.tum_durum')}</SelectItem>
             <SelectItem value="active">{t('cm.pages_admin_tabs_AlertsTab.aktif')}</SelectItem>
             <SelectItem value="acknowledged">Onaylanan</SelectItem>
-            <SelectItem value="resolved">Cozulen</SelectItem>
+            <SelectItem value="resolved">Çözülen</SelectItem>
             <SelectItem value="muted">Susturulan</SelectItem>
           </SelectContent>
         </Select>
@@ -91,9 +93,9 @@ const AlertsTab = () => {
           <SelectTrigger data-testid="alert-severity-filter" className="w-32 bg-slate-800 border-slate-700 text-white"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">{t('cm.pages_admin_tabs_AlertsTab.tum_seviye')}</SelectItem>
-            <SelectItem value="critical">Critical</SelectItem>
-            <SelectItem value="warning">Warning</SelectItem>
-            <SelectItem value="info">Info</SelectItem>
+            <SelectItem value="critical">{interfaceLabel("common.critical", "Critical")}</SelectItem>
+            <SelectItem value="warning">{interfaceLabel("common.warning", "Warning")}</SelectItem>
+            <SelectItem value="info">{interfaceLabel("common.info", "Info")}</SelectItem>
           </SelectContent>
         </Select>
         <Button size="sm" variant="outline" className="border-slate-700 text-slate-300" onClick={fetchAlerts}><RefreshCw className="w-3.5 h-3.5 mr-1" /> {t('cm.pages_admin_tabs_AlertsTab.yenile')}</Button>

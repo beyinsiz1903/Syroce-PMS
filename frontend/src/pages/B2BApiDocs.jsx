@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import { t } from "i18next";
 import { useState, useEffect } from 'react';
 import { BookOpen, Key, Search, Hotel, Calendar, DollarSign, FileText, Bell, ChevronRight, Globe, Copy, Check, ArrowLeft, Code, Shield, Zap, Users, Sparkles, ClipboardList, CreditCard, Fingerprint, Package, Phone, Coffee, Building, Receipt, AlertTriangle, Gauge, List, Rocket, GitBranch } from 'lucide-react';
@@ -363,7 +364,7 @@ export default function B2BApiDocs() {
           </div>
           <div className="flex items-center gap-3">
             <div className="flex items-center bg-slate-800 rounded-lg p-0.5">
-              <button onClick={() => setApiProduct('marketplace')} className={`px-3 py-1.5 rounded-md text-xs font-semibold ${apiProduct === 'marketplace' ? 'bg-[#C09D63] text-white' : 'text-slate-300'}`}>Marketplace</button>
+              <button onClick={() => setApiProduct('marketplace')} className={`px-3 py-1.5 rounded-md text-xs font-semibold ${apiProduct === 'marketplace' ? 'bg-[#C09D63] text-white' : 'text-slate-300'}`}>{interfaceLabel("nav.marketplace", "Marketplace")}</button>
               <button onClick={() => setApiProduct('hotel')} className={`px-3 py-1.5 rounded-md text-xs font-semibold ${apiProduct === 'hotel' ? 'bg-[#C09D63] text-white' : 'text-slate-300'}`}>Hotel API</button>
             </div>
             <button onClick={() => {

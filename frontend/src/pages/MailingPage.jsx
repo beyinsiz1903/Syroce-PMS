@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -174,7 +175,7 @@ function CampaignTab({ templates, recipients, credits, onSent }) {
       toast.success(`Test e-postası gönderildi (${res.data.sent_count}/1)`);
       onSent();
     } catch (e) {
-      toast.error(e.response?.data?.detail || 'Test gönderilemedi');
+      toast.error(displayErrorMessage(e.response?.data?.detail || 'Test gönderilemedi'));
     } finally { setSending(false); }
   };
 
@@ -198,7 +199,7 @@ function CampaignTab({ templates, recipients, credits, onSent }) {
       setSelected(new Set()); setName('');
       onSent();
     } catch (e) {
-      toast.error(e.response?.data?.detail || 'Gönderim başarısız');
+      toast.error(displayErrorMessage(e.response?.data?.detail || 'Gönderim başarısız'));
     } finally { setSending(false); }
   };
 
@@ -362,7 +363,7 @@ function AutomationsTab({ automations, templates, onChanged }) {
       toast.success('Otomasyon güncellendi');
       onChanged();
     } catch (e) {
-      toast.error(e.response?.data?.detail || 'Güncellenemedi');
+      toast.error(displayErrorMessage(e.response?.data?.detail || 'Güncellenemedi'));
     }
   };
 
@@ -468,7 +469,7 @@ function TemplatesTab({ templates, onChanged }) {
       setEditing(null);
       onChanged();
     } catch (e) {
-      toast.error(e.response?.data?.detail || 'Kaydedilemedi');
+      toast.error(displayErrorMessage(e.response?.data?.detail || 'Kaydedilemedi'));
     }
   };
 

@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import { Button } from '@/components/ui/button';
@@ -56,7 +57,7 @@ export default function SecurityFundsPanel({ bookingId, currency, folios, readOn
       catch { setError('İşlem kaydedildi; veriler yenilenemedi. İşlemi tekrar oluşturmayın.'); }
     } catch (e) {
       setUncertain(!e.response || e.response.status >= 500);
-      setError(typeof e.response?.data?.detail === 'string' ? e.response.data.detail : 'Sonuç belirsiz. Aynı işlemle yeniden doğrulayın.');
+      setError(displayErrorMessage(typeof e.response?.data?.detail === 'string' ? e.response.data.detail : 'Sonuç belirsiz. Aynı işlemle yeniden doğrulayın.'));
     } finally { inFlight.current = false; if (active.current) setBusy(false); }
   };
   return <section className="space-y-3 rounded border p-3" data-testid="security-funds-panel">

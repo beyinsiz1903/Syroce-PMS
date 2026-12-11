@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import axios from 'axios';
@@ -302,7 +303,7 @@ const BookingDetailDialog = ({ open, onClose, booking, guests, rooms, companies,
                     data-testid="detail-checkin-btn"
                   >
                     {checkingIn ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <LogIn className="w-4 h-4 mr-1" />}
-                    Check-in
+                    {interfaceLabel("interfaceCopy.CheckIn", "Check-in")}
                   </Button>
                   <Button
                     size="sm"

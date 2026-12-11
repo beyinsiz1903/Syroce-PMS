@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -136,7 +137,7 @@ const DigitalKey = ({ bookingId }) => {
         <CardContent className="space-y-6">
           {/* Room Info */}
           <div className="text-center">
-            <div className="text-sm text-gray-600">Room Number</div>
+            <div className="text-sm text-gray-600">{interfaceLabel("pms.roomNumber", "Room Number")}</div>
             <div className="text-4xl font-bold text-blue-600 mt-2">{keyData.room_number}</div>
           </div>
 
@@ -152,7 +153,7 @@ const DigitalKey = ({ bookingId }) => {
           {/* Key Info */}
           <div className="space-y-2 text-sm">
             <div className="flex justify-between items-center p-3 bg-gray-50 rounded">
-              <span className="text-gray-600">Status</span>
+              <span className="text-gray-600">{interfaceLabel("common.status", "Status")}</span>
               <span className="font-semibold text-green-600">{keyData.status}</span>
             </div>
             <div className="flex justify-between items-center p-3 bg-gray-50 rounded">
@@ -179,11 +180,11 @@ const DigitalKey = ({ bookingId }) => {
           <div className="grid grid-cols-2 gap-3">
             <Button variant="outline" onClick={handleRefreshKey} disabled={loading}>
               <RefreshCw className="w-4 h-4 mr-2" />
-              Refresh
+              {interfaceLabel("common.refresh", "Refresh")}
             </Button>
             <Button onClick={handleDownloadKey}>
               <Download className="w-4 h-4 mr-2" />
-              Download
+              {interfaceLabel("common.download", "Download")}
             </Button>
           </div>
 

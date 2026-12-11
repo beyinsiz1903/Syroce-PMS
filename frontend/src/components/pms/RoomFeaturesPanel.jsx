@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
@@ -31,7 +32,7 @@ const RoomFeaturesPanel = ({ room, onUpdate }) => {
       toast.success(response.data.dnd ? 'Rahatsız etmeyin etkinleştirildi' : 'Rahatsız etmeyin kapatıldı');
       onUpdate?.();
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'DND durumu güncellenemedi');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'DND durumu güncellenemedi'));
     } finally {
       savingRef.current = false;
       setSaving(false);

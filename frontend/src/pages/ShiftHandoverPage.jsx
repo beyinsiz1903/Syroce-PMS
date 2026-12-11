@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useEffect, useState, useCallback, useRef } from 'react';
 import api from '@/api/axios';
 import { Card } from '@/components/ui/card';
@@ -71,7 +72,7 @@ export default function ShiftHandoverPage({ user, tenant, onLogout }) {
       setItems(data.items || []); setHasMore(Boolean(data.has_more));
     } catch (e) {
       setLoadError(true);
-      toast.error('Yükleme hatası: ' + (e.response?.data?.detail || e.message));
+      toast.error(displayErrorMessage('Yükleme hatası: ' + (e.response?.data?.detail || e.message)));
     } finally { setLoading(false); }
   }, [statusFilter, businessDate]);
 
@@ -91,7 +92,7 @@ export default function ShiftHandoverPage({ user, tenant, onLogout }) {
       toast.success('Devir notu eklendi'); setFormOpen(false);
       setForm(p => ({ ...p, note: '', related_room: '', related_booking_id: '' }));
       load();
-    } catch (e) { toast.error('İşlem Hatası: ' + (e.response?.data?.detail || e.message)); }
+    } catch (e) { toast.error(displayErrorMessage('İşlem Hatası: ' + (e.response?.data?.detail || e.message))); }
     finally { setCreating(false); }
   };
 
@@ -100,7 +101,7 @@ export default function ShiftHandoverPage({ user, tenant, onLogout }) {
       await api.patch(`/pms/shift-handover/${id}/acknowledge`, {});
       toast.success('Devir notu devralındı');
       load();
-    } catch (e) { toast.error('İşlem Hatası: ' + (e.response?.data?.detail || e.message)); }
+    } catch (e) { toast.error(displayErrorMessage('İşlem Hatası: ' + (e.response?.data?.detail || e.message))); }
   };
 
   const advance = async (item, status) => {
@@ -110,7 +111,7 @@ export default function ShiftHandoverPage({ user, tenant, onLogout }) {
       await api.patch(`/pms/shift-handover/${item.id}/progress`, { status, resolution_note: note });
       toast.success(t('experience.handoverUpdated', 'Devir durumu güncellendi'));
       load();
-    } catch (error) { toast.error(error.response?.data?.detail || t('experience.updateError', 'İşlem kaydedilemedi. Listeyi yenileyin.')); }
+    } catch (error) { toast.error(displayErrorMessage(error.response?.data?.detail || t('experience.updateError', 'İşlem kaydedilemedi. Listeyi yenileyin.'))); }
   };
 
   const remove = async (id) => {
@@ -119,7 +120,7 @@ export default function ShiftHandoverPage({ user, tenant, onLogout }) {
       await api.delete(`/pms/shift-handover/${id}`);
       toast.success('Silindi');
       load();
-    } catch (e) { toast.error('İşlem Hatası: ' + (e.response?.data?.detail || e.message)); }
+    } catch (e) { toast.error(displayErrorMessage('İşlem Hatası: ' + (e.response?.data?.detail || e.message))); }
   };
 
   const prioMeta = (p) => PRIORITIES.find(x => x.v === p) || PRIORITIES[1];

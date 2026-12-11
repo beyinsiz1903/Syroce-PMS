@@ -1,3 +1,5 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -42,7 +44,7 @@ const PredictiveMaintenanceDashboard = () => {
       }));
       toast.success(`Work order created for Room ${alert.room_number}`);
     } catch (error) {
-      toast.error(error?.response?.data?.detail || 'Failed to assign task');
+      toast.error(displayErrorMessage(error?.response?.data?.detail || 'Failed to assign task'));
     } finally {
       setAssigningId(null);
     }
@@ -90,11 +92,11 @@ const PredictiveMaintenanceDashboard = () => {
               <div className="text-2xl font-bold text-blue-600">{analysisResult.rooms_analyzed}</div>
             </div>
             <div className="bg-red-50 p-4 rounded-lg">
-              <div className="text-sm text-gray-600">High Priority</div>
+              <div className="text-sm text-gray-600">{interfaceLabel("dashboard.highPriority", "High Priority")}</div>
               <div className="text-2xl font-bold text-red-600">{analysisResult.high_priority}</div>
             </div>
             <div className="bg-yellow-50 p-4 rounded-lg">
-              <div className="text-sm text-gray-600">Medium Priority</div>
+              <div className="text-sm text-gray-600">{interfaceLabel("dashboard.mediumPriority", "Medium Priority")}</div>
               <div className="text-2xl font-bold text-yellow-600">{analysisResult.medium_priority}</div>
             </div>
             <div className="bg-green-50 p-4 rounded-lg">
@@ -117,13 +119,13 @@ const PredictiveMaintenanceDashboard = () => {
                   <span className={`px-3 py-1 rounded-full text-sm font-semibold ${alert.severity === 'critical' ? 'bg-red-200 text-red-800' : alert.severity === 'high' ? 'bg-amber-200 text-amber-800' : 'bg-yellow-200 text-yellow-800'}`}>
                     {alert.severity.toUpperCase()}
                   </span>
-                  <span className="text-lg font-bold">Room {alert.room_number}</span>
+                  <span className="text-lg font-bold">{interfaceLabel("experience.room", "Room")} {alert.room_number}</span>
                   <span className="text-gray-600">{alert.equipment}</span>
                 </div>
                 <p className="text-gray-800 mb-2">{alert.prediction}</p>
                 {alert.days_until_failure && <div className="flex items-center gap-2 mb-2">
                     <span className="text-red-600 font-semibold">
-                      Estimated failure in {alert.days_until_failure} days
+                      Estimated failure in {alert.days_until_failure} {interfaceLabel("pmsComponents.allotment.days", "days")}
                     </span>
                   </div>}
                 <div className="bg-white p-3 rounded border mt-2">

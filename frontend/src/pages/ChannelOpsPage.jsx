@@ -1,3 +1,5 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
@@ -249,14 +251,14 @@ const IncidentCard = ({
           onRetry(incident.id);
         }} data-testid={`incident-retry-${incident.id}`}>
               <RotateCcw className="w-3 h-3 mr-1" />
-              Retry
+              {interfaceLabel("interfaceCopy.Retry", "Retry")}
             </Button>}
           {incident.correlation_id && <Button size="sm" variant="ghost" className="h-6 text-xs" onClick={e => {
           e.stopPropagation();
           onOpenTimeline(incident.correlation_id);
         }} data-testid={`incident-timeline-${incident.id}`}>
               <Eye className="w-3 h-3 mr-1" />
-              Timeline
+              {interfaceLabel("folio.timeline", "Timeline")}
             </Button>}
         </div>
       </div>
@@ -415,7 +417,7 @@ const ChannelOpsPage = ({
       setData(resp.data);
       setError(null);
     } catch (err) {
-      setError(err.response?.data?.detail || 'Veri alınamadı');
+      setError(displayErrorMessage(err.response?.data?.detail || 'Veri alınamadı'));
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -910,14 +912,14 @@ const ChannelOpsPage = ({
                         handleDlqRetry(item.id);
                       }} disabled={retryingDlq === item.id} data-testid={`dlq-retry-${item.id}`}>
                                 {retryingDlq === item.id ? <RefreshCw className="w-3 h-3 animate-spin mr-1" /> : <RotateCcw className="w-3 h-3 mr-1" />}
-                                Retry
+                                {interfaceLabel("interfaceCopy.Retry", "Retry")}
                               </Button>}
                             {item.correlation_id && <Button size="sm" variant="ghost" className="text-xs h-7" onClick={e => {
                         e.stopPropagation();
                         openTimelineDrawer(item.correlation_id);
                       }}>
                                 <Eye className="w-3 h-3 mr-1" />
-                                Timeline
+                                {interfaceLabel("folio.timeline", "Timeline")}
                               </Button>}
                           </div>
                         </div>

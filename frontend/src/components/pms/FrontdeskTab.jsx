@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import React, { memo, useRef, useState, useMemo, useCallback } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -445,7 +446,7 @@ const FrontdeskTab = ({
           <Card className="border-red-200 bg-red-50">
             <CardHeader className="pb-2">
               <CardTitle className="text-sm text-red-700 flex items-center gap-1">
-                <AlertTriangle className="w-4 h-4" /> Overstay
+                <AlertTriangle className="w-4 h-4" /> {interfaceLabel("pmsComponents.frontdesk.overstay", "Overstay")}
               </CardTitle>
             </CardHeader>
             <CardContent>
@@ -466,7 +467,7 @@ const FrontdeskTab = ({
           >
             <CardHeader className="pb-2">
               <CardTitle className="text-sm text-amber-700 flex items-center justify-between">
-                <span className="flex items-center gap-1"><Clock className="w-4 h-4" /> No-Show</span>
+                <span className="flex items-center gap-1"><Clock className="w-4 h-4" /> {interfaceLabel("interfaceCopy.NoShow", "No-Show")}</span>
                 {expandedKpi === 'noshow' ? <ChevronUp className="w-4 h-4 text-amber-400" /> : <ChevronDown className="w-4 h-4 text-amber-400" />}
               </CardTitle>
             </CardHeader>
@@ -487,7 +488,7 @@ const FrontdeskTab = ({
                 {expandedKpi === 'arrivals' && <><LogIn className="w-4 h-4" /> {t('pms.todayArrivals')}</>}
                 {expandedKpi === 'departures' && <><LogOut className="w-4 h-4" /> {t('pms.todayDepartures')}</>}
                 {expandedKpi === 'inhouse' && <><Users className="w-4 h-4" /> {t('pms.inHouseGuests')}</>}
-                {expandedKpi === 'noshow' && <><Clock className="w-4 h-4" /> No-Show</>}
+                {expandedKpi === 'noshow' && <><Clock className="w-4 h-4" /> {interfaceLabel("interfaceCopy.NoShow", "No-Show")}</>}
                 <Badge variant="outline" className="text-[10px] border-blue-300 text-blue-700">
                   {expandedKpi === 'arrivals' ? arrivals.length : expandedKpi === 'departures' ? departures.length : expandedKpi === 'inhouse' ? inhouse.length : noShows.length}
                 </Badge>
@@ -731,7 +732,7 @@ const FrontdeskTab = ({
                     <span className="text-gray-500 ml-2">{tf('room')} {b.room_number}</span>
                     <span className="text-amber-500 ml-2">{tf('expectedCheckin')}: {b.check_in?.slice(0, 10)}</span>
                   </div>
-                  <Badge className="bg-amber-100 text-amber-700">No-Show</Badge>
+                  <Badge className="bg-amber-100 text-amber-700">{interfaceLabel("interfaceCopy.NoShow", "No-Show")}</Badge>
                 </div>
               ))}
             </div>

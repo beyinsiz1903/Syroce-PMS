@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState, useEffect } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -199,7 +200,7 @@ const PendingAR = ({ user, tenant, onLogout }) => {
       const { data } = await axios.get(`/folio/pending-ar/${company.company_id}`);
       setCompanyDetails(data);
     } catch (error) {
-      toast.error(error?.response?.data?.detail || 'Alacak detayları yüklenemedi');
+      toast.error(displayErrorMessage(error?.response?.data?.detail || 'Alacak detayları yüklenemedi'));
     } finally {
       setCompanyDetailsLoading(false);
     }
@@ -215,7 +216,7 @@ const PendingAR = ({ user, tenant, onLogout }) => {
       const { data } = await axios.post(`/folio/pending-ar/${company.company_id}/send-reminder`);
       toast.success(`Hatırlatma ${data.recipient} adresine gönderildi`);
     } catch (error) {
-      toast.error(error?.response?.data?.detail || 'Hatırlatma gönderilemedi');
+      toast.error(displayErrorMessage(error?.response?.data?.detail || 'Hatırlatma gönderilemedi'));
     } finally {
       setRemindingCompanyId(null);
     }

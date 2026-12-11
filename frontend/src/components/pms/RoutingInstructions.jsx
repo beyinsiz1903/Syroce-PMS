@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useEffect, useState } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -104,7 +105,7 @@ const RoutingInstructions = ({ booking, onSave }) => {
       onSave?.(payload);
     } catch (err) {
       const detail = err?.response?.data?.detail || 'Kurallar kaydedilemedi';
-      toast.error(detail);
+      toast.error(displayErrorMessage(detail));
     } finally {
       setSaving(false);
     }

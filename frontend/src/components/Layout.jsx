@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import { useNavigate, useLocation } from 'react-router-dom';
@@ -335,7 +336,7 @@ const Layout = ({ children, user, tenant, onLogout, currentModule, fullWidth = f
       toast.success('Süperadmin görünümüne dönülüyor');
       navigate('/admin/tenants', { replace: true });
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Otel çalışma alanından çıkılamadı');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Otel çalışma alanından çıkılamadı'));
       setExitingTenantContext(false);
     }
   };

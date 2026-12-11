@@ -1,3 +1,5 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState, useEffect, useCallback } from "react";
 import axios from "axios";
 import { toast } from "sonner";
@@ -137,7 +139,7 @@ export default function SoakTestDashboard() {
       toast.success(`Soak test başlatıldı: ${users} kullanici, ${duration}`);
       setTimeout(fetchStatus, 3000);
     } catch (e) {
-      toast.error(e.response?.data?.detail || "Test baslatma hatası");
+      toast.error(displayErrorMessage(e.response?.data?.detail || "Test baslatma hatası"));
     } finally {
       setStarting(false);
     }
@@ -204,7 +206,7 @@ export default function SoakTestDashboard() {
               </select>
             </div>
             <div>
-              <label className="text-xs text-slate-500 block mb-1">Kullanici</label>
+              <label className="text-xs text-slate-500 block mb-1">Kullanıcı</label>
               <select data-testid="users-select" value={users} onChange={e => setUsers(Number(e.target.value))} className="bg-slate-800 border border-slate-700 rounded px-3 py-2 text-sm text-white" disabled={isRunning}>
                 <option value={10}>10</option>
                 <option value={20}>20</option>
@@ -260,7 +262,7 @@ export default function SoakTestDashboard() {
               <table className="w-full text-left">
                 <thead>
                   <tr className="border-b border-slate-700">
-                    <th className="py-2 px-3 text-xs font-medium text-slate-500">Endpoint</th>
+                    <th className="py-2 px-3 text-xs font-medium text-slate-500">{interfaceLabel("migrationObs.endpoint", "Endpoint")}</th>
                     <th className="py-2 px-3 text-xs font-medium text-slate-500 text-center">{t('cm.pages_SoakTestDashboard.durum')}</th>
                     <th className="py-2 px-3 text-xs font-medium text-slate-500 text-right">Gecikme</th>
                     <th className="py-2 px-3 text-xs font-medium text-slate-500 text-center">Kod</th>
@@ -297,7 +299,7 @@ export default function SoakTestDashboard() {
               <table className="w-full text-left text-sm">
                 <thead>
                   <tr className="border-b border-slate-700">
-                    <th className="py-2 px-3 text-xs text-slate-500">Endpoint</th>
+                    <th className="py-2 px-3 text-xs text-slate-500">{interfaceLabel("migrationObs.endpoint", "Endpoint")}</th>
                     <th className="py-2 px-3 text-xs text-slate-500 text-right">{t('cm.pages_SoakTestDashboard.istek')}</th>
                     <th className="py-2 px-3 text-xs text-slate-500 text-right">{t('cm.pages_SoakTestDashboard.hata')}</th>
                     <th className="py-2 px-3 text-xs text-slate-500 text-right">Ort(ms)</th>

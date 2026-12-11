@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useRef, useState } from 'react';
 import axios from 'axios';
 import { Button } from '@/components/ui/button';
@@ -16,7 +17,7 @@ export default function DemoCompReconstruction({ sources = [], corrected = [], o
   const preview = async () => {
     setBusy(true); setError(''); setPlan(null); setConfirmed(false); request.current = null;
     try { const { data } = await axios.get('/pms/demo-comp-reconstruction/preview'); setPlan(data); }
-    catch (e) { setError(e.response?.data?.detail || 'Test düzeltmesi alınamadı.'); }
+    catch (e) { setError(displayErrorMessage(e.response?.data?.detail || 'Test düzeltmesi alınamadı.')); }
     finally { setBusy(false); }
   };
   const apply = async () => {
@@ -27,7 +28,7 @@ export default function DemoCompReconstruction({ sources = [], corrected = [], o
     try {
       const { data } = await axios.post('/pms/demo-comp-reconstruction/apply', request.current.body);
       setPlan({ ...data, already_applied: true }); onApplied?.();
-    } catch (e) { setError(e.response?.data?.detail || 'Sonuç doğrulanamadı. Yeniden göndermeden önce düzeltmeyi yeniden inceleyin.'); }
+    } catch (e) { setError(displayErrorMessage(e.response?.data?.detail || 'Sonuç doğrulanamadı. Yeniden göndermeden önce düzeltmeyi yeniden inceleyin.')); }
     finally { setBusy(false); }
   };
   return <aside className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 print:hidden" aria-label="Sentetik ikram düzeltmesi">

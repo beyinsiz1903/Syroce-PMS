@@ -1,3 +1,5 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useTranslation } from 'react-i18next';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -187,7 +189,7 @@ const IntegrationHub = ({ user, tenant, onLogout }) => {
       setShowNewConnector(false);
       setNewConnector({ provider: 'hotelrunner', display_name: '', credentials: { token: '', hr_id: '' } });
       fetchData();
-    } catch (e) { toast.error(e.response?.data?.detail || 'Hata'); }
+    } catch (e) { toast.error(displayErrorMessage(e.response?.data?.detail || 'Hata')); }
   };
 
   const handleActivate = async (id) => {
@@ -195,7 +197,7 @@ const IntegrationHub = ({ user, tenant, onLogout }) => {
       await axios.post(`${API_BASE}/connectors/${id}/activate`);
       toast.success('Connector aktifleştirildi');
       fetchData();
-    } catch (e) { toast.error(e.response?.data?.detail || 'Hata'); }
+    } catch (e) { toast.error(displayErrorMessage(e.response?.data?.detail || 'Hata')); }
   };
 
   const handlePause = async (id) => {
@@ -203,7 +205,7 @@ const IntegrationHub = ({ user, tenant, onLogout }) => {
       await axios.post(`${API_BASE}/connectors/${id}/pause`);
       toast.success('Connector duraklatıldı');
       fetchData();
-    } catch (e) { toast.error(e.response?.data?.detail || 'Hata'); }
+    } catch (e) { toast.error(displayErrorMessage(e.response?.data?.detail || 'Hata')); }
   };
 
   const handleTestConnection = async (id) => {
@@ -237,7 +239,7 @@ const IntegrationHub = ({ user, tenant, onLogout }) => {
       toast.success('Mapping oluşturuldu');
       setShowNewMapping(false);
       fetchMappings(selectedConnector);
-    } catch (e) { toast.error(e.response?.data?.detail || 'Hata'); }
+    } catch (e) { toast.error(displayErrorMessage(e.response?.data?.detail || 'Hata')); }
   };
 
   const fetchMappings = async (connectorId) => {
@@ -273,7 +275,7 @@ const IntegrationHub = ({ user, tenant, onLogout }) => {
       toast.success(`Dogrulama tamamlandi: ${data.validated || data.total || 0} mapping kontrol edildi`);
       fetchMappings(selectedConnector);
       fetchMappingReadiness(selectedConnector);
-    } catch (e) { toast.error(e.response?.data?.detail || 'Doğrulama başarısız'); }
+    } catch (e) { toast.error(displayErrorMessage(e.response?.data?.detail || 'Doğrulama başarısız')); }
   };
 
   const handleValidateMapping = async (mappingId) => {
@@ -284,7 +286,7 @@ const IntegrationHub = ({ user, tenant, onLogout }) => {
       toast.success('Mapping dogrulandi');
       fetchMappings(selectedConnector);
       fetchMappingReadiness(selectedConnector);
-    } catch (e) { toast.error(e.response?.data?.detail || 'Doğrulama başarısız'); }
+    } catch (e) { toast.error(displayErrorMessage(e.response?.data?.detail || 'Doğrulama başarısız')); }
   };
 
   const handleDeactivateMapping = async (mappingId) => {
@@ -293,7 +295,7 @@ const IntegrationHub = ({ user, tenant, onLogout }) => {
       toast.success('Mapping deaktif edildi');
       fetchMappings(selectedConnector);
       fetchMappingReadiness(selectedConnector);
-    } catch (e) { toast.error(e.response?.data?.detail || 'Hata'); }
+    } catch (e) { toast.error(displayErrorMessage(e.response?.data?.detail || 'Hata')); }
   };
 
   const handleSyncInventory = async (connectorId) => {
@@ -305,7 +307,7 @@ const IntegrationHub = ({ user, tenant, onLogout }) => {
       const { data } = await axios.post(`${API_BASE}/sync/inventory`, { connector_id: connectorId, reason: 'Manual trigger' });
       toast.success(`Sync başlatıldı (Job: ${data.job_id?.slice(0, 8)})`);
       fetchData();
-    } catch (e) { toast.error(e.response?.data?.detail || 'Sync başarısız'); }
+    } catch (e) { toast.error(displayErrorMessage(e.response?.data?.detail || 'Sync başarısız')); }
   };
 
   const handleSyncRates = async (connectorId) => {
@@ -317,7 +319,7 @@ const IntegrationHub = ({ user, tenant, onLogout }) => {
       const { data } = await axios.post(`${API_BASE}/sync/rates`, { connector_id: connectorId, reason: 'Manual rate sync' });
       toast.success(`Rate sync başlatıldı (Job: ${data.job_id?.slice(0, 8)})`);
       fetchData();
-    } catch (e) { toast.error(e.response?.data?.detail || 'Rate sync başarısız'); }
+    } catch (e) { toast.error(displayErrorMessage(e.response?.data?.detail || 'Rate sync başarısız')); }
   };
 
   const handlePullReservations = async (connectorId) => {
@@ -334,7 +336,7 @@ const IntegrationHub = ({ user, tenant, onLogout }) => {
       const msg = summary.length > 0 ? summary.join(', ') : 'Yeni kayıt yok';
       toast.success(`Rezervasyon çekme tamamlandı: ${data.total || 0} kayıt — ${msg}`);
       fetchData();
-    } catch (e) { toast.error(e.response?.data?.detail || 'Rezervasyon çekme başarısız'); }
+    } catch (e) { toast.error(displayErrorMessage(e.response?.data?.detail || 'Rezervasyon çekme başarısız')); }
     setPullLoading(false);
   };
 
@@ -364,7 +366,7 @@ const IntegrationHub = ({ user, tenant, onLogout }) => {
       toast.success(`Yeniden işlendi: ${data.status}`);
       fetchData();
       setShowReservationDetail(false);
-    } catch (e) { toast.error(e.response?.data?.detail || 'Reprocess başarısız'); }
+    } catch (e) { toast.error(displayErrorMessage(e.response?.data?.detail || 'Reprocess başarısız')); }
   };
 
   const handleDismissReview = async (reservationId) => {
@@ -373,7 +375,7 @@ const IntegrationHub = ({ user, tenant, onLogout }) => {
       toast.success('Rezervasyon inceleme kuyruğundan kaldırıldı');
       fetchData();
       setShowReservationDetail(false);
-    } catch (e) { toast.error(e.response?.data?.detail || 'Dismiss başarısız'); }
+    } catch (e) { toast.error(displayErrorMessage(e.response?.data?.detail || 'Dismiss başarısız')); }
   };
 
   const handleRunReconciliation = async (connectorId) => {
@@ -381,7 +383,7 @@ const IntegrationHub = ({ user, tenant, onLogout }) => {
       const { data } = await axios.post(`${API_BASE}/reconciliation/run`, { connector_id: connectorId });
       toast.success(`Reconciliation tamamlandı: ${data.issues_found || 0} sorun bulundu`);
       fetchData();
-    } catch (e) { toast.error(e.response?.data?.detail || 'Reconciliation başarısız'); }
+    } catch (e) { toast.error(displayErrorMessage(e.response?.data?.detail || 'Reconciliation başarısız')); }
   };
 
   const handleResolveIssue = async (issueId) => {
@@ -410,7 +412,7 @@ const IntegrationHub = ({ user, tenant, onLogout }) => {
       toast.success(`Retry tamamlandı: ${data.succeeded || 0} başarılı, ${data.still_failed || 0} hala başarısız`);
       fetchData();
       if (showJobDetail) handleViewJobDetail(jobId);
-    } catch (e) { toast.error(e.response?.data?.detail || 'Retry başarısız'); }
+    } catch (e) { toast.error(displayErrorMessage(e.response?.data?.detail || 'Retry başarısız')); }
   };
 
   const handleDismissJob = async (jobId) => {
@@ -419,7 +421,7 @@ const IntegrationHub = ({ user, tenant, onLogout }) => {
       toast.success('Job manual review\'dan kaldırıldı');
       fetchData();
       setShowJobDetail(false);
-    } catch (e) { toast.error(e.response?.data?.detail || 'Dismiss başarısız'); }
+    } catch (e) { toast.error(displayErrorMessage(e.response?.data?.detail || 'Dismiss başarısız')); }
   };
 
   const hs = dashboard?.health_summary || {};
@@ -485,12 +487,12 @@ const IntegrationHub = ({ user, tenant, onLogout }) => {
             <CardContent className="p-4">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-xs text-slate-500">Connectors</p>
+                  <p className="text-xs text-slate-500">{interfaceLabel("techDashboards.connectors", "Connectors")}</p>
                   <p data-testid="total-connectors" className="text-2xl font-bold text-slate-900">{dashboard?.total_connectors || 0}</p>
                 </div>
                 <Network className="w-8 h-8 text-blue-400 opacity-60" />
               </div>
-              <p className="text-xs text-emerald-700 mt-1">{dashboard?.active_connectors || 0} active</p>
+              <p className="text-xs text-emerald-700 mt-1">{dashboard?.active_connectors || 0} {interfaceLabel("pmsOperations.active", "active")}</p>
             </CardContent>
           </Card>
           <Card className="bg-white shadow-sm border-slate-200">
@@ -538,10 +540,10 @@ const IntegrationHub = ({ user, tenant, onLogout }) => {
         <Tabs value={activeTab} onValueChange={setActiveTab}>
           <TabsList className="bg-white shadow-sm border border-slate-200">
             <TabsTrigger value="dashboard" className="data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-slate-900">
-              <Activity className="w-4 h-4 mr-1" /> Dashboard
+              <Activity className="w-4 h-4 mr-1" /> {interfaceLabel("nav.dashboard", "Dashboard")}
             </TabsTrigger>
             <TabsTrigger value="connectors" className="data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-slate-900">
-              <Network className="w-4 h-4 mr-1" /> Connectors
+              <Network className="w-4 h-4 mr-1" /> {interfaceLabel("techDashboards.connectors", "Connectors")}
             </TabsTrigger>
             <TabsTrigger value="mappings" className="data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-slate-900">
               <Map className="w-4 h-4 mr-1" /> Mappings
@@ -553,10 +555,10 @@ const IntegrationHub = ({ user, tenant, onLogout }) => {
               <FileText className="w-4 h-4 mr-1" /> Reservations
             </TabsTrigger>
             <TabsTrigger value="reconciliation" className="data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-slate-900">
-              <Shield className="w-4 h-4 mr-1" /> Reconciliation
+              <Shield className="w-4 h-4 mr-1" /> {interfaceLabel("adminPanel2.reconciliation", "Reconciliation")}
             </TabsTrigger>
             <TabsTrigger value="audit" className="data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-slate-900">
-              <Eye className="w-4 h-4 mr-1" /> Audit
+              <Eye className="w-4 h-4 mr-1" /> {interfaceLabel("folio.audit", "Audit")}
             </TabsTrigger>
           </TabsList>
 
@@ -687,7 +689,7 @@ const IntegrationHub = ({ user, tenant, onLogout }) => {
                     <Input
                       value={newConnector.credentials.hr_id}
                       onChange={(e) => setNewConnector({ ...newConnector, credentials: { ...newConnector.credentials, hr_id: e.target.value } })}
-                      placeholder="Hotel ID"
+                      placeholder={interfaceLabel("auth.hotelIdLabel", "Hotel ID")}
                       className="bg-white border-slate-200 text-slate-900"
                       data-testid="new-connector-hrid"
                     />
@@ -716,8 +718,8 @@ const IntegrationHub = ({ user, tenant, onLogout }) => {
                   onChange={(e) => setNewMapping({ ...newMapping, entity_type: e.target.value })}
                   data-testid="new-mapping-type"
                 >
-                  <option value="room_type">Room Type</option>
-                  <option value="rate_plan">Rate Plan</option>
+                  <option value="room_type">{interfaceLabel("pms.roomType", "Room Type")}</option>
+                  <option value="rate_plan">{interfaceLabel("experience.booking.ratePlan", "Rate Plan")}</option>
                   <option value="meal_plan">Meal Plan</option>
                 </select>
               </div>
@@ -726,13 +728,13 @@ const IntegrationHub = ({ user, tenant, onLogout }) => {
                   <Label className="text-slate-500 text-xs">PMS Entity ID</Label>
                   <Input value={newMapping.pms_entity_id}
                     onChange={(e) => setNewMapping({ ...newMapping, pms_entity_id: e.target.value })}
-                    placeholder="Standard" className="bg-white border-slate-200 text-slate-900" />
+                    placeholder={interfaceLabel("pmsComponents.housekeeping.roomGrid.standardType", "Standard")} className="bg-white border-slate-200 text-slate-900" />
                 </div>
                 <div>
                   <Label className="text-slate-500 text-xs">PMS Entity Name</Label>
                   <Input value={newMapping.pms_entity_name}
                     onChange={(e) => setNewMapping({ ...newMapping, pms_entity_name: e.target.value })}
-                    placeholder="Standard Room" className="bg-white border-slate-200 text-slate-900" />
+                    placeholder={interfaceLabel("pmsComponents.revenue.roomTypes.standard", "Standard Room")} className="bg-white border-slate-200 text-slate-900" />
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-3">
@@ -986,7 +988,7 @@ const IntegrationHub = ({ user, tenant, onLogout }) => {
                     {selectedJob.status === 'manual_review' && (
                       <Button size="sm" variant="outline" className="text-xs border-slate-200 text-slate-500"
                         onClick={() => handleDismissJob(selectedJob.id)} data-testid="detail-dismiss-btn">
-                        Dismiss
+                        {interfaceLabel("interfaceCopy.Dismiss", "Dismiss")}
                       </Button>
                     )}
                   </div>
@@ -1175,7 +1177,7 @@ const IntegrationHub = ({ user, tenant, onLogout }) => {
                     </Button>
                     <Button size="sm" variant="outline" className="text-xs border-slate-200 text-slate-500"
                       onClick={() => handleDismissReview(selectedReservation.id)} data-testid="detail-dismiss-res-btn">
-                      Dismiss
+                      {interfaceLabel("interfaceCopy.Dismiss", "Dismiss")}
                     </Button>
                   </div>
                 )}

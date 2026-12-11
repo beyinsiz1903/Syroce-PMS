@@ -1,3 +1,5 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { PageHeader } from '@/components/ui/page-header';
 import { useState, useEffect, useCallback } from "react";
 import { useParams } from "react-router-dom";
@@ -306,7 +308,7 @@ export default function FolioDetailView({
         setNotFoundReason("forbidden");
       } else {
         // Transient (5xx / network): mevcut data'yı koru, sadece toast
-        toast.error(e?.response?.data?.detail || t("folio.failedToLoad"));
+        toast.error(displayErrorMessage(e?.response?.data?.detail || t("folio.failedToLoad")));
       }
     } finally {
       setLoading(false);
@@ -383,7 +385,7 @@ export default function FolioDetailView({
                 ...folio,
                 total_amount: summary?.total_charges,
               }, null, [], tenant)}>
-                <FileText className="w-4 h-4 mr-2" /> Proforma
+                <FileText className="w-4 h-4 mr-2" /> {interfaceLabel("invoice.proforma", "Proforma")}
               </Button>
               <Button variant="outline" size="sm" onClick={() => fetchDetail(propFolioId || folioId)}>
                 <RefreshCw className="w-4 h-4 mr-2" /> {t("folio.refresh")}
@@ -569,7 +571,7 @@ export default function FolioDetailView({
       });
       fetchDetail(propFolioId || folioId);
     } catch (e) {
-      toast.error(e.response?.data?.detail || "Masraf eklenemedi");
+      toast.error(displayErrorMessage(e.response?.data?.detail || "Masraf eklenemedi"));
     }
     setChargeLoading(false);
   };
@@ -651,11 +653,11 @@ export default function FolioDetailView({
       await fetchDetail(propFolioId || folioId);
     } catch (e) {
       if (e?.response?.status === 429) {
-        toast.error(e.response?.data?.detail || "Çok fazla PIN denemesi, lütfen bekleyin");
+        toast.error(displayErrorMessage(e.response?.data?.detail || "Çok fazla PIN denemesi, lütfen bekleyin"));
       } else if (e?.response?.status === 401) {
-        toast.error(e.response?.data?.detail || "PIN hatalı");
+        toast.error(displayErrorMessage(e.response?.data?.detail || "PIN hatalı"));
       } else {
-        toast.error(e.response?.data?.detail || "İade tamamlanamadı; otomatik tekrar yapılmadı");
+        toast.error(displayErrorMessage(e.response?.data?.detail || "İade tamamlanamadı; otomatik tekrar yapılmadı"));
       }
       setSupervisorPin("");
     } finally {

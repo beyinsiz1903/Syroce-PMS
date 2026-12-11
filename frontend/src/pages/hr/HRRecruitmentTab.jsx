@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useTranslation } from 'react-i18next';
 import React, { useEffect, useMemo, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -34,7 +35,7 @@ export default function HRRecruitmentTab({ jobItems, submitJob, jobForm, setJobF
         link.remove();
         window.URL.revokeObjectURL(url);
       } catch (error) {
-        toast.error(error.response?.status === 403 ? 'CV dosyasını görüntüleme yetkiniz yok' : 'CV dosyası indirilemedi');
+        toast.error(displayErrorMessage(error.response?.status === 403 ? 'CV dosyasını görüntüleme yetkiniz yok' : 'CV dosyası indirilemedi'));
       }
     };
     return (

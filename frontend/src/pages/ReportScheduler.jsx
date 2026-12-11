@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -127,7 +128,7 @@ export default function ReportScheduler() {
       setHistory(hData.history || []);
       setReportTypes(rtData.report_types || []);
     } catch (e) {
-      setError(e.message);
+      setError(displayErrorMessage(e.message));
     } finally {
       setLoading(false);
     }
@@ -153,7 +154,7 @@ export default function ReportScheduler() {
       setDetailEntry(data.entry);
       setDetailOpen(true);
       setTab("history");
-    }).catch(e => { if (active) setError(e.message); });
+    }).catch(e => { if (active) setError(displayErrorMessage(e.message)); });
     return () => { active = false; };
   }, [api]);
 
@@ -223,7 +224,7 @@ export default function ReportScheduler() {
       handleModalChange(false);
       loadData();
     } catch (e) {
-      setError(e.message);
+      setError(displayErrorMessage(e.message));
     } finally {
       setSaving(false);
     }
@@ -239,7 +240,7 @@ export default function ReportScheduler() {
       });
       loadData();
     } catch (e) {
-      setError(e.message);
+      setError(displayErrorMessage(e.message));
     } finally {
       setActionLoading(p => ({
         ...p,
@@ -261,7 +262,7 @@ export default function ReportScheduler() {
       });
       loadData();
     } catch (e) {
-      setError(e.message);
+      setError(displayErrorMessage(e.message));
     } finally {
       setActionLoading(p => ({
         ...p,
@@ -281,7 +282,7 @@ export default function ReportScheduler() {
       await loadData();
       if (result.status === "failed" || result.status === "partial") setError(result.message);
     } catch (e) {
-      setError(e.message);
+      setError(displayErrorMessage(e.message));
     } finally {
       setActionLoading(p => ({
         ...p,
@@ -301,7 +302,7 @@ export default function ReportScheduler() {
       await loadData();
       if (result.status === "failed" || result.status === "partial") setError(result.message);
     } catch (e) {
-      setError(e.message);
+      setError(displayErrorMessage(e.message));
     } finally {
       setActionLoading(p => ({
         ...p,

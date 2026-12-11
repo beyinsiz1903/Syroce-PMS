@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import React, { useState, useEffect } from 'react';
 import { Card, CardHeader, CardTitle, CardContent } from './ui/card';
 import { Button } from './ui/button';
@@ -206,7 +207,7 @@ const FolioManagementPage = () => {
   return <div className="p-6 space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold">Folio Management</h1>
+          <h1 className="text-3xl font-bold">{interfaceLabel("folio.title", "Folio Management")}</h1>
           <p className="text-gray-600">Manage guest folios, charges, and payments</p>
         </div>
       </div>
@@ -227,13 +228,13 @@ const FolioManagementPage = () => {
             </div>
           </CardHeader>
           <CardContent>
-            {loading ? <div className="text-center py-8">Loading...</div> : <div className="space-y-2 max-h-[600px] overflow-y-auto">
+            {loading ? <div className="text-center py-8">{interfaceLabel("interfaceCopy.Loading", "Loading...")}</div> : <div className="space-y-2 max-h-[600px] overflow-y-auto">
                 {filteredFolios.map((folio, idx) => <div key={idx} onClick={() => setSelectedFolio(folio)} className={`p-3 border rounded-lg cursor-pointer transition-all ${selectedFolio?.id === folio.id ? 'border-blue-500 bg-blue-50' : 'border-gray-200 hover:border-blue-300'}`}>
                     <div className="flex items-start justify-between">
                       <div>
                         <div className="font-semibold">{folio.guest_name}</div>
                         <div className="text-sm text-gray-600">
-                          Room {folio.room_number}
+                          {interfaceLabel("experience.room", "Room")} {folio.room_number}
                         </div>
                         <div className="text-xs text-gray-500">{folio.folio_number}</div>
                       </div>
@@ -259,7 +260,7 @@ const FolioManagementPage = () => {
                 setShowRegistrationCard(true);
               }} variant="outline" size="sm">
                     <FileText className="w-4 h-4 mr-2" />
-                    Registration Card
+                    {interfaceLabel("frontdesk.registrationCard", "Registration Card")}
                   </Button>
                   <Button onClick={() => setShowPrintableFolio(true)} variant="outline" size="sm">
                     <Printer className="w-4 h-4 mr-2" />
@@ -285,19 +286,19 @@ const FolioManagementPage = () => {
                 {openingBalance !== 0 && <p className="text-sm">Önceki PMS devir bakiyesi: {openingBalance.toFixed(2)} · Yeni gelir/tahsilat değildir.</p>}
                 <div className="grid grid-cols-3 gap-4">
                   <div className="bg-blue-50 p-4 rounded-lg">
-                    <div className="text-sm text-gray-600">Total Charges</div>
+                    <div className="text-sm text-gray-600">{interfaceLabel("folio.totalCharges", "Total Charges")}</div>
                     <div className="text-2xl font-bold text-blue-600">
                       ${totalCharges.toFixed(2)}
                     </div>
                   </div>
                   <div className="bg-green-50 p-4 rounded-lg">
-                    <div className="text-sm text-gray-600">Total Payments</div>
+                    <div className="text-sm text-gray-600">{interfaceLabel("folio.totalPayments", "Total Payments")}</div>
                     <div className="text-2xl font-bold text-green-600">
                       ${totalPayments.toFixed(2)}
                     </div>
                   </div>
                   <div className={`p-4 rounded-lg ${balance > 0 ? 'bg-red-50' : 'bg-gray-50'}`}>
-                    <div className="text-sm text-gray-600">Balance</div>
+                    <div className="text-sm text-gray-600">{interfaceLabel("invoice.labels.balance", "Balance")}</div>
                     <div className={`text-2xl font-bold ${balance > 0 ? 'text-red-600' : 'text-green-600'}`}>
                       ${Math.abs(balance).toFixed(2)}
                     </div>
@@ -311,10 +312,10 @@ const FolioManagementPage = () => {
                     <table className="w-full">
                       <thead className="bg-gray-50">
                         <tr>
-                          <th className="p-3 text-left text-sm font-medium">Date</th>
-                          <th className="p-3 text-left text-sm font-medium">Description</th>
-                          <th className="p-3 text-left text-sm font-medium">Category</th>
-                          <th className="p-3 text-right text-sm font-medium">Amount</th>
+                          <th className="p-3 text-left text-sm font-medium">{interfaceLabel("common.date", "Date")}</th>
+                          <th className="p-3 text-left text-sm font-medium">{interfaceLabel("common.description", "Description")}</th>
+                          <th className="p-3 text-left text-sm font-medium">{interfaceLabel("common.category", "Category")}</th>
+                          <th className="p-3 text-right text-sm font-medium">{interfaceLabel("common.amount", "Amount")}</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -346,10 +347,10 @@ const FolioManagementPage = () => {
                     <table className="w-full">
                       <thead className="bg-gray-50">
                         <tr>
-                          <th className="p-3 text-left text-sm font-medium">Date</th>
-                          <th className="p-3 text-left text-sm font-medium">Method</th>
-                          <th className="p-3 text-left text-sm font-medium">Reference</th>
-                          <th className="p-3 text-right text-sm font-medium">Amount</th>
+                          <th className="p-3 text-left text-sm font-medium">{interfaceLabel("common.date", "Date")}</th>
+                          <th className="p-3 text-left text-sm font-medium">{interfaceLabel("agentArap.method", "Method")}</th>
+                          <th className="p-3 text-left text-sm font-medium">{interfaceLabel("agentArap.reference", "Reference")}</th>
+                          <th className="p-3 text-right text-sm font-medium">{interfaceLabel("common.amount", "Amount")}</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -384,7 +385,7 @@ const FolioManagementPage = () => {
       {showChargeModal && <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
           <Card className="w-full max-w-md">
             <CardHeader>
-              <CardTitle>Post Charge</CardTitle>
+              <CardTitle>{interfaceLabel("folio.postCharge", "Post Charge")}</CardTitle>
             </CardHeader>
             <CardContent>
               <form onSubmit={e => {
@@ -399,38 +400,38 @@ const FolioManagementPage = () => {
           }}>
                 <div className="space-y-4">
                   <div>
-                    <label className="block text-sm font-medium mb-2">Description</label>
+                    <label className="block text-sm font-medium mb-2">{interfaceLabel("common.description", "Description")}</label>
                     <Input name="description" required />
                   </div>
                   <div>
-                    <label className="block text-sm font-medium mb-2">Category</label>
+                    <label className="block text-sm font-medium mb-2">{interfaceLabel("common.category", "Category")}</label>
                     <Select name="category" required>
                       <SelectTrigger>
                         <SelectValue placeholder="Select category" />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="room">Room</SelectItem>
-                        <SelectItem value="food">Food</SelectItem>
-                        <SelectItem value="beverage">Beverage</SelectItem>
+                        <SelectItem value="room">{interfaceLabel("experience.room", "Room")}</SelectItem>
+                        <SelectItem value="food">{interfaceLabel("invoice.inventoryCategories.food", "Food")}</SelectItem>
+                        <SelectItem value="beverage">{interfaceLabel("invoice.inventoryCategories.beverage", "Beverage")}</SelectItem>
                         <SelectItem value="minibar">Mini-bar</SelectItem>
                         <SelectItem value="laundry">Laundry</SelectItem>
                         <SelectItem value="spa">Spa</SelectItem>
-                        <SelectItem value="other">Other</SelectItem>
+                        <SelectItem value="other">{interfaceLabel("experience.booking.other", "Other")}</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
                   <div className="grid grid-cols-2 gap-4">
                     <div>
-                      <label className="block text-sm font-medium mb-2">Quantity</label>
+                      <label className="block text-sm font-medium mb-2">{interfaceLabel("invoice.quantity", "Quantity")}</label>
                       <Input name="quantity" type="number" defaultValue="1" min="1" required />
                     </div>
                     <div>
-                      <label className="block text-sm font-medium mb-2">Unit Price</label>
+                      <label className="block text-sm font-medium mb-2">{interfaceLabel("invoice.unitPrice", "Unit Price")}</label>
                       <Input name="unit_price" type="number" step="0.01" required />
                     </div>
                   </div>
                   <div className="flex gap-2">
-                    <Button type="submit" className="flex-1">Post Charge</Button>
+                    <Button type="submit" className="flex-1">{interfaceLabel("folio.postCharge", "Post Charge")}</Button>
                     <Button type="button" variant="outline" onClick={() => setShowChargeModal(false)}>
                       Cancel
                     </Button>
@@ -445,7 +446,7 @@ const FolioManagementPage = () => {
       {showPaymentModal && <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
           <Card className="w-full max-w-md">
             <CardHeader>
-              <CardTitle>Post Payment</CardTitle>
+              <CardTitle>{interfaceLabel("folio.postPayment", "Post Payment")}</CardTitle>
             </CardHeader>
             <CardContent>
               <form onSubmit={e => {
@@ -460,15 +461,15 @@ const FolioManagementPage = () => {
           }}>
                 <div className="space-y-4">
                   <div>
-                    <label className="block text-sm font-medium mb-2">Payment Method</label>
+                    <label className="block text-sm font-medium mb-2">{interfaceLabel("common.paymentMethod", "Payment Method")}</label>
                     <Select name="method" required>
                       <SelectTrigger>
                         <SelectValue placeholder="Select method" />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="cash">Cash</SelectItem>
+                        <SelectItem value="cash">{interfaceLabel("invoice.reports.cash", "Cash")}</SelectItem>
                         <SelectItem value="card">Credit/Debit Card</SelectItem>
-                        <SelectItem value="bank_transfer">Bank Transfer</SelectItem>
+                        <SelectItem value="bank_transfer">{interfaceLabel("folio.bankTransfer", "Bank Transfer")}</SelectItem>
                         <SelectItem value="online">Online</SelectItem>
                       </SelectContent>
                     </Select>
@@ -477,15 +478,15 @@ const FolioManagementPage = () => {
                     Payment type is selected automatically from the amount. Use the dedicated deposit flow for deposits.
                   </div>
                   <div>
-                    <label className="block text-sm font-medium mb-2">Amount</label>
+                    <label className="block text-sm font-medium mb-2">{interfaceLabel("common.amount", "Amount")}</label>
                     <Input name="amount" type="number" step="0.01" required />
                   </div>
                   <div>
                     <label className="block text-sm font-medium mb-2">Reference Number</label>
-                    <Input name="reference" placeholder="Optional" />
+                    <Input name="reference" placeholder={interfaceLabel("common.optional", "Optional")} />
                   </div>
                   <div className="flex gap-2">
-                    <Button type="submit" className="flex-1">Post Payment</Button>
+                    <Button type="submit" className="flex-1">{interfaceLabel("folio.postPayment", "Post Payment")}</Button>
                     <Button type="button" variant="outline" onClick={() => setShowPaymentModal(false)}>
                       Cancel
                     </Button>

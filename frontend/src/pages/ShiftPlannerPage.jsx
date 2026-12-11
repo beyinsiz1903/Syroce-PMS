@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useTranslation } from "react-i18next";
 import React, { useEffect, useMemo, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -218,7 +219,7 @@ const ShiftPlannerPage = () => {
       });
       load();
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Toplu oluşturma başarısız');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Toplu oluşturma başarısız'));
     } finally {
       setBulkSubmitting(false);
     }
@@ -270,7 +271,7 @@ const ShiftPlannerPage = () => {
       });
       load();
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Talep gönderilemedi');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Talep gönderilemedi'));
     } finally {
       setSaving(false);
     }
@@ -292,7 +293,7 @@ const ShiftPlannerPage = () => {
       toast.success(action === 'approve' ? 'Değişim onaylandı' : 'Değişim reddedildi');
       load();
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'İşlem başarısız');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'İşlem başarısız'));
     }
   };
   const consentSwap = async (req, action) => {
@@ -314,7 +315,7 @@ const ShiftPlannerPage = () => {
       toast.success(action === 'approve' ? 'Onay verildi — İK kararını bekliyor' : 'Reddettiniz');
       load();
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'İşlem başarısız');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'İşlem başarısız'));
     }
   };
   const currentUserEmail = useMemo(() => {
@@ -423,7 +424,7 @@ const ShiftPlannerPage = () => {
       });
       load();
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Eklenemedi');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Eklenemedi'));
     } finally {
       setSaving(false);
     }
@@ -437,7 +438,7 @@ const ShiftPlannerPage = () => {
       toast.success('Silindi');
       load();
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Silinemedi');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Silinemedi'));
     }
   };
   const headerActions = <>

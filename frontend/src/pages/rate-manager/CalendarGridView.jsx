@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import { useEffect, useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -90,7 +91,7 @@ export const CalendarGridView = ({
 
         <Select value={gridRatePlan} onValueChange={setGridRatePlan}>
           <SelectTrigger data-testid="grid-rate-plan-filter" className="w-[200px] h-8 text-xs">
-            <SelectValue placeholder="Fiyat Plani" />
+            <SelectValue placeholder="Fiyat Planı" />
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Tüm Fiyat Planlari</SelectItem>
@@ -195,7 +196,7 @@ export const CalendarGridView = ({
                             )}
                           </div>
                           {cell.min_stay > 1 && (
-                            <div className="text-[10px] text-amber-600">min {cell.min_stay}g</div>
+                            <div className="text-[10px] text-amber-600">{interfaceLabel("pmsOperations.min", "min")} {cell.min_stay}g</div>
                           )}
                           {cell.stop_sell && (
                             <Lock className="w-3 h-3 text-red-400 mx-auto" />

@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { TrendingUp, TrendingDown } from 'lucide-react';
@@ -71,7 +72,7 @@ const MetricDetailModal = ({ isOpen, onClose, metric }) => {
               <CardContent>
                 <div className="grid grid-cols-3 gap-4">
                   <div>
-                    <div className="text-xs text-gray-500">Yesterday</div>
+                    <div className="text-xs text-gray-500">{interfaceLabel("common.yesterday", "Yesterday")}</div>
                     <div className="text-lg font-semibold">{metric.historical.yesterday}</div>
                   </div>
                   <div>
@@ -79,7 +80,7 @@ const MetricDetailModal = ({ isOpen, onClose, metric }) => {
                     <div className="text-lg font-semibold">{metric.historical.lastWeek}</div>
                   </div>
                   <div>
-                    <div className="text-xs text-gray-500">Last Month</div>
+                    <div className="text-xs text-gray-500">{interfaceLabel("common.lastMonth", "Last Month")}</div>
                     <div className="text-lg font-semibold">{metric.historical.lastMonth}</div>
                   </div>
                 </div>

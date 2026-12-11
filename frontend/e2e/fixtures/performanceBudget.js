@@ -84,7 +84,7 @@ export const CRITICAL_ROUTE_BUDGETS = [
     scriptBytes: 2_400 * KiB,
     interactionMs: 2_000,
     async interact(page) {
-      const tab = page.getByRole('tab', { name: /room mappings/i });
+      const tab = page.getByRole('tab', { name: /^(oda eşleştirmeleri|room mappings)$/i });
       await expect(tab).toBeVisible();
       await tab.click();
       await expect(tab).toHaveAttribute('data-state', 'active');

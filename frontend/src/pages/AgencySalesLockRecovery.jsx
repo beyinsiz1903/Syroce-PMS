@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useCallback, useEffect, useState } from 'react';
 import axios from 'axios';
 import { Link } from 'react-router-dom';
@@ -12,7 +13,7 @@ export default function AgencySalesLockRecovery() {
   const load = useCallback(async () => {
     setBusy(true); setError('');
     try { setData((await axios.get('/marketplace/v1/admin/sales-locks')).data); }
-    catch (err) { setError(err.response?.data?.detail || 'Satış kilitleri alınamadı.'); }
+    catch (err) { setError(displayErrorMessage(err.response?.data?.detail || 'Satış kilitleri alınamadı.')); }
     finally { setBusy(false); }
   }, []);
   useEffect(() => { load(); }, [load]);
@@ -29,7 +30,7 @@ export default function AgencySalesLockRecovery() {
         owner: item.owner, resolution, reason: note, writer_stopped_confirmed: true,
       });
       await load();
-    } catch (err) { setError(err.response?.data?.detail || 'Kilit uzlaştırılamadı.'); setBusy(false); }
+    } catch (err) { setError(displayErrorMessage(err.response?.data?.detail || 'Kilit uzlaştırılamadı.')); setBusy(false); }
   };
 
   // Crashed modification: keep the fence, hand it to the same proposal's resume.
@@ -45,7 +46,7 @@ export default function AgencySalesLockRecovery() {
         owner: item.owner, reason: note, writer_stopped_confirmed: true,
       });
       await load();
-    } catch (err) { setError(err.response?.data?.detail || 'Kilit devam için açılamadı.'); setBusy(false); }
+    } catch (err) { setError(displayErrorMessage(err.response?.data?.detail || 'Kilit devam için açılamadı.')); setBusy(false); }
   };
 
   return <main className="p-6 space-y-4 max-w-7xl mx-auto">

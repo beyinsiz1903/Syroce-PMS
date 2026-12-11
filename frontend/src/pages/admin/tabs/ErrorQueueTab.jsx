@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -28,7 +29,7 @@ const ErrorQueueTab = () => {
   const selectAll = () => setSelected(new Set(queue.items.map(i => i.id)));
 
   const handleAction = async (itemId, errorType, action) => {
-    try { await axios.post(`${API}/admin/error-queue/${action}`, { item_id: itemId, error_type: errorType }); toast.success(`${action} basarili`); fetchQueue(); } catch (e) { toast.error(e.response?.data?.detail || 'Hata'); }
+    try { await axios.post(`${API}/admin/error-queue/${action}`, { item_id: itemId, error_type: errorType }); toast.success(`${action} basarili`); fetchQueue(); } catch (e) { toast.error(displayErrorMessage(e.response?.data?.detail || 'Hata')); }
   };
 
   const handleBulk = async (action) => {

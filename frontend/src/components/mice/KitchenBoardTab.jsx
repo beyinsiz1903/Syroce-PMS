@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -35,7 +36,7 @@ const KitchenBoardTab = ({ canManage = true, active = true }) => {
       const r = await axios.get('/mice/fnb-orders/open');
       setOrders(r.data.orders || []);
     } catch (err) {
-      toast.error(err?.response?.data?.detail || 'Açık siparişler alınamadı');
+      toast.error(displayErrorMessage(err?.response?.data?.detail || 'Açık siparişler alınamadı'));
     } finally {
       if (showSpinner) setLoading(false);
     }
@@ -58,7 +59,7 @@ const KitchenBoardTab = ({ canManage = true, active = true }) => {
     if (!reason) return;
     setTransitioningId(order.id);
     try { await axios.post(`/mice/events/${order.event_id}/fnb-orders/${order.id}/cancel`, { reason }); await loadOrders(false); }
-    catch (error) { toast.error(error.response?.data?.detail || 'İptal talebi kaydedilemedi'); }
+    catch (error) { toast.error(displayErrorMessage(error.response?.data?.detail || 'İptal talebi kaydedilemedi')); }
     finally { setTransitioningId(null); }
   };
 
@@ -75,7 +76,7 @@ const KitchenBoardTab = ({ canManage = true, active = true }) => {
       // 409 = invalid lifecycle transition (e.g. another user already
       // advanced it); surface the backend's Turkish message and refresh
       // so the buttons reflect the real current state.
-      toast.error(err?.response?.data?.detail || 'Sipariş durumu güncellenemedi');
+      toast.error(displayErrorMessage(err?.response?.data?.detail || 'Sipariş durumu güncellenemedi'));
       if (err?.response?.status === 409) await loadOrders(false);
     } finally {
       setTransitioningId(null);

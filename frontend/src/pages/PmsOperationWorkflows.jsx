@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useCallback, useEffect, useState } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -35,7 +36,7 @@ function WaitlistWorkspace() {
   const load = useCallback(async () => {
     setLoading(true);
     try { const response = await axios.get('/waitlist'); setEntries(response.data?.waitlist || []); }
-    catch (error) { toast.error(detail(error, 'Bekleme listesi yüklenemedi')); }
+    catch (error) { toast.error(displayErrorMessage(detail(error, 'Bekleme listesi yüklenemedi'))); }
     finally { setLoading(false); }
   }, []);
   useEffect(() => { load(); }, [load]);
@@ -44,17 +45,17 @@ function WaitlistWorkspace() {
     try {
       await axios.post('/waitlist', { ...form, adults: Number(form.adults), children: Number(form.children), preferred_rate: form.preferred_rate === '' ? null : Number(form.preferred_rate) });
       toast.success('Misafir bekleme listesine eklendi'); setForm((current) => ({ ...current, guest_name: '', guest_email: '', guest_phone: '', notes: '' })); load();
-    } catch (error) { toast.error(detail(error)); } finally { setSaving(false); }
+    } catch (error) { toast.error(displayErrorMessage(detail(error))); } finally { setSaving(false); }
   };
   const promote = async (entry) => {
     if (!window.confirm(`${entry.guest_name} için uygun oda aranıp rezervasyon oluşturulsun mu?`)) return;
     try { const response = await axios.post(`/waitlist/${entry.id}/promote`, {}); toast.success(`Rezervasyon oluşturuldu: ${response.data?.booking_id || ''}`); load(); }
-    catch (error) { toast.error(detail(error)); }
+    catch (error) { toast.error(displayErrorMessage(detail(error))); }
   };
   const remove = async (entry) => {
     if (!window.confirm(`${entry.guest_name} kaydı kaldırılsın mı?`)) return;
     try { await axios.delete(`/waitlist/${entry.id}`); toast.success('Kayıt kaldırıldı'); load(); }
-    catch (error) { toast.error(detail(error)); }
+    catch (error) { toast.error(displayErrorMessage(detail(error))); }
   };
   return <div className="space-y-5" data-testid="reservation-waitlist-workspace">
     <div className="grid grid-cols-2 gap-3 md:grid-cols-3"><KpiCard icon={Users} label="Aktif kayıt" value={entries.length} intent="info" /><KpiCard icon={AlertTriangle} label="VIP öncelik" value={entries.filter((entry) => entry.priority === 'vip').length} intent="warning" /><KpiCard icon={CalendarClock} label="Bugün giriş" value={entries.filter((entry) => entry.check_in === today()).length} intent="default" /></div>
@@ -65,11 +66,11 @@ function WaitlistWorkspace() {
 
 function LongStayWorkspace() {
   const [configs, setConfigs] = useState([]); const [due, setDue] = useState([]); const [loading, setLoading] = useState(true); const [form, setForm] = useState({ booking_id: '', billing_cycle: 'monthly', start_date: today(), notes: '' });
-  const load = useCallback(async () => { setLoading(true); try { const [all, overdue] = await Promise.all([axios.get('/long-stay'), axios.get('/long-stay/due')]); setConfigs(all.data || []); setDue(overdue.data || []); } catch (error) { toast.error(detail(error, 'Dönemsel faturalama kayıtları yüklenemedi')); } finally { setLoading(false); } }, []);
+  const load = useCallback(async () => { setLoading(true); try { const [all, overdue] = await Promise.all([axios.get('/long-stay'), axios.get('/long-stay/due')]); setConfigs(all.data || []); setDue(overdue.data || []); } catch (error) { toast.error(displayErrorMessage(detail(error, 'Dönemsel faturalama kayıtları yüklenemedi'))); } finally { setLoading(false); } }, []);
   useEffect(() => { load(); }, [load]);
-  const configure = async (event) => { event.preventDefault(); try { await axios.post('/long-stay/configure', form); toast.success('Dönemsel faturalama etkinleştirildi'); setForm({ booking_id: '', billing_cycle: 'monthly', start_date: today(), notes: '' }); load(); } catch (error) { toast.error(detail(error)); } };
-  const closeCycle = async (config) => { if (!window.confirm('Açık folyo yalnızca bakiyesi kapalıysa kapatılır ve yeni dönem folyosu açılır. Devam edilsin mi?')) return; try { await axios.post(`/long-stay/${config.id}/close-cycle`); toast.success('Dönem kapatıldı ve yeni folyo açıldı'); load(); } catch (error) { toast.error(detail(error)); } };
-  const deactivate = async (config) => { if (!window.confirm('Dönemsel faturalama devre dışı bırakılsın mı?')) return; try { await axios.delete(`/long-stay/${config.id}`); toast.success('Dönemsel faturalama kapatıldı'); load(); } catch (error) { toast.error(detail(error)); } };
+  const configure = async (event) => { event.preventDefault(); try { await axios.post('/long-stay/configure', form); toast.success('Dönemsel faturalama etkinleştirildi'); setForm({ booking_id: '', billing_cycle: 'monthly', start_date: today(), notes: '' }); load(); } catch (error) { toast.error(displayErrorMessage(detail(error))); } };
+  const closeCycle = async (config) => { if (!window.confirm('Açık folyo yalnızca bakiyesi kapalıysa kapatılır ve yeni dönem folyosu açılır. Devam edilsin mi?')) return; try { await axios.post(`/long-stay/${config.id}/close-cycle`); toast.success('Dönem kapatıldı ve yeni folyo açıldı'); load(); } catch (error) { toast.error(displayErrorMessage(detail(error))); } };
+  const deactivate = async (config) => { if (!window.confirm('Dönemsel faturalama devre dışı bırakılsın mı?')) return; try { await axios.delete(`/long-stay/${config.id}`); toast.success('Dönemsel faturalama kapatıldı'); load(); } catch (error) { toast.error(displayErrorMessage(detail(error))); } };
   return <div className="space-y-5" data-testid="long-stay-workspace"><div className="grid grid-cols-2 gap-3"><KpiCard icon={RepeatIcon} label="Aktif dönem" value={configs.length} intent="info" /><KpiCard icon={AlertTriangle} label="Vadesi gelen" value={due.length} intent={due.length ? 'warning' : 'success'} /></div><Panel title="Uzun konaklama tanımla"><form onSubmit={configure} className="grid gap-3 md:grid-cols-4"><div><Label>Rezervasyon kimliği</Label><Input required value={form.booking_id} onChange={(event) => setForm({ ...form, booking_id: event.target.value })} /></div><div><Label>Dönem</Label><select className="h-9 w-full rounded-md border bg-background px-3 text-sm" value={form.billing_cycle} onChange={(event) => setForm({ ...form, billing_cycle: event.target.value })}><option value="weekly">Haftalık</option><option value="biweekly">İki haftada bir</option><option value="monthly">Aylık</option></select></div><div><Label>Başlangıç</Label><Input type="date" value={form.start_date} onChange={(event) => setForm({ ...form, start_date: event.target.value })} /></div><div className="flex items-end"><Button className="w-full" type="submit"><Plus className="mr-1.5 h-4 w-4" />Etkinleştir</Button></div><div className="md:col-span-4"><Label>Not</Label><Textarea value={form.notes} onChange={(event) => setForm({ ...form, notes: event.target.value })} /></div></form></Panel><Panel title="Dönem kontrolü" action={<Button size="sm" variant="outline" onClick={load}><RefreshCw className="mr-1.5 h-4 w-4" />Yenile</Button>}>{loading ? <p className="text-sm text-muted-foreground">Yükleniyor...</p> : configs.length === 0 ? <p className="text-sm text-muted-foreground">Aktif uzun konaklama yok.</p> : <div className="divide-y">{configs.map((config) => <div key={config.id} className="flex flex-col gap-3 py-3 md:flex-row md:items-center md:justify-between"><div><div className="font-medium">Rezervasyon {config.booking_id}</div><div className="text-sm text-muted-foreground">{config.billing_cycle} · sonraki dönem: {dateLabel(config.next_billing_date)} · {config.cycles_closed} dönem kapatıldı</div>{config.notes && <p className="text-xs text-muted-foreground">{config.notes}</p>}</div><div className="flex gap-2"><Button size="sm" disabled={!due.some((item) => item.id === config.id)} onClick={() => closeCycle(config)}><CheckCircle2 className="mr-1.5 h-4 w-4" />Dönemi kapat</Button><Button size="icon" variant="outline" aria-label="Dönemsel faturalamayı kapat" onClick={() => deactivate(config)}><Trash2 className="h-4 w-4" /></Button></div></div>)}</div>}</Panel></div>;
 }
 
@@ -116,7 +117,7 @@ function TurndownWorkspace() {
         if (!controller.signal.aborted) setTasks(data?.items || []);
       })
       .catch(error => {
-        if (!controller.signal.aborted) setLoadError(detail(error, 'Akşam hazırlığı görevleri yüklenemedi.'));
+        if (!controller.signal.aborted) setLoadError(displayErrorMessage(detail(error, 'Akşam hazırlığı görevleri yüklenemedi.')));
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false);
@@ -134,7 +135,7 @@ function TurndownWorkspace() {
         : 'Seçili tarih ve filtre için uygun konaklayan oda bulunamadı.');
       setRefresh(version => version + 1);
     } catch (error) {
-      toast.error(detail(error, 'Akşam hazırlığı görevleri oluşturulamadı.'));
+      toast.error(displayErrorMessage(detail(error, 'Akşam hazırlığı görevleri oluşturulamadı.')));
     } finally {
       setScheduling(false);
     }
@@ -202,7 +203,7 @@ function GolfWorkspace() {
   const [latestBooking, setLatestBooking] = useState(null);
   const [timezone, setTimezone] = useState(null);
   const [courses, setCourses] = useState([]); const [players, setPlayers] = useState([]); const [guestQuery, setGuestQuery] = useState(''); const [guests, setGuests] = useState([]); const [reservations, setReservations] = useState([]); const [form, setForm] = useState({ course_id: '', player_id: '', reservation_id: '', tee_time: '', party_size: 1, cart_count: 0, charge_to_room: false, notes: '' });
-  const load = useCallback(async () => { try { const [courseResponse, playerResponse, timezoneResponse] = await Promise.all([axios.get('/golf/courses'), axios.get('/golf/players'), axios.get('/activities/timezone')]); setTimezone(timezoneResponse.data.timezone); const nextCourses = courseResponse.data?.courses || []; setCourses(nextCourses); setPlayers(playerResponse.data?.players || []); setForm((current) => ({ ...current, course_id: current.course_id || nextCourses[0]?.id || '' })); } catch (error) { toast.error(detail(error, 'Saha ve oyuncu listeleri yüklenemedi')); } }, []);
+  const load = useCallback(async () => { try { const [courseResponse, playerResponse, timezoneResponse] = await Promise.all([axios.get('/golf/courses'), axios.get('/golf/players'), axios.get('/activities/timezone')]); setTimezone(timezoneResponse.data.timezone); const nextCourses = courseResponse.data?.courses || []; setCourses(nextCourses); setPlayers(playerResponse.data?.players || []); setForm((current) => ({ ...current, course_id: current.course_id || nextCourses[0]?.id || '' })); } catch (error) { toast.error(displayErrorMessage(detail(error, 'Saha ve oyuncu listeleri yüklenemedi'))); } }, []);
   useEffect(() => { load(); }, [load]);
   useEffect(() => { if (guestQuery.trim().length < 2) { setGuests([]); return; } const id = setTimeout(() => axios.get('/pms/guests/search', { params: { q: guestQuery, limit: 10 } }).then((r) => setGuests(r.data || [])).catch(() => setGuests([])), 250); return () => clearTimeout(id); }, [guestQuery]);
   const pickGuest = async (guest) => { setGuestQuery(guest.name); setGuests([]); const response = await axios.get('/pms/bookings', { params: { search: guest.name, limit: 50 } }); setReservations((response.data?.bookings || []).filter((booking) => booking.guest_id === guest.id && !['checked_out', 'cancelled', 'no_show'].includes(booking.status))); };
@@ -210,7 +211,7 @@ function GolfWorkspace() {
   const lead = players.find(item => item.id === form.player_id);
   const quote = Math.round((greenFee(course, lead) + (Number(form.party_size) - 1) * greenFee(course) +
     Number(form.cart_count) * Number(course?.cart_fee || 0)) * 100) / 100;
-  const create = async (event) => { event.preventDefault(); const player = players.find((item) => item.id === form.player_id); if (!player || !form.course_id || !form.tee_time) return; try { const { data } = await axios.post('/golf/bookings', { course_id: form.course_id, tee_time: spaWallTimeToUtc(form.tee_time, timezone), expected_price: quote, lead_player: player.name, player_ids: [player.id], guest_id: player.guest_id || null, reservation_id: form.reservation_id || null, party_size: Number(form.party_size), cart_count: Number(form.cart_count), charge_to_room: form.charge_to_room, notes: form.notes || null }); setLatestBooking(data); toast.success('Golf rezervasyonu oluşturuldu'); setForm((current) => ({ ...current, player_id: '', reservation_id: '', tee_time: '', cart_count: 0, charge_to_room: false, notes: '' })); } catch (error) { toast.error(detail(error)); } };
+  const create = async (event) => { event.preventDefault(); const player = players.find((item) => item.id === form.player_id); if (!player || !form.course_id || !form.tee_time) return; try { const { data } = await axios.post('/golf/bookings', { course_id: form.course_id, tee_time: spaWallTimeToUtc(form.tee_time, timezone), expected_price: quote, lead_player: player.name, player_ids: [player.id], guest_id: player.guest_id || null, reservation_id: form.reservation_id || null, party_size: Number(form.party_size), cart_count: Number(form.cart_count), charge_to_room: form.charge_to_room, notes: form.notes || null }); setLatestBooking(data); toast.success('Golf rezervasyonu oluşturuldu'); setForm((current) => ({ ...current, player_id: '', reservation_id: '', tee_time: '', cart_count: 0, charge_to_room: false, notes: '' })); } catch (error) { toast.error(displayErrorMessage(detail(error))); } };
   return <div className="space-y-5" data-testid="golf-workspace"><div className="grid gap-5 lg:grid-cols-2"><Panel title="Sahalar ve Oyuncular" action={<Button size="sm" variant="outline" onClick={load}><RefreshCw className="mr-1.5 h-4 w-4" />Yenile</Button>}><GolfCatalogForms courses={courses} players={players} refresh={load} /></Panel><Panel title="Otel Misafiri ve Konaklama"><Label>Misafir ara</Label><Input value={guestQuery} onChange={(event) => setGuestQuery(event.target.value)} placeholder="Ad, telefon veya e-posta yazın" />{guests.length > 0 && <div className="mt-2 divide-y rounded-md border">{guests.map((guest) => <button type="button" className="block w-full px-3 py-2 text-left text-sm hover:bg-muted" key={guest.id} onClick={() => pickGuest(guest)}>{guest.name}</button>)}</div>}<p className="mt-3 text-xs text-muted-foreground">Seçilen misafirin açık rezervasyonları aşağıdaki formda görünür.</p></Panel></div><Panel title="Yeni Golf Rezervasyonu"><form onSubmit={create} className="grid gap-3 md:grid-cols-3"><div><Label>Saha</Label><select required className="h-9 w-full rounded-md border bg-background px-3 text-sm" value={form.course_id} onChange={(event) => setForm({ ...form, course_id: event.target.value })}>{courses.map((course) => <option key={course.id} value={course.id}>{course.name}</option>)}</select></div><div><Label>Oyuncu</Label><select required className="h-9 w-full rounded-md border bg-background px-3 text-sm" value={form.player_id} onChange={(event) => setForm({ ...form, player_id: event.target.value })}><option value="">Oyuncu seçin</option>{players.map((player) => <option key={player.id} value={player.id}>{player.name}</option>)}</select></div><div><Label>Otel rezervasyonu</Label><select className="h-9 w-full rounded-md border bg-background px-3 text-sm" value={form.reservation_id} onChange={(event) => setForm({ ...form, reservation_id: event.target.value })}><option value="">Oda hesabına yansıtılmayacak</option>{reservations.map((booking) => <option key={booking.id} value={booking.id}>{booking.booking_number || booking.id} · {booking.room_number || 'Oda atanmadı'}</option>)}</select></div><div><Label>Başlangıç saati (tesis saati)</Label><Input required type="datetime-local" value={form.tee_time} onChange={(event) => setForm({ ...form, tee_time: event.target.value })} /></div><div><Label>Oyuncu sayısı</Label><Input type="number" min="1" max="8" value={form.party_size} onChange={(event) => setForm({ ...form, party_size: event.target.value })} /></div><div><Label htmlFor="golf-cart-count">Kiralık golf arabası</Label><Input id="golf-cart-count" type="number" min="0" max="4" value={form.cart_count} onChange={(event) => setForm({ ...form, cart_count: event.target.value })} /></div><label className="flex h-9 items-center gap-2 self-end text-sm"><input type="checkbox" checked={form.charge_to_room} disabled={!form.reservation_id} onChange={(event) => setForm({ ...form, charge_to_room: event.target.checked })} />Oda hesabına yansıt</label><div className="md:col-span-2"><Label>Not</Label><Textarea value={form.notes} onChange={(event) => setForm({ ...form, notes: event.target.value })} /></div>{course && lead && <p>Tahmini toplam {formatCurrency(quote, course.currency, { decimals: 2 })}</p>}<div className="flex items-end"><Button type="submit" className="w-full"><Plus className="mr-1.5 h-4 w-4" />Rezervasyon oluştur</Button></div></form></Panel>
     <GolfIndividualBookings courses={courses} timezone={timezone} latestBooking={latestBooking} />
     <GolfTournamentPanel courses={courses} players={players} timezone={timezone} /><GolfPartyPanel courses={courses} players={players} timezone={timezone} /></div>;

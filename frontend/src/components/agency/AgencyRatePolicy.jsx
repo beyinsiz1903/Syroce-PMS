@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useEffect, useState } from 'react';
 import axios from 'axios';
 
@@ -18,7 +19,7 @@ export default function AgencyRatePolicy({ agencyId }) {
       await axios.put(`/agencies/${agencyId}/contracts/${contract.id}/rate-policy`, {
         allow_base_rate_fallback: !!contract.allow_base_rate_fallback,
       });
-    } catch (err) { setError(err.response?.data?.detail || 'Fiyat politikası kaydedilemedi.'); }
+    } catch (err) { setError(displayErrorMessage(err.response?.data?.detail || 'Fiyat politikası kaydedilemedi.')); }
     finally { setBusy(false); }
   };
   return <section className="p-3 border rounded space-y-2">

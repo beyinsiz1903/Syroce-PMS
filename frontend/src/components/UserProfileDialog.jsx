@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useEffect, useState } from 'react';
 import axios from 'axios';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -30,7 +31,7 @@ export default function UserProfileDialog({ target, onClose, onSaved }) {
       onClose();
     } catch (err) {
       const detail = err.response?.data?.detail;
-      setError(typeof detail === 'string' ? detail : 'Kullanıcı bilgileri kaydedilemedi.');
+      setError(displayErrorMessage(typeof detail === 'string' ? detail : 'Kullanıcı bilgileri kaydedilemedi.'));
     } finally {
       setSaving(false);
     }

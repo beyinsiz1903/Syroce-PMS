@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -64,7 +65,7 @@ const TenantProvisioningModal = ({ open, onOpenChange, tenant, onSuccess }) => {
       setCredentials({});
       setNilveraApiKey('');
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'Kurulum bilgileri yüklenemedi');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'Kurulum bilgileri yüklenemedi'));
     } finally {
       setLoading(false);
     }
@@ -87,7 +88,7 @@ const TenantProvisioningModal = ({ open, onOpenChange, tenant, onSuccess }) => {
       await load();
       onSuccess?.();
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'Kurulum kapsamı kaydedilemedi');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'Kurulum kapsamı kaydedilemedi'));
     } finally {
       setSaving('');
     }
@@ -113,7 +114,7 @@ const TenantProvisioningModal = ({ open, onOpenChange, tenant, onSuccess }) => {
       await load();
       onSuccess?.();
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'Zincir oluşturulamadı');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'Zincir oluşturulamadı'));
     } finally {
       setSaving('');
     }
@@ -132,7 +133,7 @@ const TenantProvisioningModal = ({ open, onOpenChange, tenant, onSuccess }) => {
       await load();
       onSuccess?.();
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'Kimlik bilgileri kaydedilemedi');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'Kimlik bilgileri kaydedilemedi'));
     } finally {
       setSaving('');
     }
@@ -153,7 +154,7 @@ const TenantProvisioningModal = ({ open, onOpenChange, tenant, onSuccess }) => {
       setNilveraApiKey('');
       await load();
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'Nilvera ayarları kaydedilemedi');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'Nilvera ayarları kaydedilemedi'));
     } finally {
       setSaving('');
     }
@@ -174,7 +175,7 @@ const TenantProvisioningModal = ({ open, onOpenChange, tenant, onSuccess }) => {
       setNilveraAccounting(response.data.settings);
       toast.success('Otel Nilvera muhasebe eşlemesi kaydedildi; dış servis çağrısı yapılmadı');
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'Nilvera muhasebe eşlemesi kaydedilemedi');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'Nilvera muhasebe eşlemesi kaydedilemedi'));
     } finally {
       setSaving('');
     }

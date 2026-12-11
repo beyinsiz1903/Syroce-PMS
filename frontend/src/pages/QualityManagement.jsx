@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
 import { format } from 'date-fns';
@@ -48,7 +49,7 @@ export default function QualityManagement() {
       axios.get('/quality/documents'),
     ]);
     if (dashboardResult.status === 'fulfilled') setDashboard(dashboardResult.value.data);
-    else setError(dashboardResult.reason?.response?.data?.detail || 'Kalite özeti yüklenemedi.');
+    else setError(displayErrorMessage(dashboardResult.reason?.response?.data?.detail || 'Kalite özeti yüklenemedi.'));
     setRecords(recordResult.status === 'fulfilled' ? recordResult.value.data?.records || [] : []);
     setFeedback(feedbackResult.status === 'fulfilled' ? feedbackResult.value.data || { entries: [], summary: {} } : { entries: [], summary: {} });
     setStaff(staffResult.status === 'fulfilled' ? staffResult.value.data?.staff || [] : []);
@@ -94,7 +95,7 @@ export default function QualityManagement() {
       setForm(emptyForm);
       await load();
     } catch (err) {
-      toast.error(err?.response?.data?.detail || 'Kalite kaydı oluşturulamadı.');
+      toast.error(displayErrorMessage(err?.response?.data?.detail || 'Kalite kaydı oluşturulamadı.'));
     } finally {
       setSaving(false);
     }
@@ -119,7 +120,7 @@ export default function QualityManagement() {
       toast.success(`Durum: ${statusLabels[target]}`);
       await load();
     } catch (err) {
-      toast.error(err?.response?.data?.detail || 'Durum güncellenemedi.');
+      toast.error(displayErrorMessage(err?.response?.data?.detail || 'Durum güncellenemedi.'));
     }
   };
 
@@ -134,19 +135,19 @@ export default function QualityManagement() {
     if (!file) return;
     setUploading(true);
     try { const body = new FormData(); body.append('file', file); await axios.post(`/quality/records/${encodeURIComponent(recordId)}/evidence`, body); toast.success('Kanıt dosyası eklendi.'); await load(); }
-    catch (err) { toast.error(err?.response?.data?.detail || 'Kanıt yüklenemedi.'); }
+    catch (err) { toast.error(displayErrorMessage(err?.response?.data?.detail || 'Kanıt yüklenemedi.')); }
     finally { setUploading(false); }
   };
   const saveDocument = async () => {
     try { await axios.post('/quality/documents', { ...documentForm, issued_at: documentForm.issued_at || null, expires_at: documentForm.expires_at || null, owner_id: documentForm.owner_id || null }); toast.success('Kalite belgesi kaydedildi.'); setDocumentOpen(false); setDocumentForm(emptyDocument); await load(); }
-    catch (err) { toast.error(err?.response?.data?.detail || 'Belge kaydedilemedi.'); }
+    catch (err) { toast.error(displayErrorMessage(err?.response?.data?.detail || 'Belge kaydedilemedi.')); }
   };
   const acknowledge = async (notificationId) => {
     try {
       await axios.post(`/quality/notifications/${encodeURIComponent(notificationId)}/acknowledge`);
       setNotifications(current => current.filter(item => item.id !== notificationId));
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'Uyarı görüldü olarak işaretlenemedi.');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'Uyarı görüldü olarak işaretlenemedi.'));
     }
   };
   return <main className="min-h-screen bg-slate-50/70 p-4 lg:p-6" data-testid="quality-management">

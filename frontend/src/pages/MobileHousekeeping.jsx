@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
@@ -260,7 +261,7 @@ const MobileHousekeeping = ({ user }) => {
       setPendingStatusChange(null);
     } catch (error) {
       console.error('Status update error:', error);
-      toast.error(error.response?.status === 409 ? 'Oda durumu değişti. Liste yenileniyor.' : 'Oda durumu güncellenemedi.');
+      toast.error(displayErrorMessage(error.response?.status === 409 ? 'Oda durumu değişti. Liste yenileniyor.' : 'Oda durumu güncellenemedi.'));
       if (error.response?.status === 409) loadData();
       setConfirmDialogOpen(false);
     }

@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import { useState, useEffect, useCallback } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { CheckCircle2, XCircle, AlertTriangle, Shield, RefreshCcw, Lock, Unlock } from 'lucide-react';
@@ -56,7 +57,7 @@ const CheckItem = ({
         </div>}
       {check.missing_details && check.missing_details.length > 0 && <div className="mt-1 space-y-0.5">
           {check.missing_details.slice(0, 3).map((d, i) => <div key={d.id || i} className="text-[11px] text-slate-500 truncate">{d}</div>)}
-          {check.missing_details.length > 3 && <div className="text-[11px] text-slate-600">+{check.missing_details.length - 3} more</div>}
+          {check.missing_details.length > 3 && <div className="text-[11px] text-slate-600">+{check.missing_details.length - 3} {interfaceLabel("commandCenter.more", "more")}</div>}
         </div>}
     </div>;
 };
@@ -135,7 +136,7 @@ const MappingCompletenessTab = () => {
               <CardContent className="flex items-center justify-center py-6">
                 <div className="text-center">
                   <ScoreRing score={report.readiness_score} />
-                  <div className="text-xs text-slate-400 mt-2">Mapping Readiness</div>
+                  <div className="text-xs text-slate-400 mt-2">{interfaceLabel("adminPanel2.mappingReadiness", "Mapping Readiness")}</div>
                 </div>
               </CardContent>
             </Card>

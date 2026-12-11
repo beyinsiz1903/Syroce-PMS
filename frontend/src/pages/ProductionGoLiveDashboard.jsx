@@ -1,3 +1,5 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import { useTranslation } from 'react-i18next';
 import React, { useState, useEffect, useCallback } from "react";
 import { Shield, Activity, Server, Database, Radio, Bell, Rocket, RefreshCw, ChevronRight, AlertTriangle, CheckCircle2, XCircle, Clock, Zap, Settings, FileText, Play, Box, GitBranch, HardDrive, Lock, BarChart3, Download } from "lucide-react";
@@ -207,7 +209,7 @@ export default function ProductionGoLiveDashboard({
       if (json.prelaunch_latest) setPrelaunchResult(json.prelaunch_latest);
       setError(null);
     } catch (e) {
-      setError(e.message);
+      setError(displayErrorMessage(e.message));
     } finally {
       setLoading(false);
     }
@@ -375,7 +377,7 @@ export default function ProductionGoLiveDashboard({
             <div className="flex items-center gap-5">
               <div className="text-right">
                 <div data-testid="readiness-score" className={`text-4xl font-black tabular-nums ${rColors.text}`}>{rScore}%</div>
-                <div className="text-[11px] text-gray-600">Readiness Score</div>
+                <div className="text-[11px] text-gray-600">{interfaceLabel("pmsOperations.readinessScore", "Readiness Score")}</div>
               </div>
               <div data-testid="readiness-status" className={`px-4 py-2 rounded-xl text-base font-bold ${rColors.bg} ${rColors.border} border ${rColors.text}`}>{rStatus}</div>
               <button data-testid="refresh-btn" onClick={fetchData} className="p-2 rounded-lg bg-gray-50 border border-gray-200 text-gray-600 hover:text-gray-900 hover:bg-gray-50 transition-all"><RefreshCw size={16} /></button>
@@ -486,7 +488,7 @@ export default function ProductionGoLiveDashboard({
                       <div className="flex items-center gap-3">
                         {b.health_check && <span className="text-[10px] text-gray-600 font-mono">{b.health_check}</span>}
                         <span className="text-[10px] text-gray-600">x{b.replicas}</span>
-                        {b.critical && <span className="text-[9px] bg-amber-500/20 text-amber-400 px-1.5 py-0.5 rounded font-bold">CRITICAL</span>}
+                        {b.critical && <span className="text-[9px] bg-amber-500/20 text-amber-400 px-1.5 py-0.5 rounded font-bold">{interfaceLabel("mobileInventory.alertsModal.urgency.critical", "CRITICAL")}</span>}
                       </div>
                     </div>)}
                 </div>
@@ -717,7 +719,7 @@ export default function ProductionGoLiveDashboard({
                     </div>
                     <div className="grid grid-cols-4 gap-4 text-center">
                       <div><div className="text-lg font-bold text-gray-900">{prelaunchResult.readiness_score}%</div><div className="text-[10px] text-gray-600">Score</div></div>
-                      <div><div className="text-lg font-bold text-emerald-400">{prelaunchResult.passed_count}</div><div className="text-[10px] text-gray-600">Passed</div></div>
+                      <div><div className="text-lg font-bold text-emerald-400">{prelaunchResult.passed_count}</div><div className="text-[10px] text-gray-600">{interfaceLabel("hkReports.passed", "Passed")}</div></div>
                       <div><div className="text-lg font-bold text-amber-400">{prelaunchResult.warning_count}</div><div className="text-[10px] text-gray-600">Warnings</div></div>
                       <div><div className="text-lg font-bold text-red-400">{prelaunchResult.blocker_count}</div><div className="text-[10px] text-gray-600">Blockers</div></div>
                     </div>

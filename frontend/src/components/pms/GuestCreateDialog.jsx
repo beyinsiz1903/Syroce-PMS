@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import axios from 'axios';
@@ -70,7 +71,7 @@ const GuestCreateDialog = ({ open, onClose, onGuestCreated }) => {
       });
       idempotencyKeyRef.current = null;
     } catch (error) {
-      toast.error(error.response?.data?.detail || t('pms.createFailed', 'Misafir oluşturulamadı'));
+      toast.error(displayErrorMessage(error.response?.data?.detail || t('pms.createFailed', 'Misafir oluşturulamadı')));
     } finally {
       setSubmitting(false);
     }

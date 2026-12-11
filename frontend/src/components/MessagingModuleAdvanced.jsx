@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import React, { useState, useEffect } from 'react';
 import { Card, CardHeader, CardTitle, CardContent } from './ui/card';
 import { Button } from './ui/button';
@@ -108,11 +109,11 @@ const MessagingModuleAdvanced = () => {
       <div className="flex gap-2 border-b">
         <Button variant={activeTab === 'send' ? 'default' : 'ghost'} onClick={() => setActiveTab('send')} className="rounded-b-none">
           <Send className="w-4 h-4 mr-2" />
-          Send Message
+          {interfaceLabel("guestPortal.sendMessage", "Send Message")}
         </Button>
         <Button variant={activeTab === 'templates' ? 'default' : 'ghost'} onClick={() => setActiveTab('templates')} className="rounded-b-none">
           <FileText className="w-4 h-4 mr-2" />
-          Templates
+          {interfaceLabel("common.templates", "Templates")}
         </Button>
         <Button variant={activeTab === 'auto' ? 'default' : 'ghost'} onClick={() => setActiveTab('auto')} className="rounded-b-none">
           <Zap className="w-4 h-4 mr-2" />
@@ -166,7 +167,7 @@ const MessagingModuleAdvanced = () => {
                     </SelectItem>
                     <SelectItem value="email">
                       <div className="flex items-center gap-2">
-                        <Mail className="w-4 h-4" /> Email
+                        <Mail className="w-4 h-4" /> {interfaceLabel("experience.email", "Email")}
                       </div>
                     </SelectItem>
                   </SelectContent>
@@ -222,7 +223,7 @@ const MessagingModuleAdvanced = () => {
                                 {template.message_type}
                               </Badge>
                               {template.active && <Badge variant="outline" className="bg-green-50 text-green-700">
-                                  Active
+                                  {interfaceLabel("common.active", "Active")}
                                 </Badge>}
                             </div>
                             <div className="text-sm text-gray-600">

@@ -1,3 +1,5 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -150,7 +152,7 @@ const MappingManager = ({
       });
       await loadReadinessReport(selectedConnector.id);
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Mapping oluşturulamadı');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Mapping oluşturulamadı'));
     }
   };
   const handleDeleteMapping = async mappingId => {
@@ -294,7 +296,7 @@ const MappingManager = ({
                             <table className="w-full text-sm">
                               <thead>
                                 <tr className="border-b bg-gray-50/80">
-                                  <th className="text-left p-2 font-medium">PMS</th>
+                                  <th className="text-left p-2 font-medium">{interfaceLabel("nav.pms", "PMS")}</th>
                                   <th className="text-center p-2 w-10"></th>
                                   <th className="text-left p-2 font-medium">External</th>
                                   <th className="text-center p-2 font-medium">{t('cm.pages_MappingManager.durum')}</th>

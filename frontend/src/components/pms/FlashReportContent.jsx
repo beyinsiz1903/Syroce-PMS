@@ -1,3 +1,5 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import axios from 'axios';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -69,7 +71,7 @@ const FlashReportContent = ({
     } catch (err) {
       if (request !== requestId.current) return;
       setReportData(null);
-      setError(err?.response?.data?.detail || err?.message || 'Sunucuya ulaşılamadı');
+      setError(displayErrorMessage(err?.response?.data?.detail || err?.message || 'Sunucuya ulaşılamadı'));
     } finally {
       if (request === requestId.current) setLoading(false);
     }
@@ -293,7 +295,7 @@ const FlashReportContent = ({
         <Card data-testid="flash-ops-noshow">
           <CardContent className="p-3 text-center">
             <UserX className="w-5 h-5 mx-auto text-red-500" />
-            <p className="text-[11px] text-gray-500 mt-1">No-Show</p>
+            <p className="text-[11px] text-gray-500 mt-1">{interfaceLabel("interfaceCopy.NoShow", "No-Show")}</p>
             <p className="text-xl font-bold text-red-700">{d.operations?.no_shows || 0}</p>
             <p className="text-[10px] text-gray-400">Bugün işaretlenen</p>
           </CardContent>
@@ -301,7 +303,7 @@ const FlashReportContent = ({
         <Card data-testid="flash-ops-walkin">
           <CardContent className="p-3 text-center">
             <UserPlus className="w-5 h-5 mx-auto text-teal-500" />
-            <p className="text-[11px] text-gray-500 mt-1">Walk-In</p>
+            <p className="text-[11px] text-gray-500 mt-1">{interfaceLabel("pms.walkIn", "Walk-In")}</p>
             <p className="text-xl font-bold text-teal-700">{d.operations?.walk_ins || 0}</p>
             <p className="text-[10px] text-gray-400">Bugün gelen</p>
           </CardContent>

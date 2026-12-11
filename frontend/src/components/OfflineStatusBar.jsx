@@ -206,7 +206,7 @@ function OfflineQueueSection({ result, online, noun, itemLabel, conflictMessage,
                     data-testid={`${testidPrefix}-stale-cancel`}
                   >
                     <X className="h-3 w-3" aria-hidden="true" />
-                    Iptal
+                    İptal
                   </button>
                 </span>
               </li>

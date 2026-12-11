@@ -1,3 +1,4 @@
+import { interfaceLabel } from '@/utils/interfaceLabel';
 import { useState, useEffect, useCallback } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { TrendingUp, TrendingDown, Minus, Activity, AlertTriangle, RefreshCcw, BarChart3 } from 'lucide-react';
@@ -123,7 +124,7 @@ const HealthTrendTab = () => {
         </select>
         <button data-testid="refresh-trends-btn" onClick={fetchTrends} className="flex items-center gap-1.5 px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-sm transition">
           <RefreshCcw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-          Refresh
+          {interfaceLabel("common.refresh", "Refresh")}
         </button>
       </div>
 

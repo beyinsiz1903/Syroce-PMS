@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -43,7 +44,7 @@ export const AccountingSetupWizard = ({ onAccountsChanged }) => {
       toast.success(success);
       return true;
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'İşlem tamamlanamadı.');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'İşlem tamamlanamadı.'));
       return false;
     } finally { setBusy(''); }
   };
@@ -83,7 +84,7 @@ export const AccountingSetupWizard = ({ onAccountsChanged }) => {
         if (!account_code || Number.isNaN(Number(debit)) || Number.isNaN(Number(credit))) throw new Error(`${index + 1}. satır geçersiz`);
         return { account_code, debit: Number(debit), credit: Number(credit), memo: memo || null };
       });
-    } catch (error) { toast.error(error.message); return; }
+    } catch (error) { toast.error(displayErrorMessage(error.message)); return; }
     if (!openingKey.current) openingKey.current = globalThis.crypto?.randomUUID?.() || `setup-${Date.now()}`;
     const ok = await run('opening', () => axios.post('/gl/setup/opening-balances', {
       date: profile.migration_date,

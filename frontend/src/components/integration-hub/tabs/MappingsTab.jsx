@@ -113,13 +113,13 @@ export default function MappingsTab(props) {
             fetchMappingReadiness(e.target.value);
             setMappingFilter('all');
           }} data-testid="mapping-connector-select">
-                    <option value="">Secin...</option>
+                    <option value="">Seçin...</option>
                     {connectors.map(c => <option key={c.connector_id} value={c.connector_id}>{c.display_name || c.provider}</option>)}
                   </select>
                 </div>
                 <div className="flex items-center gap-2">
                   {selectedConnector && <Button data-testid="validate-all-mappings-btn" size="sm" variant="outline" className="border-slate-200 text-slate-600" onClick={handleValidateAllMappings}>
-                      <Shield className="w-4 h-4 mr-1" /> Tumunu Dogrula
+                      <Shield className="w-4 h-4 mr-1" /> Tümünü Doğrula
                     </Button>}
                   <Button data-testid="add-mapping-btn" size="sm" onClick={() => setShowNewMapping(true)} disabled={!selectedConnector} className="bg-blue-600 hover:bg-blue-700">
                     <Plus className="w-4 h-4 mr-1" /> {t('cm.components_integrationhub_tabs_MappingsTab.mapping_ekle')}
@@ -206,7 +206,7 @@ export default function MappingsTab(props) {
                         <th className="text-left px-4 py-2">External Entity</th>
                         <th className="text-left px-4 py-2">{t('cm.components_integrationhub_tabs_MappingsTab.durum')}</th>
                         <th className="text-left px-4 py-2">Dogrulama</th>
-                        <th className="text-right px-4 py-2">Islemler</th>
+                        <th className="text-right px-4 py-2">İşlemler</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-800">
@@ -238,7 +238,7 @@ export default function MappingsTab(props) {
                           </td>
                           <td className="px-4 py-2 text-right">
                             <div className="flex items-center gap-1 justify-end">
-                              <Button size="sm" variant="ghost" className="text-xs h-6 px-2 text-slate-500 hover:text-slate-900" onClick={() => handleValidateMapping(m.id)} data-testid={`validate-mapping-${m.id?.slice(0, 8)}`} title="Dogrula">
+                              <Button size="sm" variant="ghost" className="text-xs h-6 px-2 text-slate-500 hover:text-slate-900" onClick={() => handleValidateMapping(m.id)} data-testid={`validate-mapping-${m.id?.slice(0, 8)}`} title="Doğrula">
                                 <Shield className="w-3 h-3" />
                               </Button>
                               {m.status === 'active' && <Button size="sm" variant="ghost" className="text-xs h-6 px-2 text-slate-500 hover:text-amber-600" onClick={() => handleDeactivateMapping(m.id)} data-testid={`deactivate-mapping-${m.id?.slice(0, 8)}`} title="Deaktif Et">

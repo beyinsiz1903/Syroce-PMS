@@ -1,3 +1,4 @@
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState, useEffect } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -95,7 +96,7 @@ const AgencyManagement = ({ user, tenant, onLogout }) => {
       console.error('[AgencyManagement] fetch failed:', err?.response?.status, err?.response?.data);
       if (!silent) {
         const detail = err?.response?.data?.detail;
-        toast.error(detail ? `Acenteler yüklenemedi: ${detail}` : 'Acenteler yüklenemedi');
+        toast.error(displayErrorMessage(detail ? `Acenteler yüklenemedi: ${detail}` : 'Acenteler yüklenemedi'));
       }
     } finally {
       setLoading(false);
@@ -108,7 +109,7 @@ const AgencyManagement = ({ user, tenant, onLogout }) => {
       setAgencyUsers(prev => ({ ...prev, [agencyId]: data }));
     } catch (err) {
       const detail = err?.response?.data?.detail;
-      toast.error(detail ? `Kullanıcılar yüklenemedi: ${detail}` : 'Kullanıcılar yüklenemedi');
+      toast.error(displayErrorMessage(detail ? `Kullanıcılar yüklenemedi: ${detail}` : 'Kullanıcılar yüklenemedi'));
     }
   };
 
@@ -146,7 +147,7 @@ const AgencyManagement = ({ user, tenant, onLogout }) => {
       toast.success('API key oluşturuldu');
       fetchApiKeyInfo(agencyId);
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'API key oluşturulamadı');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'API key oluşturulamadı'));
     } finally {
       setApiKeyLoading(prev => ({ ...prev, [agencyId]: false }));
     }
@@ -161,7 +162,7 @@ const AgencyManagement = ({ user, tenant, onLogout }) => {
       toast.success('API key yenilendi');
       fetchApiKeyInfo(agencyId);
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'API key yenilenemedi');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'API key yenilenemedi'));
     } finally {
       setApiKeyLoading(prev => ({ ...prev, [agencyId]: false }));
     }
@@ -176,7 +177,7 @@ const AgencyManagement = ({ user, tenant, onLogout }) => {
       setApiKeyInfo(prev => ({ ...prev, [agencyId]: { has_key: false } }));
       setGeneratedKey(null);
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'API key iptal edilemedi');
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'API key iptal edilemedi'));
     } finally {
       setApiKeyLoading(prev => ({ ...prev, [agencyId]: false }));
     }
@@ -221,7 +222,7 @@ const AgencyManagement = ({ user, tenant, onLogout }) => {
       setShowAgencyForm(false);
       fetchAgencies();
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Hata olustu');
+      toast.error(displayErrorMessage(err.response?.data?.detail || "Hata oluştu"));
     } finally {
       setSaving(false);
     }
@@ -294,11 +295,11 @@ const AgencyManagement = ({ user, tenant, onLogout }) => {
           toast.success('Acente devre disi birakildi (zorla)');
           fetchAgencies();
         } catch (e2) {
-          toast.error(e2?.response?.data?.detail?.message || e2?.response?.data?.detail || 'Acente devre disi birakilamadi');
+          toast.error(displayErrorMessage(e2?.response?.data?.detail?.message || e2?.response?.data?.detail || 'Acente devre disi birakilamadi'));
         }
         return;
       }
-      toast.error(err?.response?.data?.detail || 'Acente devre disi birakilamadi');
+      toast.error(displayErrorMessage(err?.response?.data?.detail || 'Acente devre disi birakilamadi'));
     }
   };
 
@@ -315,11 +316,11 @@ const AgencyManagement = ({ user, tenant, onLogout }) => {
     setSaving(true);
     try {
       await axios.post(`/agencies/${userFormAgencyId}/users`, userForm);
-      toast.success('Kullanici oluşturuldu');
+      toast.success("Kullanıcı oluşturuldu");
       setShowUserForm(false);
       fetchAgencyUsers(userFormAgencyId);
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Hata olustu');
+      toast.error(displayErrorMessage(err.response?.data?.detail || "Hata oluştu"));
     } finally {
       setSaving(false);
     }
@@ -329,10 +330,10 @@ const AgencyManagement = ({ user, tenant, onLogout }) => {
     if (!await confirmDialog({ message: 'Bu kullanıcıyı silmek istediğinize emin misiniz?' })) return;
     try {
       await axios.delete(`/agencies/users/${userId}`);
-      toast.success('Kullanici silindi');
+      toast.success("Kullanıcı silindi");
       fetchAgencyUsers(agencyId);
     } catch {
-      toast.error('Kullanici silinemedi');
+      toast.error("Kullanıcı silinemedi");
     }
   };
 
@@ -495,7 +496,7 @@ const AgencyManagement = ({ user, tenant, onLogout }) => {
                         <div className="bg-white rounded-lg border p-3 space-y-2">
                           {showKey && (
                             <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 mb-2" data-testid={`api-key-display-${agency.id}`}>
-                              <p className="text-xs text-amber-700 font-medium mb-1">API Key (sadece bir kez gosterilir):</p>
+                              <p className="text-xs text-amber-700 font-medium mb-1">API Key (sadece bir kez gösterilir):</p>
                               <div className="flex items-center gap-2">
                                 <code className="text-xs bg-white px-2 py-1 rounded border flex-1 break-all font-mono">{generatedKey.key}</code>
                                 <Button size="sm" variant="outline" className="h-7 shrink-0" onClick={() => copyToClipboard(generatedKey.key)} data-testid={`copy-api-key-${agency.id}`}>
@@ -514,7 +515,7 @@ const AgencyManagement = ({ user, tenant, onLogout }) => {
                                   <code className="bg-slate-100 px-1.5 py-0.5 rounded text-slate-500">{info.key_prefix}</code>
                                 </div>
                                 <div className="text-slate-400 ml-5">
-                                  Kullanim: {info.usage_count || 0} istek
+                                  Kullanım: {info.usage_count || 0} istek
                                   {info.last_used_at && <> &middot; Son: {new Date(info.last_used_at).toLocaleDateString('tr-TR')}</>}
                                 </div>
                               </div>
@@ -532,7 +533,7 @@ const AgencyManagement = ({ user, tenant, onLogout }) => {
                               <p className="text-xs text-slate-400">{t('cm.pages_AgencyManagement.henuz_api_key_olusturulmamis')}</p>
                               <Button size="sm" variant="outline" className="h-7 text-xs" onClick={(e) => { e.stopPropagation(); handleCreateApiKey(agency.id); }} disabled={isLoading} data-testid={`create-key-${agency.id}`}>
                                 {isLoading ? <Loader2 size={12} className="animate-spin mr-1" /> : <Key size={12} className="mr-1" />}
-                                API Key Olustur
+                                API Key Oluştur
                               </Button>
                             </div>
                           )}
@@ -588,7 +589,7 @@ const AgencyManagement = ({ user, tenant, onLogout }) => {
                   disabled={page === 1}
                   onClick={() => setPage(p => Math.max(1, p - 1))}
                   data-testid="agency-prev-page"
-                >Onceki</Button>
+                >Önceki</Button>
                 <Button
                   variant="outline" size="sm"
                   disabled={page * PAGE_SIZE >= total}
@@ -675,7 +676,7 @@ const AgencyManagement = ({ user, tenant, onLogout }) => {
               <Input value={userForm.email} onChange={e => setUserForm(p => ({ ...p, email: e.target.value }))} data-testid="user-email-input" />
             </div>
             <div>
-              <Label>Sifre *</Label>
+              <Label>Şifre *</Label>
               <Input type="password" value={userForm.password} onChange={e => setUserForm(p => ({ ...p, password: e.target.value }))} data-testid="user-password-input" />
             </div>
             <div>
@@ -694,7 +695,7 @@ const AgencyManagement = ({ user, tenant, onLogout }) => {
             <Button variant="outline" onClick={() => setShowUserForm(false)}>{t('cm.pages_AgencyManagement.iptal_25174')}</Button>
             <Button onClick={handleSaveUser} disabled={saving} data-testid="save-user-btn">
               {saving ? <Loader2 className="animate-spin mr-2" size={14} /> : null}
-              Olustur
+              Oluştur
             </Button>
           </DialogFooter>
         </DialogContent>
