@@ -146,3 +146,33 @@ async def test_automatic_minibar_routes_each_line_once_to_same_booking_window(wi
     assert (await wired.folios.find_one({'id': 'f'}))['balance'] == 0
     assert (await wired.folios.find_one({'id': 'company'}))['balance'] == 170
     assert await wired.payments.count_documents({}) == 0
+
+
+async def test_stale_minibar_target_cannot_charge_new_occupant(wired):
+    target = await router.charge_target('room', user())
+    assert target['booking_id'] == 'b'
+    await wired.bookings.update_one({'id': 'b'}, {'$set': {'status': 'checked_out'}})
+    await wired.bookings.insert_one({'id': 'new', 'tenant_id': 't', 'room_id': 'room', 'status': 'checked_in', 'currency': 'TRY'})
+    await wired.folios.insert_one({
+        'id': 'new-folio', 'tenant_id': 't', 'booking_id': 'new', 'currency': 'TRY',
+        'folio_type': 'guest', 'status': 'open', 'balance': 0,
+    })
+    stale = payload().model_copy(update={'booking_id': target['booking_id']})
+    with pytest.raises(HTTPException) as error:
+        await router.consume(stale, user())
+    assert error.value.status_code == 409 and error.value.detail['code'] == 'MINIBAR_TARGET_CHANGED'
+    assert not await wired.minibar_consumptions.count_documents({})
+    assert not await wired.folio_charges.count_documents({})
+    assert (await wired.folios.find_one({'id': 'new-folio'}))['balance'] == 0
+
+
+async def test_legacy_pending_request_can_replay_but_cannot_create_new_charge(wired):
+    with pytest.raises(HTTPException) as error:
+        await router.consume(payload(), user(), replay_only=True)
+    assert error.value.status_code == 409
+    assert not await wired.folio_charges.count_documents({})
+    original = await router.consume(payload(), user())
+    await wired.bookings.update_one({'id': 'b'}, {'$set': {'status': 'checked_out'}})
+    replay = await router.consume(payload(), user(), replay_only=True)
+    assert replay['idempotent'] and replay['consumption']['id'] == original['consumption']['id']
+    assert await wired.folio_charges.count_documents({}) == 2

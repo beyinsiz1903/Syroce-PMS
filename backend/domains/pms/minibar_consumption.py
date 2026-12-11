@@ -33,7 +33,14 @@ def line_values(item, quantity, complimentary):
     return (Decimal(0), Decimal(0), Decimal(0), gross) if complimentary else (net, gross - net, gross, gross)
 
 
-async def consume_to_folio(database, payload, current_user):
+async def active_bookings(database, tenant_id, room_id, *, session=None):
+    return await database.bookings.find(
+        {'tenant_id': tenant_id, 'room_id': room_id, 'status': {'$in': ['checked_in', 'in_house']}},
+        session=session,
+    ).to_list(2)
+
+
+async def consume_to_folio(database, payload, current_user, *, replay_only=False):
     from domains.pms import minibar_router as m
 
     tid, actor = m._tenant_of(current_user), m._actor_id(current_user)
@@ -45,7 +52,8 @@ async def consume_to_folio(database, payload, current_user):
     except Exception as exc:
         raise HTTPException(503, 'Minibar faturalama tekillik koruması hazır değil') from exc
     log_id = m._stable_log_id(tid, payload.idempotency_key) if payload.idempotency_key else str(uuid4())
-    fingerprint = hashlib.sha256(json.dumps(payload.model_dump(), sort_keys=True).encode()).hexdigest()
+    request = payload.model_dump(exclude={'booking_id'} if payload.booking_id is None else set())
+    fingerprint = hashlib.sha256(json.dumps(request, sort_keys=True).encode()).hexdigest()
 
     async def commit(session):
         prior_query = {'tenant_id': tid, 'idempotency_key': payload.idempotency_key} if payload.idempotency_key else {'tenant_id': tid, 'id': log_id}
@@ -53,18 +61,29 @@ async def consume_to_folio(database, payload, current_user):
         if prior:
             original_lines = [(row['item_id'], row['quantity']) for row in prior.get('lines', [])]
             requested_lines = [(row.item_id, row.quantity) for row in payload.lines]
-            if prior.get('room_id') != payload.room_id or original_lines != requested_lines or prior.get('fingerprint', fingerprint) != fingerprint:
+            if (prior.get('room_id') != payload.room_id or original_lines != requested_lines
+                    or (payload.booking_id is not None and prior.get('booking_id') != payload.booking_id)
+                    or prior.get('fingerprint', fingerprint) != fingerprint):
                 raise HTTPException(409, 'Minibar işlem anahtarı farklı bilgilerle kullanılmış')
             if prior.get('status') == 'posted' and prior.get('booking_id'):
                 # Replay repairs pre-upgrade derived fields without replaying
                 # stock, revenue, audit consumption or the original charges.
                 await refresh_booking_payment_state(database, tid, prior['booking_id'], session=session, strict=True)
             return {'consumption': prior, 'idempotent': True, 'posted_to_folio': prior.get('status') == 'posted', 'stock': []}
+        if replay_only:
+            raise HTTPException(409, {
+                'code': 'MINIBAR_TARGET_CHANGED',
+                'message': 'Önceki tüketim kaydı bulunamadı. Odayı yeniden seçip konaklamayı doğrulayın.',
+            })
         room = await database.rooms.find_one({'id': payload.room_id, 'tenant_id': tid}, session=session)
         if not room:
             raise HTTPException(404, 'Oda bulunamadı')
-        bookings = await database.bookings.find({'tenant_id': tid, 'room_id': payload.room_id,
-            'status': {'$in': ['checked_in', 'in_house']}}, session=session).to_list(2)
+        bookings = await active_bookings(database, tid, payload.room_id, session=session)
+        if payload.booking_id is not None and (len(bookings) != 1 or bookings[0]['id'] != payload.booking_id):
+            raise HTTPException(409, {
+                'code': 'MINIBAR_TARGET_CHANGED',
+                'message': 'Odadaki konaklama değişti. Odayı yeniden seçip tüketimi kontrol edin.',
+            })
         if len(bookings) != 1:
             raise HTTPException(409, 'Odada tek bir aktif konaklama doğrulanamadı — minibar faturalanamaz')
         booking = bookings[0]

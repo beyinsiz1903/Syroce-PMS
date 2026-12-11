@@ -25,6 +25,7 @@ beforeEach(() => {
   api.get.mockImplementation(url => Promise.resolve({ data:
     url === '/minibar/items' ? { items: [item] }
       : url === '/pms/rooms' ? rooms
+        : url === '/minibar/rooms/r1/charge-target' ? { booking_id: 'booking-1', booking_number: 'QA-1' }
         : url === '/minibar/inventory-products' ? { items: [product] }
           : url === '/minibar/consumptions' ? { consumptions: [] } : { late_charges: [] },
   }));
@@ -35,10 +36,27 @@ beforeEach(() => {
 async function fillConsumption() {
   await screen.findByRole('button', { name: 'Maden Suyu miktarını artır' });
   fireEvent.change(screen.getByTestId('minibar-room-select'), { target: { value: 'r1' } });
+  await screen.findByText(/Aktif konaklama doğrulandı.*QA-1/);
   fireEvent.click(screen.getByRole('button', { name: 'Maden Suyu miktarını artır' }));
 }
 
 describe('Minibar inventory and recovery', () => {
+  it('binds the charge to the shown stay and resets the cart if the stay changes', async () => {
+    const message = 'Odadaki konaklama değişti. Odayı yeniden seçip tüketimi kontrol edin.';
+    api.post.mockRejectedValueOnce({
+      response: { status: 409, data: { detail: { code: 'MINIBAR_TARGET_CHANGED', message } } },
+    });
+    render(<MinibarPage user={staff} />);
+    await fillConsumption();
+    fireEvent.click(screen.getByTestId('minibar-submit'));
+    expect(await screen.findByRole('alert')).toHaveTextContent(message);
+    expect(api.post).toHaveBeenCalledWith('/minibar/consume', expect.objectContaining({
+      room_id: 'r1', booking_id: 'booking-1',
+    }));
+    expect(screen.getByTestId('minibar-room-select')).toHaveValue('');
+    expect(screen.queryByTestId('minibar-submit')).not.toBeInTheDocument();
+  });
+
   it('does not send a charge if the exact request cannot be retained before sending', async () => {
     render(<MinibarPage user={staff} />);
     await fillConsumption();
