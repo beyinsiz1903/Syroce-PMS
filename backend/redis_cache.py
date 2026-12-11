@@ -10,8 +10,8 @@ logger = logging.getLogger(__name__)
 from functools import wraps
 from typing import Any, Callable
 
-import orjson
 import redis
+from pydantic_core import from_json, to_json
 
 _DEFAULT_REDIS_HOST = os.getenv("REDIS_HOST", "127.0.0.1")
 _DEFAULT_REDIS_PORT = int(os.getenv("REDIS_PORT", "6380"))
@@ -62,7 +62,7 @@ class RedisCache:
             data = self.redis_client.get(key)
             if data:
                 self._hits += 1
-                return orjson.loads(data)
+                return from_json(data)
             self._misses += 1
             return None
         except Exception as e:
@@ -73,7 +73,7 @@ class RedisCache:
     def set(self, key: str, value: Any, ttl: int = 60):
         """Set in Redis cache with TTL"""
         try:
-            serialized = orjson.dumps(value)
+            serialized = to_json(value, inf_nan_mode="null")
             self.redis_client.setex(key, ttl, serialized)
         except Exception as e:
             logger.info(f"Redis set error: {e}")
