@@ -186,6 +186,23 @@ describe('RoomRequestPage', () => {
     await waitFor(() => expect(screen.getByText("Hello")).toBeInTheDocument(), { timeout: 3000 });
   });
 
+  it('shows localized request progress even when the conversation is empty', async () => {
+    axios.get.mockImplementation(async url => {
+      if (url.endsWith('/thread')) return { data: { messages: [], requests: [{
+        id: 'request-1', labels: { en: 'Extra towel', tr: 'Ek havlu' }, status: 'in_progress',
+        created_at: '2026-12-12T09:30:00Z',
+      }] } };
+      if (url.includes('/catalogue')) return { status: 200, data: mockCatalogue };
+      return { data: mockMeta };
+    });
+    axios.post.mockResolvedValue({ data: { session_token: 'guest123' } });
+    renderComponent();
+    expect(await screen.findByText('My requests')).toBeInTheDocument();
+    expect(screen.getByText('Extra towel')).toBeInTheDocument();
+    expect(screen.getByText('In progress')).toBeInTheDocument();
+    expect(screen.queryByTestId('guest-thread-card')).not.toBeInTheDocument();
+  });
+
   it('sends a guest follow-up with the booking-scoped session header', async () => {
     axios.get.mockImplementation((url) => {
       if (url.includes('/thread')) return Promise.resolve({ data: { messages: [{ id: "m1", body: "Otel yanıtı", sender_type: "staff", created_at: "2026-01-01T10:00:00Z" }] } });
