@@ -12,6 +12,7 @@ import { Home, UserCheck, Crown, Users, Clock, BedDouble, AlertCircle, AlertTria
 import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
 import QuickIdScanDialog from '@/components/QuickIdScanDialog';
+import BatchRoomAssignment from '@/components/BatchRoomAssignment';
 import IdPhotoViewerButton from '@/components/IdPhotoViewerButton';
 
 import { confirmDialog } from '@/lib/dialogs';
@@ -23,6 +24,7 @@ const ArrivalList = ({ user, tenant, onLogout }) => {
   const [upcoming, setUpcoming] = useState([]);
   const [loading, setLoading] = useState(false);
   const [busyId, setBusyId] = useState(null);
+  const [assignment, setAssignment] = useState(null);
   const [scanBookingId, setScanBookingId] = useState(null);
 
   const applyScanToBooking = async (bookingId, doc) => {
@@ -145,21 +147,6 @@ const ArrivalList = ({ user, tenant, onLogout }) => {
     return null;
   };
 
-  const assignRoom = async (bookingId) => {
-    if (busyId) return;
-    setBusyId(bookingId);
-    try {
-      // Auto-assign based on preferences
-      await axios.post(`/bookings/${bookingId}/assign-room`);
-      toast.success('Oda atandı!');
-      loadTodayArrivals();
-    } catch (error) {
-      toast.error('Oda atanamadı');
-    } finally {
-      setBusyId(null);
-    }
-  };
-
   const quickCheckIn = async (booking) => {
     if (busyId) return;
     if (!booking.room_id && !booking.room_number) {
@@ -188,6 +175,8 @@ const ArrivalList = ({ user, tenant, onLogout }) => {
 
   return (
     <>
+    {assignment && <BatchRoomAssignment onClose={() => setAssignment(null)}
+      initialDay={assignment.day} bookingId={assignment.bookingId} arrivals={arrivals} onApplied={loadTodayArrivals} />}
     <div className="p-6">
       {/* Header */}
       <div className="mb-8">
@@ -199,6 +188,9 @@ const ArrivalList = ({ user, tenant, onLogout }) => {
             <>
               <Button variant="outline" size="sm" onClick={() => navigate('/')}>
                 <Home className="w-4 h-4 mr-1.5" /> Ana Sayfa
+              </Button>
+              <Button size="sm" onClick={() => setAssignment({ day: localISODate(new Date()) })}>
+                <BedDouble className="mr-1.5 h-4 w-4" /> {t('arrivalRoomAssignment.title')}
               </Button>
               <Button variant="outline" size="sm" onClick={loadTodayArrivals} disabled={loading}>
                 <RefreshCw className={`w-4 h-4 mr-1.5 ${loading ? 'animate-spin' : ''}`} /> Yenile
@@ -343,15 +335,11 @@ const ArrivalList = ({ user, tenant, onLogout }) => {
                         <p className="text-xs text-gray-500">Oda</p>
                         <p className="text-2xl font-bold text-green-600">{booking.room_number}</p>
                       </div>
-                    ) : (
-                      <Button 
-                        size="sm" 
-                        onClick={() => assignRoom(booking.id)}
-                        disabled={busyId === booking.id}
-                        className="mb-3"
-                      >
-                        <BedDouble className="w-4 h-4 mr-2" />
-                        {busyId === booking.id ? 'Atanıyor…' : 'Oda Ata'}
+                    ) : !booking.room_id && ['confirmed', 'guaranteed'].includes(booking.status) && (
+                      <Button size="sm" className="mb-3"
+                        onClick={() => setAssignment({ day: booking.check_in.slice(0, 10), bookingId: booking.id })}>
+                        <BedDouble className="mr-2 h-4 w-4" />
+                        {t('arrivalRoomAssignment.singleTitle')}
                       </Button>
                     )}
                     {(booking.status || '').toLowerCase() !== 'checked_in' && (
