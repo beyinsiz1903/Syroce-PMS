@@ -59,6 +59,8 @@ async def find_auto_assignment_candidates(
     room_type: str,
     check_in: str,
     check_out: str,
+    session=None,
+    align_to_nights: bool = False,
 ) -> list[dict[str, Any]]:
     """Return naturally ordered rooms that are sellable for the full stay.
 
@@ -70,6 +72,7 @@ async def find_auto_assignment_candidates(
     if not normalized_type or not check_in or not check_out:
         return []
 
+    kwargs = {"session": session} if session is not None else {}
     rooms = await database.rooms.find(
         {"tenant_id": tenant_id, "is_active": {"$ne": False}},
         {
@@ -80,8 +83,10 @@ async def find_auto_assignment_candidates(
             "room_type": 1,
             "property_id": 1,
             "status": 1,
+            "housekeeping_status": 1,
             "is_active": 1,
         },
+        **kwargs,
     ).to_list(2000)
 
     eligible = [
@@ -96,15 +101,20 @@ async def find_auto_assignment_candidates(
         return []
 
     room_ids = [room["id"] for room in eligible]
+    departure_filter = {"$gt": check_in}
+    if align_to_nights:
+        first_following_day = (datetime.fromisoformat(check_in).date() + timedelta(days=1)).isoformat()
+        departure_filter = {"$gte": first_following_day}
     bookings = await database.bookings.find(
         {
             "tenant_id": tenant_id,
             "room_id": {"$in": room_ids},
             "status": {"$nin": list(TERMINAL_BOOKING_STATUSES)},
             "check_in": {"$lt": check_out},
-            "check_out": {"$gt": check_in},
+            "check_out": departure_filter,
         },
         {"_id": 0, "room_id": 1},
+        **kwargs,
     ).to_list(5000)
     unavailable_ids = {booking.get("room_id") for booking in bookings}
 
@@ -117,6 +127,7 @@ async def find_auto_assignment_candidates(
             "$or": [{"end_date": {"$gt": check_in}}, {"end_date": None}],
         },
         {"_id": 0, "room_id": 1, "allow_sell": 1},
+        **kwargs,
     ).to_list(5000)
     unavailable_ids.update(block.get("room_id") for block in blocks if not block.get("allow_sell", False))
 
@@ -131,6 +142,7 @@ async def find_auto_assignment_candidates(
             "night_date": {"$gte": lock_start, "$lt": lock_end},
         },
         {"_id": 0, "room_id": 1},
+        **kwargs,
     ).to_list(10000)
     unavailable_ids.update(lock.get("room_id") for lock in locks)
 
