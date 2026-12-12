@@ -1,20 +1,28 @@
-// Keep an uncertain receivable reassignment stable across retry and reload.
-export async function submitCariAgencyIntent(tenantId, sourceId, payload, send) {
-  if (!tenantId || !sourceId) throw new Error('Cari aktarım için tesis ve kaynak hesap doğrulanamadı.');
-  const key = `pms:cari-agency-intent:v1:${tenantId}:${sourceId}`;
+// Keep uncertain receivable operations stable across retry and reload.
+export function submitCariAgencyIntent(tenantId, sourceId, payload, send) {
+  return submitCariIntent('agency', tenantId, sourceId, payload, send);
+}
+
+export function submitCariReconciliationIntent(tenantId, accountId, payload, send) {
+  return submitCariIntent('reconciliation', tenantId, accountId, payload, send);
+}
+
+async function submitCariIntent(operation, tenantId, accountId, payload, send) {
+  if (!tenantId || !accountId) throw new Error('İşlem için tesis ve cari hesap doğrulanamadı.');
+  const key = `pms:cari-${operation}-intent:v1:${tenantId}:${accountId}`;
   const fingerprint = JSON.stringify(payload);
   let intent;
   try {
     intent = JSON.parse(sessionStorage.getItem(key) || 'null');
     if (intent && intent.fingerprint !== fingerprint) {
-      throw new Error('Önceki cari aktarımın sonucu belirsiz. Önce aynı bilgilerle tekrar deneyin ve hesapları yenileyin.');
+      throw new Error('Önceki cari işlemin sonucu belirsiz. Önce aynı bilgilerle tekrar deneyin ve hesapları yenileyin.');
     }
     if (!intent) {
       intent = { fingerprint, body: { ...payload, request_id: crypto.randomUUID() } };
       sessionStorage.setItem(key, JSON.stringify(intent));
     }
   } catch (error) {
-    throw new Error(error.message || 'Güvenli işlem anahtarı saklanamadı; aktarım gönderilmedi.');
+    throw new Error(error.message || 'İşlem anahtarı saklanamadığı için işlem gönderilemedi.');
   }
   let result;
   try {

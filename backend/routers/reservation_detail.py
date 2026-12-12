@@ -5016,7 +5016,13 @@ async def create_cari_account(
     """Create a new cari account."""
     _enforce_perm(current_user, "post_payment")  # Bug CP Round-4 — financial setup
     _ensure_hotel_context(current_user)
+    from core.tenant_currency import get_tenant_currency
+    from modules.pms_core.report_money import currency_code
+
     tid = current_user.tenant_id
+    code = data.currency
+    if code is None:
+        code, _ = await get_tenant_currency(tid)
 
     account = {
         "id": str(uuid.uuid4()),
@@ -5028,7 +5034,7 @@ async def create_cari_account(
         "contact_email": data.contact_email,
         "contact_phone": data.contact_phone,
         "credit_limit": data.credit_limit,
-        "currency": data.currency,
+        "currency": currency_code(code),
         "payment_terms_days": data.payment_terms_days,
         "balance": 0.0,
         "current_balance": 0.0,
@@ -5059,8 +5065,9 @@ async def get_cari_transactions(
 
 
 class CariReconciliation(BaseModel):
-    # Bug CP Round-4 — financial input validation
-    amount: float = Field(..., gt=0, le=1e9)
+    amount: Decimal = Field(..., gt=0, le=1e9, max_digits=12, decimal_places=2, allow_inf_nan=False)
+    currency: str | None = Field(None, min_length=2, max_length=3)
+    request_id: UUID | None = None
     description: str | None = Field(None, max_length=2000)
 
 
@@ -5074,42 +5081,78 @@ async def reconcile_cari_account(
     """Reconcile (mahsuplaştır) a cari account - record a payment/offset."""
     _enforce_perm(current_user, "post_payment")  # Bug CP Round-4
     _ensure_hotel_context(current_user)
+    from core.booking_atomicity import with_resource_locks
+    from core.report_cache import invalidate_receivable_report_caches
+    from modules.pms_core.account_projection_repair import load_projection_preview
+    from modules.pms_core.enterprise_billing import currency
+
     tid = current_user.tenant_id
+    request_id = data.request_id or uuid.uuid4()
+    transaction_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"cari-reconcile:{tid}:{account_id}:{request_id}"))
+    expected_currency = currency(data.currency) if data.currency is not None else None
+    description = data.description or "Mahsuplaştırma"
+    txn_query = {"_id": transaction_id, "tenant_id": tid, "cari_account_id": account_id}
 
-    account = await db.cari_accounts.find_one({"id": account_id, "tenant_id": tid}, {"_id": 0})
-    if not account:
-        raise HTTPException(status_code=404, detail="Cari hesap bulunamadı")
+    async def commit(session):
+        existing = await db.cari_transactions.find_one(txn_query, {"_id": 0}, session=session)
+        if existing:
+            if (Decimal(str(existing["amount"])) != data.amount or existing["description"] != description
+                    or existing.get("expected_currency") != expected_currency):
+                raise HTTPException(409, "İşlem anahtarı farklı bir cari mahsup için kullanılmış")
+            return {"success": True, "transaction": existing, "replayed": True}
 
-    current_balance = _cari_balance(account)
-    if data.amount > current_balance:
-        raise HTTPException(status_code=422, detail="Mahsuplaştırma tutarı cari bakiyeyi aşamaz")
+        account, preview = await load_projection_preview(
+            db, tid, "cari_accounts", account_id, fallback_currency="", session=session,
+        )
+        if account.get("is_active") is False or str(account.get("status") or "active").lower() != "active" or account.get("deleted") or account.get("deleted_at"):
+            raise HTTPException(422, "Yalnız aktif cari hesaplara mahsup işlenebilir")
+        if not account.get("currency"):
+            raise HTTPException(422, "Cari hesabın para birimini doğrulayın")
+        code = currency(account["currency"])
+        if expected_currency is not None and code != expected_currency:
+            raise HTTPException(422, "Cari hesabın para birimi değişti. Hesapları yenileyin.")
+        if not preview["repairable"] or preview["needs_repair"]:
+            raise HTTPException(422, "Cari hesap bakiyesini kaynak hareketlerle uzlaştırın")
+        current_balance = Decimal(str(preview["source_balance"]))
+        if data.amount > current_balance:
+            raise HTTPException(422, "Mahsuplaştırma tutarı cari bakiyeyi aşamaz")
 
-    txn = {
-        "id": str(uuid.uuid4()),
-        "tenant_id": tid,
-        "cari_account_id": account_id,
-        "booking_id": None,
-        "transaction_type": "payment",
-        "amount": data.amount,
-        "description": data.description or "Mahsuplaştırma",
-        "posted_by": current_user.name or current_user.email,
-        "created_at": datetime.now(UTC).isoformat(),
-    }
-    await db.cari_transactions.insert_one({**txn})
-    txn.pop("_id", None)
+        txn = {
+            "id": transaction_id,
+            "tenant_id": tid,
+            "cari_account_id": account_id,
+            "booking_id": None,
+            "transaction_type": "payment",
+            "amount": float(data.amount),
+            "currency": code,
+            "description": description,
+            "posted_by": current_user.name or current_user.email,
+            "actor_id": current_user.id,
+            "created_at": datetime.now(UTC).isoformat(),
+            "request_id": str(request_id),
+            "expected_currency": expected_currency,
+        }
+        await stamp_open_business_date(db, tid, txn)
+        new_balance = float(current_balance - data.amount)
+        changed = await db.cari_accounts.update_one(
+            {"_id": account["_id"], "tenant_id": tid},
+            {"$set": {"balance": new_balance, "current_balance": new_balance}},
+            session=session,
+        )
+        if changed.matched_count != 1:
+            raise HTTPException(409, "Cari hesap değişti. Hesapları yenileyin.")
+        await db.cari_transactions.insert_one({"_id": transaction_id, **txn}, session=session)
+        return {"success": True, "transaction": txn, "replayed": False}
 
-    # Update account balance
-    await db.cari_accounts.update_one(
-        {"id": account_id, "tenant_id": tid},
-        {
-            "$set": {
-                "balance": current_balance - data.amount,
-                "current_balance": current_balance - data.amount,
-            }
-        },
+    result = await with_resource_locks(
+        client=db.client, db=db, tenant_id=tid, locks_collection="reservation_financial_locks",
+        resources=[("cari_account", account_id)], callback=commit,
     )
-
-    return {"success": True, "transaction": txn}
+    try:
+        invalidate_receivable_report_caches(tid)
+    except Exception:
+        logger.warning("Receivable cache refresh failed after committed cari reconciliation", exc_info=True)
+    return result
 
 
 @router.post("/cari-accounts/{account_id}/transfer-to-agency")
