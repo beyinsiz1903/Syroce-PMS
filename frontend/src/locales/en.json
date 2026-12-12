@@ -10902,5 +10902,29 @@
     "credit": "{{amount}} awaiting refund or allocation",
     "debit": "{{amount}} awaiting payment or direct bill",
     "confirmation": "Reservations with outstanding debits or credits stay open. The other eligible reservations are checked out."
+  },
+  "hkWorkPlan": {
+    "title": "Housekeeping Work Plan",
+    "description": "Allocate tasks using shift minutes. Upcoming departures are shown as forecasts.",
+    "date": "Plan date",
+    "preview": "Preview capacity",
+    "failed": "Could not complete the work plan",
+    "minutes": "Existing workload {{used}} min · {{free}} min after planning",
+    "capacity": "Capacity for {{name}} (minutes)",
+    "noStaff": "No active housekeeping attendants found.",
+    "uncovered_one": "Uncovered workload {{count}} min",
+    "uncovered_other": "Uncovered workload {{count}} min",
+    "room": "Room {{number}} · {{minutes}} min",
+    "unassigned": "Insufficient capacity",
+    "forecast": "Departure forecast",
+    "apply": "Assign ready tasks",
+    "applied_one": "{{count}} task assigned",
+    "applied_other": "{{count}} tasks assigned",
+    "handoff": "Task handoff",
+    "task": "Select assigned task",
+    "recipient": "Receiving attendant",
+    "reason": "Handoff reason",
+    "offer": "Send handoff",
+    "offered": "Awaiting acceptance"
   }
 }
