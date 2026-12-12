@@ -17,9 +17,7 @@ DAY = date(2026, 12, 12)
 @pytest_asyncio.fixture
 async def store():
     uri = os.getenv("POS_TEST_MONGO_URI")
-    if not uri:
-        pytest.skip("Local replica-set test URI not configured")
-    assert urlparse(uri).hostname in {"localhost", "127.0.0.1"}
+    assert uri and urlparse(uri).hostname in {"localhost", "127.0.0.1"}, "Explicit local replica set required"
     client = AsyncIOMotorClient(uri, serverSelectionTimeoutMS=3000)
     database = client[f"batch_arrivals_{uuid4().hex}"]
     try:
