@@ -6,6 +6,24 @@ import { Input } from '@/components/ui/input';
 export default function GolfCatalogForms({ courses, players, refresh }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+  const [scorecardCourse, setScorecardCourse] = useState('');
+  const selectedCourse = courses.find(row => row.id === scorecardCourse);
+
+  async function saveScorecard(event) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const parse = key => data.get(key).split(',').map(value => Number(value.trim()));
+    setBusy(true);
+    try {
+      await axios.put(`/golf/courses/${encodeURIComponent(scorecardCourse)}/scorecard`, {
+        pars: parse('pars'), stroke_indexes: parse('indexes'),
+      });
+      setMessage('Delik kartı kaydedildi');
+      await refresh();
+    } catch (error) {
+      setMessage(typeof error.response?.data?.detail === 'string' ? error.response.data.detail : 'Delik kartı kaydedilemedi');
+    } finally { setBusy(false); }
+  }
 
   async function save(event, kind) {
     event.preventDefault();
@@ -42,6 +60,19 @@ export default function GolfCatalogForms({ courses, players, refresh }) {
         <Button disabled={busy}>Sahayı kaydet</Button>
       </form>
     </details>
+    {!!courses.length && <details><summary className="cursor-pointer">Stableford saha kartı</summary>
+      <label className="block">Saha<select className="block w-full rounded border bg-background p-2" value={scorecardCourse}
+        onChange={e => setScorecardCourse(e.target.value)}>
+        <option value="">Saha seçin</option>
+        {courses.map(row => <option value={row.id} key={row.id}>{row.name}</option>)}
+      </select></label>
+      {selectedCourse && <form key={scorecardCourse} onSubmit={saveScorecard} className="mt-2 grid gap-2">
+        <p>{selectedCourse.holes} delik · Toplam par {selectedCourse.par}</p>
+        <label>Delik parları<Input name="pars" required placeholder="4, 4, 3, 5…" defaultValue={selectedCourse.scorecard?.pars?.join(', ')} /></label>
+        <label>Delik vuruş sıraları<Input name="indexes" required placeholder="7, 1, 2, 4…" defaultValue={selectedCourse.scorecard?.stroke_indexes?.join(', ')} /></label>
+        <Button disabled={busy}>Delik kartını kaydet</Button>
+      </form>}
+    </details>}
     <details><summary className="cursor-pointer">Oyuncu ekle</summary>
       <form onSubmit={e => save(e, 'players')} className="mt-2 grid gap-2">
         <label>Oyuncu adı<Input name="name" required maxLength="120" /></label>

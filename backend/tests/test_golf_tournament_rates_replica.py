@@ -126,3 +126,52 @@ async def test_individual_operations_and_tournament_standings(db, monkeypatch): 
     outsider.tenant_id = "other"
     with pytest.raises(HTTPException, match="Turnuva bulunamadı"):
         await scoring.tournament_standings("cup", outsider)
+
+
+@pytest.mark.asyncio
+async def test_net_and_stableford_rankings_use_registered_players_and_frozen_scorecard(db, monkeypatch):  # noqa: F811
+    from uuid import uuid4
+
+    from domains.golf import scoring
+
+    user = actor()
+    for module in (golf, scoring):
+        monkeypatch.setattr(module, "get_system_db", lambda: db)
+    pars = [4] * 9
+    indexes = list(range(1, 10))
+    await db.golf_courses.insert_one({"tenant_id": "t", "id": "short", "name": "Short", "holes": 9, "par": 36,
+                                     "scorecard": {"pars": pars, "stroke_indexes": indexes}})
+    players = ["Ada", "Can", "Ece"]
+    await db.golf_players.insert_many([{"tenant_id": "t", "id": player, "name": player} for player in players])
+
+    async def tournament(mode):
+        request = golf.TournamentIn(name=mode, day="2026-12-09", course_ids=["short"],
+                                     request_id=uuid4(), scoring_mode=mode)
+        result = await golf.create_tournament(request, user)
+        await db.golf_tee_bookings.insert_one({"tenant_id": "t", "id": mode, "course_id": "short", "status": "checked_in",
+                                                "tournament_id": result["id"], "player_ids": players})
+        return request, result
+
+    _, net = await tournament("net")
+    request, stableford = await tournament("stableford")
+    await db.golf_courses.update_one({"id": "short"}, {"$set": {"scorecard.stroke_indexes": indexes[::-1]}})
+    assert await golf.create_tournament(request, user) == stableford
+
+    async def save(event, player, **score):
+        mode = event["scoring_mode"]
+        await scoring.save_tournament_score(event["id"], scoring.TournamentScoreIn(
+            booking_id=mode, player_id=player, **score,
+        ), user)
+
+    await save(net, "Ada", strokes=40, playing_handicap=5)
+    await save(net, "Can", strokes=38, playing_handicap=1)
+    net_rows = (await scoring.tournament_standings(net["id"], user))["standings"][0]["rows"]
+    assert [(row["player_id"], row["rank"], row["net_strokes"]) for row in net_rows] == [("Ada", 1, 35), ("Can", 2, 37)]
+    await save(stableford, "Ada", hole_scores=[4] * 9, playing_handicap=0)
+    await save(stableford, "Can", hole_scores=[5] + [4] * 8, playing_handicap=1)
+    await save(stableford, "Ece", hole_scores=[None] + [4] * 8, playing_handicap=0)
+    ranking = await scoring.tournament_standings(stableford["id"], user)
+    assert ranking["scorecards"]["short"]["stroke_indexes"] == indexes
+    rows = ranking["standings"][0]["rows"]
+    assert [(row["player_id"], row["rank"], row["points"]) for row in rows] == [("Ada", 1, 18), ("Can", 1, 18), ("Ece", 3, 16)]
+    assert rows[2]["strokes"] is None

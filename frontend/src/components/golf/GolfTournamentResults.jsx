@@ -15,6 +15,8 @@ export default function GolfTournamentResults({ eventId, bookings, players, revi
   const key = JSON.stringify([eventId, revision, refresh]);
   const current = result?.key === key ? result : null;
   const standings = current?.standings || [];
+  const mode = current?.mode || 'gross';
+  const scorecards = current?.scorecards || {};
   const rows = standings.flatMap(group => group.rows);
   const editable = bookings.filter(booking => ['checked_in', 'completed'].includes(booking.status))
     .flatMap(booking => (booking.player_ids || []).map((id, index) => {
@@ -26,7 +28,7 @@ export default function GolfTournamentResults({ eventId, bookings, players, revi
   useEffect(() => {
     let active = true;
     axios.get(`/golf/tournaments/${encodeURIComponent(eventId)}/standings`).then(({ data }) => {
-      if (active) setResult({ key, standings: data.standings || [] });
+      if (active) setResult({ key, standings: data.standings || [], mode: data.scoring_mode, scorecards: data.scorecards });
     }).catch(() => {
       if (active) setResult({ key, error: true });
     });
@@ -41,7 +43,11 @@ export default function GolfTournamentResults({ eventId, bookings, players, revi
     setMessage(null);
     try {
       await axios.put(`/golf/tournaments/${encodeURIComponent(eventId)}/scores`, {
-        booking_id: editor.bookingId, player_id: editor.playerId, strokes: Number(editor.strokes),
+        booking_id: editor.bookingId, player_id: editor.playerId,
+        ...(mode === 'stableford'
+          ? { hole_scores: editor.holeScores.map(value => /^p$/i.test(value) ? null : Number(value)) }
+          : { strokes: Number(editor.strokes) }),
+        ...(mode !== 'gross' ? { playing_handicap: Number(editor.handicap) } : {}),
       });
       setEditor(null);
       setRefresh(value => value + 1);
@@ -64,19 +70,22 @@ export default function GolfTournamentResults({ eventId, bookings, players, revi
       <Button size="sm" variant="outline" onClick={() => setRefresh(value => value + 1)}>Skorları yenile</Button>
     </div>}
     {current?.standings?.length === 0 && <p className="text-sm text-muted-foreground">Henüz skor kaydı yok.</p>}
-    {standings.length > 0 && <p className="text-sm text-muted-foreground">Aynı delik sayısında par farkı en düşük oyuncu önde yer alır. Eşit sonuçlar aynı sırayı paylaşır.</p>}
+    {standings.length > 0 && <p className="text-sm text-muted-foreground">
+      {mode === 'stableford' ? 'En yüksek Stableford puanı önde yer alır. ' : mode === 'net' ? 'Net par farkı en düşük oyuncu önde yer alır. ' : 'Aynı delik sayısında par farkı en düşük oyuncu önde yer alır. '}
+      Eşit sonuçlar aynı sırayı paylaşır.
+    </p>}
     {standings.map(group => <div key={group.holes} className="overflow-x-auto rounded-md border">
       <table className="w-full text-left text-sm">
         <caption className="px-3 py-2 text-left font-medium">{group.holes} Delik Sıralaması</caption>
         <thead className="bg-muted/50"><tr>
-          {['Sıra', 'Oyuncu', 'Saha', 'Toplam Vuruş', 'Par Farkı'].map(label => <th scope="col" key={label} className={column}>{label}</th>)}
+          {['Sıra', 'Oyuncu', 'Saha', 'Toplam Vuruş', mode === 'stableford' ? 'Stableford Puanı' : mode === 'net' ? 'Net Vuruş' : 'Par Farkı'].map(label => <th scope="col" key={label} className={column}>{label}</th>)}
         </tr></thead>
         <tbody>{group.rows.map(row => <tr key={row.player_id} className="border-t">
           <td className={column}>{row.rank}</td>
           <td className={column}>{row.player_name}</td>
           <td className={column}>{row.course_name}</td>
-          <td className={column}>{row.strokes}</td>
-          <td className={column}>{row.to_par > 0 ? '+' : ''}{row.to_par}</td>
+          <td className={column}>{row.strokes ?? '—'}</td>
+          <td className={column}>{mode === 'stableford' ? row.points : mode === 'net' ? row.net_strokes : `${row.to_par > 0 ? '+' : ''}${row.to_par}`}</td>
         </tr>)}</tbody>
       </table>
     </div>)}
@@ -85,16 +94,33 @@ export default function GolfTournamentResults({ eventId, bookings, players, revi
         <span className="break-all text-sm">{name} · {booking.course_name}</span>
         <Button size="sm" variant="outline" disabled={busy} onClick={() => {
           setMessage(null);
-          setEditor({ bookingId: booking.id, playerId: id, name, strokes: score?.strokes ?? '' });
+          const card = scorecards[booking.course_id];
+          setEditor({ bookingId: booking.id, playerId: id, name, strokes: score?.strokes ?? '',
+            handicap: score?.playing_handicap ?? '', pars: card?.pars || [],
+            holeScores: score?.hole_scores?.map(value => value ?? 'P') || card?.pars.map(() => '') || [],
+          });
         }}>{score ? 'Skoru düzenle' : 'Skor gir'}</Button>
       </li>)}
     </ul>}
     {editor && <form onSubmit={save} className="flex flex-wrap items-end gap-3 rounded-md border p-3">
-      <label className="space-y-1 text-sm"><span>{editor.name} · Toplam vuruş</span>
+      {mode !== 'stableford' && <label className="space-y-1 text-sm"><span>{editor.name} · Toplam vuruş</span>
         <Input required type="number" min="1" max="999" step="1" value={editor.strokes} disabled={busy}
           onChange={e => setEditor(current => ({ ...current, strokes: e.target.value }))} />
-      </label>
-      <Button disabled={busy}>Skoru kaydet</Button>
+      </label>}
+      {mode !== 'gross' && <label className="space-y-1 text-sm"><span>Oyun handikapı</span>
+        <Input required type="number" min="-18" max="108" step="1" value={editor.handicap} disabled={busy}
+          onChange={e => setEditor(current => ({ ...current, handicap: e.target.value }))} />
+      </label>}
+      {mode === 'stableford' && <fieldset className="basis-full space-y-2">
+        <legend className="text-sm">Delik vuruşları</legend>
+        <p className="text-xs text-muted-foreground">Pas geçilen delik için P girin. Puan hesabında oyun handikapı kullanılır.</p>
+        <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">{editor.holeScores.map((value, index) => <label key={index} className="text-sm">
+          {index + 1}. delik · Par {editor.pars[index]}
+          <Input required pattern="([1-9]|[12][0-9]|30|[pP])" value={value} disabled={busy}
+            onChange={e => setEditor(current => ({ ...current, holeScores: current.holeScores.map((score, i) => i === index ? e.target.value : score) }))} />
+        </label>)}</div>
+      </fieldset>}
+      <Button disabled={busy || (mode === 'stableford' && !editor.holeScores.length)}>Skoru kaydet</Button>
       <Button type="button" variant="ghost" disabled={busy} onClick={() => { setEditor(null); setMessage(null); }}>Vazgeç</Button>
     </form>}
   </section>;
