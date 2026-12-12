@@ -222,6 +222,13 @@ async def ensure_night_audit_indexes():
                 raise
         logger.info("Replaced broad folio dedup with room/no-show-only index")
 
+    # Establish the audit namespace before concurrent posting transactions.
+    # Otherwise two first-time closes can race to create the same collection.
+    await db["pms_audit_trail"].create_index(
+        [("tenant_id", 1), ("entity_id", 1), ("timestamp", -1)],
+        name="idx_audit_entity",
+        background=True,
+    )
     idx_defs = [
         (
             "night_audit_runs",
@@ -1215,6 +1222,18 @@ async def _post_charges(tenant_id: str, run_id: str) -> tuple[int, int, int]:
     return posted, failed, skipped
 
 
+async def _run_posting_transaction(post):
+    # MongoDB retries transient conflicts and uncertain commits using the
+    # same transaction callback. Durable side effects stay inside the session.
+    async with await client.start_session() as session:
+        return await session.with_transaction(
+            post,
+            read_concern=ReadConcern("snapshot"),
+            write_concern=WriteConcern("majority"),
+            read_preference=ReadPreference.PRIMARY,
+        )
+
+
 async def _post_room_charge_item(tenant_id: str, item: dict, run_id: str) -> bool:
     """Post a single room charge within a MongoDB transaction."""
     item_id = item["id"]
@@ -1222,107 +1241,104 @@ async def _post_room_charge_item(tenant_id: str, item: dict, run_id: str) -> boo
     journal_id = str(uuid.uuid4())
     now = _now_iso()
 
-    try:
-        async with await client.start_session() as session:
-            async with session.start_transaction(
-                read_concern=ReadConcern("snapshot"),
-                write_concern=WriteConcern("majority"),
-                read_preference=ReadPreference.PRIMARY,
-            ):
-                # 1. Claim item atomically
-                claimed = await db.night_audit_run_items.find_one_and_update(
-                    {"id": item_id, "status": IS_PENDING},
-                    {"$set": {"status": "processing", "updated_at": now}},
-                    session=session,
-                )
-                if not claimed:
-                    return False  # Already claimed or processed
+    async def post(session):
+        # 1. Claim item atomically
+        claimed = await db.night_audit_run_items.find_one_and_update(
+            {"id": item_id, "status": IS_PENDING},
+            {"$set": {"status": "processing", "updated_at": now}},
+            session=session,
+        )
+        if not claimed:
+            return False  # Already claimed or processed
 
-                # 2. Insert folio charge (unique index prevents duplicate)
-                charge_doc = {
-                    "id": charge_id,
-                    "tenant_id": tenant_id,
-                    "folio_id": item["folio_id"],
-                    "booking_id": item["booking_id"],
-                    "charge_category": "room",
-                    "charge_type": "room_charge",
-                    "description": f"Room charge - {item['posting_date']}",
-                    "unit_price": item["amount"],
-                    "quantity": 1,
-                    "amount": item["amount"],
-                    "tax_rate": item.get(
-                        "tax_rate",
-                        round((VAT_RATE + ACCOMMODATION_TAX_RATE) * 100, 1),
-                    ),
-                    "tax_amount": item["tax_amount"],
-                    "tax_breakdown": item.get("tax_breakdown", {}),
-                    "tax_inclusive": bool(item.get("tax_inclusive")),
-                    "total": item["total"],
-                    "currency": item.get("currency", DEFAULT_CURRENCY),
-                    "business_date": item["posting_date"],
-                    "date": now,
-                    "night_audit_date": item["posting_date"],
-                    "posted_by": "night_audit",
+        # 2. Insert folio charge (unique index prevents duplicate)
+        charge_doc = {
+            "id": charge_id,
+            "tenant_id": tenant_id,
+            "folio_id": item["folio_id"],
+            "booking_id": item["booking_id"],
+            "charge_category": "room",
+            "charge_type": "room_charge",
+            "description": f"Room charge - {item['posting_date']}",
+            "unit_price": item["amount"],
+            "quantity": 1,
+            "amount": item["amount"],
+            "tax_rate": item.get(
+                "tax_rate",
+                round((VAT_RATE + ACCOMMODATION_TAX_RATE) * 100, 1),
+            ),
+            "tax_amount": item["tax_amount"],
+            "tax_breakdown": item.get("tax_breakdown", {}),
+            "tax_inclusive": bool(item.get("tax_inclusive")),
+            "total": item["total"],
+            "currency": item.get("currency", DEFAULT_CURRENCY),
+            "business_date": item["posting_date"],
+            "date": now,
+            "night_audit_date": item["posting_date"],
+            "posted_by": "night_audit",
+            "run_id": run_id,
+            "run_item_id": item_id,
+            "voided": False,
+            "created_at": now,
+        }
+        from modules.pms_core.automatic_folio_routing import route_new_charge
+
+        await route_new_charge(db, tenant_id, charge_doc, session=session)
+        await db.folio_charges.insert_one({**charge_doc}, session=session)
+
+        # 3. Update folio balance
+        if charge_doc["folio_id"]:
+            await db.folios.update_one(
+                {"id": charge_doc["folio_id"], "tenant_id": tenant_id},
+                {"$inc": {"balance": item["total"]}},
+                session=session,
+            )
+
+        # Room posting changes the reservation's posted balance just
+        # like SPA/minibar/POS posting. Commit the derived booking
+        # projection with the charge; failure must roll back both.
+        from core.booking_payment_state import refresh_booking_payment_state
+        await refresh_booking_payment_state(db, tenant_id, item["booking_id"], session=session, strict=True)
+
+        # 4. Journal / audit entry
+        await db.pms_audit_trail.insert_one(
+            {
+                "id": journal_id,
+                "tenant_id": tenant_id,
+                "entity_type": "folio_charge",
+                "entity_id": charge_id,
+                "action": "night_audit_room_charge",
+                "performed_by": "night_audit",
+                "metadata": {
                     "run_id": run_id,
-                    "run_item_id": item_id,
-                    "voided": False,
-                    "created_at": now,
+                    "booking_id": item["booking_id"],
+                    "folio_id": item["folio_id"],
+                    "amount": item["total"],
+                    "business_date": item["posting_date"],
+                },
+                "timestamp": now,
+            },
+            session=session,
+        )
+
+        # 5. Mark item posted
+        await db.night_audit_run_items.update_one(
+            {"id": item_id},
+            {
+                "$set": {
+                    "status": IS_POSTED,
+                    "journal_entry_id": journal_id,
+                    "posted_folio_id": charge_doc["folio_id"],
+                    "updated_at": now,
                 }
-                from modules.pms_core.automatic_folio_routing import route_new_charge
-
-                await route_new_charge(db, tenant_id, charge_doc, session=session)
-                await db.folio_charges.insert_one({**charge_doc}, session=session)
-
-                # 3. Update folio balance
-                if charge_doc["folio_id"]:
-                    await db.folios.update_one(
-                        {"id": charge_doc["folio_id"], "tenant_id": tenant_id},
-                        {"$inc": {"balance": item["total"]}},
-                        session=session,
-                    )
-
-                # Room posting changes the reservation's posted balance just
-                # like SPA/minibar/POS posting. Commit the derived booking
-                # projection with the charge; failure must roll back both.
-                from core.booking_payment_state import refresh_booking_payment_state
-                await refresh_booking_payment_state(db, tenant_id, item["booking_id"], session=session, strict=True)
-
-                # 4. Journal / audit entry
-                await db.pms_audit_trail.insert_one(
-                    {
-                        "id": journal_id,
-                        "tenant_id": tenant_id,
-                        "entity_type": "folio_charge",
-                        "entity_id": charge_id,
-                        "action": "night_audit_room_charge",
-                        "performed_by": "night_audit",
-                        "metadata": {
-                            "run_id": run_id,
-                            "booking_id": item["booking_id"],
-                            "folio_id": item["folio_id"],
-                            "amount": item["total"],
-                            "business_date": item["posting_date"],
-                        },
-                        "timestamp": now,
-                    },
-                    session=session,
-                )
-
-                # 5. Mark item posted
-                await db.night_audit_run_items.update_one(
-                    {"id": item_id},
-                    {
-                        "$set": {
-                            "status": IS_POSTED,
-                            "journal_entry_id": journal_id,
-                            "posted_folio_id": charge_doc["folio_id"],
-                            "updated_at": now,
-                        }
-                    },
-                    session=session,
-                )
+            },
+            session=session,
+        )
 
         return True
+
+    try:
+        return await _run_posting_transaction(post)
 
     except DuplicateKeyError:
         # Charge already exists — mark as skipped (idempotent)
@@ -1346,77 +1362,74 @@ async def _post_no_show_item(tenant_id: str, item: dict, run_id: str) -> bool:
     item_id = item["id"]
     now = _now_iso()
 
-    try:
-        async with await client.start_session() as session:
-            async with session.start_transaction(
-                read_concern=ReadConcern("snapshot"),
-                write_concern=WriteConcern("majority"),
-                read_preference=ReadPreference.PRIMARY,
-            ):
-                # Claim item
-                claimed = await db.night_audit_run_items.find_one_and_update(
-                    {"id": item_id, "status": IS_PENDING},
-                    {"$set": {"status": "processing", "updated_at": now}},
-                    session=session,
-                )
-                if not claimed:
-                    return False
+    async def post(session):
+        # Claim item
+        claimed = await db.night_audit_run_items.find_one_and_update(
+            {"id": item_id, "status": IS_PENDING},
+            {"$set": {"status": "processing", "updated_at": now}},
+            session=session,
+        )
+        if not claimed:
+            return False
 
-                # Mark booking as no-show
-                await db.bookings.update_one(
-                    {"id": item["booking_id"], "tenant_id": tenant_id},
-                    {
-                        "$set": {
-                            "status": "no_show",
-                            "no_show_date": now,
-                            "no_show_processed_by": "night_audit",
-                        }
-                    },
-                    session=session,
-                )
+        # Mark booking as no-show
+        await db.bookings.update_one(
+            {"id": item["booking_id"], "tenant_id": tenant_id},
+            {
+                "$set": {
+                    "status": "no_show",
+                    "no_show_date": now,
+                    "no_show_processed_by": "night_audit",
+                }
+            },
+            session=session,
+        )
 
-                # Release room
-                if item.get("room_id"):
-                    await db.rooms.update_one(
-                        {"id": item["room_id"], "tenant_id": tenant_id},
-                        {"$set": {"status": "available", "current_booking_id": None}},
-                        session=session,
-                    )
+        # Release room
+        if item.get("room_id"):
+            await db.rooms.update_one(
+                {"id": item["room_id"], "tenant_id": tenant_id},
+                {"$set": {"status": "available", "current_booking_id": None}},
+                session=session,
+            )
 
-                # Post no-show fee if applicable
-                if item["amount"] > 0 and item.get("folio_id"):
-                    fee_id = str(uuid.uuid4())
-                    await db.folio_charges.insert_one(
-                        {
-                            "id": fee_id,
-                            "tenant_id": tenant_id,
-                            "folio_id": item["folio_id"],
-                            "booking_id": item["booking_id"],
-                            "charge_category": "no_show_fee",
-                            "charge_type": "no_show_fee",
-                            "description": f"No-show fee - {item['posting_date']}",
-                            "amount": item["amount"],
-                            "total": item["amount"],
-                            "tax_amount": 0,
-                            "business_date": item["posting_date"],
-                            "date": now,
-                            "posted_by": "night_audit",
-                            "run_id": run_id,
-                            "run_item_id": item_id,
-                            "voided": False,
-                            "created_at": now,
-                        },
-                        session=session,
-                    )
+        # Post no-show fee if applicable
+        if item["amount"] > 0 and item.get("folio_id"):
+            fee_id = str(uuid.uuid4())
+            await db.folio_charges.insert_one(
+                {
+                    "id": fee_id,
+                    "tenant_id": tenant_id,
+                    "folio_id": item["folio_id"],
+                    "booking_id": item["booking_id"],
+                    "charge_category": "no_show_fee",
+                    "charge_type": "no_show_fee",
+                    "description": f"No-show fee - {item['posting_date']}",
+                    "amount": item["amount"],
+                    "total": item["amount"],
+                    "tax_amount": 0,
+                    "business_date": item["posting_date"],
+                    "date": now,
+                    "posted_by": "night_audit",
+                    "run_id": run_id,
+                    "run_item_id": item_id,
+                    "voided": False,
+                    "created_at": now,
+                },
+                session=session,
+            )
 
-                # Mark item posted
-                await db.night_audit_run_items.update_one(
-                    {"id": item_id},
-                    {"$set": {"status": IS_POSTED, "updated_at": now}},
-                    session=session,
-                )
+        # Mark item posted
+        await db.night_audit_run_items.update_one(
+            {"id": item_id},
+            {"$set": {"status": IS_POSTED, "updated_at": now}},
+            session=session,
+        )
 
         return True
+
+    try:
+        return await _run_posting_transaction(post)
 
     except Exception as e:
         logger.error("No-show posting failed for item %s: %s", item_id, e)
