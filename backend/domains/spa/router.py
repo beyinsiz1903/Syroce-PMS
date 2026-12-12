@@ -49,7 +49,10 @@ router = APIRouter(prefix="/api/spa", tags=["spa"])
 _indexes_ready = False
 
 # The parent router retains the canonical /api/spa prefix and authentication.
+from domains.spa.memberships import router as memberships_router
+
 router.include_router(finance_router)
+router.include_router(memberships_router)
 
 
 async def _ensure_indexes() -> None:
@@ -757,13 +760,17 @@ async def change_status(
         old = current.get('status', 'scheduled')
         if current.get('finance_pending'):
             raise HTTPException(409, 'Bekleyen SPA finans işlemini aynı istekle tamamlayın')
+        if current.get('package_allowance_charge_id') and body.status in {'cancelled', 'no_show'}:
+            raise HTTPException(409, 'Paket hakkı işlenmiş randevunun iptalinden önce hak ve folyo kaydını düzeltin')
         if body.status not in _SPA_TRANSITIONS.get(old, set()):
             raise HTTPException(409, f'Geçersiz geçiş: {old} → {body.status}')
         update = {'status': body.status, 'updated_at': datetime.now(UTC).isoformat()}
         posted = None
         if body.status == 'completed':
             update['completed_at'] = update['updated_at']
-            if current.get('package_folio_charge_id'):
+            if current.get('package_allowance_use_id'):
+                update['folio_charge_id'] = current.get('package_allowance_charge_id')
+            elif current.get('package_folio_charge_id'):
                 update['folio_charge_id'] = current['package_folio_charge_id']
             elif current.get('charge_to_room'):
                 posted = await _post_to_folio(tid, {**current, **update}, session=session,

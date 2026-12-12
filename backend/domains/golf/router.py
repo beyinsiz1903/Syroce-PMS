@@ -17,7 +17,7 @@ import hashlib
 import uuid
 from datetime import UTC, datetime, time, timedelta
 from datetime import date as calendar_date
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
@@ -88,6 +88,29 @@ class CourseIn(BaseModel):
     currency: str = "TRY"
     description: str | None = None
     active: bool = True
+
+
+class CourseScorecard(BaseModel):
+    pars: list[int] = Field(min_length=9, max_length=36)
+    stroke_indexes: list[int] = Field(min_length=9, max_length=36)
+
+
+@router.put("/courses/{course_id}/scorecard")
+async def set_course_scorecard(course_id: str, body: CourseScorecard, user: User = Depends(get_current_user)):
+    require_catalog(user)
+    db = get_system_db()
+    scope = {"id": course_id, "tenant_id": user.tenant_id}
+    course = await db.golf_courses.find_one(scope)
+    if not course:
+        raise HTTPException(404, "Saha bulunamadı")
+    holes = course["holes"]
+    if (len(body.pars) != holes or sum(body.pars) != course["par"]
+        or any(not 3 <= value <= 6 for value in body.pars)
+        or sorted(body.stroke_indexes) != list(range(1, holes + 1))):
+        raise HTTPException(422, "Delik parları saha parını, vuruş sırası ise her deliği bir kez kapsamalı")
+    await db.golf_courses.update_one(scope, {"$set": {"scorecard": body.model_dump()}})
+    _invalidate_courses_cache(user.tenant_id)
+    return {"success": True}
 
 
 def _invalidate_courses_cache(tenant_id: str) -> None:
@@ -437,6 +460,7 @@ class TournamentIn(BaseModel):
     day: calendar_date
     course_ids: list[str] = Field(min_length=1, max_length=64)
     request_id: uuid.UUID
+    scoring_mode: Literal["gross", "net", "stableford"] = "gross"
 
 
 @router.get("/tournaments")
@@ -459,6 +483,21 @@ async def create_tournament(body: TournamentIn, current_user: User = Depends(get
         raise HTTPException(409, "Turnuva için etkin saha seçin")
     key = str(uuid.uuid5(uuid.NAMESPACE_URL, f"golf-tournament:{tid}:{body.request_id}"))
     event = {"id": key, "tenant_id": tid, "name": body.name.strip(), "day": body.day.isoformat(), "course_ids": courses}
+    if body.scoring_mode != "gross":
+        event["scoring_mode"] = body.scoring_mode
+    if body.scoring_mode == "stableford":
+        existing = await db.golf_tournaments.find_one({"_id": key, "tenant_id": tid}, {"_id": 0})
+        if existing:
+            if {k: existing[k] for k in event if k in existing} != event:
+                raise HTTPException(409, "İşlem numarası başka bir turnuva için kullanıldı")
+            return existing
+        event["scorecards"] = {}
+        async for course in db.golf_courses.find({"tenant_id": tid, "id": {"$in": courses}}):
+            card = course.get("scorecard") or {}
+            pars, indexes = card.get("pars") or [], card.get("stroke_indexes") or []
+            if len(pars) != course["holes"] or sum(pars) != course["par"] or sorted(indexes) != list(range(1, course["holes"] + 1)):
+                raise HTTPException(409, "Stableford için her sahanın delik kartı tanımlı olmalı")
+            event["scorecards"][course["id"]] = card
     try:
         await db.golf_tournaments.update_one({"_id": key}, {"$setOnInsert": event}, upsert=True)
     except DuplicateKeyError:
