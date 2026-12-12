@@ -27,8 +27,10 @@ async def post_group_event(db, tid, event, *, session=None):
         tax = money(totals.get("tax_total"))
         policy = event.get("pricing") or {}
         vat_fields = {"vat_rate": policy["tax_percent"], "vat_base": totals.get("taxable_total", float(total - tax))} if "tax_percent" in policy else {}
+        publication = event.get("operations_publication")
+        version = {"mice_document_id": publication["document_id"], "mice_document_number": publication["number"]} if publication else {}
         await db.folio_charges.insert_one({"_id": key, "id": key, "tenant_id": tid, "folio_id": folio["id"], "group_block_id": group["id"],
-                                           **vat_fields, "mice_event_id": event["id"], "description": f"Banket: {event['name']}", "charge_category": "banquet", "department": "mice",
+                                           **vat_fields, **version, "mice_event_id": event["id"], "description": f"Banket: {event['name']}", "charge_category": "banquet", "department": "mice",
                                            "quantity": 1, "unit_price": rounded(total - tax), "amount": rounded(total - tax), "tax_amount": float(tax), "total": float(total),
                                            "currency": event["currency"], "voided": False, "business_date": day, "date": datetime.now(UTC).isoformat(), "external_reference": key}, session=session)
         await db.folios.update_one({"tenant_id": tid, "id": folio["id"]}, {"$inc": {"balance": float(total), "total_charges": float(total)}}, session=session)

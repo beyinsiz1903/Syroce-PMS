@@ -198,7 +198,7 @@ const BeoModal = ({
           </tr></thead>
           <tbody>
             {beoData.resources.map((r, i) => <tr key={r.id || i}>
-                <td className="border p-1">{r.name}</td>
+                <td className="border p-1">{r.name}{r.space_name ? ` · ${r.space_name}` : ''}</td>
                 <td className="border p-1 text-center">{r.type}</td>
                 <td className="border p-1 text-center">{r.quantity}</td>
                 <td className="border p-1 text-right">{r.unit_price?.toLocaleString('tr-TR')}</td>

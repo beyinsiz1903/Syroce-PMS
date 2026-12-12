@@ -6,7 +6,8 @@ import apiErrorText from '@/utils/apiErrorText';
 
 const fieldNames = { name: 'Ad', start_date: 'Başlangıç', end_date: 'Bitiş', pax: 'Kuver',
   resources: 'Kaynak', quantity: 'Adet', unit: 'Birim', spaces: 'Salon', space_name: 'Salon adı',
-  starts_at: 'Başlangıç', ends_at: 'Bitiş', setup_style: 'Düzen' };
+  starts_at: 'Başlangıç', ends_at: 'Bitiş', setup_style: 'Düzen', expected_pax: 'Salon kişi sayısı',
+  setup_minutes: 'Kurulum süresi', teardown_minutes: 'Söküm süresi', agenda: 'Program' };
 const label = field => field.replace(/[a-z_]+/g, key => fieldNames[key] || key);
 const valueText = value => value == null ? '—' : typeof value === 'object'
   ? Object.values(value).filter(v => v != null).join(' · ') : String(value);
@@ -46,7 +47,7 @@ export default function BanquetDeliveryDialog({ notificationId, onClose }) {
       {data && <>
         <p>{data.order.start_date} – {data.order.end_date} · {data.order.pax} kuver</p>
         <p>{data.reason}</p>
-        <ul>{data.order.resources.map((row, i) => <li key={i}>{row.name} · {row.quantity} {row.unit}</li>)}</ul>
+        <ul>{data.order.resources.map((row, i) => <li key={i}>{row.name} · {row.quantity} {row.unit}{row.space_name ? ` · ${row.space_name}` : ''}</li>)}</ul>
         <ul>{data.order.spaces.map((row, i) => <li key={i}>{row.space_name} · {row.starts_at} – {row.ends_at} · {row.setup_style}</li>)}</ul>
         {!!data.changes.length && <section><h3>Önceki sürüme göre değişiklikler</h3><ul>{data.changes.map(change =>
           <li key={change.field}>{label(change.field)} · {valueText(change.before)} → {valueText(change.after)}</li>)}</ul></section>}

@@ -10,6 +10,7 @@ import { Info } from './_shared';
 import { cachedTenantCurrency, formatCurrency } from '@/lib/currency';
 import FnbSnapshot from './FnbSnapshot';
 import { promptDialog } from '@/lib/dialogs';
+import { useTranslation } from 'react-i18next';
 
 // Lifecycle: sent → acknowledged → completed (mirrors backend transitions).
 const ORDER_STATUS_META = {
@@ -24,7 +25,9 @@ const ORDER_STATUS_META = {
 const AUTO_REFRESH_MS = 30000;
 
 const KitchenBoardTab = ({ canManage = true, active = true }) => {
+  const { t } = useTranslation();
   const [orders, setOrders] = useState([]);
+  const [publications, setPublications] = useState([]);
   const [loading, setLoading] = useState(true);
   const [transitioningId, setTransitioningId] = useState(null);
   const [autoRefresh, setAutoRefresh] = useState(true);
@@ -35,6 +38,7 @@ const KitchenBoardTab = ({ canManage = true, active = true }) => {
     try {
       const r = await axios.get('/mice/fnb-orders/open');
       setOrders(r.data.orders || []);
+      setPublications(r.data.publications || []);
     } catch (err) {
       toast.error(displayErrorMessage(err?.response?.data?.detail || 'Açık siparişler alınamadı'));
     } finally {
@@ -126,6 +130,28 @@ const KitchenBoardTab = ({ canManage = true, active = true }) => {
         </div>
       </div>
 
+      {publications.length > 0 && <section className="space-y-2 rounded-md border p-3">
+        <h4 className="font-semibold">{t('miceRelease.kitchenPlans')}</h4>
+        {publications.map(({ order, document_id, number, stale }) => (
+          <details key={document_id} className="rounded border px-3 py-2">
+            <summary className="cursor-pointer font-medium">{order.name} · {t('miceRelease.version', { number })}</summary>
+            {stale && <p role="status" className="mt-2">{t('miceRelease.pendingRevision')}</p>}
+            <ul className="my-2 space-y-1">
+              {order.spaces.map((space, index) => <li key={index}>
+                {space.space_name} · {space.starts_at.slice(0, 16).replace('T', ' ')}–{space.ends_at.slice(11, 16)} · {t('miceRelease.guests', { count: space.expected_pax ?? order.pax })}
+              </li>)}
+            </ul>
+            <ul className="grid gap-1 sm:grid-cols-2">
+              {order.resources.filter(line => line.type === 'fb').map((line, index) => <li key={index}>
+                {line.name} · {line.quantity} {line.unit}{line.space_name ? ` · ${line.space_name}` : ''}
+                {line.notes && <p className="text-muted-foreground">{line.notes}</p>}
+                {line.menu_snapshot?.allergens?.length > 0 && <p>{t('miceRelease.allergens')} {line.menu_snapshot.allergens.join(', ')}</p>}
+              </li>)}
+            </ul>
+          </details>
+        ))}
+      </section>}
+
       {loading ? (
         <p className="text-center text-gray-500 p-4">Yükleniyor…</p>
       ) : orders.length === 0 ? (
@@ -150,7 +176,7 @@ const KitchenBoardTab = ({ canManage = true, active = true }) => {
                       {formatCurrency(o.total, o.currency || cachedTenantCurrency())}
                     </span>
                   </div>
-                  <div className="font-semibold text-sm">{o.event_name || '—'}</div>
+                  <div className="font-semibold text-sm">{o.event_name || '—'}{o.document_number ? ` · BEO v${o.document_number}` : ''}</div>
                   <div className="grid grid-cols-3 gap-2 text-xs">
                     <Info l="Satır" v={(o.lines || []).length} />
                     <Info l="Pax" v={o.expected_pax} />
