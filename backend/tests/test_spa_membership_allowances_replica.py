@@ -42,6 +42,14 @@ async def test_membership_freeze_and_two_sessions_claiming_last_visit(db, monkey
     winner = next(i for i, result in enumerate(results) if isinstance(result, dict))
     assert (await memberships.use_membership_visit(contract["id"], requests[winner], actor()))["replayed"]
     assert await db.spa_membership_visits.count_documents({}) == 1
+    history = await memberships.membership_visits(contract["id"], actor())
+    assert [visit["business_date"] for visit in history["visits"]] == ["2026-10-20"]
+    next_term = body.model_copy(update={"start_date": date(2026, 12, 3), "end_date": date(2026, 12, 31),
+                                        "renewed_from": contract["id"]})
+    renewal = await memberships.create_membership(next_term, actor())
+    assert renewal["renewed_from"] == contract["id"] and renewal["used_visits"] == 0
+    with pytest.raises(HTTPException, match="zaten yenilendi"):
+        await memberships.create_membership(next_term, actor())
 
 
 @pytest.mark.asyncio

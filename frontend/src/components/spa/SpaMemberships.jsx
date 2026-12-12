@@ -8,7 +8,12 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { formatCurrency } from '@/lib/currency';
 
 const path = '/spa/memberships';
-const empty = { guest_id: '', activity: 'fitness', start_date: '', end_date: '', price: '', visit_limit: '' };
+const nextDate = value => {
+  const day = new Date(`${value}T00:00:00Z`);
+  day.setUTCDate(day.getUTCDate() + 1);
+  return day.toISOString().slice(0, 10);
+};
+const empty = { guest_id: '', activity: 'fitness', start_date: '', end_date: '', price: '', visit_limit: '', renewed_from: null };
 
 export default function SpaMemberships({ currency, user }) {
   const { t } = useTranslation();
@@ -17,11 +22,13 @@ export default function SpaMemberships({ currency, user }) {
   const [form, setForm] = useState(empty);
   const [query, setQuery] = useState('');
   const [guests, setGuests] = useState([]);
+  const [history, setHistory] = useState(null);
   const [freeze, setFreeze] = useState(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const visit = useRef(null);
+  const search = useRef(null);
   const canManage = ['admin', 'super_admin', 'supervisor'].includes(user?.role);
   const load = async () => {
     const result = await axios.get(path);
@@ -41,6 +48,14 @@ export default function SpaMemberships({ currency, user }) {
   };
 
   const update = (field, value) => setForm(prev => ({ ...prev, [field]: value }));
+  const renew = row => {
+    setQuery(row.guest_name);
+    setGuests([{ id: row.guest_id, name: row.guest_name }]);
+    setForm({ ...empty, guest_id: row.guest_id, activity: row.activity,
+      start_date: nextDate(row.effective_end_date), price: rowCurrency(row) === currency ? row.price : '', visit_limit: row.visit_limit || '',
+      renewed_from: row.id });
+    search.current?.focus();
+  };
   const rowCurrency = row => row.currency || currency;
   return <Card>
     <CardHeader><CardTitle>{tr('title')}</CardTitle></CardHeader>
@@ -50,9 +65,10 @@ export default function SpaMemberships({ currency, user }) {
       {canManage && <div className="space-y-3">
         <div className="flex flex-wrap items-end gap-2">
           <label className="min-w-48 text-sm">{tr('search')}
-            <Input value={query} disabled={pending} onChange={e => { setQuery(e.target.value); setGuests([]); update('guest_id', ''); }} />
+            <Input ref={search} value={query} disabled={pending} onChange={e => { setQuery(e.target.value); setGuests([]); setForm(empty); }} />
           </label>
           <Button variant="outline" disabled={pending || query.trim().length < 2} onClick={() => run(async () => {
+            setForm(empty);
             const { data } = await axios.get(`${path}/guests`, { params: { q: query } });
             setGuests(data.guests);
             if (!data.guests.length) setMessage(tr('noGuests'));
@@ -61,16 +77,16 @@ export default function SpaMemberships({ currency, user }) {
         {!!guests.length && <form className="grid gap-2 rounded-md border p-3 sm:grid-cols-2 lg:grid-cols-3"
           onSubmit={event => { event.preventDefault(); run(async () => {
             await axios.post(path, { ...form, currency, price: Number(form.price), visit_limit: form.visit_limit ? Number(form.visit_limit) : null });
-            setForm(empty); setGuests([]); await load(); setMessage(tr('created'));
+            setForm(empty); setGuests([]); await load(); setMessage(tr(form.renewed_from ? 'renewed' : 'created'));
           }); }}>
           <label className="text-sm">{tr('guest')}
-            <select className="block w-full rounded border bg-background p-2" required value={form.guest_id} onChange={e => update('guest_id', e.target.value)}>
+            <select className="block w-full rounded border bg-background p-2" required disabled={!!form.renewed_from} value={form.guest_id} onChange={e => update('guest_id', e.target.value)}>
               <option value="">{tr('guest')}</option>
               {guests.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
             </select>
           </label>
           <label className="text-sm">{tr('activity')}
-            <select className="block w-full rounded border bg-background p-2" value={form.activity} onChange={e => update('activity', e.target.value)}>
+            <select className="block w-full rounded border bg-background p-2" value={form.activity} disabled={!!form.renewed_from} onChange={e => update('activity', e.target.value)}>
               <option value="fitness">{tr('fitness')}</option><option value="spa">SPA</option>
             </select>
           </label>
@@ -86,7 +102,7 @@ export default function SpaMemberships({ currency, user }) {
           <label className="text-sm">{tr('limit')}
             <Input type="number" min="1" max="1000" value={form.visit_limit} onChange={e => update('visit_limit', e.target.value)} />
           </label>
-          <Button type="submit" disabled={pending}>{tr('create')}</Button>
+          <Button type="submit" disabled={pending}>{tr(form.renewed_from ? 'renew' : 'create')}</Button>
         </form>}
       </div>}
       {data?.memberships.length === 0 && <p className="text-sm text-muted-foreground">{tr('empty')}</p>}
@@ -109,11 +125,26 @@ export default function SpaMemberships({ currency, user }) {
                 throw e;
               }
               visit.current = null;
+              if (history?.id === row.id) setHistory(null);
               await load(); setMessage(tr('visitRecorded'));
             })}>{tr('visit')}</Button>
+          {!!row.guest_id && <Button size="sm" variant="outline" disabled={pending} onClick={() => {
+            if (history?.id === row.id) setHistory(null);
+            else run(async () => {
+              const { data } = await axios.get(`${path}/${row.id}/visits`);
+              setHistory({ id: row.id, visits: data.visits });
+            });
+          }}>{tr('history')}</Button>}
+          {canManage && row.effective_end_date && row.operational_status !== 'cancelled' &&
+            !data.memberships.some(term => term.renewed_from === row.id && term.operational_status !== 'cancelled') &&
+            <Button size="sm" variant="outline" disabled={pending} onClick={() => renew(row)}>{tr('renew')}</Button>}
           {canManage && ['active', 'scheduled', 'frozen'].includes(row.operational_status) && <Button size="sm" variant="outline" disabled={pending}
             onClick={() => setFreeze({ id: row.id, from_date: '', to_date: '', reason: '' })}>{tr('freeze')}</Button>}
         </div>
+        {history?.id === row.id && (history.visits.length
+          ? <ul className="space-y-1 text-sm">{history.visits.map(item =>
+            <li key={item.recorded_at}>{item.business_date}</li>)}</ul>
+          : <p className="text-sm text-muted-foreground">{tr('noVisits')}</p>)}
         {freeze?.id === row.id && <form className="flex flex-wrap items-end gap-2" onSubmit={e => {
           e.preventDefault(); run(async () => {
             const { id, ...params } = freeze;

@@ -1,5 +1,9 @@
 {
   "spaMemberships": {
+    "renew": "Üyeliği yenile",
+    "renewed": "Yeni üyelik dönemi açıldı",
+    "history": "Son seanslar",
+    "noVisits": "Kayıtlı seans yok",
     "tab": "Üyelikler",
     "title": "SPA ve Fitness Üyelikleri",
     "search": "Misafir kartı ara",

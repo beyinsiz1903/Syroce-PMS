@@ -96,7 +96,8 @@ async def allowance_view(db, tenant, record, business_date, session=None, *, inc
         statuses = {(original or {}).get("status"), *(item.get("status") for item in attached)}
         used = int(bool(statuses & SERVICE_DONE))
         booked = bool(statuses & SERVICE_APPROVABLE) and not used
-        cancelled = record.get("status") in {"cancelled", "refunded"}
+        cancelled = (record.get("status") in {"cancelled", "refunded"}
+                     or kind == "dining" and bool(record.get("dining_cancellation")))
         total = int(not cancelled or used)
         rows.append({"service": kind, "included": total, "used": used, "unused": max(0, total - used - int(booked)),
                      "booked": booked,
@@ -139,7 +140,7 @@ async def share_allowance(db, tenant, package_id, actor, body):
         return {"success": True}
 
     return await with_resource_locks(client=db.client, db=db, tenant_id=tenant, locks_collection="spa_locks",
-                                     resources=[("package_allowance", package_id)], callback=commit)
+                                     resources=[("package", package_id)], callback=commit)
 
 
 async def apply_allowance(db, tenant, package_id, actor, body):
@@ -191,7 +192,10 @@ async def apply_allowance(db, tenant, package_id, actor, body):
             fee = Decimal(str(line["gross"]))
         if fee != body.expected_extra:
             raise HTTPException(409, "Hak veya ek ücret değişti. Tutarı yeniden kontrol edin.")
-        if not included:
+        booked_amount = 0.0
+        if fee:
+            if not body.folio_id:
+                raise HTTPException(422, "Paket aşımı için açık bir folyo seçin")
             tax = inclusive_line(body.service, fee, line["vat_rate"])["vat"]
             posted = await post_source_charge(db, tenant, {
                 "kind": "spa_allowance_overage", "id": key, "booking_id": body.reservation_id,
@@ -201,8 +205,10 @@ async def apply_allowance(db, tenant, package_id, actor, body):
                 "service_date": source["date"],
             }, actor, session=session)
             charge_id = posted["charge"]["id"]
+            booked_amount = posted["charge"]["total"]
         event = {"tenant_id": tenant, "package_booking_id": package_id, "reservation_id": body.reservation_id,
-                 "service": body.service, "source_id": body.source_id, "included": included, "extra_amount": float(fee),
+                 "service": body.service, "source_id": body.source_id, "included": included,
+                 "quoted_extra": float(fee), "extra_amount": booked_amount,
                  "folio_charge_id": charge_id, "business_date": day, "created_by": actor, "created_at": datetime.now(UTC).isoformat()}
         saved = await collection.update_one({"tenant_id": tenant, "id": body.source_id, "status": service_doc["status"],
                                               "package_allowance_use_id": None},
@@ -214,7 +220,7 @@ async def apply_allowance(db, tenant, package_id, actor, body):
         return {**event, "replayed": False}
 
     result = await with_resource_locks(client=db.client, db=db, tenant_id=tenant, locks_collection="spa_locks",
-                                       resources=[("package_allowance", package_id),
+                                       resources=[("package", package_id),
                                                   ("appointment" if body.service == "spa" else "allowance_service", body.source_id),
                                                   ("booking", body.reservation_id)], callback=commit)
     if result.get("folio_charge_id") and not result["replayed"]:

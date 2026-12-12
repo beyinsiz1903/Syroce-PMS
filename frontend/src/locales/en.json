@@ -1,5 +1,9 @@
 {
   "spaMemberships": {
+    "renew": "Renew membership",
+    "renewed": "New membership term created",
+    "history": "Recent visits",
+    "noVisits": "No visits recorded",
     "tab": "Memberships",
     "title": "Spa and Fitness Memberships",
     "search": "Search guest profiles",
