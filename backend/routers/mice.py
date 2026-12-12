@@ -44,6 +44,7 @@ from core.tenant_currency import get_tenant_currency
 from core.tenant_db import get_system_db
 from models.schemas import User
 from modules.pms_core.role_permission_service import require_op  # v94 DW
+from routers.mice_documents import operational_snapshot, prepare_document_deliveries, published_document
 from shared_kernel import index_backstops as _index_backstops
 from shared_kernel.gl_posting import GLPostingError, post_journal_entry
 from shared_kernel.idempotency import (
@@ -835,11 +836,11 @@ async def update_resource(
         allocations = []
         windows = []
         async for event in db.mice_events.find({"tenant_id": current_user.tenant_id, "status": {"$in": list(ACTIVE_QUOTA_STATUSES)}, "resources.inventory_id": resource_id}, session=session):
-            quantity = sum(r.get("quantity", 0) or 0 for r in event.get("resources", []) if r.get("inventory_id") == resource_id)
-            if quantity and (not body.active or (event.get("currency") and event["currency"] != data["currency"])):
+            uses = _inventory_allocations(event.get("resources", []), event.get("space_bookings", [])).get(resource_id, [])
+            if any(quantity for _, quantity in uses) and (not body.active or (event.get("currency") and event["currency"] != data["currency"])):
                 raise HTTPException(409, "Aktif etkinliğe ayrılmış envanter pasife alınamaz veya para birimi değiştirilemez")
-            allocations.append((event.get("space_bookings", []), quantity))
-            windows.extend(event.get("space_bookings", []))
+            allocations.extend(uses)
+            windows.extend(window for booking_windows, _ in uses for window in booking_windows)
         if peak_usage(windows, allocations) > body.total_stock:
             raise HTTPException(409, "Stok, aktif etkinliklerde aynı anda ayrılmış miktarın altına düşürülemez")
         result = await db.mice_resources.update_one({"id": resource_id, "tenant_id": current_user.tenant_id}, {"$set": data}, session=session)
@@ -896,6 +897,7 @@ class SpaceBookingIn(MiceInput):
 class ResourceLineIn(MiceInput):
     menu_id: str | None = None  # link to mice_menus catalog item
     inventory_id: str | None = None  # link to mice_resources stocked inventory
+    space_id: str | None = Field(None, min_length=1, max_length=100)
     name: str
     type: str = "fb"  # fb / av / decor / other
     quantity: float = Field(1, ge=0)
@@ -909,6 +911,8 @@ class ResourceLineIn(MiceInput):
     def one_catalog(self):
         if self.menu_id and self.inventory_id:
             raise ValueError("Bir satır aynı anda menü ve envanter olamaz")
+        if self.space_id and self.quantity_mode != "explicit":
+            raise ValueError("Salona ayrılan kaynak veya menü için sabit miktar girin")
         return self
 
 
@@ -1033,6 +1037,9 @@ class EventIn(MiceInput):
             setattr(self, key, getattr(self, key) or None)
         if self.end_date < self.start_date:
             raise ValueError("Etkinlik bitiş tarihi başlangıçtan önce olamaz")
+        booked_spaces = {booking.space_id for booking in self.space_bookings}
+        if any(line.space_id and line.space_id not in booked_spaces for line in self.resources):
+            raise ValueError("Kaynak veya menü için etkinlikte ayrılmış bir salon seçin")
         for booking in self.space_bookings:
             if not booking.expected_pax:
                 booking.expected_pax = self.expected_pax
@@ -1161,7 +1168,16 @@ async def _validate_setup_capacity(tenant_id: str, bookings: list[dict], *, sess
             )
 
 
-# ── Resource inventory cross-event aggregation ──────────────────
+def _inventory_allocations(resources, bookings):
+    allocations = {}
+    for resource in resources:
+        if inventory_id := resource.get("inventory_id"):
+            space_id = resource.get("space_id")
+            windows = [booking for booking in bookings if not space_id or booking["space_id"] == space_id]
+            allocations.setdefault(inventory_id, []).append((windows, money(resource.get("quantity"))))
+    return allocations
+
+
 async def _check_resource_inventory_conflict(
     tenant_id: str,
     resources: list[dict],
@@ -1169,62 +1185,42 @@ async def _check_resource_inventory_conflict(
     exclude_event_id: str | None = None,
     session=None,
 ) -> str | None:
-    """For every resource line that points to a stocked inventory item
-    (`inventory_id`), sum existing usage across active events whose time
-    window overlaps any of *bookings*. If the running total + requested
-    quantity exceeds `total_stock`, return a Turkish error message.
-    """
-    if not resources:
+    """Check peak usage during the windows in which each item is reserved."""
+    requested = _inventory_allocations(resources, bookings)
+    if not requested:
         return None
+    if any(not windows for rows in requested.values() for windows, _ in rows):
+        return "Envanter ayırmak için salon ve kullanım saatleri girilmelidir"
+
     db = get_system_db()
-    inv_ids = {r["inventory_id"] for r in resources if r.get("inventory_id")}
-    if not inv_ids:
-        return None
-    if not bookings:
-        return "Envanter ayırmak için mekan / kullanım saatleri girilmelidir"
-
-    _l = await db.mice_resources.find({"tenant_id": tenant_id, "id": {"$in": list(inv_ids)}}, session=session).to_list(length=None)
-    inventories = {i["id"]: i for i in _l}
-
-    # Build a per-inventory requested quantity map for this event.
-    requested: dict[str, Decimal] = {}
-    for r in resources:
-        iid = r.get("inventory_id")
-        if iid:
-            requested[iid] = requested.get(iid, Decimal(0)) + money(r.get("quantity"))
-
-    # Aggregate currently-committed usage from other active events whose
-    # bookings overlap this event's envelope.
-    q = {
+    inventories = {item["id"]: item async for item in db.mice_resources.find(
+        {"tenant_id": tenant_id, "id": {"$in": list(requested)}}, session=session)}
+    query = {
         "tenant_id": tenant_id,
-        "status": {"$in": ["tentative", "definite", "confirmed"]},
-        "resources.inventory_id": {"$in": list(inv_ids)},
+        "status": {"$in": list(ACTIVE_QUOTA_STATUSES)},
+        "resources.inventory_id": {"$in": list(requested)},
     }
     if exclude_event_id:
-        q["id"] = {"$ne": exclude_event_id}
+        query["id"] = {"$ne": exclude_event_id}
+    allocations = {inventory_id: [] for inventory_id in requested}
+    async for event in db.mice_events.find(query, session=session):
+        for inventory_id, rows in _inventory_allocations(event.get("resources", []), event.get("space_bookings", [])).items():
+            if inventory_id in allocations:
+                allocations[inventory_id].extend(rows)
 
-    allocations: dict[str, list] = {iid: [] for iid in inv_ids}
-    async for ev in db.mice_events.find(q, session=session):
-        quantities: dict[str, Decimal] = {}
-        for r in ev.get("resources", []):
-            iid = r.get("inventory_id")
-            if iid in allocations:
-                quantities[iid] = quantities.get(iid, Decimal(0)) + money(r.get("quantity"))
-        for iid, quantity in quantities.items():
-            allocations[iid].append((ev.get("space_bookings", []), quantity))
-
-    for iid, want in requested.items():
-        inv = inventories.get(iid)
-        if not inv:
+    for inventory_id, rows in requested.items():
+        inventory = inventories.get(inventory_id)
+        if not inventory:
             return "Seçilen envanter bu tesiste bulunamadı"
-        if inv.get("active") is False:
+        if inventory.get("active") is False:
             return "Seçilen envanter pasife alınmış; etkinlik planını yenileyin"
-        if inv.get("currency") and any(r.get("currency") and r["currency"] != inv["currency"].upper() for r in resources if r.get("inventory_id") == iid):
+        if inventory.get("currency") and any(r.get("currency") and r["currency"] != inventory["currency"].upper() for r in resources if r.get("inventory_id") == inventory_id):
             return "Envanter para birimi değişti; teklifi yenileyin"
-        stock = money(inv.get("total_stock"))
-        used = peak_usage(bookings, allocations[iid])
-        if used + want > stock:
-            return f"{inv['name']} envanteri yetersiz: stok {stock:g}, bu zaman aralığında zaten {used:g} ayrılmış, talep {want:g}."
+        windows = [window for booking_windows, _ in rows for window in booking_windows]
+        stock = money(inventory.get("total_stock"))
+        peak = peak_usage(windows, allocations[inventory_id] + rows)
+        if peak > stock:
+            return f"{inventory['name']} envanteri yetersiz: stok {stock:g}, aynı anda gereken miktar {peak:g}."
     return None
 
 
@@ -1393,7 +1389,7 @@ async def _expand_resource_prices(
                 if catalog_item.get("price_per_person"):
                     line["unit_price"] = catalog_item["price_per_person"]
                     line["unit"] = "pax"
-                    if line.get("quantity_mode") == "event_pax" or (line.get("quantity_mode") is None and (line.get("quantity") is None or line["quantity"] == 1)):
+                    if not line.get("space_id") and (line.get("quantity_mode") == "event_pax" or (line.get("quantity_mode") is None and (line.get("quantity") is None or line["quantity"] == 1))):
                         line["quantity"] = pax
                         line["quantity_mode"] = "event_pax"
                 elif catalog_item.get("flat_price"):
@@ -1795,6 +1791,8 @@ async def _update_event_impl(
     # An unsigned approval link belongs to one version, not future edits.
     update["signature_request"] = None
     update["active_document_id"] = None
+    if existing.get("operations_publication"):
+        update["operations_publication"] = {**existing["operations_publication"], "stale": True}
 
     holds_active = body.status in {"tentative", "definite", "confirmed"}
     space_ids = [b["space_id"] for b in bookings if b.get("space_id")]
@@ -2003,6 +2001,8 @@ async def change_status(
     if body.status == "cancelled":
         update["lost_reason"] = body.reason.strip()
         update["lost_at"] = datetime.now(UTC).isoformat()
+        if event.get("operations_publication"):
+            update["operations_publication"] = {**event["operations_publication"], "stale": True}
     if body.status == "completed":
         update["completed_at"] = datetime.now(UTC).isoformat()
 
@@ -2025,6 +2025,8 @@ async def change_status(
     if group_completion:
         from routers.mice_group_bridge import post_group_event
 
+        if (event.get("operations_publication") or {}).get("stale"):
+            raise HTTPException(409, "Grup folyosuna aktarmadan önce güncel banket emrini operasyon ve faturalamaya yayımlayın")
         settlement = _group_cover_settlement(event)
         if settlement:
             update["cover_settlement"] = settlement
@@ -2302,6 +2304,7 @@ async def beo(event_id: str, current_user: User = Depends(get_current_user)) -> 
         space_lines.append(
             {
                 "space_name": sp.get("name", "—"),
+                "space_id": sb["space_id"],
                 "starts_at": sb["starts_at"],
                 "ends_at": sb["ends_at"],
                 "setup_style": sb.get("setup_style"),
@@ -2321,8 +2324,10 @@ async def beo(event_id: str, current_user: User = Depends(get_current_user)) -> 
                 "client_phone",
                 "client_account_id",
                 "client_contact_id",
+                "group_block_id",
                 "organizer_user",
                 "event_type",
+                "timezone",
                 "status",
                 "currency",
                 "expected_pax",
@@ -2340,7 +2345,10 @@ async def beo(event_id: str, current_user: User = Depends(get_current_user)) -> 
             if k in event
         },
         "spaces": space_lines,
-        "resources": event.get("resources", []),
+        "resources": [
+            {**row, "space_name": spaces_by_id.get(row["space_id"], {}).get("name")} if row.get("space_id") else row
+            for row in event.get("resources", [])
+        ],
         "agenda": event.get("agenda", []),
         "payment_schedule": event.get("payment_schedule", []),
         # Banquet ops enrichment — included only when populated so legacy
@@ -2356,13 +2364,14 @@ class DocumentIssueIn(MiceInput):
     reason: str = Field(min_length=5, max_length=500)
     expected_revision: str | None = None
     client_request_id: str = Field(min_length=8, max_length=100)
+    publish_operations: bool = False
 
 
 def _revision(event: dict) -> str | None:
     return event.get("updated_at") or event.get("created_at")
 
 
-async def _store_document(event: dict, user: User, reason: str, request_id: str, extra: dict | None = None) -> dict:
+async def _store_document(event: dict, user: User, reason: str, request_id: str, extra: dict | None = None, *, publish_operations=False) -> dict:
     """One CAS writes a bounded immutable snapshot and its approval request.
 
     Embedded history avoids an extra Atlas collection and makes version numbers
@@ -2371,7 +2380,7 @@ async def _store_document(event: dict, user: User, reason: str, request_id: str,
     history = event.get("document_history") or []
     replay = next((d for d in history if d.get("request_id") == request_id), None)
     if replay:
-        if replay.get("reason") != reason:
+        if replay.get("reason") != reason or bool(replay.get("published_operations")) != publish_operations:
             raise HTTPException(409, "Aynı belge istek anahtarı farklı içerikle kullanılamaz")
         return replay
     if len(history) >= 25:
@@ -2388,13 +2397,36 @@ async def _store_document(event: dict, user: User, reason: str, request_id: str,
     values = {"active_document_id": record["id"], "updated_at": record["issued_at"], **(extra or {})}
     if values.get("signature_request"):
         values["signature_request"]["document_id"] = record["id"]
-    result = await get_system_db().mice_events.update_one(
-        {"id": event["id"], "tenant_id": user.tenant_id, "updated_at": event.get("updated_at"),
-         "document_history": event.get("document_history"), "status": event["status"], "signature": event.get("signature")},
-        {"$set": values, "$push": {"document_history": record}},
-    )
-    if not result.matched_count:
-        raise HTTPException(409, "Etkinlik değişti; yenileyip tekrar deneyin")
+    db = get_system_db()
+    selector = {"id": event["id"], "tenant_id": user.tenant_id, "updated_at": event.get("updated_at"),
+                "document_history": event.get("document_history"), "status": event["status"], "signature": event.get("signature")}
+
+    async def save(session):
+        fields = dict(values)
+        if publish_operations:
+            latest = await db.mice_events.find_one({"id": event["id"], "tenant_id": user.tenant_id}, session=session)
+            retry = next((row for row in (latest or {}).get("document_history") or [] if row.get("request_id") == request_id), None)
+            if retry:
+                if retry["reason"] != reason or not retry.get("published_operations"):
+                    raise HTTPException(409, "Aynı belge istek anahtarı farklı içerikle kullanılamaz")
+                return retry
+            if not latest or _revision(latest) != _revision(event):
+                raise HTTPException(409, "Etkinlik değişti; yenileyin")
+            fields["document_deliveries"] = await prepare_document_deliveries(db, latest, record, user, session, coordinated=True)
+            fields["operations_publication"] = {
+                "document_id": record["id"], "number": record["number"], "issued_at": record["issued_at"],
+                "start_date": event["start_date"], "end_date": event["end_date"], "stale": False,
+            }
+        result = await db.mice_events.update_one(selector, {"$set": fields, "$push": {"document_history": record}}, session=session)
+        if not result.matched_count:
+            raise HTTPException(409, "Etkinlik değişti; yenileyip tekrar deneyin")
+        return record
+
+    if publish_operations:
+        record["published_operations"] = True
+        record = await _catalog_lock(db, user.tenant_id, "event", event["id"], save)
+    else:
+        await save(None)
     _invalidate_mice_events_cache(user.tenant_id)
     return record
 
@@ -2404,9 +2436,13 @@ async def list_beo_documents(event_id: str, current_user: User = Depends(get_cur
     event = await get_system_db().mice_events.find_one({"id": event_id, "tenant_id": current_user.tenant_id}, {"_id": 0})
     if not event:
         raise HTTPException(404, "Etkinlik bulunamadı")
-    return {"documents": [{**{k: v for k, v in row.items() if k in {"id", "number", "reason", "issued_at", "issued_by", "source_revision", "amendment_reason"}},
+    publication = event.get("operations_publication")
+    published = published_document(event)
+    return {"documents": [{**{k: v for k, v in row.items() if k in {"id", "number", "reason", "issued_at", "issued_by", "source_revision", "amendment_reason", "published_operations"}},
                            **({"signature": {k: v for k, v in row["signature"].items() if k in {"name", "signed_at", "document_id"}}} if row.get("signature") else {})} for row in reversed(event.get("document_history") or [])],
-            "active_document_id": event.get("active_document_id")}
+            "active_document_id": event.get("active_document_id"),
+            "operations_publication": {**publication, "totals": published["snapshot"]["event"].get("totals"),
+                                       "currency": published["snapshot"]["event"].get("currency")} if published else None}
 
 
 @router.post("/events/{event_id}/documents", dependencies=[Depends(require_feature("mice", "banquet_operations"))])
@@ -2419,7 +2455,9 @@ async def issue_beo_document(event_id: str, body: DocumentIssueIn, current_user:
         raise HTTPException(409, "Onaylı veya kapanmış belge için yeni sürüm oluşturulamaz")
     if body.expected_revision and body.expected_revision != _revision(event) and not any(d.get("request_id") == body.client_request_id for d in event.get("document_history", [])):
         raise HTTPException(409, "Etkinlik değişti; yenileyin")
-    record = await _store_document(event, current_user, body.reason, body.client_request_id)
+    if body.publish_operations and (event["status"] not in ACTIVE_QUOTA_STATUSES or not event.get("space_bookings") or not body.expected_revision):
+        raise HTTPException(409, "Operasyona yayımlamak için salonu ayrılmış güncel bir etkinlik açın")
+    record = await _store_document(event, current_user, body.reason, body.client_request_id, publish_operations=body.publish_operations)
     return {k: v for k, v in record.items() if k != "snapshot"}
 
 
@@ -2465,7 +2503,8 @@ async def begin_beo_amendment(event_id: str, body: AmendmentIn, current_user: Us
     result = await db.mice_events.update_one(
         {"id": event_id, "tenant_id": current_user.tenant_id, "updated_at": event.get("updated_at"), "signature": event["signature"]},
         {"$set": {"document_history": history, "signature": None, "signature_request": None, "active_document_id": None,
-                  "status": "definite", "updated_at": datetime.now(UTC).isoformat()}},
+                  "status": "definite", "updated_at": datetime.now(UTC).isoformat(),
+                  **({"operations_publication.stale": True} if event.get("operations_publication") else {})}},
     )
     if not result.matched_count:
         raise HTTPException(409, "Etkinlik değişti; yenileyin")
@@ -2599,7 +2638,7 @@ def _beo_html(payload: dict) -> str:
 
     resources_html = (
         "".join(
-            f"<tr><td>{_e(r.get('name') or '—')}</td>"
+            f"<tr><td>{_e(r.get('name') or '—')}{_e(' · ' + r['space_name']) if r.get('space_name') else ''}</td>"
             f"<td>{_e(r.get('type') or '—')}</td>"
             f"<td class='r'>{_e(str(r.get('quantity') or 0))}</td>"
             f"<td class='r'>{_money(r.get('unit_price'))}</td>"
@@ -3068,6 +3107,7 @@ async def kitchen_ticket(event_id: str, current_user: User = Depends(get_current
                 "prep_by": prep_by,
                 "notes": r.get("notes"),
                 "menu_snapshot": r.get("menu_snapshot"),
+                **({"space_id": r["space_id"]} if r.get("space_id") else {}),
             }
         )
     return {
@@ -3123,6 +3163,7 @@ def _build_fnb_lines(event: dict) -> list[dict]:
                 "unit_price": float(r.get("unit_price") or 0),
                 "notes": r.get("notes"),
                 "menu_snapshot": r.get("menu_snapshot"),
+                **({"space_id": r["space_id"]} if r.get("space_id") else {}),
             }
         )
     return lines
@@ -3163,6 +3204,9 @@ async def send_fnb_order(
     if not event:
         raise HTTPException(404, "Etkinlik bulunamadı")
 
+    publication = event.get("operations_publication") or {}
+    if publication.get("stale"):
+        raise HTTPException(409, "Üretim emri göndermeden önce güncel banket sürümünü yayımlayın")
     status = event.get("status", "lead")
     if status not in {"tentative", "definite", "confirmed", "completed"}:
         raise HTTPException(
@@ -3203,13 +3247,16 @@ async def send_fnb_order(
             "sent_at": datetime.now(UTC).isoformat(),
             "sent_by": current_user.username,
         }
+        if publication:
+            order["document_number"] = publication["number"]
+            order["document_id"] = publication["document_id"]
         fingerprint = order["event_fingerprint"]
         order["replaces_order_id"] = body.replaces_order_id
         order["_id"] = f"mice-fnb:{uuid.uuid5(uuid.NAMESPACE_URL, repr((tenant_id, event_id, body.target, fingerprint, body.note, body.replaces_order_id)))}"
 
         async def persist_order(session):
             current = await db.mice_events.find_one({"id": event_id, "tenant_id": tenant_id}, session=session)
-            if not current or _fnb_fingerprint(current) != fingerprint or current.get("status") not in {"tentative", "definite", "confirmed", "completed"}:
+            if not current or _fnb_fingerprint(current) != fingerprint or (current.get("operations_publication") or {}) != publication or current.get("status") not in {"tentative", "definite", "confirmed", "completed"}:
                 raise HTTPException(409, "Etkinlik üretim bilgileri değişti; yenileyip tekrar gönderin")
             if body.replaces_order_id:
                 prior = await db.mice_fnb_orders.find_one({"id": body.replaces_order_id, "tenant_id": tenant_id, "event_id": event_id, "target": body.target}, session=session)
@@ -3315,7 +3362,23 @@ async def list_open_fnb_orders(
         event = events.get(order["event_id"])
         order["needs_review"] = not event or event.get("status") == "cancelled" or order.get("event_fingerprint") != _fnb_fingerprint(event)
         order["event_status"] = (event or {}).get("status", "missing")
-    return {"orders": orders, "count": len(orders)}
+    publications = []
+    release_query = {"tenant_id": current_user.tenant_id, "status": {"$in": list(ACTIVE_QUOTA_STATUSES)},
+                     "operations_publication.document_id": {"$exists": True}}
+    current_version = {"$filter": {"input": {"$ifNull": ["$document_history", []]}, "as": "version",
+                                   "cond": {"$eq": ["$$version.id", "$operations_publication.document_id"]}}}
+    async for event in db.mice_events.aggregate([
+        {"$match": release_query},
+        {"$sort": {"operations_publication.issued_at": -1}},
+        {"$project": {"_id": 0, "id": 1, "operations_publication": 1, "document_history": current_version}},
+    ]):
+        document = published_document(event)
+        if document:
+            publications.append({
+                "event_id": event["id"], **event["operations_publication"],
+                "order": operational_snapshot(document["snapshot"]),
+            })
+    return {"orders": orders, "count": len(orders), "publications": publications}
 
 
 # ── F&B order lifecycle transition (kitchen ack → complete) ─────
@@ -3644,35 +3707,52 @@ async def ops_sheet(
     except ValueError:
         raise HTTPException(422, "Geçerli operasyon tarihi girin") from None
     db = get_system_db()
+    first_day = (day_start - timedelta(days=1)).date().isoformat()
+    last_day = (day_start + timedelta(days=1)).date().isoformat()
     q = {
         "tenant_id": current_user.tenant_id,
-        "status": {"$in": ["definite", "confirmed", "completed"]},
-        "start_date": {"$lte": (day_start + timedelta(days=1)).date().isoformat()},
-        "end_date": {"$gte": (day_start - timedelta(days=1)).date().isoformat()},
+        "$or": [
+            {"status": {"$in": ["definite", "confirmed", "completed"]}, "operations_publication": {"$exists": False},
+             "start_date": {"$lte": last_day}, "end_date": {"$gte": first_day}},
+            {"status": {"$in": ["tentative", "definite", "confirmed", "completed"]},
+             "operations_publication.start_date": {"$lte": last_day}, "operations_publication.end_date": {"$gte": first_day}},
+        ],
     }
     _l = await db.mice_spaces.find({"tenant_id": current_user.tenant_id}).to_list(length=None)
     spaces_by_id = {s["id"]: s for s in _l}
     rows = []
     async for ev in db.mice_events.find(q, {"_id": 0}):
-        for sb in ev.get("space_bookings", []):
-            day_start = datetime.fromisoformat(date)
-            if not overlaps(sb, {"starts_at": day_start, "ends_at": day_start + timedelta(days=1)}):
+        publication = ev.get("operations_publication") or {}
+        saved = published_document(ev)
+        snapshot = saved["snapshot"] if saved else {}
+        info = snapshot.get("event", ev)
+        timezone = info.get("timezone")
+        start = day_start.replace(tzinfo=ZoneInfo(timezone)) if timezone else day_start
+        end = start + timedelta(days=1)
+        for sb in snapshot.get("spaces", ev.get("space_bookings", [])):
+            if not overlaps(sb, {"starts_at": start, "ends_at": end}):
                 continue
-            sp = spaces_by_id.get(sb["space_id"], {})
+            space_id = sb.get("space_id")
+            sp = spaces_by_id.get(space_id, {})
             rows.append(
                 {
                     "event_id": ev["id"],
-                    "event_name": ev.get("name"),
-                    "client_name": ev.get("client_name"),
-                    "organizer_user": ev.get("organizer_user"),
-                    "space_name": sp.get("name", "—"),
+                    "event_name": info.get("name"),
+                    "client_name": info.get("client_name"),
+                    "organizer_user": info.get("organizer_user"),
+                    "space_name": sb.get("space_name") or sp.get("name", "—"),
                     "starts_at": sb["starts_at"],
                     "ends_at": sb["ends_at"],
                     "setup_style": sb.get("setup_style"),
                     "expected_pax": sb.get("expected_pax"),
                     "setup_minutes": sb.get("setup_minutes", 0),
                     "teardown_minutes": sb.get("teardown_minutes", 0),
-                    "agenda_summary": [{"starts_at": a["starts_at"], "title": a["title"], "kind": a.get("kind")} for a in (ev.get("agenda") or []) if str(a.get("starts_at", "")).startswith(date)],
+                    "agenda_summary": [{"starts_at": a["starts_at"], "title": a["title"], "kind": a.get("kind")} for a in (snapshot.get("agenda", ev.get("agenda")) or []) if str(a.get("starts_at", "")).startswith(date)],
+                    "document_number": publication.get("number"),
+                    "document_id": publication.get("document_id"),
+                    "draft_pending": bool(publication.get("stale")),
+                    "resources": [{k: r.get(k) for k in ("name", "quantity", "unit")} for r in snapshot.get("resources", [])
+                                  if not r.get("space_id") or r["space_id"] == space_id],
                 }
             )
     rows.sort(key=lambda r: (r["starts_at"], r["space_name"]))

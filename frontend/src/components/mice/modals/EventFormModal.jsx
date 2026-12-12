@@ -9,6 +9,7 @@ import QuoteTotals from '../QuoteTotals';
 import { STATUS, SETUPS, EVENT_TYPES, EVENT_TYPE_LABELS, AGENDA_KINDS } from './constants';
 import { cachedTenantCurrency, formatCurrency } from '@/lib/currency';
 import ScheduleInput from '@/components/ScheduleInput';
+import { interfaceLabel } from '@/utils/interfaceLabel';
 
 const EventFormModal = ({
   editing,
@@ -133,8 +134,14 @@ const EventFormModal = ({
             })} /></Field>
             <Field label="Grup oda bloğu / ana folyo"><select className="w-full rounded border px-2 py-1.5" disabled={Boolean(editing)} value={form.group_block_id || ''} onChange={e => setForm({ ...form, group_block_id: e.target.value, reservation_id: e.target.value ? '' : form.reservation_id })}><option value="">— Seçilmedi —</option>{groupBlocks.map(g => <option key={g.id} value={g.id}>{g.group_name} · {g.currency || 'Para birimi tanımsız'}</option>)}{form.group_block_id && !groupBlocks.some(g => g.id === form.group_block_id) && <option value={form.group_block_id}>Bağlı grup: {form.group_block_id}</option>}</select></Field>
             {form.sales_opportunity_id && <p className="text-xs text-muted-foreground">Satış fırsatından dönüştürülüyor. Tahmini fırsat tutarı satışa otomatik eklenmez.</p>}
-            <Field label="Başlangıç Tarihi"><ScheduleInput type="date" required value={form.start_date} onValueChange={value => setForm({ ...form, start_date: value })} />{!form.start_date && <span className="text-xs text-muted-foreground">Başlangıç tarihi seçilmedi.</span>}</Field>
-            <Field label="Bitiş Tarihi"><ScheduleInput type="date" min={form.start_date} required value={form.end_date} onValueChange={value => setForm({ ...form, end_date: value })} />{!form.end_date && <span className="text-xs text-muted-foreground">Bitiş tarihi seçilmedi.</span>}</Field>
+            <div>
+              <Field label="Başlangıç Tarihi"><ScheduleInput type="date" required value={form.start_date} onValueChange={value => setForm({ ...form, start_date: value })} /></Field>
+              {!form.start_date && <span className="text-xs text-muted-foreground">Başlangıç tarihi seçilmedi.</span>}
+            </div>
+            <div>
+              <Field label="Bitiş Tarihi"><ScheduleInput type="date" min={form.start_date} required value={form.end_date} onValueChange={value => setForm({ ...form, end_date: value })} /></Field>
+              {!form.end_date && <span className="text-xs text-muted-foreground">Bitiş tarihi seçilmedi.</span>}
+            </div>
           </div>
           <Field label="Notlar">
             <textarea className="w-full border rounded px-2 py-1.5 text-sm min-h-[60px]" value={form.notes} onChange={e => setForm({
@@ -154,7 +161,7 @@ const EventFormModal = ({
             </div>
             <p className="mb-2 text-xs text-muted-foreground">Kurulum ve söküm tamponları salon/stok müsaitliğini bloke eder; kira yalnız servis süresinden hesaplanır. Saatleri tesisin yerel saatine göre girin.</p>
             {form.space_bookings.map((sb, i) => <div key={sb.id || i} className="grid grid-cols-12 gap-1 mb-3 items-center rounded border p-2">
-                <select className="col-span-3 border rounded px-1 py-1 text-xs" value={sb.space_id} onChange={e => setSb(i, {
+                <select aria-label={`Salon ${i + 1}`} className="col-span-3 border rounded px-1 py-1 text-xs" value={sb.space_id} onChange={e => setSb(i, {
               space_id: e.target.value
             })}>
                   <option value="">Mekan…</option>
@@ -185,12 +192,12 @@ const EventFormModal = ({
               const m = menus.find(x => x.id === e.target.value);
               setRes(i, {
                 menu_id: e.target.value,
-                quantity_mode: m?.price_per_person > 0 ? 'event_pax' : 'explicit',
+                quantity_mode: m?.price_per_person > 0 && !r.space_id ? 'event_pax' : 'explicit',
                 inventory_id: '',
                 name: m?.name || r.name,
                 type: m?.type || r.type,
                 unit_price: m ? Number(m.price_per_person || m.flat_price || 0) : r.unit_price,
-                quantity: m?.price_per_person > 0 ? form.expected_pax : r.quantity,
+                quantity: m?.price_per_person > 0 && !r.space_id ? form.expected_pax : r.quantity,
                 unit: m?.price_per_person > 0 ? 'pax' : 'unit'
               });
             }}>
@@ -211,7 +218,16 @@ const EventFormModal = ({
                   <option value="">— Envanter —</option>
                   {resources.filter(x => x.active !== false).map(x => <option key={x.id} value={x.id}>{x.name} (stok {x.total_stock})</option>)}
                 </select>
-                {r.menu_id && r.unit === 'pax' && <label className="col-span-12 text-xs">Menü faturalama türü
+                <label className="col-span-12 text-xs">
+                  {interfaceLabel('miceRelease.resourceSpace', 'Kaynağın kullanılacağı salon')}
+                  <select className="ml-2 max-w-full rounded border p-1" value={r.space_id || ''} onChange={e => setRes(i, { space_id: e.target.value || null, quantity_mode: 'explicit' })}>
+                    <option value="">{interfaceLabel('miceRelease.wholeEvent', 'Etkinliğin tamamı')}</option>
+                    {spaces.filter(space => space.id === r.space_id || form.space_bookings.some(booking => booking.space_id === space.id)).map(space => (
+                      <option key={space.id} value={space.id}>{space.name}</option>
+                    ))}
+                  </select>
+                </label>
+                {r.menu_id && r.unit === 'pax' && !r.space_id && <label className="col-span-12 text-xs">Menü faturalama türü
                   <select required value={r.quantity_mode} onChange={e => setRes(i, { quantity_mode: e.target.value, quantity: e.target.value === 'event_pax' ? form.expected_pax : r.quantity })}>
                     <option value="" disabled>Tür seçin</option><option value="event_pax">Kuver üzerinden</option><option value="explicit">Sabit adet</option>
                   </select>
@@ -227,9 +243,9 @@ const EventFormModal = ({
             })} />
                 <Button type="button" size="sm" variant="ghost" className="col-span-1" onClick={() => rmRes(i)}><Trash2 className="w-3 h-3" /></Button>
               </div>)}
-            {form.resources.length > 0 && <p className="text-xs text-gray-500">
-                Envanter seçilirse sistem tüm aktif etkinliklerdeki kullanım toplanır; stok aşılırsa 409.
-              </p>}
+            {form.resources.length > 0 && <p className="text-xs text-muted-foreground">
+              {interfaceLabel('miceRelease.inventoryHelp', 'Salon seçilirse envanter o salonun kurulum, kullanım ve söküm saatlerinde ayrılır. Salona özel menüler sabit adetle hesaplanır.')}
+            </p>}
           </div>
         </TabsContent>
 
