@@ -1,4 +1,27 @@
 {
+  "miceRelease": {
+    "resourceSpace": "Kaynağın kullanılacağı salon",
+    "wholeEvent": "Etkinliğin tamamı",
+    "inventoryHelp": "Salon seçilirse envanter o salonun kurulum, kullanım ve söküm saatlerinde ayrılır. Salona özel menüler sabit adetle hesaplanır.",
+    "publish": "Operasyon ve faturalamaya yayımla",
+    "publishHelp": "Yayım gerekçesini yazın. Mutfak ve servis aynı banket sürümünü alır. Fatura önizlemesi güncellenir.",
+    "published": "Banket sürümü mutfak, servis ve faturalamaya yayımlandı",
+    "version": "Banket emri v{{number}}",
+    "pendingRevision": "Yeni değişiklik taslakta. Son yayımlanan plan görüntüleniyor.",
+    "invoicePreview": "Planlanan fatura toplamı",
+    "tax": "Vergi",
+    "kitchenPlans": "Yayımlanan banket planları",
+    "guests": "{{count}} kişi",
+    "allergens": "Alerjenler",
+    "department": {
+      "banquet": "Servis",
+      "kitchen": "Mutfak",
+      "av": "Teknik ekip",
+      "housekeeping": "Kat hizmetleri",
+      "security": "Güvenlik",
+      "other": "Diğer"
+    }
+  },
   "posContinuity": {
     "openingCash": "Başlangıç nakdi",
     "terminalReconciliation": "Terminal mutabakatı",

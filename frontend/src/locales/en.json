@@ -1,4 +1,28 @@
 {
+  "miceRelease": {
+    "resourceSpace": "Room using the resource",
+    "wholeEvent": "Entire event",
+    "inventoryHelp": "Inventory assigned to a room is held during setup, use and teardown. Room-specific menus use fixed quantities.",
+    "publish": "Publish to operations and billing",
+    "publishHelp": "Enter the reason for publishing. Kitchen and service receive the same banquet version. The billing preview updates.",
+    "published": "The banquet version was published to kitchen, service and billing",
+    "version": "Banquet order v{{number}}",
+    "pendingRevision": "New changes are in draft. Showing the last published plan.",
+    "invoicePreview": "Planned invoice total",
+    "tax": "Tax",
+    "kitchenPlans": "Published banquet plans",
+    "guests_one": "{{count}} guest",
+    "guests_other": "{{count}} guests",
+    "allergens": "Allergens",
+    "department": {
+      "banquet": "Service",
+      "kitchen": "Kitchen",
+      "av": "AV team",
+      "housekeeping": "Housekeeping",
+      "security": "Security",
+      "other": "Other"
+    }
+  },
   "posContinuity": {
     "openingCash": "Opening cash",
     "terminalReconciliation": "Terminal reconciliation",

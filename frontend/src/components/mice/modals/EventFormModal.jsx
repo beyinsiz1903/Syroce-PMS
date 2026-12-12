@@ -9,6 +9,7 @@ import QuoteTotals from '../QuoteTotals';
 import { STATUS, SETUPS, EVENT_TYPES, EVENT_TYPE_LABELS, AGENDA_KINDS } from './constants';
 import { cachedTenantCurrency, formatCurrency } from '@/lib/currency';
 import ScheduleInput from '@/components/ScheduleInput';
+import { interfaceLabel } from '@/utils/interfaceLabel';
 
 const EventFormModal = ({
   editing,
@@ -185,12 +186,12 @@ const EventFormModal = ({
               const m = menus.find(x => x.id === e.target.value);
               setRes(i, {
                 menu_id: e.target.value,
-                quantity_mode: m?.price_per_person > 0 ? 'event_pax' : 'explicit',
+                quantity_mode: m?.price_per_person > 0 && !r.space_id ? 'event_pax' : 'explicit',
                 inventory_id: '',
                 name: m?.name || r.name,
                 type: m?.type || r.type,
                 unit_price: m ? Number(m.price_per_person || m.flat_price || 0) : r.unit_price,
-                quantity: m?.price_per_person > 0 ? form.expected_pax : r.quantity,
+                quantity: m?.price_per_person > 0 && !r.space_id ? form.expected_pax : r.quantity,
                 unit: m?.price_per_person > 0 ? 'pax' : 'unit'
               });
             }}>
@@ -211,7 +212,16 @@ const EventFormModal = ({
                   <option value="">— Envanter —</option>
                   {resources.filter(x => x.active !== false).map(x => <option key={x.id} value={x.id}>{x.name} (stok {x.total_stock})</option>)}
                 </select>
-                {r.menu_id && r.unit === 'pax' && <label className="col-span-12 text-xs">Menü faturalama türü
+                <label className="col-span-12 text-xs">
+                  {interfaceLabel('miceRelease.resourceSpace', 'Kaynağın kullanılacağı salon')}
+                  <select className="ml-2 max-w-full rounded border p-1" value={r.space_id || ''} onChange={e => setRes(i, { space_id: e.target.value || null, quantity_mode: 'explicit' })}>
+                    <option value="">{interfaceLabel('miceRelease.wholeEvent', 'Etkinliğin tamamı')}</option>
+                    {spaces.filter(space => space.id === r.space_id || form.space_bookings.some(booking => booking.space_id === space.id)).map(space => (
+                      <option key={space.id} value={space.id}>{space.name}</option>
+                    ))}
+                  </select>
+                </label>
+                {r.menu_id && r.unit === 'pax' && !r.space_id && <label className="col-span-12 text-xs">Menü faturalama türü
                   <select required value={r.quantity_mode} onChange={e => setRes(i, { quantity_mode: e.target.value, quantity: e.target.value === 'event_pax' ? form.expected_pax : r.quantity })}>
                     <option value="" disabled>Tür seçin</option><option value="event_pax">Kuver üzerinden</option><option value="explicit">Sabit adet</option>
                   </select>
@@ -227,9 +237,9 @@ const EventFormModal = ({
             })} />
                 <Button type="button" size="sm" variant="ghost" className="col-span-1" onClick={() => rmRes(i)}><Trash2 className="w-3 h-3" /></Button>
               </div>)}
-            {form.resources.length > 0 && <p className="text-xs text-gray-500">
-                Envanter seçilirse sistem tüm aktif etkinliklerdeki kullanım toplanır; stok aşılırsa 409.
-              </p>}
+            {form.resources.length > 0 && <p className="text-xs text-muted-foreground">
+              {interfaceLabel('miceRelease.inventoryHelp', 'Salon seçilirse envanter o salonun kurulum, kullanım ve söküm saatlerinde ayrılır. Salona özel menüler sabit adetle hesaplanır.')}
+            </p>}
           </div>
         </TabsContent>
 
