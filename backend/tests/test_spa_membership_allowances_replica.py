@@ -7,6 +7,7 @@ from uuid import uuid4
 import pytest
 from fastapi import HTTPException
 
+from domains.pms.pos_fnb.reservation_store import create
 from domains.spa import memberships
 from domains.spa.package_allowances import ApplyAllowance, ShareAllowance, allowance_view, apply_allowance, package_record, share_allowance
 from tests.test_pos_final_consistency_replica import db  # noqa: F401
@@ -54,7 +55,7 @@ async def test_share_package_and_charge_only_confirmed_overage_once(db, monkeypa
             await db.create_collection(collection)
     await db.bookings.insert_many([
         {"tenant_id": "t", "id": value, "currency": "TRY", "property_id": property_id, "status": "checked_in",
-         "check_in": DAY, "check_out": "2026-10-20"}
+         "check_in": DAY, "check_out": "2026-10-20", "guest_name": f"Misafir {value}"}
         for value, property_id in (("a", "one"), ("b", "one"), ("other", "two"))
     ])
     await db.folios.insert_one({"tenant_id": "t", "id": "b-window", "booking_id": "b",
@@ -68,10 +69,14 @@ async def test_share_package_and_charge_only_confirmed_overage_once(db, monkeypa
         {"tenant_id": "t", "id": "original-spa", "status": "no_show", "reservation_id": "a"},
         {"tenant_id": "t", "id": "shared-spa", "status": "scheduled", "reservation_id": "b", "starts_at": DAY},
     ])
-    await db.pos_table_reservations.insert_many([
-        {"tenant_id": "t", "id": "original-dining", "status": "completed"},
-        {"tenant_id": "t", "id": "extra-dining", "status": "confirmed", "booking_id": "b", "res_date": DAY},
-    ])
+    await db.pos_table_reservations.insert_one({"tenant_id": "t", "id": "original-dining", "status": "completed"})
+    await db.table_layouts.insert_one({"tenant_id": "t", "id": "table", "outlet_id": "outlet", "table_number": "7"})
+    await db.pos_outlets.insert_one({"tenant_id": "t", "id": "outlet", "property_id": "one"})
+    table_request = {"outlet_id": "outlet", "table_id": "table", "guest_name": "", "pax": 2, "res_date": DAY, "res_time": "19:00"}
+    with pytest.raises(HTTPException, match="uygun konaklama"):
+        await create(db, "t", "manager", stay_id="other", **table_request)
+    extra = await create(db, "t", "manager", stay_id="b", **table_request)
+    assert (extra["reservation_id"], extra["guest_name"]) == ("b", "Misafir b")
     before = await allowance_view(db, "t", await package_record(db, "t", "pkg"), DAY)
     assert {row["service"]: row["unused"] for row in before["rights"]} == {"spa": 1, "dining": 0}
     with pytest.raises(HTTPException, match="aynı tesisteki"):
@@ -86,8 +91,8 @@ async def test_share_package_and_charge_only_confirmed_overage_once(db, monkeypa
     assert (used["state"], used["used"], used["unused"]) == ("used", 1, 0)
     with pytest.raises(HTTPException, match="yeniden kontrol"):
         await apply_allowance(db, "t", "pkg", "manager", ApplyAllowance(
-            reservation_id="b", service="dining", source_id="extra-dining", expected_extra=0))
-    request = ApplyAllowance(reservation_id="b", service="dining", source_id="extra-dining",
+            reservation_id="b", service="dining", source_id=extra["id"], expected_extra=0))
+    request = ApplyAllowance(reservation_id="b", service="dining", source_id=extra["id"],
                              expected_extra=180, folio_id="b-window")
     result = await apply_allowance(db, "t", "pkg", "manager", request)
     assert result["extra_amount"] == 180 and result["folio_charge_id"]

@@ -34,6 +34,9 @@
     "frozenSaved": "Freeze period saved"
   },
   "spaAllowances": {
+    "diningStay": "Hotel reservation",
+    "diningNoStay": "No linked hotel reservation",
+    "diningLookupFailed": "Hotel reservations could not be loaded.",
     "button": "Package allowances",
     "dining": "Dining",
     "included": "included",
