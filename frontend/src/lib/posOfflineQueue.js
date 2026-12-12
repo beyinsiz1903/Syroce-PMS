@@ -1,6 +1,7 @@
 // Only order lines are queued. No guest data, tokens, signatures or payments.
 export const queueKey = scope => `pos-orders-v1:${encodeURIComponent(scope.tenant_id)}:${encodeURIComponent(scope.actor_id)}`;
 const rowKey = (scope, id) => `${queueKey(scope)}:${id}`;
+const retryableCodes = new Set([408, 425, 429]);
 const resultKey = (scope, id) => `pos-order-result:${rowKey(scope, id)}`;
 
 export function readQueue(scope, storage = localStorage) {
@@ -58,10 +59,52 @@ export async function sendQueuedOrder(scope, id, api, storage = localStorage) {
     // in another tab. Store the outcome separately from the durable order.
     const outcomeKey = resultKey(scope, id);
     storage.setItem(outcomeKey, JSON.stringify({
-      state: status >= 400 && status < 500 ? 'conflict' : 'pending',
+      state: status >= 400 && status < 500 && !retryableCodes.has(status) ? 'conflict' : 'pending',
       error: typeof detail === 'string' ? detail : detail?.message || 'Sunucu onayı alınamadı. Aynı sipariş güvenli biçimde tekrar gönderilecek.',
     }));
     if (storage.getItem(rowKey(scope, id)) === null) storage.removeItem(outcomeKey);
     throw error;
   }
+}
+
+
+export async function recoverPendingOrders(scope, api, { onRecovered, storage = localStorage } = {}) {
+  let recovered = 0;
+  for (const row of readQueue(scope)) {
+    if (row.state === 'conflict') continue;
+    try {
+      const confirmed = await sendQueuedOrder(scope, row.id, api, storage);
+      if (confirmed) {
+        recovered += 1;
+        onRecovered?.(row, confirmed);
+      }
+    } catch (error) {
+      if (readQueue(scope).find(item => item.id === row.id)?.state !== 'conflict') throw error;
+    }
+  }
+  return recovered;
+}
+
+const checkoutPrefix = scope => `pos-checkout-check:${queueKey(scope)}:`;
+
+export function checkoutReference(scope, storage = localStorage) {
+  const prefix = checkoutPrefix(scope);
+  for (let i = 0; i < storage.length; i++) {
+    const key = storage.key(i);
+    if (key?.startsWith(prefix)) return storage.getItem(key);
+  }
+  return null;
+}
+
+export function rememberCheckout(scope, orderId, storage = localStorage) {
+  storage.setItem(checkoutPrefix(scope) + orderId, orderId);
+}
+
+export function forgetCheckout(scope, orderId, storage = localStorage) {
+  storage.removeItem(checkoutPrefix(scope) + orderId);
+}
+
+export function isUncertainCheckout(error) {
+  const status = error?.response?.status;
+  return !status || status >= 500 || retryableCodes.has(status);
 }

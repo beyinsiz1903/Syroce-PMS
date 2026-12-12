@@ -2,7 +2,7 @@ import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { PageHeader } from '@/components/ui/page-header';
 import POSRecoveryQueue from '../components/POSRecoveryQueue';
 import POSReceipt from '../components/POSReceipt';
-import { enqueueOrder, readQueue, sendQueuedOrder } from '../lib/posOfflineQueue';
+import { checkoutReference, enqueueOrder, forgetCheckout, isUncertainCheckout, readQueue, rememberCheckout, sendQueuedOrder } from '../lib/posOfflineQueue';
 import { useTranslation } from "react-i18next";
 import { toast } from 'sonner';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
@@ -87,19 +87,41 @@ const POSWaiterTerminal = ({ user }) => {
   const refundKeyRef = useRef(null);
   const [queueScope, setQueueScope] = useState(null);
   const [queueVersion, setQueueVersion] = useState(0);
+  const [pendingCheckout, setPendingCheckout] = useState('');
+  const [checkingCheckout, setCheckingCheckout] = useState(false);
+  const checkoutChecking = useRef(false);
   const [couponCode, setCouponCode] = useState('');
   const [loyaltyGuest, setLoyaltyGuest] = useState('');
   const [loyaltyPoints, setLoyaltyPoints] = useState('0');
   const [paymentCurrency, setPaymentCurrency] = useState('');
   useEffect(() => {
-    axios.get('/pos/v2/session').then(res => setQueueScope(res.data))
+    axios.get('/pos/v2/session').then(res => {
+      setQueueScope(res.data);
+      setPendingCheckout(checkoutReference(res.data) || '');
+    })
       .catch(() => toast.error('Sipariş kuyruğu için oturum doğrulanamadı. Bağlantıyı kontrol edin.'));
   }, []);
-  const queueChanged = useCallback(() => {
-    pendingKeyRef.current = null;
-    setCart([]);
-    setActiveOrder(null);
-    setStep(STEPS.OUTLET);
+  const [terminals, setTerminals] = useState([]);
+  const [terminalId, setTerminalId] = useState('');
+  const [terminalLookupFailed, setTerminalLookupFailed] = useState(false);
+  const outletId = outlet?.id;
+  useEffect(() => {
+    setTerminals([]);
+    setTerminalId('');
+    setTerminalLookupFailed(false);
+    if (!outletId) return;
+    const request = new AbortController();
+    axios.get('/pos/ext/shifts/terminals', { params: { outlet_id: outletId }, signal: request.signal })
+      .then(response => { if (!request.signal.aborted) setTerminals(response.data?.terminals || []); })
+      .catch(() => { if (!request.signal.aborted) setTerminalLookupFailed(true); });
+    return () => request.abort();
+  }, [outletId]);
+  const queueChanged = useCallback(row => {
+    if (pendingKeyRef.current === row?.id) {
+      pendingKeyRef.current = null;
+      setActiveOrder(null);
+      setStep(STEPS.OUTLET);
+    }
     setQueueVersion(value => value + 1);
   }, []);
 
@@ -311,6 +333,41 @@ const POSWaiterTerminal = ({ user }) => {
     setGuestSearch('');
     clearSignature();
   };
+  const verifyCheckout = useCallback(async (interactive = false) => {
+    if (!queueScope || !pendingCheckout || checkoutChecking.current || navigator.onLine === false) return;
+    checkoutChecking.current = true;
+    setCheckingCheckout(true);
+    try {
+      const { data } = await axios.get(`/pos/v2/orders/${encodeURIComponent(pendingCheckout)}/receipt`);
+      if (data?.order_id !== pendingCheckout) return;
+      forgetCheckout(queueScope, pendingCheckout);
+      setPendingCheckout(checkoutReference(queueScope) || '');
+      setLastOrder({ id: data.order_id, order_number: data.order_number, total_amount: data.total, payment_method: data.payment_method });
+      setActiveOrder(current => current?.id === data.order_id ? null : current);
+      toast.success('Ödeme kaydı sunucuda bulundu. Adisyon yeniden tahsil edilmedi.');
+    } catch {
+      if (interactive) toast.error('Ödeme sonucu henüz doğrulanamadı. Terminal ve adisyon kayıtlarını kontrol edin.');
+    } finally {
+      checkoutChecking.current = false;
+      setCheckingCheckout(false);
+    }
+  }, [queueScope, pendingCheckout]);
+
+  useEffect(() => {
+    if (!queueScope) return;
+    const refreshReference = () => setPendingCheckout(checkoutReference(queueScope) || '');
+    window.addEventListener('storage', refreshReference);
+    return () => window.removeEventListener('storage', refreshReference);
+  }, [queueScope]);
+
+  useEffect(() => {
+    if (!pendingCheckout) return;
+    const verify = () => { void verifyCheckout(); };
+    verify();
+    window.addEventListener('online', verify);
+    return () => window.removeEventListener('online', verify);
+  }, [pendingCheckout, verifyCheckout]);
+
   const buildOrderItems = () => cart.map(c => ({
     item_id: c.item_id,
     name: c.item_name,
@@ -366,6 +423,10 @@ const POSWaiterTerminal = ({ user }) => {
     }
   };
   const submitOrder = async (paymentMethod, payments = null) => {
+    if (queueScope && checkoutReference(queueScope)) {
+      setPendingCheckout(checkoutReference(queueScope));
+      return;
+    }
     if (cart.length === 0 && !activeOrder) {
       alertDialog({
         message: 'Adisyonda ürün bulunmuyor.'
@@ -390,7 +451,13 @@ const POSWaiterTerminal = ({ user }) => {
         return;
       }
     }
+    if (paymentMethod !== 'room_charge' && terminals.length && !terminalId) {
+      toast.error('Tahsilat için bu satış noktasındaki terminali seçin.');
+      return;
+    }
     setLoading(true);
+    let checkoutOrderId;
+    let paymentScope = queueScope;
     try {
       // Saving a new check temporarily unmounts the cart and its signature pad.
       const signature = paymentMethod === 'room_charge' ? canvasRef.current.toDataURL('image/png') : null;
@@ -417,6 +484,18 @@ const POSWaiterTerminal = ({ user }) => {
         payments = payments.map((row, index) => ({ ...row, amount: (part + (index === payments.length - 1 ? cents - part * payments.length : 0)) / 100 }));
       }
       const closeKey = `pos-close:${order.id}:${quote.quote_id}:${paymentMethod}`;
+      if (!paymentScope) {
+        paymentScope = (await axios.get('/pos/v2/session')).data;
+        if (!paymentScope?.tenant_id || !paymentScope?.actor_id) throw new Error('Tahsilat için oturum doğrulanamadı.');
+        setQueueScope(paymentScope);
+      }
+      const pending = checkoutReference(paymentScope);
+      if (pending) {
+        setPendingCheckout(pending);
+        return;
+      }
+      rememberCheckout(paymentScope, order.id);
+      checkoutOrderId = order.id;
       const res = await axios.post('/pos/v2/orders/close', {
           order_id: order.id,
           booking_id: paymentMethod === 'room_charge' ? roomBooking?.id || null : null,
@@ -427,8 +506,10 @@ const POSWaiterTerminal = ({ user }) => {
           tip_amount: Number(tipAmount || 0),
           payments,
           checkout_options: { ...options, quote_id: quote.quote_id },
+          ...(terminalId && paymentMethod !== 'room_charge' && { terminal_id: terminalId }),
       });
       if (res.status >= 200 && res.status < 300) {
+        if (checkoutOrderId) forgetCheckout(paymentScope, checkoutOrderId);
         const data = res.data || {};
         setLastOrder({ ...order, total_amount: data.amount_paid, payment_method: data.payment_method });
         if (data.idempotent) {
@@ -453,6 +534,11 @@ const POSWaiterTerminal = ({ user }) => {
         setStep(STEPS.TABLE);
       }
     } catch (err) {
+      if (checkoutOrderId && isUncertainCheckout(err)) {
+        setPendingCheckout(checkoutOrderId);
+        return;
+      }
+      if (checkoutOrderId) forgetCheckout(paymentScope, checkoutOrderId);
       console.error('Sipariş hatası:', err);
       const status = err?.response?.status;
       if (status && status < 500) pendingKeyRef.current = null;
@@ -506,6 +592,7 @@ const POSWaiterTerminal = ({ user }) => {
     try {
       if (refundKeyRef.current?.orderId !== lastOrder.id) refundKeyRef.current = { orderId: lastOrder.id, key: crypto.randomUUID() };
       await axios.post(`/pos/v2/orders/${lastOrder.id}/refund`, {
+        ...(terminalId && { terminal_id: terminalId }),
         reason: 'Garson terminalinden tam iade',
         idempotency_key: refundKeyRef.current.key,
       });
@@ -605,7 +692,25 @@ const POSWaiterTerminal = ({ user }) => {
     return name.includes(q) || room.includes(q);
   });
   return <div className="p-4 md:p-6 space-y-4">
-      <POSRecoveryQueue scope={queueScope} version={queueVersion} onReplayed={queueChanged} />
+      {!!terminals.length && <label className="mb-3 block max-w-sm text-sm">
+        Ödeme terminali
+        <select className="mt-1 block w-full rounded-md border bg-background p-2" value={terminalId}
+          disabled={loading} onChange={event => setTerminalId(event.target.value)}>
+          <option value="">Terminal seçin</option>
+          {terminals.map(terminal => <option key={terminal.id} value={terminal.id}>{terminal.label}</option>)}
+        </select>
+      </label>}
+      {terminalLookupFailed && <p role="status" className="mb-2 text-sm">Terminal listesine ulaşılamadı.</p>}
+      {pendingCheckout && <section aria-label="Ödeme sonucu" className="mb-3 space-y-2 rounded border p-3">
+        <p role="status">Ödeme sonucu bekleniyor. Yeniden tahsilat yapmadan terminal raporunu kontrol edin.</p>
+        <Button variant="outline" disabled={checkingCheckout || loading} onClick={() => verifyCheckout(true)}>Ödeme sonucunu kontrol et</Button>
+        <Button variant="ghost" disabled={checkingCheckout || loading} onClick={async () => {
+          if (!await confirmDialog({ message: 'Bu ödemenin alınmadığını terminal raporundan ve adisyondan doğruladınız mı?' })) return;
+          forgetCheckout(queueScope, pendingCheckout);
+          setPendingCheckout(checkoutReference(queueScope) || '');
+        }}>Ödeme alınmadığını doğruladım</Button>
+      </section>}
+      <POSRecoveryQueue scope={queueScope} version={queueVersion} onReplayed={queueChanged} suspended={loading} />
       <PageHeader
         icon={UtensilsCrossed}
         title={t("cm.pages_POSWaiterTerminal.garson_terminali")}
