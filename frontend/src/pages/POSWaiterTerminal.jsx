@@ -341,7 +341,7 @@ const POSWaiterTerminal = ({ user }) => {
       const { data } = await axios.get(`/pos/v2/orders/${encodeURIComponent(pendingCheckout)}/receipt`);
       if (data?.order_id !== pendingCheckout) return;
       forgetCheckout(queueScope, pendingCheckout);
-      setPendingCheckout('');
+      setPendingCheckout(checkoutReference(queueScope) || '');
       setLastOrder({ id: data.order_id, order_number: data.order_number, total_amount: data.total, payment_method: data.payment_method });
       setActiveOrder(current => current?.id === data.order_id ? null : current);
       toast.success('Ödeme kaydı sunucuda bulundu. Adisyon yeniden tahsil edilmedi.');
@@ -352,6 +352,13 @@ const POSWaiterTerminal = ({ user }) => {
       setCheckingCheckout(false);
     }
   }, [queueScope, pendingCheckout]);
+
+  useEffect(() => {
+    if (!queueScope) return;
+    const refreshReference = () => setPendingCheckout(checkoutReference(queueScope) || '');
+    window.addEventListener('storage', refreshReference);
+    return () => window.removeEventListener('storage', refreshReference);
+  }, [queueScope]);
 
   useEffect(() => {
     if (!pendingCheckout) return;
@@ -450,6 +457,7 @@ const POSWaiterTerminal = ({ user }) => {
     }
     setLoading(true);
     let checkoutOrderId;
+    let paymentScope = queueScope;
     try {
       // Saving a new check temporarily unmounts the cart and its signature pad.
       const signature = paymentMethod === 'room_charge' ? canvasRef.current.toDataURL('image/png') : null;
@@ -476,10 +484,18 @@ const POSWaiterTerminal = ({ user }) => {
         payments = payments.map((row, index) => ({ ...row, amount: (part + (index === payments.length - 1 ? cents - part * payments.length : 0)) / 100 }));
       }
       const closeKey = `pos-close:${order.id}:${quote.quote_id}:${paymentMethod}`;
-      if (queueScope) {
-        rememberCheckout(queueScope, order.id);
-        checkoutOrderId = order.id;
+      if (!paymentScope) {
+        paymentScope = (await axios.get('/pos/v2/session')).data;
+        if (!paymentScope?.tenant_id || !paymentScope?.actor_id) throw new Error('Tahsilat için oturum doğrulanamadı.');
+        setQueueScope(paymentScope);
       }
+      const pending = checkoutReference(paymentScope);
+      if (pending) {
+        setPendingCheckout(pending);
+        return;
+      }
+      rememberCheckout(paymentScope, order.id);
+      checkoutOrderId = order.id;
       const res = await axios.post('/pos/v2/orders/close', {
           order_id: order.id,
           booking_id: paymentMethod === 'room_charge' ? roomBooking?.id || null : null,
@@ -493,7 +509,7 @@ const POSWaiterTerminal = ({ user }) => {
           ...(terminalId && paymentMethod !== 'room_charge' && { terminal_id: terminalId }),
       });
       if (res.status >= 200 && res.status < 300) {
-        if (checkoutOrderId) forgetCheckout(queueScope, checkoutOrderId);
+        if (checkoutOrderId) forgetCheckout(paymentScope, checkoutOrderId);
         const data = res.data || {};
         setLastOrder({ ...order, total_amount: data.amount_paid, payment_method: data.payment_method });
         if (data.idempotent) {
@@ -522,7 +538,7 @@ const POSWaiterTerminal = ({ user }) => {
         setPendingCheckout(checkoutOrderId);
         return;
       }
-      if (checkoutOrderId) forgetCheckout(queueScope, checkoutOrderId);
+      if (checkoutOrderId) forgetCheckout(paymentScope, checkoutOrderId);
       console.error('Sipariş hatası:', err);
       const status = err?.response?.status;
       if (status && status < 500) pendingKeyRef.current = null;
@@ -691,7 +707,7 @@ const POSWaiterTerminal = ({ user }) => {
         <Button variant="ghost" disabled={checkingCheckout || loading} onClick={async () => {
           if (!await confirmDialog({ message: 'Bu ödemenin alınmadığını terminal raporundan ve adisyondan doğruladınız mı?' })) return;
           forgetCheckout(queueScope, pendingCheckout);
-          setPendingCheckout('');
+          setPendingCheckout(checkoutReference(queueScope) || '');
         }}>Ödeme alınmadığını doğruladım</Button>
       </section>}
       <POSRecoveryQueue scope={queueScope} version={queueVersion} onReplayed={queueChanged} suspended={loading} />

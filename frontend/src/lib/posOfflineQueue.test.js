@@ -77,7 +77,10 @@ describe('durable tenant-scoped POS queue', () => {
     expect(isUncertainCheckout({ response: { status: 422 } })).toBe(false);
     forgetCheckout(scope, 'check-2');
     expect(checkoutReference(scope)).toBe('check-1');
+    rememberCheckout(scope, 'check-2');
     forgetCheckout(scope, 'check-1');
+    expect(checkoutReference(scope)).toBe('check-2');
+    forgetCheckout(scope, 'check-2');
     expect(checkoutReference(scope)).toBeNull();
   });
 
