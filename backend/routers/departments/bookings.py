@@ -16,17 +16,25 @@ from modules.pms_core.role_permission_service import require_module_role  # v97 
 
 logger = logging.getLogger(__name__)
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.security import HTTPBearer
 
 from core.atomic_booking import BookingConflictError, assign_room_atomic
-from core.database import db
+from core.booking_atomicity import is_replica_set_unavailable
+from core.business_date_service import ensure_business_date_initialized
+from core.database import client, db
 from core.reservation_mutability import ensure_reservation_mutable
 from core.security import get_current_user
-from models.schemas import User
+from core.tenant_db import get_system_db
+from models.schemas import User, _ensure_hotel_context
 from modules.pms_core.role_permission_service import RolePermissionService
+from modules.reservations.services.batch_room_assignment import (
+    BatchAssignmentRequest,
+    commit_assignment,
+    preview_assignments,
+)
 from shared_kernel.idempotency import begin_idempotency, get_idempotency_key
 
 _role_perm = RolePermissionService()
@@ -79,6 +87,48 @@ security = HTTPBearer()
 # rbac-allow: cache-rbac — task kanban operasyonel cross-role (FO/HK/maintenance/manager)
 
 router = APIRouter(prefix="/api", tags=["departments"])
+
+
+@router.get("/pms/arrivals/room-assignment")
+async def preview_arrival_room_assignment(
+    arrival_date: date,
+    include_not_ready: bool = False,
+    booking_id: str | None = None,
+    current_user: User = Depends(get_current_user),
+    _perm=Depends(require_module_role("frontdesk")),
+):
+    _ensure_hotel_context(current_user)
+    return await preview_assignments(db, current_user.tenant_id, arrival_date, include_not_ready,
+                                     getattr(current_user, "property_id", None), booking_id)
+
+
+@router.post("/pms/arrivals/room-assignment")
+async def apply_arrival_room_assignment(
+    body: BatchAssignmentRequest,
+    current_user: User = Depends(get_current_user),
+    _perm=Depends(require_module_role("frontdesk")),
+):
+    _ensure_hotel_context(current_user)
+    tenant_id = current_user.tenant_id
+    if len({row.booking_id for row in body.assignments}) != len(body.assignments):
+        raise HTTPException(422, "Bir rezervasyon yalnızca bir kez seçilebilir")
+    active = await ensure_business_date_initialized(db, tenant_id)
+    if body.arrival_date < date.fromisoformat(active["business_date"]):
+        raise HTTPException(409, "Geçmiş varış gününe oda atanamaz")
+    lock_index = (await get_system_db().room_night_locks.index_information()).get("ux_room_night", {})
+    if not lock_index.get("unique") or lock_index.get("key") != [("tenant_id", 1), ("room_id", 1), ("night_date", 1)]:
+        raise HTTPException(503, "Oda çakışma kontrolü şu anda kullanılamıyor")
+    try:
+        results = [
+            await commit_assignment(db, client, tenant_id, body.arrival_date, row, current_user.email,
+                                    body.include_not_ready, getattr(current_user, "property_id", None))
+            for row in body.assignments
+        ]
+    except Exception as exc:
+        if is_replica_set_unavailable(exc):
+            raise HTTPException(503, "Oda atama işlemi şu anda kullanılamıyor") from exc
+        raise
+    return {"rows": results}
 
 
 # ── POST /bookings/{booking_id}/assign-room ──
