@@ -11,6 +11,7 @@ from core.booking_atomicity import with_resource_locks
 from core.mice_integrity import local_instant
 from core.scheduled_guest_services import timezone_for
 from domains.pms.pos_extensions._idem import ensure_compound_unique
+from security.encrypted_lookup import decrypt_booking_doc
 
 logger = logging.getLogger(__name__)
 
@@ -102,11 +103,19 @@ async def reserve_table(db, tenant_id, row, zone, session):
     return row
 
 
-async def create(db, tenant_id, actor_id, *, outlet_id, table_id, guest_name, pax, res_date, res_time, notes=None):
+def eligible_stay_query(tenant_id, outlet, day):
+    query = {"tenant_id": tenant_id, "status": {"$in": ["confirmed", "guaranteed", "checked_in", "in_house"]},
+             "check_in": {"$lte": f"{day}T23:59:59"}, "check_out": {"$gte": day}}
+    if outlet.get("property_id"):
+        query["property_id"] = outlet["property_id"]
+    return query
+
+
+async def create(db, tenant_id, actor_id, *, outlet_id, table_id, guest_name, pax, res_date, res_time, notes=None, stay_id=None):
     try:
         day = date.fromisoformat(res_date).isoformat()
         hour = time.fromisoformat(res_time).strftime("%H:%M")
-        if not guest_name.strip() or not 1 <= pax <= 1000:
+        if (not stay_id and not guest_name.strip()) or not 1 <= pax <= 1000:
             raise ValueError
     except (ValueError, TypeError, AttributeError):
         raise HTTPException(422, "Geçerli isim, tarih, saat ve kişi sayısı girin.") from None
@@ -124,9 +133,21 @@ async def create(db, tenant_id, actor_id, *, outlet_id, table_id, guest_name, pa
     }
 
     async def reserve(session):
+        if stay_id:
+            stay = await db.bookings.find_one(
+                {**eligible_stay_query(tenant_id, outlet, day), "id": stay_id},
+                {"guest_name": 1}, session=session,
+            )
+            stay = decrypt_booking_doc(stay)
+            if not stay or not stay.get("guest_name"):
+                raise HTTPException(409, "Bu tarihte satış noktasına uygun konaklama rezervasyonu bulunamadı.")
+            row.update(reservation_id=stay_id, guest_name=stay["guest_name"])
         return await reserve_table(db, tenant_id, row, zone, session)
 
+    resources = [("table", f"{outlet_id}:{row['table_number']}")]
+    if stay_id:
+        resources.append(("booking", stay_id))
     return await with_resource_locks(
         client=db.client, db=db, tenant_id=tenant_id, locks_collection="spa_locks",
-        resources=[("table", f"{outlet_id}:{row['table_number']}")], callback=reserve,
+        resources=resources, callback=reserve,
     )

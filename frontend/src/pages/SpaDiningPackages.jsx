@@ -3,6 +3,7 @@ import React, { useState, useEffect } from 'react';
 import ScheduleInput from '@/components/ScheduleInput';
 import SpaResidentTarget from '@/components/spa/SpaResidentTarget';
 import PackageTariffForm from '@/components/spa/PackageTariffForm';
+import PackageAllowances from '@/components/spa/PackageAllowances';
 import axios from 'axios';
 import { toast } from 'sonner';
 import { Sparkles, Utensils, CalendarPlus, Loader2, Clock, CheckCircle } from 'lucide-react';
@@ -287,6 +288,7 @@ const SpaDiningPackages = ({ user, tenant, onLogout, embedded = false }) => {
                             </div>
                           ) : <Button variant="outline" onClick={() => { setCancelId(booking.id); setReason(''); }}>Yemek bileşenini iptal et</Button>)}
                         </div>
+                        <PackageAllowances booking={booking} stays={resources.stays || []} />
                       </div>
                     ))}
                   </div>
