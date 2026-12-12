@@ -54,8 +54,8 @@ async def test_batch_actual_yield_and_waste_are_atomic_and_valued(db):  # noqa: 
     await db.pos_outlets.insert_one({"tenant_id": "t", "id": "bar", "property_id": "hotel"})
     await db.inventory_items.insert_many([
         {"tenant_id": "t", "id": "flour", "name": "Un", "unit": "kg", "quantity": 10, "unit_cost": 20},
-        {"tenant_id": "t", "id": "oil", "name": "Yağ", "unit": "l", "quantity": 3, "unit_cost": 30},
-        {"tenant_id": "t", "id": "prep", "name": "Hamur", "unit": "adet", "quantity": 5, "unit_cost": 10},
+        {"tenant_id": "t", "id": "oil", "name": "Yağ", "unit": "liter", "quantity": 3, "unit_cost": 30},
+        {"tenant_id": "t", "id": "prep", "name": "Hamur", "unit": "piece", "quantity": 5, "unit_cost": 10},
     ])
     await db.fnb_recipes.insert_one({"tenant_id": "t", "id": "recipe", "yield_portions": 10, "ingredients": [
         {"inventory_item_id": "flour", "quantity": 1000, "unit": "g"},
