@@ -1,5 +1,6 @@
 """Real replica regressions for the reservation-card room-change button."""
 import asyncio
+from uuid import uuid4
 
 import pytest
 
@@ -145,7 +146,7 @@ async def test_two_guests_cannot_concurrently_claim_same_target(acceptance):
     assert await a.db.room_move_history.count_documents({}) == 1
 
 
-async def test_manual_service_split_partial_cash_and_room_move_on_same_stay(acceptance, monkeypatch):
+async def test_split_partial_cash_deposit_refund_and_room_move_on_same_stay(acceptance, monkeypatch):
     from domains.pms import folio_window_router as windows
     from shared_kernel import audit_helper
     from tests.test_frontdesk_acceptance_replica import add_fee
@@ -210,3 +211,24 @@ async def test_manual_service_split_partial_cash_and_room_move_on_same_stay(acce
     assert await a.db.room_move_history.count_documents({**tenant, "booking_id": "synthetic-stay"}) == 1
     shift = await a.db.cashier_shifts.find_one({"id": "qa-open"})
     assert shift["cash_in"] == 30 and len(shift["transactions"]) == 1
+
+    deposit = await a.api.post(booking_url + "/record-deposit", json={
+        "request_id": str(uuid4()), "amount": 20, "method": "cash", "folio_id": company_folio,
+        "reference": "QA ön ödeme",
+    })
+    assert deposit.status_code == 200, deposit.text
+    assert await balances() == {"synthetic-folio": 580, company_folio: 30}
+    refund_request = {
+        "request_id": str(uuid4()), "deposit_id": deposit.json()["deposit"]["id"],
+        "refund_amount": 10, "refund_method": "cash", "reason": "QA kısmi iade",
+    }
+    refund = await a.api.post(booking_url + "/refund-deposit", json=refund_request)
+    assert refund.status_code == 200, refund.text
+    assert refund.json()["payment"]["folio_id"] == company_folio
+    replay = await a.api.post(booking_url + "/refund-deposit", json=refund_request)
+    assert replay.status_code == 200 and replay.json()["payment"]["id"] == refund.json()["payment"]["id"]
+    assert await balances() == {"synthetic-folio": 580, company_folio: 40}
+    booking = await a.db.bookings.find_one({**tenant, "id": "synthetic-stay"})
+    assert (booking["room_id"], booking["paid_amount"], booking["balance"]) == ("target", 40, 620)
+    shift = await a.db.cashier_shifts.find_one({"id": "qa-open"})
+    assert (shift["cash_in"], shift["cash_out"], len(shift["transactions"])) == (50, 10, 3)
