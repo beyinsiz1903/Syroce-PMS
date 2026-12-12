@@ -2,6 +2,7 @@
 from unittest.mock import AsyncMock
 
 import pytest
+from pymongo.errors import OperationFailure
 
 from core import booking_payment_state
 from core import night_audit_hardened as audit
@@ -76,3 +77,28 @@ async def test_new_room_night_routes_without_moving_existing_receipt(db, monkeyp
     assert (await db.payments.find_one({'id': 'p'}))['folio_id'] == 'f'
     assert not await audit._post_room_charge_item('t', item, 'r')
     assert await db.folio_charges.count_documents({}) == 1
+
+
+@pytest.mark.asyncio
+async def test_transient_conflict_retries_room_post_without_duplicate_charge(db, monkeypatch):  # noqa: F811
+    item = await seed(db, monkeypatch)
+    refresh = booking_payment_state.refresh_booking_payment_state
+    conflict = OperationFailure("QA transient write conflict", code=112,
+        details={"errorLabels": ["TransientTransactionError"]})
+    calls = 0
+
+    async def refresh_after_conflict(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise conflict
+        return await refresh(*args, **kwargs)
+
+    monkeypatch.setattr(booking_payment_state, 'refresh_booking_payment_state', refresh_after_conflict)
+    assert await audit._post_room_charge_item('t', item, 'r')
+    assert calls == 2
+    assert await db.folio_charges.count_documents({'run_item_id': 'i'}) == 1
+    assert await db.pms_audit_trail.count_documents({'action': 'night_audit_room_charge'}) == 1
+    assert (await db.night_audit_run_items.find_one({'id': 'i'}))['status'] == 'posted'
+    assert (await db.folios.find_one({'id': 'f'}))['balance'] == 50
+    assert (await db.bookings.find_one({'id': 'b'}))['balance'] == 50
