@@ -30,6 +30,30 @@ describe('durable tenant-scoped POS queue', () => {
     expect(readQueue(scope)[0]).toMatchObject({ state: 'conflict', error: 'Masa dolu' });
     expect(() => enqueueOrder(scope, path, { ...body, items: [] })).toThrow('aynı anahtarla');
   });
+  it('does not resurrect an acknowledged order after a second tab loses its response', async () => {
+    enqueueOrder(scope, path, body);
+    let failLate;
+    let markStarted;
+    const started = new Promise(resolve => { markStarted = resolve; });
+    const delayed = new Promise((_, reject) => { failLate = reject; });
+    const api = {
+      get: vi.fn().mockResolvedValue({ data: scope }),
+      post: vi.fn().mockImplementationOnce(() => {
+        markStarted();
+        return delayed;
+      }).mockResolvedValueOnce({ data: { order_id: 'o1' } }),
+    };
+
+    const lateAttempt = expect(sendQueuedOrder(scope, 'one', api)).rejects.toThrow('offline');
+    await started;
+    await sendQueuedOrder(scope, 'one', api);
+    failLate(new Error('offline'));
+    await lateAttempt;
+
+    expect(api.post.mock.calls).toEqual([[path, body], [path, body]]);
+    expect(readQueue(scope)).toEqual([]);
+    expect(localStorage.length).toBe(0);
+  });
   it('fails visibly before sending when persistence is unavailable', () => {
     const storage = { getItem: () => null, setItem: () => { throw new Error('quota'); } };
     expect(() => enqueueOrder(scope, path, body, storage)).toThrow('quota');

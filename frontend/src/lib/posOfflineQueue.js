@@ -1,5 +1,8 @@
 // Only order lines are queued. No guest data, tokens, signatures or payments.
 export const queueKey = scope => `pos-orders-v1:${encodeURIComponent(scope.tenant_id)}:${encodeURIComponent(scope.actor_id)}`;
+const rowKey = (scope, id) => `${queueKey(scope)}:${id}`;
+const resultKey = (scope, id) => `pos-order-result:${rowKey(scope, id)}`;
+
 export function readQueue(scope, storage = localStorage) {
   const prefix = queueKey(scope) + ':';
   const rows = [];
@@ -10,17 +13,19 @@ export function readQueue(scope, storage = localStorage) {
     if (!row?.id || !row.body || !/^\/pos\/v2\/orders(?:\/[^/]+\/items)?$/.test(row.path)) {
       throw new Error('Sipariş kuyruğu okunamadı. Cihaz verilerini silmeden destek alın.');
     }
-    rows.push(row);
+    const result = JSON.parse(storage.getItem(resultKey(scope, row.id)) ?? 'null');
+    rows.push(result ? { ...row, state: result.state, error: result.error } : row);
   }
   return rows.sort((a, b) => a.created_at.localeCompare(b.created_at));
 }
 function saveRow(scope, row, storage) {
   // One atomic storage key per operation: different tabs cannot overwrite
   // each other's queues with a stale read/modify/write of a shared array.
-  storage.setItem(queueKey(scope) + ':' + row.id, JSON.stringify(row));
+  storage.setItem(rowKey(scope, row.id), JSON.stringify(row));
 }
 export function removeQueuedOrder(scope, id, storage = localStorage) {
-  storage.removeItem(queueKey(scope) + ':' + id);
+  storage.removeItem(rowKey(scope, id));
+  storage.removeItem(resultKey(scope, id));
 }
 export function enqueueOrder(scope, path, body, storage = localStorage) {
   const rows = readQueue(scope, storage);
@@ -49,10 +54,14 @@ export async function sendQueuedOrder(scope, id, api, storage = localStorage) {
   } catch (error) {
     const status = error?.response?.status;
     const detail = error?.response?.data?.detail;
-    saveRow(scope, {
-      ...row, state: status >= 400 && status < 500 ? 'conflict' : 'pending',
+    // A slower failed request must never recreate an order already acknowledged
+    // in another tab. Store the outcome separately from the durable order.
+    const outcomeKey = resultKey(scope, id);
+    storage.setItem(outcomeKey, JSON.stringify({
+      state: status >= 400 && status < 500 ? 'conflict' : 'pending',
       error: typeof detail === 'string' ? detail : detail?.message || 'Sunucu onayı alınamadı. Aynı sipariş güvenli biçimde tekrar gönderilecek.',
-    }, storage);
+    }));
+    if (storage.getItem(rowKey(scope, id)) === null) storage.removeItem(outcomeKey);
     throw error;
   }
 }
