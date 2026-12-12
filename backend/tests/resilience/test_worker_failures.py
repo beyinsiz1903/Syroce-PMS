@@ -89,27 +89,27 @@ class TestStuckRecovery:
     """
 
     @pytest.mark.chaos_l2
-    async def test_stuck_event_recovered(self, db, outbox_event_factory, tenant_factory, outbox_worker):
+    async def test_stuck_event_recovered(self, isolated_outbox_db, outbox_event_factory, tenant_factory, outbox_worker):
         """Events stuck in 'processing' beyond timeout must be recovered to 'retry'."""
         tenant_id = tenant_factory("stuck-001")
 
         # Create event stuck in processing since 2 hours ago
         event = outbox_event_factory(tenant_id=tenant_id, status="processing")
         event["last_attempt_at"] = _utc_past(hours=2)
-        await db.outbox_events.insert_one(event)
+        await isolated_outbox_db.outbox_events.insert_one(event)
 
         # Run recovery
         recovered = await outbox_worker._recover_stuck()
-        assert recovered >= 1
+        assert recovered == 1
 
         # Verify event recovered to retry
-        updated = await db.outbox_events.find_one({"id": event["id"]}, {"_id": 0})
+        updated = await isolated_outbox_db.outbox_events.find_one({"id": event["id"]}, {"_id": 0})
         assert updated["status"] == "retry"
         assert "timeout" in updated.get("last_error", "").lower()
 
     @pytest.mark.chaos_l2
     async def test_recently_claimed_event_not_recovered(
-        self, db, outbox_event_factory, tenant_factory, outbox_worker
+        self, isolated_outbox_db, outbox_event_factory, tenant_factory, outbox_worker
     ):
         """Events claimed recently (within timeout) must NOT be recovered."""
         tenant_id = tenant_factory("stuck-002")
@@ -117,12 +117,12 @@ class TestStuckRecovery:
         # Create event in processing but very recently (just now)
         event = outbox_event_factory(tenant_id=tenant_id, status="processing")
         event["last_attempt_at"] = _utc_now()
-        await db.outbox_events.insert_one(event)
+        await isolated_outbox_db.outbox_events.insert_one(event)
 
         # Run recovery — should not touch this event
-        await outbox_worker._recover_stuck()
+        assert await outbox_worker._recover_stuck() == 0
 
-        updated = await db.outbox_events.find_one({"id": event["id"]}, {"_id": 0})
+        updated = await isolated_outbox_db.outbox_events.find_one({"id": event["id"]}, {"_id": 0})
         assert updated["status"] == "processing"  # Still processing (not recovered)
 
 
@@ -136,30 +136,17 @@ class TestAtomicClaim:
     Guarantee: Exactly ONE claim succeeds (MongoDB atomic find_one_and_update).
     """
 
-    @pytest.fixture
-    async def claim_db(self, db):
-        # CI also runs a real backend/OTA worker against the shared test DB.
-        # A tenant filter on our two workers cannot stop that third consumer
-        # claiming the seeded row first. Use a private database, without
-        # replacing the shared handle used by the server or other fixtures.
-        name = f"test_atomic_claim_{uuid.uuid4().hex}"
-        isolated = db.client[name]
-        try:
-            yield isolated
-        finally:
-            await db.client.drop_database(name)
-
     @pytest.mark.chaos_l2
     @pytest.mark.parametrize("race_round", range(5))
     async def test_concurrent_claims_yield_exactly_one_winner(
-        self, db, claim_db, outbox_event_factory, tenant_factory, race_round
+        self, db, isolated_outbox_db, outbox_event_factory, tenant_factory, race_round
     ):
         """Only one concurrent claim should succeed for the same event."""
         tenant_id = tenant_factory(f"race-{race_round}-{uuid.uuid4().hex}")
 
         # Insert exactly one claimable event
         event = outbox_event_factory(tenant_id=tenant_id, status="pending")
-        await claim_db.outbox_events.insert_one(event)
+        await isolated_outbox_db.outbox_events.insert_one(event)
 
         from core.outbox_worker import OutboxWorker
         # Both contenders must claim the same tenant's single seeded event.
@@ -168,14 +155,14 @@ class TestAtomicClaim:
             batch_size=1,
             processing_timeout=120,
             tenant_id=tenant_id,
-            database=claim_db,
+            database=isolated_outbox_db,
         )
         worker2 = OutboxWorker(
             poll_interval=0,
             batch_size=1,
             processing_timeout=120,
             tenant_id=tenant_id,
-            database=claim_db,
+            database=isolated_outbox_db,
         )
 
         # A consumer on the shared application DB cannot steal this event.
@@ -194,7 +181,7 @@ class TestAtomicClaim:
         assert claimed[0]["id"] == event["id"]
 
         # The event in DB should be processing with exactly 1 worker_id
-        doc = await claim_db.outbox_events.find_one({"id": event["id"]}, {"_id": 0})
+        doc = await isolated_outbox_db.outbox_events.find_one({"id": event["id"]}, {"_id": 0})
         assert doc["status"] == "processing"
         assert doc["attempt_count"] == 1
         assert doc["worker_id"] == claimed[0]["worker_id"]
