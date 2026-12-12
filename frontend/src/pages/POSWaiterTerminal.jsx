@@ -95,11 +95,27 @@ const POSWaiterTerminal = ({ user }) => {
     axios.get('/pos/v2/session').then(res => setQueueScope(res.data))
       .catch(() => toast.error('Sipariş kuyruğu için oturum doğrulanamadı. Bağlantıyı kontrol edin.'));
   }, []);
-  const queueChanged = useCallback(() => {
-    pendingKeyRef.current = null;
-    setCart([]);
-    setActiveOrder(null);
-    setStep(STEPS.OUTLET);
+  const [terminals, setTerminals] = useState([]);
+  const [terminalId, setTerminalId] = useState('');
+  const [terminalLookupFailed, setTerminalLookupFailed] = useState(false);
+  const outletId = outlet?.id;
+  useEffect(() => {
+    setTerminals([]);
+    setTerminalId('');
+    setTerminalLookupFailed(false);
+    if (!outletId) return;
+    const request = new AbortController();
+    axios.get('/pos/ext/shifts/terminals', { params: { outlet_id: outletId }, signal: request.signal })
+      .then(response => { if (!request.signal.aborted) setTerminals(response.data?.terminals || []); })
+      .catch(() => { if (!request.signal.aborted) setTerminalLookupFailed(true); });
+    return () => request.abort();
+  }, [outletId]);
+  const queueChanged = useCallback(row => {
+    if (pendingKeyRef.current === row?.id) {
+      pendingKeyRef.current = null;
+      setActiveOrder(null);
+      setStep(STEPS.OUTLET);
+    }
     setQueueVersion(value => value + 1);
   }, []);
 
@@ -390,6 +406,10 @@ const POSWaiterTerminal = ({ user }) => {
         return;
       }
     }
+    if (paymentMethod !== 'room_charge' && terminals.length && !terminalId) {
+      toast.error('Tahsilat için bu satış noktasındaki terminali seçin.');
+      return;
+    }
     setLoading(true);
     try {
       // Saving a new check temporarily unmounts the cart and its signature pad.
@@ -427,6 +447,7 @@ const POSWaiterTerminal = ({ user }) => {
           tip_amount: Number(tipAmount || 0),
           payments,
           checkout_options: { ...options, quote_id: quote.quote_id },
+          ...(terminalId && paymentMethod !== 'room_charge' && { terminal_id: terminalId }),
       });
       if (res.status >= 200 && res.status < 300) {
         const data = res.data || {};
@@ -506,6 +527,7 @@ const POSWaiterTerminal = ({ user }) => {
     try {
       if (refundKeyRef.current?.orderId !== lastOrder.id) refundKeyRef.current = { orderId: lastOrder.id, key: crypto.randomUUID() };
       await axios.post(`/pos/v2/orders/${lastOrder.id}/refund`, {
+        ...(terminalId && { terminal_id: terminalId }),
         reason: 'Garson terminalinden tam iade',
         idempotency_key: refundKeyRef.current.key,
       });
@@ -605,7 +627,16 @@ const POSWaiterTerminal = ({ user }) => {
     return name.includes(q) || room.includes(q);
   });
   return <div className="p-4 md:p-6 space-y-4">
-      <POSRecoveryQueue scope={queueScope} version={queueVersion} onReplayed={queueChanged} />
+      {!!terminals.length && <label className="mb-3 block max-w-sm text-sm">
+        Ödeme terminali
+        <select className="mt-1 block w-full rounded-md border bg-background p-2" value={terminalId}
+          disabled={loading} onChange={event => setTerminalId(event.target.value)}>
+          <option value="">Terminal seçin</option>
+          {terminals.map(terminal => <option key={terminal.id} value={terminal.id}>{terminal.label}</option>)}
+        </select>
+      </label>}
+      {terminalLookupFailed && <p role="status" className="mb-2 text-sm">Terminal listesine ulaşılamadı.</p>}
+      <POSRecoveryQueue scope={queueScope} version={queueVersion} onReplayed={queueChanged} suspended={loading} />
       <PageHeader
         icon={UtensilsCrossed}
         title={t("cm.pages_POSWaiterTerminal.garson_terminali")}

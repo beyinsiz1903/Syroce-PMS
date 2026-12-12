@@ -470,11 +470,13 @@ class PosFnbServiceV2:
         guest_signature: str | None = None,
         payments: list[dict] | None = None,
         checkout_options: dict | None = None,
+        terminal_id: str | None = None,
     ) -> ServiceResult:
         from domains.pms.pos_fnb.checkout_benefits import fingerprint
         if not math.isfinite(tip_amount) or tip_amount < 0:
             return ServiceResult.fail('Bahşiş tutarı geçersiz', 'VALIDATION_ERROR')
-        request_hash = fingerprint([order_id, payment_method, post_to_folio, booking_id, tip_amount, payments, checkout_options])
+        request_hash = fingerprint([order_id, payment_method, post_to_folio, booking_id, tip_amount, payments, checkout_options,
+                                    *([terminal_id] if terminal_id else [])])
         # Idempotency
         if idempotency_key:
             existing_txn = await self._db.pos_transactions.find_one({"idempotency_key": idempotency_key, "tenant_id": ctx.tenant_id})
@@ -601,6 +603,8 @@ class PosFnbServiceV2:
             "payment_status_before_payment": order.get("payment_status"),
             "created_at": now.isoformat(),
         }
+        if terminal_id:
+            txn_doc["terminal_id"] = terminal_id
         if payment_breakdown:
             txn_doc["payment_breakdown"] = payment_breakdown
         if checkout_quote:
@@ -973,6 +977,7 @@ class PosFnbServiceV2:
         amount: float | None,
         reason: str,
         idempotency_key: str | None = None,
+        terminal_id: str | None = None,
     ) -> ServiceResult:
         if not getattr(ctx, "actor_is_super_admin", False) and ctx.actor_role not in ("admin", "supervisor", "super_admin", "fnb_manager"):
             return ServiceResult.fail("İade için yönetici yetkisi gerekir", "FORBIDDEN")
@@ -981,7 +986,7 @@ class PosFnbServiceV2:
         if amount is not None and not math.isfinite(amount):
             return ServiceResult.fail('İade tutarı geçersiz', 'VALIDATION_ERROR')
         from domains.pms.pos_fnb.checkout_benefits import fingerprint
-        request_hash = fingerprint([order_id, amount, reason.strip()])
+        request_hash = fingerprint([order_id, amount, reason.strip(), *([terminal_id] if terminal_id else [])])
         if idempotency_key:
             prior = await self._db.pos_transactions.find_one({"tenant_id": ctx.tenant_id, "idempotency_key": idempotency_key}, {"_id": 0})
             if prior:
@@ -1015,6 +1020,12 @@ class PosFnbServiceV2:
             "processed_by": ctx.actor_id, "idempotency_key": idempotency_key, "created_at": now.isoformat(),
             'request_hash': request_hash,
         }
+        if terminal_id:
+            refund_doc["terminal_id"] = terminal_id
+            refund_doc["currency"] = sale.get("currency")
+            currency_paid = (sale.get("checkout_quote") or {}).get("currency_code")
+            if currency_paid and currency_paid != sale.get("currency"):
+                refund_doc["terminal_tender_unverified"] = True
         if idempotency_key:
             refund_doc['_id'] = fingerprint([ctx.tenant_id, 'refund', idempotency_key])
         try:
@@ -1182,6 +1193,15 @@ class PosFnbServiceV2:
     # ==================================================================
     # Atomic intent persistence — Task #389
     # ==================================================================
+    async def _verify_posting_terminal(self, tenant_id, transaction, session):
+        if not transaction.get("terminal_id"):
+            return
+        from domains.pms.pos_extensions.terminal_reconciliation import terminal_for
+        from shared_kernel.atomic_workflow import SessionDatabase
+
+        await terminal_for(SessionDatabase(self._db, session), tenant_id, transaction["terminal_id"],
+                           transaction.get("outlet_id") or "")
+
     async def _persist_txn_and_intent(
         self,
         tenant_id: str,
@@ -1214,6 +1234,7 @@ class PosFnbServiceV2:
                 if not fresh_order:
                     raise PosOrderStateChanged(order_id)
                 await commit_benefits(self._db, tenant_id, fresh_order, txn_doc, session)
+            await self._verify_posting_terminal(tenant_id, txn_doc, session)
             await self._db.pos_transactions.insert_one(txn_doc, session=session)
             if outbox_payload:
                 await enqueue_outbox_event(
@@ -1399,6 +1420,7 @@ class PosFnbServiceV2:
                     idempotency_key=f'pos-refund-reversal:{tenant_id}:{order_id}')
             from domains.pms.pos_fnb.checkout_benefits import reverse_benefits
             await reverse_benefits(self._db, tenant_id, updated_sale, refund_doc, paid, new_refunded, session)
+            await self._verify_posting_terminal(tenant_id, refund_doc, session)
             await self._db.pos_transactions.insert_one(refund_doc, session=session)
             await self._db.pos_orders.update_one(
                 {"tenant_id": tenant_id, "id": order_id},

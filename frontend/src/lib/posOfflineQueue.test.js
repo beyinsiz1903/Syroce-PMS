@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { enqueueOrder, readQueue, sendQueuedOrder } from './posOfflineQueue';
+import { enqueueOrder, readQueue, recoverPendingOrders, sendQueuedOrder } from './posOfflineQueue';
 
 const scope = { tenant_id: 'hotel1', actor_id: 'waiter1' };
 const body = { items: [{ item_id: 'tea', quantity: 2 }], idempotency_key: 'one' };
@@ -54,6 +54,21 @@ describe('durable tenant-scoped POS queue', () => {
     expect(readQueue(scope)).toEqual([]);
     expect(localStorage.length).toBe(0);
   });
+  it('keeps throttled work pending and continues past a confirmed conflict on reconnection', async () => {
+    enqueueOrder(scope, path, body);
+    enqueueOrder(scope, path, { ...body, idempotency_key: 'two' });
+    const api = { get: vi.fn().mockResolvedValue({ data: scope }), post: vi.fn()
+      .mockRejectedValueOnce({ response: { status: 429 } })
+      .mockRejectedValueOnce({ response: { status: 409 } })
+      .mockResolvedValueOnce({ data: { order_id: 'o2' } }) };
+    await expect(recoverPendingOrders(scope, api)).rejects.toBeDefined();
+    expect(readQueue(scope).map(row => row.state)).toEqual(['pending', 'pending']);
+    const recovered = vi.fn();
+    expect(await recoverPendingOrders(scope, api, { onRecovered: recovered })).toBe(1);
+    expect(readQueue(scope).map(row => row.state)).toEqual(['conflict']);
+    expect(recovered).toHaveBeenCalledOnce();
+  });
+
   it('fails visibly before sending when persistence is unavailable', () => {
     const storage = { getItem: () => null, setItem: () => { throw new Error('quota'); } };
     expect(() => enqueueOrder(scope, path, body, storage)).toThrow('quota');

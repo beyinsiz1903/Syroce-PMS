@@ -1,3 +1,5 @@
+import FnbProductionStock from '@/components/FnbProductionStock';
+import { useTranslation } from 'react-i18next';
 import React, { useCallback, useEffect, useState } from 'react';
 import { RefreshCw, FileText, Wallet, CheckCircle, AlertCircle, TrendingUp, TrendingDown, BookOpen, BarChart } from 'lucide-react';
 import axios from 'axios';
@@ -47,6 +49,7 @@ const normalizeVariance = (data) => ({
 });
 
 export default function FnBCostingModule() {
+  const { t } = useTranslation();
   const [activeTab, setActiveTab] = useState(0);
   const [loading, setLoading] = useState(false);
   
@@ -69,7 +72,7 @@ export default function FnBCostingModule() {
           axios.get('/pos/outlets').catch(() => ({ data: {} })),
         ]);
         period = defaultPeriod(hotel.data?.business_date?.slice(0, 10));
-        setOutlets(list.data?.outlets || []);
+        setOutlets(Array.isArray(list.data) ? list.data : list.data?.outlets || []);
         setFilter(period);
       }
       const [varianceResponse, recipesResponse] = await Promise.all([
@@ -146,7 +149,7 @@ export default function FnBCostingModule() {
       )}
 
       {/* Tabs */}
-      <div className="flex border-b border-gray-200 gap-6">
+      <div className="flex flex-wrap border-b border-gray-200 gap-6">
         <button
           onClick={() => setActiveTab(0)}
           className={`pb-3 text-sm font-medium flex items-center gap-2 border-b-2 transition-colors ${activeTab === 0 ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'}`}
@@ -161,7 +164,11 @@ export default function FnBCostingModule() {
           <BookOpen className="w-4 h-4" />
           Ürün Reçeteleri (Recipes)
         </button>
+        <button type="button" aria-pressed={activeTab === 2} onClick={() => setActiveTab(2)}
+          className="pb-3 text-sm font-medium">{t('posContinuity.productionTitle')}</button>
       </div>
+
+      {activeTab === 2 && <FnbProductionStock recipes={recipes} outlets={outlets} />}
 
       {activeTab === 0 && (
         <div className="space-y-6">

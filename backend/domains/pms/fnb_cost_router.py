@@ -25,6 +25,8 @@ from pydantic import BaseModel, Field
 
 from core.database import db
 from core.security import get_current_user
+from domains.pms.pos_fnb.day_write_guard import posting_day
+from domains.pms.production_costing import StockCommit, StockIntent, build_stock_plan, commit_stock_plan
 from models.schemas import User
 from modules.pms_core.reporting_financials import report_payment_period_match
 from shared_kernel.atomic_workflow import run_atomic
@@ -83,6 +85,31 @@ def _serialize(doc: dict | None) -> dict | None:
     d = dict(doc)
     d.pop("_id", None)
     return d
+
+
+@router.get("/kitchen-stock")
+async def list_kitchen_stock(user: User = Depends(get_current_user)):
+    _require_role(user, _RECIPE_ROLES | _POST_ROLES)
+    scope = {"tenant_id": _tenant_of(user)}
+    items = await db.inventory_items.find(
+        {**scope, "is_active": {"$ne": False}},
+        {"_id": 0, "id": 1, "name": 1, "unit": 1, "quantity": 1},
+    ).sort("name", 1).limit(1000).to_list(None)
+    records = await db.fnb_stock_operations.find(scope, {"_id": 0, "intent_hash": 0}).sort("recorded_at", -1).limit(30).to_list(None)
+    return {"items": items, "records": records}
+
+
+@router.post("/kitchen-stock/preview")
+async def preview_kitchen_stock(body: StockIntent, user: User = Depends(get_current_user)):
+    _require_role(user, _RECIPE_ROLES | _POST_ROLES)
+    tenant = _tenant_of(user)
+    return await build_stock_plan(db, tenant, body, await posting_day(db, tenant))
+
+
+@router.post("/kitchen-stock", status_code=201)
+async def save_kitchen_stock(body: StockCommit, user: User = Depends(get_current_user)):
+    _require_role(user, _RECIPE_ROLES | _POST_ROLES)
+    return await commit_stock_plan(db, _tenant_of(user), _actor_id(user), body)
 
 
 # ─────────────────────────────────────────────────────────────────────
