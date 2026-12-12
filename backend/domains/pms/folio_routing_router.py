@@ -4,6 +4,8 @@ veya master/şirket hesabına yönlendirme kuralları (Opera "routing").
 
 from __future__ import annotations
 
+import hashlib
+import json
 import uuid
 from datetime import UTC, date, datetime
 from typing import Any
@@ -141,9 +143,91 @@ async def delete_routing(routing_id: str, user: User = Depends(get_current_user)
     return None
 
 
+async def _plan_posted_routing(db, tenant_id, folio_id, session=None):
+    from modules.pms_core.report_money import money
+
+    rules = await db.folio_routing.find({"tenant_id": tenant_id, "source_folio_id": folio_id, "active": True}, session=session).to_list(None)
+    if not rules:
+        return [], {}
+    charges = await db.folio_charges.find({"tenant_id": tenant_id, "folio_id": folio_id, "voided": {"$ne": True}}, {"_id": 0}, session=session).to_list(None)
+    groups = {}
+    for charge in charges:
+        if not charge.get("id") or money(charge.get("total", charge.get("amount", 0))) <= 0 or charge.get("charge_category") == "split_adjustment":
+            continue
+        codes = {str(charge.get(key) or "").upper() for key in ["charge_code", "charge_category", "category"]} - {""}
+        candidates = [rule for rule in rules if not rule.get("charge_codes") or codes.intersection(code.upper() for code in rule["charge_codes"])]
+        if not candidates:
+            continue
+        day = str(charge.get("business_date") or charge.get("night_audit_date") or "")[:10]
+        try:
+            date.fromisoformat(day)
+        except ValueError:
+            raise HTTPException(409, "Masrafın muhasebe günü eksik; tarih tahminiyle yönlendirme yapılamaz") from None
+        matched = [rule for rule in candidates if (not rule.get("from_date") or day >= rule["from_date"])
+                   and (not rule.get("to_date") or day <= rule["to_date"])]
+        if len(matched) > 1:
+            raise HTTPException(409, "Aynı masraf birden fazla kurala uyuyor; çakışan kuralları düzeltin")
+        if matched:
+            groups.setdefault(matched[0]["id"], []).append(charge)
+    return rules, groups
+
+
+def _routing_plan_token(rules, groups):
+    from modules.pms_core.report_money import money
+
+    facts = [
+        (rule["id"], rule["dest_folio_id"], sorted(
+            (row["id"], str(money(row.get("total", row.get("amount", 0)))), row.get("currency"), str(row.get("business_date") or row.get("night_audit_date") or ""))
+            for row in groups.get(rule["id"], [])
+        ))
+        for rule in rules
+    ]
+    return hashlib.sha256(json.dumps(sorted(facts), separators=(",", ":")).encode()).hexdigest()
+
+
+@router.get("/preview/{folio_id}")
+async def preview_posted_routing(folio_id: str, user: User = Depends(get_current_user),
+                                 _perm=Depends(require_op("transfer_folio"))):
+    from modules.pms_core.report_money import currency_code, money
+
+    db = get_system_db()
+    scope = {"tenant_id": user.tenant_id}
+    source = await db.folios.find_one({**scope, "id": folio_id, "status": "open"}, {"_id": 0})
+    if not source or not source.get("booking_id"):
+        raise HTTPException(404, "Açık kaynak folyo bulunamadı")
+    rules, groups = await _plan_posted_routing(db, user.tenant_id, folio_id)
+    target_ids = {rule["dest_folio_id"] for rule in rules if groups.get(rule["id"])}
+    targets = {row["id"]: row async for row in db.folios.find({**scope, "id": {"$in": list(target_ids)}}, {"_id": 0})}
+    booking = await db.bookings.find_one({**scope, "id": source["booking_id"]}, {"currency": 1})
+    if not booking:
+        raise HTTPException(409, "Kaynak folyonun rezervasyonu bulunamadı")
+    code = currency_code(source.get("currency") or booking.get("currency"))
+    movements = []
+    for rule in rules:
+        selected = groups.get(rule["id"], [])
+        if not selected:
+            continue
+        target = targets.get(rule["dest_folio_id"])
+        if not target or target.get("status") != "open" or target.get("booking_id") != source["booking_id"]:
+            raise HTTPException(409, "Yönlendirme hedefi değişti. Açık folyoya bağlı kuralları kontrol edin.")
+        if len(selected) > 200:
+            raise HTTPException(409, "Tek uygulamada en fazla 200 kalem taşınabilir. Kalemleri tarih aralıklarıyla ayırın.")
+        if code != currency_code(target.get("currency") or booking.get("currency")) or any(
+            currency_code(row.get("currency"), code) != code for row in selected
+        ):
+            raise HTTPException(409, "Masraf ve hedef folyonun para birimleri uyuşmuyor")
+        movements.append({
+            "rule_id": rule["id"], "dest_folio_id": target["id"], "folio_number": target.get("folio_number"),
+            "payor_type": target.get("payor_type") or target.get("folio_type"),
+            "currency": code, "count": len(selected),
+            "amount": float(sum(money(row.get("total", row.get("amount", 0))) for row in selected)),
+        })
+    return {"movements": movements, "plan_token": _routing_plan_token(rules, groups)}
+
+
 @router.post("/apply/{folio_id}")
 async def apply_routing(folio_id: str, user: User = Depends(get_current_user),
-                        _perm=Depends(require_op("transfer_folio"))):
+                        _perm=Depends(require_op("transfer_folio")), expected_plan: str | None = None):
     """Actually move posted original items; never report a marker as a move.
 
     This legacy endpoint remains MANUAL. Automatic future-night/POS routing is
@@ -160,29 +244,9 @@ async def apply_routing(folio_id: str, user: User = Depends(get_current_user),
         raise HTTPException(404, "Kaynak folyo bulunamadı")
 
     async def commit(session):
-        rules = await db.folio_routing.find({"tenant_id": user.tenant_id, "source_folio_id": folio_id, "active": True}, session=session).to_list(None)
-        if not rules:
-            return {"moved": 0, "rules": 0, "execution": "manual_posted_items"}
-        charges = await db.folio_charges.find({"tenant_id": user.tenant_id, "folio_id": folio_id, "voided": {"$ne": True}}, {"_id": 0}, session=session).to_list(None)
-        groups = {}
-        for charge in charges:
-            if not charge.get("id") or money(charge.get("total", charge.get("amount", 0))) <= 0 or charge.get("charge_category") == "split_adjustment":
-                continue
-            codes = {str(charge.get(key) or "").upper() for key in ["charge_code", "charge_category", "category"]} - {""}
-            candidates = [rule for rule in rules if not rule.get("charge_codes") or codes.intersection(code.upper() for code in rule["charge_codes"])]
-            if not candidates:
-                continue
-            day = str(charge.get("business_date") or charge.get("night_audit_date") or "")[:10]
-            try:
-                date.fromisoformat(day)
-            except ValueError:
-                raise HTTPException(409, "Masrafın muhasebe günü eksik; tarih tahminiyle yönlendirme yapılamaz") from None
-            matched = [rule for rule in candidates if (not rule.get("from_date") or day >= rule["from_date"])
-                       and (not rule.get("to_date") or day <= rule["to_date"])]
-            if len(matched) > 1:
-                raise HTTPException(409, "Aynı masraf birden fazla kurala uyuyor; çakışan kuralları düzeltin")
-            if matched:
-                groups.setdefault(matched[0]["id"], []).append(charge)
+        rules, groups = await _plan_posted_routing(db, user.tenant_id, folio_id, session)
+        if expected_plan is not None and _routing_plan_token(rules, groups) != expected_plan:
+            raise HTTPException(409, "Önizlemeden sonra masraflar veya kurallar değişti. Planı yeniden önizleyin.")
         moved = 0
         for rule in rules:
             selected = groups.get(rule["id"], [])

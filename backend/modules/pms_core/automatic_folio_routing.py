@@ -6,18 +6,15 @@ from fastapi import HTTPException
 from modules.pms_core.report_money import currency_code
 
 
-async def route_new_charge(database, tenant_id, charge, *, session=None):
-    """Mutate only a not-yet-inserted charge; never move payments or old sources.
-
-    Legacy rules remain manual unless explicitly opted in. One hop is intentional:
-    a destination's rules cannot silently change a source's operator-approved target.
-    """
+async def resolve_routing_target(database, tenant_id, charge, *, session=None, rules=None):
+    """Resolve an automatic charge target without changing the source or any balance."""
     kwargs = {"session": session} if session is not None else {}
     source_id = charge.get("folio_id")
     if not source_id or charge.get("routing_rule_id"):
         return None
-    rules = await database.folio_routing.find({"tenant_id": tenant_id,
-        "source_folio_id": source_id, "active": True, "apply_to_future": True}, **kwargs).to_list(501)
+    if rules is None:
+        rules = await database.folio_routing.find({"tenant_id": tenant_id,
+            "source_folio_id": source_id, "active": True, "apply_to_future": True}, **kwargs).to_list(501)
     if not rules:
         return None
     codes = {str(charge.get(k) or "").upper() for k in ("charge_code", "charge_category", "category", "charge_type")} - {""}
@@ -34,13 +31,7 @@ async def route_new_charge(database, tenant_id, charge, *, session=None):
         return None
     if len(matched) != 1 or len(rules) > 500:
         raise HTTPException(409, "Otomatik yönlendirme kuralları çakışıyor; ücret işlenmedi")
-    if session is None:
-        raise HTTPException(503, "Otomatik yönlendirme için atomik işlem desteği gerekli")
     rule = matched[0]
-    business_day = await database.tenant_settings.update_one({"tenant_id": tenant_id, "business_date": day},
-        {"$inc": {"automatic_routing_revision": 1}}, **kwargs)
-    if business_day.matched_count != 1:
-        raise HTTPException(409, "Masrafın açık iş günü değişti; yönlendirme yapılmadı")
     source = await database.folios.find_one({"tenant_id": tenant_id, "id": source_id}, **kwargs)
     target = await database.folios.find_one({"tenant_id": tenant_id, "id": rule["dest_folio_id"]}, **kwargs)
     booking_id = charge.get("booking_id")
@@ -56,6 +47,23 @@ async def route_new_charge(database, tenant_id, charge, *, session=None):
         "voided": {"$ne": True}, "status": {"$nin": ["cancelled", "canceled", "void", "voided"]}}, **kwargs)
     if invoice:
         raise HTTPException(409, "Faturalı rezervasyonda önce fatura düzeltme akışını tamamlayın")
+    return day, rule, source, target
+
+
+async def route_new_charge(database, tenant_id, charge, *, session=None):
+    """Route a new charge once inside the same transaction as its insertion."""
+    resolved = await resolve_routing_target(database, tenant_id, charge, session=session)
+    if resolved is None:
+        return None
+    if session is None:
+        raise HTTPException(503, "Otomatik yönlendirme için atomik işlem desteği gerekli")
+    day, rule, source, target = resolved
+    source_id = source["id"]
+    kwargs = {"session": session}
+    business_day = await database.tenant_settings.update_one({"tenant_id": tenant_id, "business_date": day},
+        {"$inc": {"automatic_routing_revision": 1}}, **kwargs)
+    if business_day.matched_count != 1:
+        raise HTTPException(409, "Masrafın açık iş günü değişti; yönlendirme yapılmadı")
     # Write conflicts serialize rule removal, account closure and simultaneous posts.
     changed = await database.folio_routing.update_one({"tenant_id": tenant_id, "id": rule["id"], "active": True,
         "apply_to_future": True}, {"$inc": {"posting_revision": 1}}, **kwargs)

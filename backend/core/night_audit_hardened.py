@@ -558,6 +558,11 @@ async def _execute_pipeline(
 
     # ── Dry run: aday seti olusturuldu, gercek post yapilmadan ozet don ──
     if dry_run:
+        try:
+            simulation_blockers.extend(await _room_routing_blockers(tenant_id, run_id))
+        except Exception as exc:
+            await _fail_run(run_id, ST_VALIDATING, f"Room routing validation error: {exc}")
+            return {"success": False, "code": "VALIDATION_ERROR", "run_id": run_id}
         # Simülasyon, canlı denetimle aynı aday ve fiyat hesaplarını kullanır;
         # folyo/rezervasyon/oda veya iş günü üzerinde hiçbir değişiklik yapmaz.
         # Operatöre yalnızca adet değil, beklenen finansal etkiyi de döndür.
@@ -599,6 +604,7 @@ async def _execute_pipeline(
                     "total_room_revenue_by_currency": projected_room_revenue_by_currency,
                     "total_tax_amount_by_currency": projected_tax_by_currency,
                     "projected_total_by_currency": projected_total_by_currency,
+                    "errors": simulation_blockers,
                     "completed_at": _now_iso(),
                     "updated_at": _now_iso(),
                 }
@@ -708,19 +714,57 @@ async def _post_close_accounting(tenant_id: str, bd: str, run_id: str):
             {"$set": {"gl_bridge_status": "failed", "gl_bridge_error": str(exc)[:500]}})
 
 
+async def _room_routing_blockers(tenant_id: str, run_id: str) -> list[str]:
+    """Check all pending room charges before the first financial write."""
+    from fastapi import HTTPException
+
+    from modules.pms_core.automatic_folio_routing import resolve_routing_target
+
+    if not await db.folio_routing.find_one(
+        {"tenant_id": tenant_id, "active": True, "apply_to_future": True}, {"_id": 1},
+    ):
+        return []
+    items = await db.night_audit_run_items.find(
+        {"tenant_id": tenant_id, "run_id": run_id, "posting_type": "room_charge", "status": IS_PENDING},
+        {"_id": 0, "folio_id": 1, "booking_id": 1, "posting_date": 1, "currency": 1},
+    ).to_list(None)
+    folio_ids = {item["folio_id"] for item in items if item.get("folio_id")}
+    if not folio_ids:
+        return []
+    rules_by_folio = {}
+    async for rule in db.folio_routing.find({
+        "tenant_id": tenant_id, "source_folio_id": {"$in": list(folio_ids)}, "active": True, "apply_to_future": True,
+    }):
+        rules_by_folio.setdefault(rule["source_folio_id"], []).append(rule)
+    reasons = {}
+    for item in items:
+        rules = rules_by_folio.get(item.get("folio_id"))
+        if not rules:
+            continue
+        charge = {**item, "business_date": item["posting_date"], "charge_category": "room", "charge_type": "room_charge"}
+        try:
+            await resolve_routing_target(db, tenant_id, charge, rules=rules)
+        except HTTPException as exc:
+            if exc.status_code != 409:
+                raise
+            reasons[str(exc.detail)] = reasons.get(str(exc.detail), 0) + 1
+    return [f"{count} oda tahakkuku yönlendirilemedi. {reason}" for reason, count in sorted(reasons.items())]
+
+
 async def _posting_and_close(run_id: str, tenant_id: str, bd: str) -> dict:
     """Post charges, reconcile, and roll date. Shared by start and resume."""
     try:
         mapping_blocker = mapping_close_blocker(await load_mapping_issues(tenant_id, bd, database=db))
+        blockers = [mapping_blocker["message"]] if mapping_blocker else await _room_routing_blockers(tenant_id, run_id)
     except Exception as exc:
-        await _fail_run(run_id, ST_VALIDATING, f"Mapping validation error: {exc}")
+        await _fail_run(run_id, ST_VALIDATING, f"Pre-posting validation error: {exc}")
         return {"success": False, "code": "VALIDATION_ERROR", "run_id": run_id}
-    if mapping_blocker:
+    if blockers:
         await db.night_audit_runs.update_one({"id": run_id, "tenant_id": tenant_id}, {"$set": {
-            "status": S_BLOCKED, "stage": ST_VALIDATING, "errors": [mapping_blocker["message"]],
+            "status": S_BLOCKED, "stage": ST_VALIDATING, "errors": blockers,
             "updated_at": _now_iso(), "completed_at": _now_iso(),
         }})
-        return {"success": False, "code": "VALIDATION_BLOCKED", "run_id": run_id, "blockers": [mapping_blocker["message"]]}
+        return {"success": False, "code": "VALIDATION_BLOCKED", "run_id": run_id, "blockers": blockers}
     # ── Stage: Post charges ──
     try:
         await _set_stage(run_id, ST_POSTING)
