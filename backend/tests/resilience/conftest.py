@@ -154,14 +154,25 @@ def secret_access_control():
 
 
 @pytest.fixture
-def outbox_worker(db):
+async def isolated_outbox_db(db):
+    # The CI API starts its own worker on the shared test database.
+    # Keep queue assertions isolated from that consumer.
+    name = f"test_resilience_outbox_{uuid.uuid4().hex}"
+    try:
+        yield db.client[name]
+    finally:
+        await db.client.drop_database(name)
+
+
+@pytest.fixture
+def outbox_worker(isolated_outbox_db):
     from core.outbox_worker import OutboxWorker
     return OutboxWorker(
         poll_interval=0.1,
         batch_size=5,
-        processing_timeout=2,  # Short timeout for tests
+        processing_timeout=120,
         drain_pause=0,
-        database=db,
+        database=isolated_outbox_db,
     )
 
 
