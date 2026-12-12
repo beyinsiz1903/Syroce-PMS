@@ -43,7 +43,7 @@ async def get_reservations(
     return await list_reservations(db, current_user.tenant_id, outlet_id, res_date)
 
 
-@router.get("/pos/reservation-stays")
+@router.get("/pos/reservations/stays")
 async def list_reservation_stays(
     outlet_id: str,
     res_date: date,

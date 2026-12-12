@@ -104,7 +104,7 @@ const POSTableManagement = ({ outletId = 'main_restaurant', tenantId, outletName
     const request = new AbortController();
     setStays([]);
     setStayLookupFailed(false);
-    axios.get('/pos/reservation-stays', {
+    axios.get('/pos/reservations/stays', {
       params: { outlet_id: outletId, res_date: reservationForm.res_date }, signal: request.signal,
     }).then(response => {
       if (!request.signal.aborted) setStays(response.data?.stays || []);
