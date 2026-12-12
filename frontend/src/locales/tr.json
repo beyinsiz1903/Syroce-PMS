@@ -1,5 +1,6 @@
 {
   "posContinuity": {
+    "openingCash": "Başlangıç nakdi",
     "terminalReconciliation": "Terminal mutabakatı",
     "outlet": "Satış noktası",
     "terminal": "Terminal",

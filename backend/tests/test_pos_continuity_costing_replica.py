@@ -39,9 +39,9 @@ async def test_terminal_cash_card_and_refund_preserve_outlet_and_currency(db):  
     assert preview["unassigned_count"] == 1
     body = ReconciliationIn(business_date=DAY, snapshot=preview["snapshot"],
                             statement_reference="Z-0024", reason="Eski hareket terminali bilinmiyor",
-                            counted=[*preview["expected"][:2], {"method": "cash", "currency": "TRY", "amount": 55}])
+                            counted=[*preview["expected"][:2], {"method": "cash", "currency": "TRY", "amount": 105, "opening_cash": 50}])
     saved = await save_reconciliation(db, "t", "manager", "west", body)
-    assert saved["lines"][-1]["difference"] == -5
+    assert (saved["lines"][-1]["expected"], saved["lines"][-1]["difference"]) == (110, -5)
     assert await save_reconciliation(db, "t", "manager", "west", body) == saved
     await db.pos_transactions.insert_one({**shared, "id": "later", "payment_method": "cash", "total_amount": 30})
     with pytest.raises(HTTPException, match="hareketleri değişti"):
