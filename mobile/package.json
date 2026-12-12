@@ -78,11 +78,14 @@
     "decode-uri-component": "$decode-uri-component",
     "glob@>=9 <14": "14.0.7",
     "minimatch": "11.0.10",
-    "node-forge": "1.4.3",
+    "node-forge": "1.4.4",
     "brace-expansion@>=5 <6": "5.0.12",
     "zod": "4.6.6",
     "shell-quote": "1.11.0",
-    "tar": ">=7.5.19"
+    "tar": ">=7.5.19",
+    "css-what": "8.1.0",
+    "terser": "5.51.4",
+    "ws@7": "7.5.15"
   },
   "private": true
 }
