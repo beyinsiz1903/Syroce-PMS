@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import axios from 'axios';
 import apiErrorText from '@/utils/apiErrorText';
 import { toast } from 'sonner';
@@ -9,6 +10,8 @@ import { formatCurrency } from '@/lib/currency';
 const currency = value => String(value || '').toUpperCase().replace(/^TL$/, 'TRY');
 const categories = [['', 'Tüm masraflar'], ['ROOM', 'Konaklama'], ['FOOD', 'Yemek'], ['BEVERAGE', 'İçecek'], ['MINIBAR', 'Minibar'], ['SPA', 'SPA'], ['LAUNDRY', 'Çamaşırhane'], ['PARKING', 'Otopark'], ['__custom', 'Diğer masraf kodları']];
 export default function FolioCardTools({ booking, folios, onChanged, onClose }) {
+  const { t } = useTranslation();
+  const [postedPlan, setPostedPlan] = useState(null);
   const [mode, setMode] = useState('merge');
   const [sourceId, setSourceId] = useState('');
   const [targetId, setTargetId] = useState('');
@@ -37,7 +40,7 @@ export default function FolioCardTools({ booking, folios, onChanged, onClose }) 
   const label = f => `${f.folio_number || f.id} · ${folioPayorLabel(f)} · ${formatCurrency(f.balance, f.currency || booking.currency)}`;
   useEffect(() => {
     let current = true;
-    setRules(null); setError('');
+    setRules(null); setPostedPlan(null); setError('');
     if (sourceId) axios.get('/folio-routing', { params: { folio_id: sourceId } }).then(({ data }) => {
       if (current) setRules((data || []).filter(r => r.source_folio_id === sourceId && folios.some(f => f.id === r.dest_folio_id)));
     }).catch(() => { if (current) setError('Yönlendirme kuralları okunamadı. Kaynak hesabı yeniden seçin.'); });
@@ -111,8 +114,31 @@ export default function FolioCardTools({ booking, folios, onChanged, onClose }) 
     <Button onClick={submit} disabled={busy || !source || !target || !confirmed || reason.trim().length < 3 || (mode === 'routing' && (invalidCodes || routingUncertain || rules === null || (from && to && from > to)))}>{busy ? 'İşleniyor…' : mode === 'merge' ? 'Birleştir' : 'Kuralı kaydet'}</Button>
     {mode === 'routing' && source && <div className="border-t pt-3 space-y-2"><h4 className="font-medium">Kaynak hesabın yönlendirme kuralları</h4>
       {rules === null ? <p className="text-sm">Kurallar henüz yüklenmedi.</p> : rules.length === 0 ? <p className="text-sm">Kayıtlı kural yok.</p> : <>
-        {rules.map(r => <div key={r.id} className="flex justify-between items-center text-sm gap-2"><p>{folios.find(f => f.id === r.dest_folio_id)?.folio_number} · {(r.charge_codes || []).map(c => categories.find(([id]) => id === c)?.[1] || c).join(', ') || 'Tüm masraflar'} · {r.apply_to_future ? 'Yeni masraflar otomatik' : 'Yalnız elle uygulama'} · {r.from_date || 'Başlangıç sınırı yok'} – {r.to_date || 'Bitiş sınırı yok'}</p><Button variant="outline" disabled={busy} onClick={() => execute(async () => { await axios.delete(`/folio-routing/${r.id}`); setRules(prev => prev.filter(rule => rule.id !== r.id)); })}>Kuralı kaldır</Button></div>)}
-        <Button variant="outline" disabled={busy} onClick={() => execute(async () => { const { data } = await axios.post(`/folio-routing/apply/${sourceId}`); toast.success(`${data.moved} masraf yönlendirildi`); onClose(); void Promise.resolve().then(() => onChanged?.()).catch(() => toast.warning('İşlem kaydedildi. Kartı yenileyin.')); })}>Mevcut masrafları yönlendir</Button>
+        {rules.map(r => <div key={r.id} className="flex justify-between items-center text-sm gap-2"><p>{folios.find(f => f.id === r.dest_folio_id)?.folio_number} · {(r.charge_codes || []).map(c => categories.find(([id]) => id === c)?.[1] || c).join(', ') || 'Tüm masraflar'} · {r.apply_to_future ? 'Yeni masraflar otomatik' : 'Yalnız elle uygulama'} · {r.from_date || 'Başlangıç sınırı yok'} – {r.to_date || 'Bitiş sınırı yok'}</p><Button variant="outline" disabled={busy} onClick={() => execute(async () => { await axios.delete(`/folio-routing/${r.id}`); setRules(prev => prev.filter(rule => rule.id !== r.id)); setPostedPlan(null); })}>Kuralı kaldır</Button></div>)}
+        <Button variant="outline" disabled={busy} onClick={() => execute(async () => {
+          setPostedPlan(null);
+          const { data } = await axios.get(`/folio-routing/preview/${sourceId}`);
+          setPostedPlan(data);
+        })}>{t('postedFolioRouting.preview')}</Button>
+        {postedPlan && <div className="space-y-3 rounded-md border p-3">
+          <h5 className="text-sm font-semibold">{t('postedFolioRouting.summary')}</h5>
+          {postedPlan.movements.length === 0 ? <p className="text-sm text-muted-foreground">{t('postedFolioRouting.empty')}</p> : <>
+            <ul className="space-y-2 text-sm">
+              {postedPlan.movements.map(row => <li key={row.rule_id} className="flex flex-wrap justify-between gap-x-3 border-b pb-2">
+                <span>{row.folio_number || '—'} · {folioPayorLabel(row)}</span>
+                <strong>{formatCurrency(row.amount, row.currency)} · {t('postedFolioRouting.items', { count: row.count })}</strong>
+              </li>)}
+            </ul>
+            <Button disabled={busy} onClick={() => execute(async () => {
+              const plan = postedPlan;
+              setPostedPlan(null);
+              const { data } = await axios.post(`/folio-routing/apply/${sourceId}`, null, { params: { expected_plan: plan.plan_token } });
+              toast.success(t('postedFolioRouting.moved', { count: data.moved }));
+              onClose();
+              void Promise.resolve().then(() => onChanged?.()).catch(() => toast.warning('İşlem kaydedildi. Kartı yenileyin.'));
+            })}>{t('postedFolioRouting.apply')}</Button>
+          </>}
+        </div>}
       </>}
     </div>}
   </section>;

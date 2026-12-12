@@ -35,6 +35,7 @@ async def reconcile_unposted_room_charge(
     allow_closed_folio: bool = False,
     posting_business_date: str | None = None,
     session=None,
+    prefer_primary_folio: bool = False,
 ) -> dict[str, Any]:
     """Post the remaining confirmed room amount once, then return its result.
 
@@ -85,7 +86,16 @@ async def reconcile_unposted_room_charge(
         return {"posted": False, "idempotent": False, "charge_id": None, "amount": 0.0}
 
     folio_filter = {"tenant_id": tenant_id, "booking_id": booking_id, "status": "open"}
-    folio = await database.folios.find_one(folio_filter, {"_id": 0}, **query_kwargs)
+    folio = None
+    if prefer_primary_folio and booking.get("folio_id"):
+        folio = await database.folios.find_one({**folio_filter, "id": booking["folio_id"]}, {"_id": 0}, **query_kwargs)
+    if prefer_primary_folio and not folio:
+        folio = await database.folios.find_one({**folio_filter, "folio_type": "guest"}, {"_id": 0},
+                                              sort=[("window_number", 1), ("created_at", 1)], **query_kwargs)
+        if not folio:
+            raise ValueError("Eksik konaklama tahakkuku için açık misafir folyosu gerekli")
+    if not folio:
+        folio = await database.folios.find_one(folio_filter, {"_id": 0}, **query_kwargs)
     if not folio:
         # Some legacy adapters do not implement find_one consistently for an
         # open-folio query.  The same bounded lookup remains tenant-scoped and
@@ -138,6 +148,9 @@ async def reconcile_unposted_room_charge(
         "created_at": now,
     }
     await database.folio_charges.insert_one(charge, **query_kwargs)
+
+    if prefer_primary_folio:
+        return {"posted": True, "idempotent": False, "charge_id": charge["id"], "amount": float(missing_total)}
 
     payments = await database.payments.find(
         {"tenant_id": tenant_id, "booking_id": booking_id, "voided": False},

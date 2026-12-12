@@ -10856,5 +10856,24 @@
     "PleaseFillPaymentDetails": "Please fill payment details",
     "CheckInFailed": "Check-in failed",
     "CheckInSuccessfulYourDigitalKeyIsReady": "Check-in successful! Your digital key is ready."
+  },
+  "postedFolioRouting": {
+    "preview": "Preview posted charges",
+    "summary": "Transfer plan by payer",
+    "empty": "No posted charges match the rules.",
+    "items_one": "{{count}} item",
+    "items_other": "{{count}} items",
+    "apply": "Confirm routing",
+    "moved_one": "{{count}} charge routed",
+    "moved_other": "{{count}} charges routed"
+  },
+  "groupCheckoutSettlement": {
+    "title": "Reservations awaiting checkout",
+    "description": "Open the reservation and settle the affected payer accounts. Then run group checkout again.",
+    "reservation": "Group reservation",
+    "openReservation": "Open reservation",
+    "credit": "{{amount}} awaiting refund or allocation",
+    "debit": "{{amount}} awaiting payment or direct bill",
+    "confirmation": "Reservations with outstanding debits or credits stay open. The other eligible reservations are checked out."
   }
 }

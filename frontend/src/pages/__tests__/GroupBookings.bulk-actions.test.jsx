@@ -96,6 +96,20 @@ describe('GroupBookings bulk lifecycle actions', () => {
     expect(post).toHaveBeenCalledWith('/pms/group-bookings/group-test/check-out-all');
   });
 
+  it('shows unsettled payer windows for the reservation kept open', async () => {
+    post.mockResolvedValue({ data: { checked_out_count: 1, already_checked_out_count: 0, errors: [{
+      booking_id: 'booking-two', error: 'Ödeyen folyolarında kapatılmamış bakiye var',
+      folios: [{ folio_id: 'company-window', folio_number: 'F-102', payor_type: 'company', currency: 'TRY', balance: 250 }],
+    }] } });
+    render(<GroupBookings />);
+    fireEvent.click(await screen.findByTestId('group-checkout-group-test'));
+    fireEvent.click(screen.getByRole('button', { name: 'Toplu Çıkışı Onayla' }));
+    expect(await screen.findByText('F-102 · Şirket')).toBeInTheDocument();
+    expect(screen.getByText('Test Two')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'groupCheckoutSettlement.openReservation' })).toBeInTheDocument();
+    expect(toastSuccess).toHaveBeenCalledWith('1 rezervasyonun çıkışı tamamlandı');
+  });
+
   it('redacts booking identifiers and raw backend status from bulk errors', async () => {
     post.mockResolvedValue({
       data: {
