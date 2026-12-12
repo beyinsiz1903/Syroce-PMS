@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
+import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
 import { Button } from './ui/button';
@@ -28,6 +29,9 @@ const escapeHtml = (value) => String(value ?? '').replace(/[&<>'"]/g, (character
 }[character]));
 
 const POSTableManagement = ({ outletId = 'main_restaurant', tenantId, outletName }) => {
+  const { t } = useTranslation();
+  const [stays, setStays] = useState([]);
+  const [stayLookupFailed, setStayLookupFailed] = useState(false);
   const [tables, setTables] = useState([]);
   const [statusCounts, setStatusCounts] = useState({});
   const [loading, setLoading] = useState(true);
@@ -40,6 +44,7 @@ const POSTableManagement = ({ outletId = 'main_restaurant', tenantId, outletName
   const [printingGuestQr, setPrintingGuestQr] = useState(false);
   const [reservationForm, setReservationForm] = useState({
     guest_name: '',
+    stay_id: '',
     pax: 2,
     res_date: new Date().toLocaleDateString('sv-SE'),
     res_time: '19:00',
@@ -94,8 +99,23 @@ const POSTableManagement = ({ outletId = 'main_restaurant', tenantId, outletName
     loadReservations();
   }, [loadReservations, loadTables]);
 
+  useEffect(() => {
+    if (!reservationFormOpen || !reservationForm.res_date) return;
+    const request = new AbortController();
+    setStays([]);
+    setStayLookupFailed(false);
+    axios.get('/pos/reservation-stays', {
+      params: { outlet_id: outletId, res_date: reservationForm.res_date }, signal: request.signal,
+    }).then(response => {
+      if (!request.signal.aborted) setStays(response.data?.stays || []);
+    }).catch(() => {
+      if (!request.signal.aborted) setStayLookupFailed(true);
+    });
+    return () => request.abort();
+  }, [outletId, reservationForm.res_date, reservationFormOpen]);
+
   const createReservation = async () => {
-    if (!reservationForm.guest_name.trim() || !reservationForm.table_id || !reservationForm.res_date || !reservationForm.res_time) {
+    if ((!reservationForm.stay_id && !reservationForm.guest_name.trim()) || !reservationForm.table_id || !reservationForm.res_date || !reservationForm.res_time) {
       toast.error('Misafir, masa, tarih ve saat bilgilerini tamamlayın');
       return;
     }
@@ -105,13 +125,14 @@ const POSTableManagement = ({ outletId = 'main_restaurant', tenantId, outletName
         outlet_id: outletId,
         table_id: reservationForm.table_id,
         guest_name: reservationForm.guest_name.trim(),
+        ...(reservationForm.stay_id && { stay_id: reservationForm.stay_id }),
         pax: Math.max(1, Number(reservationForm.pax) || 1),
         res_date: reservationForm.res_date,
         res_time: reservationForm.res_time,
         notes: reservationForm.notes.trim() || null,
       });
       toast.success('Masa rezervasyonu oluşturuldu');
-      setReservationForm(current => ({ ...current, guest_name: '', table_id: '', notes: '' }));
+      setReservationForm(current => ({ ...current, guest_name: '', stay_id: '', table_id: '', notes: '' }));
       setReservationFormOpen(false);
       await loadReservations();
     } catch (error) {
@@ -314,14 +335,23 @@ const POSTableManagement = ({ outletId = 'main_restaurant', tenantId, outletName
 
           {reservationFormOpen && (
             <div className="mt-4 grid gap-2 rounded-lg border border-blue-200 bg-white p-3 md:grid-cols-6">
-              <input aria-label="Misafir adı" className="h-9 rounded-md border px-3 text-sm md:col-span-2" placeholder="Misafir adı" value={reservationForm.guest_name} onChange={event => setReservationForm(current => ({ ...current, guest_name: event.target.value }))} />
+              <input aria-label="Misafir adı" className="h-9 rounded-md border px-3 text-sm md:col-span-2" placeholder="Misafir adı" disabled={!!reservationForm.stay_id} value={reservationForm.guest_name} onChange={event => setReservationForm(current => ({ ...current, guest_name: event.target.value }))} />
               <select aria-label="Rezervasyon masası" className="h-9 rounded-md border bg-white px-2 text-sm" value={reservationForm.table_id} onChange={event => setReservationForm(current => ({ ...current, table_id: event.target.value }))}>
                 <option value="">Masa seçin</option>
                 {tables.map(table => <option key={table.id} value={table.id}>Masa {table.table_number}</option>)}
               </select>
               <input aria-label="Kişi sayısı" className="h-9 rounded-md border px-3 text-sm" type="number" min="1" value={reservationForm.pax} onChange={event => setReservationForm(current => ({ ...current, pax: event.target.value }))} />
-              <input aria-label="Rezervasyon tarihi" className="h-9 rounded-md border px-3 text-sm" type="date" value={reservationForm.res_date} onChange={event => setReservationForm(current => ({ ...current, res_date: event.target.value }))} />
+              <input aria-label="Rezervasyon tarihi" className="h-9 rounded-md border px-3 text-sm" type="date" value={reservationForm.res_date} onChange={event => setReservationForm(current => ({ ...current, res_date: event.target.value, stay_id: '' }))} />
               <input aria-label="Rezervasyon saati" className="h-9 rounded-md border px-3 text-sm" type="time" value={reservationForm.res_time} onChange={event => setReservationForm(current => ({ ...current, res_time: event.target.value }))} />
+              <label className="space-y-1 text-sm md:col-span-5">
+                <span>{t('spaAllowances.diningStay')}</span>
+                <select className="block h-10 w-full rounded-md border bg-background px-2" value={reservationForm.stay_id}
+                  onChange={event => setReservationForm(current => ({ ...current, stay_id: event.target.value }))}>
+                  <option value="">{t('spaAllowances.diningNoStay')}</option>
+                  {stays.map(stay => <option key={stay.id} value={stay.id}>{[stay.room_number, stay.guest_name].filter(Boolean).join(' · ')}</option>)}
+                </select>
+                {stayLookupFailed && <span role="status">{t('spaAllowances.diningLookupFailed')}</span>}
+              </label>
               <input aria-label="Rezervasyon notu" className="h-9 rounded-md border px-3 text-sm md:col-span-5" placeholder="Not (isteğe bağlı)" value={reservationForm.notes} onChange={event => setReservationForm(current => ({ ...current, notes: event.target.value }))} />
               <Button size="sm" className="h-9" onClick={createReservation} disabled={savingReservation}>{savingReservation ? 'Kaydediliyor…' : 'Kaydet'}</Button>
             </div>

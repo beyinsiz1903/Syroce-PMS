@@ -87,7 +87,9 @@ export default function GolfTournamentPanel({ courses, players, timezone }) {
     const data = new FormData(form);
     const courseIds = data.getAll('course');
     if (!courseIds.length) { setMessage('En az bir saha seçin'); return; }
-    submit('tournaments', { name: data.get('name').trim(), day: data.get('day'), course_ids: courseIds }, row => {
+    submit('tournaments', { name: data.get('name').trim(), day: data.get('day'), course_ids: courseIds,
+      ...(data.get('scoring') && data.get('scoring') !== 'gross' ? { scoring_mode: data.get('scoring') } : {}),
+    }, row => {
       setEvents(current => [row, ...current.filter(item => item.id !== row.id)]);
       setEventId(row.id); setTee(''); setPlayerId(''); setCourseId('');
       form.reset(); setMessage('Turnuva kaydedildi');
@@ -108,6 +110,9 @@ export default function GolfTournamentPanel({ courses, players, timezone }) {
       <form onSubmit={create} className="mt-3 grid gap-3">
         <label>Turnuva adı<Input name="name" required maxLength="120" /></label>
         <label>Turnuva Tarihi<Input name="day" type="date" required /></label>
+        <label>Skor türü<select name="scoring" className={selectStyle}>
+          <option value="gross">Brüt vuruş</option><option value="net">Net vuruş</option><option value="stableford">Stableford</option>
+        </select></label>
         <fieldset><legend>Turnuva sahaları</legend>{courses.filter(c => c.active !== false).map(c =>
           <label key={c.id} className="mr-4"><input name="course" type="checkbox" value={c.id} /> {c.name}</label>)}</fieldset>
         <Button disabled={busy}>Turnuvayı kaydet</Button>

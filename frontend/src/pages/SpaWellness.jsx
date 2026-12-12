@@ -22,6 +22,7 @@ import {
   CheckCircle2, XCircle, PlayCircle, Receipt, History, Lock,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import SpaMemberships from '@/components/spa/SpaMemberships';
 import { useEntitlements } from '@/context/EntitlementContext';
 import { ModuleLoadError } from '@/components/shared/ModuleAvailabilityState';
 import { cachedTenantCurrency, formatCurrency } from '@/lib/currency';
@@ -347,6 +348,7 @@ const SpaWellness = ({ user, tenant, onLogout }) => {
       <Tabs value={activeTab} onValueChange={setActiveTab}>
         <TabsList className="h-auto flex-wrap justify-start">
           <TabsTrigger value="appointments">Randevular</TabsTrigger>
+          <TabsTrigger value="memberships">{t('spaMemberships.tab')}</TabsTrigger>
           <TabsTrigger value="services">Hizmetler ({services.length})</TabsTrigger>
           <TabsTrigger value="therapists">Terapistler ({therapists.length})</TabsTrigger>
           <TabsTrigger value="rooms">Odalar ({rooms.length})</TabsTrigger>
@@ -547,6 +549,9 @@ const SpaWellness = ({ user, tenant, onLogout }) => {
         {hasAdvancedAvailability && <TabsContent value="availability">
           {activeTab === 'availability' && <SpaAvailability services={services} timeZone={timeZone} />}
         </TabsContent>}
+        <TabsContent value="memberships">
+          <SpaMemberships currency={tenant?.currency || tenantCurrency} user={user} />
+        </TabsContent>
         {hasCrossDepartmentPackages && <TabsContent value="packages">
           <Card>
             <CardHeader>

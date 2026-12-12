@@ -52,7 +52,7 @@ async def post_source_charge(db, tenant_id, source, actor_id, *, session):
     bid, kind, sid = source["booking_id"], source["kind"], source["id"]
     source_field = {"concierge": "source_concierge_request_id", "mice": "source_mice_event_id", "transfer": "source_transport_booking_id", "parking": "source_transport_booking_id",
         "upsell": "source_upsell_offer_id", "room_service": "source_qr_submission_line_id",
-        "room_service_order": "source_room_service_order_line_id", "golf": "source_golf_booking_id", "spa_package": "source_spa_package_id", "activity": "source_activity_booking_id", "function_space": "source_function_booking_id"}[kind]
+        "room_service_order": "source_room_service_order_line_id", "golf": "source_golf_booking_id", "spa_package": "source_spa_package_id", "spa_allowance_overage": "source_spa_allowance_overage_id", "activity": "source_activity_booking_id", "function_space": "source_function_booking_id"}[kind]
     booking = await db.bookings.find_one({"tenant_id": tenant_id, "id": bid}, session=session)
     if not booking:
         raise HTTPException(404, "Aynı tesiste bağlı rezervasyon bulunamadı")
@@ -61,7 +61,7 @@ async def post_source_charge(db, tenant_id, source, actor_id, *, session):
     folio = await select_booking_folio(db, tenant_id, bid, source.get("folio_id"), session=session)
     if not folio:
         raise HTTPException(409, "Hizmet için açık folyo seçilmelidir")
-    if kind == "spa_package" and (booking.get("status") not in {"checked_in", "in_house"} or folio.get("invoice_id")):
+    if kind in {"spa_package", "spa_allowance_overage"} and (booking.get("status") not in {"checked_in", "in_house"} or folio.get("invoice_id")):
         raise HTTPException(409, "Spa paket satışı için konaklayan misafir ve faturasız açık hesap seçin")
     code = str(source["currency"]).upper()
     if code != str(booking.get("currency") or "").upper() or code != str(folio.get("currency") or "").upper():

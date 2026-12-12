@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field, StringConstraints
 from pymongo.errors import DuplicateKeyError
 
 from core.booking_atomicity import with_resource_locks
+from core.business_date_service import ensure_business_date_initialized
 from core.department_folio import post_source_charge
 from core.guest_name_utils import canonical_guest_name
 from core.mice_integrity import local_instant
@@ -25,6 +26,7 @@ from core.tenant_currency import get_tenant_currency
 from core.tenant_db import get_system_db
 from domains.pms.pos_fnb.reservation_store import ensure_calendar, reserve_table
 from domains.pms.pos_fnb_router.kitchen_locations import booking_room_numbers
+from domains.spa.package_allowances import ApplyAllowance, ShareAllowance, allowance_view, apply_allowance, package_record, share_allowance
 from domains.spa.package_tax import active_tariff, package_breakdown, tariff_key
 from domains.spa.router import _check_conflict as _check_spa_conflict
 from models.schemas import User
@@ -413,3 +415,26 @@ async def cancel_package_meal(booking_id: str, payload: DiningCancellationReques
                               _feat=Depends(require_feature("spa", "cross_department_packages"))):
     from domains.spa.dining_cancellation import cancel_dining
     return await cancel_dining(get_system_db(), current_user, booking_id, payload.reason.strip())
+
+@router.get("/bookings/{booking_id}/allowance")
+async def get_package_allowance(booking_id: str, user: User = Depends(get_current_user),
+                                _perm=Depends(require_module_role("frontdesk")),
+                                _feat=Depends(require_feature("spa", "cross_department_packages"))):
+    db = get_system_db()
+    day = (await ensure_business_date_initialized(db, user.tenant_id))["business_date"]
+    record = await package_record(db, user.tenant_id, booking_id)
+    return await allowance_view(db, user.tenant_id, record, day, include_services=True)
+
+
+@router.post("/bookings/{booking_id}/allowance/share")
+async def share_package_allowance(booking_id: str, body: ShareAllowance, user: User = Depends(get_current_user),
+                                  _perm=Depends(require_op("manage_sales")),
+                                  _feat=Depends(require_feature("spa", "cross_department_packages"))):
+    return await share_allowance(get_system_db(), user.tenant_id, booking_id, user.id, body)
+
+
+@router.post("/bookings/{booking_id}/allowance/use")
+async def use_package_allowance(booking_id: str, body: ApplyAllowance, user: User = Depends(get_current_user),
+                                _perm=Depends(require_op("manage_sales")),
+                                _feat=Depends(require_feature("spa", "cross_department_packages"))):
+    return await apply_allowance(get_system_db(), user.tenant_id, booking_id, user.id, body)
