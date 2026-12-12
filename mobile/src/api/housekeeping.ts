@@ -47,3 +47,10 @@ export async function reportIssue(input: ReportIssueInput): Promise<unknown> {
     ...input,
   });
 }
+
+export async function resolveTaskHandoff(taskId: string, accept: boolean): Promise<unknown> {
+  return apiRequest(`/api/housekeeping/tasks/${encodeURIComponent(taskId)}/handoff/resolve`, {
+    method: 'POST',
+    query: { accept: accept ? 'true' : 'false' },
+  });
+}
