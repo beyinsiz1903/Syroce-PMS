@@ -18,8 +18,9 @@ COST = Decimal(".0001")
 UNIT_COST = Decimal(".000001")
 UNIT_MAP = {
     "kg": ("mass", 1000), "g": ("mass", 1), "gr": ("mass", 1),
-    "l": ("volume", 1000), "lt": ("volume", 1000), "ml": ("volume", 1),
+    "l": ("volume", 1000), "lt": ("volume", 1000), "liter": ("volume", 1000), "ml": ("volume", 1),
     "adet": ("piece", 1), "porsiyon": ("piece", 1), "portion": ("piece", 1), "each": ("piece", 1),
+    "piece": ("piece", 1), "pcs": ("piece", 1), "unit": ("piece", 1),
 }
 
 
