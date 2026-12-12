@@ -82,6 +82,47 @@ async def add_fee(acceptance, **overrides):
 
 
 @pytest.mark.asyncio
+async def test_group_checkin_resumes_only_remaining_arrivals(acceptance, monkeypatch):
+    from core import atomic_checkin_checkout
+
+    a = acceptance
+    monkeypatch.setattr(atomic_checkin_checkout, "db", a.db)
+    monkeypatch.setattr(atomic_checkin_checkout, "client", a.db.client)
+    monkeypatch.setattr("shared_kernel.audit_helper.db", a.db)
+    monkeypatch.setattr("core.kbs_auto_enqueue.auto_enqueue_kbs", AsyncMock(return_value=False))
+    await a.db.group_bookings.insert_one({
+        "tenant_id": "qa", "id": "group", "booking_ids": ["qa-ready", "qa-dirty", "qa-ready"],
+    })
+    for room, status in (("ready", "available"), ("dirty", "dirty")):
+        await a.db.rooms.insert_one({"tenant_id": "qa", "id": room, "room_number": room, "status": status})
+        await a.db.bookings.insert_one({
+            "tenant_id": "qa", "id": f"qa-{room}", "room_id": room, "guest_id": "guest", "currency": "TRY",
+            "status": "confirmed", "check_in": "2026-10-26", "check_out": "2026-10-29",
+        })
+
+    endpoint = "/api/pms/group-bookings/group/check-in-all"
+    first = await a.api.post(endpoint)
+    assert first.status_code == 200, first.text
+    assert first.json()["checked_in_count"] == 1
+    assert first.json()["already_checked_in_count"] == 0
+    assert [error["booking_id"] for error in first.json()["errors"]] == ["qa-dirty"]
+    assert await a.db.folios.count_documents({"booking_id": "qa-dirty"}) == 0
+    assert await a.db.outbox_events.count_documents({"payload.booking_id": "qa-dirty"}) == 0
+
+    await a.db.rooms.update_one({"id": "dirty"}, {"$set": {"status": "inspected"}})
+    second = await a.api.post(endpoint)
+    assert second.status_code == 200, second.text
+    assert second.json() == {"success": True, "checked_in_count": 1, "already_checked_in_count": 1, "errors": []}
+
+    replay = await a.api.post(endpoint)
+    assert replay.json() == {"success": True, "checked_in_count": 0, "already_checked_in_count": 2, "errors": []}
+    ids = ["qa-ready", "qa-dirty"]
+    assert await a.db.folios.count_documents({"booking_id": {"$in": ids}}) == 2
+    assert await a.db.outbox_events.count_documents({"payload.booking_id": {"$in": ids}}) == 2
+    assert [entry[1] for entry in a.webhook] == ids
+
+
+@pytest.mark.asyncio
 async def test_fee_partial_payment_balance_guard_final_payment_and_checkout(acceptance):
     a = acceptance
     source = await a.db.folio_charges.find_one({"id": "synthetic-room-charge"})

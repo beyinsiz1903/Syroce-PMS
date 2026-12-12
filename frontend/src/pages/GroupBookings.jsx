@@ -62,9 +62,13 @@ const STATUS_INTENT = {
 };
 const labelStatus = (s) => STATUS_TR[(s || '').toLowerCase()] || s || '—';
 const intentStatus = (s) => STATUS_INTENT[(s || '').toLowerCase()] || 'default';
+const linkedBookingCount = (group) => group.bookings?.length ?? group.booking_ids?.length ?? 0;
 
 function normalizeBulkError(error) {
-  const value = String(error || '').toLowerCase();
+  const value = String(error || '').toLocaleLowerCase('tr');
+  if (value.includes('bağlı rezervasyon bulunamadı')) return 'Gruba bağlı rezervasyon bulunamadı';
+  if (value.includes('salt okunurdur')) return 'Geçmiş rezervasyon işleme kapalı';
+  if (value.includes('kbs kimlik')) return 'Giriş için KBS kimlik bilgileri eksik';
   if (value.includes('balance') || value.includes('folio')) return 'Açık folyo bakiyesi bulunuyor';
   if (value.includes('room')) return 'Oda durumu işlem için uygun değil';
   if (value.includes('status') || value.includes('checked_') || value.includes('no_show') || value.includes('cancel')) {
@@ -212,10 +216,12 @@ export default function GroupBookings({ user, tenant, onLogout }) {
     try {
       const res = await axios.post(`/pms/group-bookings/${groupId}/check-in-all`);
       const ok = res.data.checked_in_count || 0;
+      const alreadyCheckedIn = res.data.already_checked_in_count || 0;
       const errs = res.data.errors || [];
-      if (ok > 0) toast.success(`${ok} misafir giriş yaptı`);
+      if (ok > 0) toast.success(`${ok} rezervasyonun girişi tamamlandı`);
+      if (alreadyCheckedIn > 0) toast.info(`${alreadyCheckedIn} rezervasyonun girişi daha önce tamamlanmış`);
       if (errs.length > 0) showBulkErrors(`${errs.length} rezervasyon giriş yapamadı`, errs);
-      if (ok === 0 && errs.length === 0) toast('Giriş yapılacak rezervasyon yok');
+      if (ok === 0 && alreadyCheckedIn === 0 && errs.length === 0) toast('Giriş yapılacak rezervasyon yok');
       loadGroups();
       if (showDetail) loadGroupDetail(groupId);
     } catch (e) {
@@ -239,11 +245,13 @@ export default function GroupBookings({ user, tenant, onLogout }) {
   };
 
   const requestBulkAction = (kind, group) => {
+    const bookingCount = linkedBookingCount(group);
+    if (!bookingCount) return;
     setPendingBulkAction({
       kind,
       groupId: group.id,
       groupName: group.group_name || 'Seçili grup',
-      bookingCount: group.bookings?.length ?? group.total_rooms ?? group.booking_ids?.length ?? 0,
+      bookingCount,
     });
   };
 
@@ -283,9 +291,7 @@ export default function GroupBookings({ user, tenant, onLogout }) {
   });
 
   // B3: tutarlılık — her zaman gerçek liste boyutunu kullan
-  const detailRoomCount = showDetail
-    ? (showDetail.bookings?.length ?? showDetail.total_rooms ?? 0)
-    : 0;
+  const detailRoomCount = showDetail ? linkedBookingCount(showDetail) : 0;
 
   return (
     <div className="p-4 md:p-6 space-y-5 max-w-6xl mx-auto">
@@ -343,7 +349,7 @@ export default function GroupBookings({ user, tenant, onLogout }) {
                   <div>
                     <h3 className="font-bold text-slate-800">{g.group_name}</h3>
                     <div className="flex items-center gap-3 text-xs text-slate-500 mt-1">
-                      <span>{g.total_rooms || g.booking_ids?.length || 0} oda</span>
+                      <span>{linkedBookingCount(g) ? `${linkedBookingCount(g)} bağlı rezervasyon` : 'Bağlı rezervasyon yok'}</span>
                       <span>{formatCurrency(g.total_amount, g.currency || currency)}</span>
                       <span>{t('cm.pages_GroupBookings.odenen')} {formatCurrency(g.total_paid, g.currency || currency)}</span>
                     </div>
@@ -351,11 +357,11 @@ export default function GroupBookings({ user, tenant, onLogout }) {
                 </div>
                 <div className="flex items-center gap-2">
                   <Button size="sm" variant="outline" onClick={(e) => { e.stopPropagation(); requestBulkAction('checkin', g); }}
-                    className="h-8 text-xs" data-testid={`group-checkin-${g.id}`} disabled={bulkSubmitting}>
+                    className="h-8 text-xs" data-testid={`group-checkin-${g.id}`} disabled={bulkSubmitting || !linkedBookingCount(g)}>
                     <LogIn className="w-3 h-3 mr-1" /> {t('cm.pages_GroupBookings.toplu_giris')}
                   </Button>
                   <Button size="sm" variant="outline" onClick={(e) => { e.stopPropagation(); requestBulkAction('checkout', g); }}
-                    className="h-8 text-xs" data-testid={`group-checkout-${g.id}`} disabled={bulkSubmitting}>
+                    className="h-8 text-xs" data-testid={`group-checkout-${g.id}`} disabled={bulkSubmitting || !linkedBookingCount(g)}>
                     <LogOut className="w-3 h-3 mr-1" /> {t('cm.pages_GroupBookings.toplu_cikis')}
                   </Button>
                   <ChevronRight className="w-4 h-4 text-slate-400" />
@@ -536,10 +542,10 @@ export default function GroupBookings({ user, tenant, onLogout }) {
                 <KpiCard icon={CreditCard} label={t('cm.pages_GroupBookings.odenen_2beb0')} value={formatCurrency(showDetail.total_paid, showDetail.currency || currency)} intent="warning" />
               </div>
               <div className="flex gap-2">
-                <Button size="sm" variant="outline" onClick={() => requestBulkAction('checkin', showDetail)} className="h-8 text-xs" disabled={bulkSubmitting}>
+                <Button size="sm" variant="outline" onClick={() => requestBulkAction('checkin', showDetail)} className="h-8 text-xs" disabled={bulkSubmitting || !detailRoomCount}>
                   <LogIn className="w-3 h-3 mr-1" /> {t('cm.pages_GroupBookings.toplu_giris_dfd45')}
                 </Button>
-                <Button size="sm" variant="outline" onClick={() => requestBulkAction('checkout', showDetail)} className="h-8 text-xs" disabled={bulkSubmitting}>
+                <Button size="sm" variant="outline" onClick={() => requestBulkAction('checkout', showDetail)} className="h-8 text-xs" disabled={bulkSubmitting || !detailRoomCount}>
                   <LogOut className="w-3 h-3 mr-1" /> {t('cm.pages_GroupBookings.toplu_cikis_27723')}
                 </Button>
               </div>
@@ -591,9 +597,8 @@ export default function GroupBookings({ user, tenant, onLogout }) {
               {pendingBulkAction?.kind === 'checkin' ? 'Toplu Giriş Onayı' : 'Toplu Çıkış Onayı'}
             </AlertDialogTitle>
             <AlertDialogDescription>
-              <strong>{pendingBulkAction?.groupName}</strong> grubundaki {pendingBulkAction?.bookingCount || 0} rezervasyon
-              için {pendingBulkAction?.kind === 'checkin' ? 'giriş' : 'çıkış'} işlemi denenecek. Yalnız uygun
-              durumdaki rezervasyonlar değiştirilecek; diğerleri güvenli biçimde reddedilecek.
+              <strong>{pendingBulkAction?.groupName}</strong> grubundaki {pendingBulkAction?.bookingCount} rezervasyon kontrol edilecek.
+              Uygun rezervasyonlar için {pendingBulkAction?.kind === 'checkin' ? 'giriş' : 'çıkış'} tamamlanacak.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

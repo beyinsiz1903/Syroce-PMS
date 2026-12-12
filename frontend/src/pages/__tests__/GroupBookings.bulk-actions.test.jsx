@@ -1,15 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
-const { get, post, toastError, toastSuccess, toastFn } = vi.hoisted(() => {
+const { get, post, toastError, toastSuccess, toastInfo, toastFn } = vi.hoisted(() => {
   const toastError = vi.fn();
   const toastSuccess = vi.fn();
+  const toastInfo = vi.fn();
   return {
     get: vi.fn(),
     post: vi.fn(),
     toastError,
     toastSuccess,
-    toastFn: Object.assign(vi.fn(), { error: toastError, success: toastSuccess }),
+    toastInfo,
+    toastFn: Object.assign(vi.fn(), { error: toastError, success: toastSuccess, info: toastInfo }),
   };
 });
 
@@ -39,6 +41,7 @@ describe('GroupBookings bulk lifecycle actions', () => {
     post.mockReset();
     toastError.mockReset();
     toastSuccess.mockReset();
+    toastInfo.mockReset();
     toastFn.mockReset();
     get.mockResolvedValue({ data: { groups: [group] } });
   });
@@ -56,6 +59,28 @@ describe('GroupBookings bulk lifecycle actions', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Vazgeç' }));
     expect(post).not.toHaveBeenCalled();
+  });
+
+  it('keeps empty groups out of bulk actions even when their legacy room count is nonzero', async () => {
+    get.mockResolvedValue({ data: { groups: [{ ...group, bookings: [], booking_ids: ['missing-booking'] }] } });
+    render(<GroupBookings />);
+    const checkIn = await screen.findByTestId('group-checkin-group-test');
+    expect(screen.getByText('Bağlı rezervasyon yok')).toBeInTheDocument();
+    expect(checkIn).toBeDisabled();
+    expect(screen.getByTestId('group-checkout-group-test')).toBeDisabled();
+    fireEvent.click(checkIn);
+    expect(screen.queryByTestId('bulk-action-confirmation')).not.toBeInTheDocument();
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it('reports an already completed group arrival separately from failures', async () => {
+    post.mockResolvedValue({ data: { checked_in_count: 1, already_checked_in_count: 1, errors: [] } });
+    render(<GroupBookings />);
+    fireEvent.click(await screen.findByTestId('group-checkin-group-test'));
+    fireEvent.click(screen.getByRole('button', { name: 'Toplu Girişi Onayla' }));
+    await waitFor(() => expect(toastInfo).toHaveBeenCalledWith('1 rezervasyonun girişi daha önce tamamlanmış'));
+    expect(toastSuccess).toHaveBeenCalledWith('1 rezervasyonun girişi tamamlandı');
+    expect(toastError).not.toHaveBeenCalled();
   });
 
   it('sends exactly one request after explicit bulk checkout confirmation', async () => {
