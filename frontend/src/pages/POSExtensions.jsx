@@ -1,5 +1,6 @@
 import POSTerminalReconciliation from '@/components/POSTerminalReconciliation';
 import { PageHeader } from '@/components/ui/page-header';
+import POSOutletOperations from '@/components/POSOutletOperations';
 import { toast } from "sonner";
 import { t } from "i18next";
 import { useState, useEffect, useCallback } from "react";
@@ -50,6 +51,9 @@ const TABS = [{ id: "stock", label: "Stok kurtarma" }, {
 }, {
   id: "fiscal",
   label: "Mali Yazıcı"
+}, {
+  id: "outletOperations",
+  label: null
 }];
 async function apiFetch(path, opts = {}) {
   const headers = {
@@ -497,7 +501,8 @@ const TAB_COMPONENTS = {
   terminals: POSTerminalReconciliation,
   barcode: BarcodeTab,
   print: PrintTab,
-  fiscal: FiscalTab
+  fiscal: FiscalTab,
+  outletOperations: POSOutletOperations
 };
 export default function POSExtensions() {
   const navigate = useNavigate();
@@ -509,6 +514,7 @@ export default function POSExtensions() {
     return () => window.removeEventListener("pos-extension-result", receive);
   }, []);
   const Comp = TAB_COMPONENTS[tab];
+  const tabs = TABS.map(item => item.id === "outletOperations" ? { ...item, label: t("posOutlets.title") } : item);
   return <div className="mx-auto max-w-6xl p-4 sm:p-6">
       <PageHeader
         icon={SlidersHorizontal}
@@ -521,7 +527,7 @@ export default function POSExtensions() {
         }
       />
       <div className="mb-4 flex flex-wrap gap-1.5 rounded-xl border bg-card p-2">
-        {TABS.map(item => (
+        {tabs.map(item => (
           <Button
             key={item.id}
             type="button"
