@@ -1,10 +1,13 @@
 """Agency reassignment regressions; disposable LOCAL Mongo only."""
+import asyncio
+from datetime import date
 from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
 from fastapi import HTTPException
 
+from modules.pms_core.cari_receivable_reporting import load_account_positions
 from routers import reservation_detail as route
 from tests import test_pos_final_consistency_replica as replica_fixtures
 
@@ -133,3 +136,81 @@ def test_precision_and_invalid_amounts_are_rejected(amount):
     from pydantic import ValidationError
     with pytest.raises(ValidationError):
         payload(amount=amount)
+
+
+@pytest.mark.asyncio
+async def test_eur_reconciliation_keeps_ledger_balance_and_retry_identity(db, monkeypatch):
+    actor = await seed(db, monkeypatch)
+    await db.cari_accounts.update_one({"id": "company"}, {"$set": {"currency": "EUR"}})
+    await db.cari_transactions.insert_one({
+        "tenant_id": "t", "id": "charge", "cari_account_id": "company",
+        "transaction_type": "charge", "amount": 100, "currency": "EUR", "due_date": "2026-11-18",
+    })
+    await db.cari_transactions.insert_one({
+        "tenant_id": "other", "id": "other-charge", "cari_account_id": "company",
+        "transaction_type": "charge", "amount": 500, "currency": "USD",
+    })
+    before, failed, _ = await load_account_positions(db, "t", fallback_currency="TRY", today=date(2026, 11, 20))
+    assert not failed
+    assert [(row["currency"], row["balance"], row["age_days"]) for row in before] == [("EUR", 100, 2)]
+
+    body = route.CariReconciliation(amount="25.10", currency="EUR", request_id=uuid4())
+    first, retry = await asyncio.gather(*[route.reconcile_cari_account("company", body, actor, None) for _ in range(2)])
+    assert {first["replayed"], retry["replayed"]} == {True, False}
+    assert first["transaction"] == retry["transaction"]
+    assert first["transaction"]["business_date"] == "2026-11-12"
+    assert first["transaction"]["currency"] == "EUR"
+    rows = await route.get_cari_transactions("company", actor)
+    assert len(rows["transactions"]) == 2
+    assert await db.payments.count_documents({}) == 0
+    account = await db.cari_accounts.find_one({"tenant_id": "t", "id": "company"})
+    assert account["balance"] == account["current_balance"] == 74.9
+    positions, failed, _ = await load_account_positions(db, "t", fallback_currency="TRY", today=date(2026, 11, 20))
+    assert not failed
+    assert [(row["currency"], row["balance"], row["age_unknown"]) for row in positions] == [("EUR", 74.9, True)]
+
+    conflicting = body.model_copy(update={"description": "Farklı mahsup"})
+    with pytest.raises(HTTPException) as exc:
+        await route.reconcile_cari_account("company", conflicting, actor, None)
+    assert exc.value.status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_reconcile_rejects_wrong_currency_and_stale_projection_without_payments(db, monkeypatch):
+    actor = await seed(db, monkeypatch)
+    await db.cari_transactions.insert_one({
+        "tenant_id": "t", "id": "charge", "cari_account_id": "company",
+        "transaction_type": "charge", "amount": 75, "currency": "TRY",
+    })
+    for currency_code, reason in [("EUR", "para birimi değişti"), ("TRY", "kaynak hareketlerle uzlaştırın")]:
+        with pytest.raises(HTTPException, match=reason):
+            await route.reconcile_cari_account("company", route.CariReconciliation(amount=25, currency=currency_code), actor, None)
+    assert await db.cari_transactions.count_documents({"transaction_type": "payment"}) == 0
+    assert (await db.cari_accounts.find_one({"id": "company"}))["balance"] == 100
+
+
+@pytest.mark.asyncio
+async def test_reconcile_rolls_back_balance_if_statement_insert_fails(db, monkeypatch):
+    actor = await seed(db, monkeypatch)
+    await db.cari_accounts.update_one({"id": "company"}, {"$set": {"opening_balance": 100}})
+
+    class FailingTransactions:
+        find_one = db.cari_transactions.find_one
+
+        async def insert_one(self, *args, **kwargs):
+            raise RuntimeError("Injected cari ledger failure")
+
+    class FailingDatabase:
+        cari_transactions = FailingTransactions()
+
+        def __getattr__(self, key):
+            return getattr(db, key)
+
+        def __getitem__(self, key):
+            return db[key]
+
+    monkeypatch.setattr(route, "db", FailingDatabase())
+    with pytest.raises(RuntimeError, match="Injected cari ledger failure"):
+        await route.reconcile_cari_account("company", route.CariReconciliation(amount=25), actor, None)
+    assert (await db.cari_accounts.find_one({"id": "company"}))["current_balance"] == 100
+    assert await db.cari_transactions.count_documents({}) == 0

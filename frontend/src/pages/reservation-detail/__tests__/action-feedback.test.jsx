@@ -54,6 +54,33 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe('reservation detail action feedback', () => {
+  it('keeps the selected cari currency and the same request after an uncertain response', async () => {
+    sessionStorage.clear();
+    axiosGet.mockImplementation(async path => ({ data: path === '/pms/cari-accounts' ? { accounts: [
+      { id: 'eur-company', name: 'EUR hesabı', currency: 'EUR', balance: 100, account_source: 'cari_accounts' },
+      { id: 'city-company', name: 'Şehir hesabı', currency: 'TRY', balance: 500, account_source: 'city_ledger_accounts' },
+    ] } : [] }));
+    axiosPost.mockRejectedValueOnce(new Error('Bağlantı kesildi')).mockResolvedValueOnce({ data: { success: true } });
+    render(<FoliosTab booking={{ id: 'try-stay', tenant_id: 'hotel', currency: 'TRY' }}
+      folios={[]} charges={[]} payments={[]} extra_charges={[]} summary={{ reservation_total_due: 800 }} />);
+    fireEvent.click(screen.getByTestId('btn-mahsuplastir'));
+    const panel = within(screen.getByTestId('reconcile-form'));
+    await panel.findByRole('option', { name: 'EUR hesabı (EUR)' });
+    expect(panel.queryByRole('option', { name: /Şehir hesabı/ })).toBeNull();
+    expect(panel.getByLabelText('Tutar').value).toBe('');
+    fireEvent.change(panel.getByLabelText('Cari hesap'), { target: { value: 'eur-company' } });
+    fireEvent.change(panel.getByLabelText('Tutar (EUR)'), { target: { value: '25,10' } });
+    const save = panel.getByRole('button', { name: /kaydet/i });
+    fireEvent.click(save);
+    await waitFor(() => expect(save.disabled).toBe(false));
+    fireEvent.click(save);
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Cari mahsup kaydedildi'));
+    expect(axiosPost).toHaveBeenCalledTimes(2);
+    expect(axiosPost.mock.calls[0]).toEqual(axiosPost.mock.calls[1]);
+    expect(axiosPost.mock.calls[0]).toEqual(['/pms/cari-accounts/eur-company/reconcile',
+      expect.objectContaining({ amount: 25.1, currency: 'EUR', request_id: expect.any(String) })]);
+  });
+
   it('requires a TRY cashier snapshot for a native foreign-currency folio payment', async () => {
     axiosGet.mockResolvedValue({ data: [] });
     axiosPost.mockResolvedValue({ data: { success: true } });

@@ -247,6 +247,7 @@ class InvoiceItemSelection(BaseModel):
 class CreateCariAccount(BaseModel):
     name: str
     account_type: str = "agency"
+    currency: str | None = Field(None, pattern=r"^[A-Z]{3}$")
     tax_id: str | None = None
     tax_office: str | None = None
     address: str | None = None
