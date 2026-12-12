@@ -183,7 +183,6 @@ async def _ensure_indexes() -> None:
         await raw_db[COLL].create_index([("tenant_id", 1), ("status", 1), ("created_at", -1)], name="rqr_tenant_status_created")
         await raw_db[COLL].create_index([("tenant_id", 1), ("department", 1), ("status", 1)], name="rqr_tenant_dept_status")
         await raw_db[COLL].create_index([("tenant_id", 1), ("room_id", 1)], name="rqr_tenant_room")
-
         # Guest sessions indexes
         await raw_db["room_guest_sessions"].create_index("token_hash", unique=True, name="rgs_token_hash")
         await raw_db["room_guest_sessions"].create_index("expires_at", expireAfterSeconds=0, name="rgs_expires_at")
@@ -220,6 +219,11 @@ async def _ensure_indexes() -> None:
         await raw_db["qr_requests"].create_index(
             [("tenant_id", 1), ("request_reference", 1)], unique=True, partialFilterExpression={"request_reference": {"$exists": True}}, name="gsc_request_reference_unique"
         )
+        for collection in (COLL, "qr_requests"):
+            await raw_db[collection].create_index(
+                [("tenant_id", 1), ("property_id", 1), ("room_id", 1), ("booking_id", 1), ("created_at", -1)],
+                name="guest_stay_request_history",
+            )
 
     except Exception as e:
         logger.warning(f"[room_qr] Failed to create catalogue indexes: group=catalogue_indexes error_class={e.__class__.__name__}")
@@ -756,6 +760,7 @@ async def public_submit_request(tenant_id: str, room_id: str, payload: dict, req
         doc = {
             "_id": str(uuid.uuid4()),
             "tenant_id": tenant_id,
+            "property_id": property_id,
             "room_id": room_id,
             "room_number": room.get("room_number"),
             "category": payload_obj.category,
@@ -1031,6 +1036,29 @@ def _guest_facing_messages(messages: list[dict]) -> list[dict]:
     return out
 
 
+async def _guest_request_progress(tenant_id: str, property_id: str, room_id: str, booking_id: str) -> list[dict]:
+    scope = {"tenant_id": tenant_id, "property_id": property_id, "room_id": room_id, "booking_id": booking_id}
+    # Structured requests can exist before their submission (including any
+    # room charge) commits. Only list requests from completed submissions.
+    submissions = await raw_db["guest_service_submissions"].find(
+        {"tenant_id": tenant_id, "property_id": property_id, "booking_id": booking_id, "status": "completed"},
+        {"_id": 0, "submission_group_id": 1},
+    ).sort("completed_at", -1).limit(20).to_list(20)
+    group_ids = [row["submission_group_id"] for row in submissions if row.get("submission_group_id")]
+    projection = {"_id": 1, "category": 1, "status": 1, "created_at": 1, "catalogue_snapshot.labels": 1}
+    legacy = await raw_db[COLL].find({**scope, "source": "qr"}, projection).sort("created_at", -1).limit(20).to_list(20)
+    structured = await raw_db["qr_requests"].find(
+        {**scope, "source": "qr", "submission_group_id": {"$in": group_ids}}, projection,
+    ).sort("created_at", -1).limit(20).to_list(20) if group_ids else []
+    latest = sorted([*legacy, *structured], key=lambda row: str(row.get("created_at") or ""), reverse=True)
+    return [{
+        "id": str(row["_id"]),
+        "labels": (row.get("catalogue_snapshot") or {}).get("labels") or CATEGORY_LABELS.get(row.get("category"), {}),
+        "status": row["status"] if row.get("status") in VALID_STATUSES else "unknown",
+        "created_at": row.get("created_at"),
+    } for row in latest[:20]]
+
+
 @router.get("/api/public/room-qr/{tenant_id}/{room_id}/thread")
 async def public_get_thread(tenant_id: str, room_id: str, x_guest_session: str = Header(None)):
     """Misafir kendi mesaj thread'ini görür."""
@@ -1040,7 +1068,8 @@ async def public_get_thread(tenant_id: str, room_id: str, x_guest_session: str =
 
     # Strict property and booking scoped query for guest isolation
     messages = await _gr.public_get_guest_thread(tenant_id=tenant_id, property_id=booking["property_id"], room_id=room_id, booking_id=booking["id"])
-    return {"messages": _guest_facing_messages(messages)}
+    requests = await _guest_request_progress(tenant_id, booking["property_id"], room_id, booking["id"])
+    return {"messages": _guest_facing_messages(messages), "requests": requests}
 
 
 @router.post("/api/public/room-qr/{tenant_id}/{room_id}/thread/message")
