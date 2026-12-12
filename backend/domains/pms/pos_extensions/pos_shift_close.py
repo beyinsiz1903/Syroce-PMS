@@ -21,8 +21,10 @@ from domains.pms.pos_fnb.day_write_guard import posting_day
 from models.schemas import User
 
 from ._idem import ensure_compound_unique
+from .terminal_reconciliation import router as terminal_router
 
 router = APIRouter(prefix="/api/pos/ext/shifts", tags=["pos-ext-shifts"])
+router.include_router(terminal_router)
 
 
 async def _ensure_shift_indexes() -> None:

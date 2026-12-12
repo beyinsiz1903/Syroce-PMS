@@ -85,6 +85,7 @@ class CloseOrderRequest(BaseModel):
     guest_signature: str | None = None
     payments: list[PaymentPart] | None = None
     checkout_options: CheckoutOptions | None = None
+    terminal_id: str | None = Field(default=None, min_length=1, max_length=128)
 
 
 class CheckoutQuoteRequest(BaseModel):
@@ -122,6 +123,7 @@ class RefundOrderRequest(BaseModel):
     amount: float | None = None
     reason: str
     idempotency_key: str | None = None
+    terminal_id: str | None = Field(default=None, min_length=1, max_length=128)
 
 
 class VoidOrderRequest(BaseModel):
@@ -215,6 +217,7 @@ async def close_order(
         req.guest_signature,
         [part.model_dump() for part in req.payments] if req.payments else None,
         checkout_options=req.checkout_options.model_dump() if req.checkout_options else None,
+        **({"terminal_id": req.terminal_id} if req.terminal_id else {}),
     )
     if not result.ok:
         # Terminal-state conflicts → 409; everything else → 400.
@@ -246,7 +249,8 @@ async def refund_order(
     _perm=Depends(require_op("post_charge")),
 ):
     ctx = OperationContext.from_user(user)
-    result = await pos_fnb_service_v2.refund_order(ctx, order_id, req.amount, req.reason, req.idempotency_key)
+    result = await pos_fnb_service_v2.refund_order(ctx, order_id, req.amount, req.reason, req.idempotency_key,
+                                                   **({"terminal_id": req.terminal_id} if req.terminal_id else {}))
     if not result.ok:
         status_code = 403 if result.code == "FORBIDDEN" else 409 if result.code in {"ORDER_NOT_CLOSED", "REFUND_LIMIT"} else 400
         raise HTTPException(status_code=status_code, detail=from_service_result(result))

@@ -1,3 +1,4 @@
+import POSTerminalReconciliation from '@/components/POSTerminalReconciliation';
 import { PageHeader } from '@/components/ui/page-header';
 import { toast } from "sonner";
 import { t } from "i18next";
@@ -37,6 +38,9 @@ const TABS = [{ id: "stock", label: "Stok kurtarma" }, {
 }, {
   id: "shifts",
   label: "Vardiya"
+}, {
+  id: "terminals",
+  labelKey: "posContinuity.terminalReconciliation"
 }, {
   id: "barcode",
   label: "Barkod"
@@ -490,6 +494,7 @@ const TAB_COMPONENTS = {
   coupons: CouponsTab,
   loyalty: LoyaltyTab,
   shifts: ShiftsTab,
+  terminals: POSTerminalReconciliation,
   barcode: BarcodeTab,
   print: PrintTab,
   fiscal: FiscalTab
@@ -525,7 +530,7 @@ export default function POSExtensions() {
             aria-pressed={tab === item.id}
             onClick={() => setTab(item.id)}
           >
-            {item.label}
+            {item.labelKey ? t(item.labelKey) : item.label}
           </Button>
         ))}
       </div>

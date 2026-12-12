@@ -5,10 +5,13 @@ import { alertDialog, confirmDialog } from '@/lib/dialogs';
 const axiosGet = vi.fn();
 const axiosPost = vi.fn();
 let initialRouteState = null;
+let configuredTerminals = [];
 
 vi.mock('axios', () => ({
   default: {
-    get: (...args) => axiosGet(...args),
+    get: (...args) => args[0] === '/pos/ext/shifts/terminals'
+      ? Promise.resolve({ data: { terminals: configuredTerminals } })
+      : axiosGet(...args),
     post: (...args) => axiosPost(...args),
   },
 }));
@@ -22,6 +25,7 @@ import POSWaiterTerminal, { normalizeWaiterMenuItems, posErrorMessage } from '@/
 describe('POS waiter menu regressions', () => {
   beforeEach(() => {
     initialRouteState = null;
+    configuredTerminals = [];
     localStorage.clear();
     axiosGet.mockReset();
     axiosPost.mockReset();
@@ -176,12 +180,17 @@ describe('POS waiter menu regressions', () => {
   it.each([
     ['front_desk', false],
     ['supervisor', true],
-  ])('closes a cent-exact mixed payment and applies adjustment visibility for %s', async (role, canCorrectCheck) => {
+    ['supervisor', true, true],
+  ])('closes a cent-exact mixed payment and applies adjustment visibility for %s', async (role, canCorrectCheck, loseResponse) => {
+    configuredTerminals = [{ id: 'kasa-a', label: 'Kasa A' }];
     axiosGet.mockImplementation((url) => {
       if (url === '/pos/v2/session') return Promise.resolve({ data: { tenant_id: 't1', actor_id: 'u1' } });
       if (url === '/pos/outlets') return Promise.resolve({ data: { outlets: [{ id: 'outlet-1', name: 'Restoran', currency: 'TRY' }] } });
       if (url === '/pos/table-layout/outlet-1') return Promise.resolve({ data: { tables: [{ id: 'table-1', table_number: '1', seats: 4, status: 'occupied', current_order_id: 'order-1' }] } });
       if (url === '/pos/menu-items') return Promise.resolve({ data: { menu_items: [] } });
+      if (url === '/pos/v2/orders/order-1/receipt') return Promise.resolve({ data: {
+        order_id: 'order-1', order_number: 'ORD-1', total: 118.01, payment_method: 'mixed',
+      } });
       if (url === '/pos/v2/orders/order-1') return Promise.resolve({ data: { order: {
         id: 'order-1', order_number: 'ORD-1', status: 'pending', payment_status: 'unpaid',
         grand_total: 118.01, order_items: [
@@ -193,10 +202,12 @@ describe('POS waiter menu regressions', () => {
     });
     axiosPost.mockImplementation(url => Promise.resolve(url === '/pos/v2/checkout/quote'
       ? { data: { quote_id: 'quote1', payable: 118.01, amount_foreign: 118.01, currency_code: 'TRY', base_currency: 'TRY', rate_used: 1 } }
+      : loseResponse ? Promise.reject(new Error('offline'))
       : { status: 200, data: { amount_paid: 118.01, payment_method: 'mixed' } }));
 
     render(<POSWaiterTerminal user={{ role, effective_permissions: ['post_charge'] }} />);
     fireEvent.click(await screen.findByTestId('outlet-outlet-1'));
+    fireEvent.change(await screen.findByLabelText(/Ödeme terminali/), { target: { value: 'kasa-a' } });
     fireEvent.click(await screen.findByTestId('table-1'));
     fireEvent.click(await screen.findByTestId('toggle-split-payment'));
     expect(Boolean(screen.queryByTestId('void-order'))).toBe(canCorrectCheck);
@@ -204,10 +215,14 @@ describe('POS waiter menu regressions', () => {
     fireEvent.click(screen.getByTestId('submit-split-payment'));
 
     await waitFor(() => expect(axiosPost).toHaveBeenCalledWith('/pos/v2/orders/close', expect.objectContaining({
-      order_id: 'order-1', payment_method: 'mixed',
+      order_id: 'order-1', payment_method: 'mixed', terminal_id: 'kasa-a',
       payments: [{ method: 'cash', amount: 59 }, { method: 'card', amount: 59.01 }],
     })));
     await screen.findByTestId('last-order');
+    if (loseResponse) {
+      expect(axiosGet).toHaveBeenCalledWith('/pos/v2/orders/order-1/receipt');
+      expect(axiosPost.mock.calls.filter(([url]) => url === '/pos/v2/orders/close')).toHaveLength(1);
+    }
     expect(Boolean(screen.queryByTestId('refund-last-order'))).toBe(canCorrectCheck);
   });
 
