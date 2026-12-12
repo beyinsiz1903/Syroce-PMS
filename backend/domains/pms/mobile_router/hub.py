@@ -225,6 +225,8 @@ async def mark_feed_item_read(
 
 
 async def _collect_my_tasks(current_user: User) -> list[dict[str, Any]]:
+    from modules.pms_core.housekeeping_work_plan import task_owner
+
     names = _assignee_names(current_user)
     if not names:
         return []
@@ -236,7 +238,7 @@ async def _collect_my_tasks(current_user: User) -> list[dict[str, Any]]:
         db.housekeeping_tasks.find(
             {
                 "tenant_id": current_user.tenant_id,
-                "assigned_to": {"$in": names},
+                **task_owner(current_user.id, names),
                 "status": {"$nin": list(_DONE_TASK_STATUSES)},
             }
         )
