@@ -16,8 +16,8 @@ it('loads evening preparation tasks for the actual PMS business day', async () =
   render(<PmsOperationWorkflows workspace="turndown" />);
 
   await waitFor(() => expect(screen.getByLabelText('Hizmet tarihi')).toHaveValue('2026-11-19'));
+  expect(await screen.findByText('Bu tarih için akşam hazırlığı görevi yok.')).toBeInTheDocument();
   expect(axios.get).toHaveBeenCalledWith('/turndown/tasks', expect.objectContaining({
     params: { service_date: '2026-11-19' },
   }));
-  expect(await screen.findByText('Bu tarih için akşam hazırlığı görevi yok.')).toBeInTheDocument();
 });
