@@ -55,11 +55,13 @@ async def test_preview_scopes_property_and_proposes_distinct_rooms_across_entire
         booking("arrival-a"), booking("arrival-b"), booking("other-property", property_id="west"),
         booking("departing", status="checked_in", room_id="ready", check_in="2026-12-10", check_out="2026-12-12T12:00:00"),
         booking("scope-excluded", tenant_id="other"),
+        booking("legacy-overlap", room_id="legacy-busy", check_in=None, check_out=None,
+                check_in_date="2026-12-13", check_out_date="2026-12-14"),
     ])
     await store.rooms.insert_many([
         room("ready", "101", housekeeping_status="clean"),
         room("dirty", "102", housekeeping_status="dirty"),
-        room("blocked", "103"), room("wrong-property", "99", property_id="west"),
+        room("blocked", "103"), room("legacy-busy", "104"), room("wrong-property", "99", property_id="west"),
     ])
     await store.room_night_locks.insert_one({
         "tenant_id": "hotel", "room_id": "blocked", "night_date": "2026-12-13", "booking_id": "maintenance",
@@ -84,3 +86,14 @@ async def test_parallel_operators_only_assign_once_and_retry_preserves_room_nigh
     assert (await assign(store, winner["booking_id"], "ready"))["status"] == "already_assigned"
     assert await store.room_night_locks.count_documents({"booking_id": winner["booking_id"]}) == 2
     assert await store.activity_log.count_documents({"type": "room_assignment"}) == 1
+
+@pytest.mark.asyncio
+async def test_legacy_group_arrivals_use_the_original_stay_dates(store):
+    await store.bookings.insert_one(booking("group-legacy", group_id="group-a", check_in=None, check_out=None,
+                                            check_in_date="2026-12-12", check_out_date="2026-12-14"))
+    await store.rooms.insert_one(room("ready", "101"))
+    plan = await preview_assignments(store, "hotel", DAY, False, "east")
+    assert plan["rows"][0]["room_id"] == "ready"
+    assert (await assign(store, "group-legacy", "ready"))["status"] == "assigned"
+    persisted = await store.bookings.find_one({"id": "group-legacy"})
+    assert (persisted["check_in"], persisted["check_out"]) == ("2026-12-12", "2026-12-14")

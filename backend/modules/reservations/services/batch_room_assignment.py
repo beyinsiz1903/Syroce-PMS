@@ -28,9 +28,10 @@ class BatchAssignmentRequest(BaseModel):
 
 
 def arrival_query(tenant_id, day, property_id=None):
+    window = {"$gte": day.isoformat(), "$lt": (day + timedelta(days=1)).isoformat() if day < date.max else "9999-12-31T~"}
     query = {
         "tenant_id": tenant_id,
-        "check_in": {"$gte": day.isoformat(), "$lt": (day + timedelta(days=1)).isoformat() if day < date.max else "9999-12-31T~"},
+        "$or": [{"check_in": window}, {"check_in": {"$in": [None, ""]}, "check_in_date": window}],
         "status": {"$in": ARRIVAL_STATUSES},
         "room_id": {"$in": [None, ""]},
     }
@@ -46,11 +47,16 @@ def room_ready(room):
     return status not in NOT_READY_STATUSES
 
 
+def stay_dates(booking):
+    return (booking.get("check_in") or booking.get("check_in_date"), booking.get("check_out") or booking.get("check_out_date"))
+
+
 def stay_nights(booking):
+    check_in, check_out = stay_dates(booking)
     try:
-        start, end = (date.fromisoformat(booking[key][:10]) for key in ("check_in", "check_out"))
+        start, end = (date.fromisoformat(value[:10]) for value in (check_in, check_out))
         if 0 < (end - start).days <= 366:
-            return _night_dates(booking["check_in"], booking["check_out"])
+            return _night_dates(check_in, check_out)
     except (KeyError, TypeError, ValueError):
         pass
     return []
@@ -58,10 +64,11 @@ def stay_nights(booking):
 
 async def candidates(database, tenant_id, booking, include_not_ready, session=None):
     property_id = booking.get("property_id") or "default"
+    check_in, check_out = stay_dates(booking)
     rooms = await find_auto_assignment_candidates(
         database=database, tenant_id=tenant_id, property_id=None if property_id in ("default", tenant_id) else property_id,
         room_type=booking.get("room_type") or booking.get("room_type_id") or "",
-        check_in=booking["check_in"][:10], check_out=booking["check_out"][:10],
+        check_in=check_in[:10], check_out=check_out[:10],
         session=session, align_to_nights=True,
     )
     permitted = {property_id}
@@ -80,9 +87,10 @@ async def preview_assignments(database, tenant_id, day, include_not_ready, prope
     if booking_id:
         query["id"] = booking_id
     bookings = await database.bookings.find(
-        query, {"_id": 0, "id": 1, "check_in": 1, "check_out": 1, "room_type": 1, "room_type_id": 1,
+        query, {"_id": 0, "id": 1, "check_in": 1, "check_out": 1, "check_in_date": 1, "check_out_date": 1,
+                "room_type": 1, "room_type_id": 1,
                 "property_id": 1, "preferred_room_number": 1, "group_id": 1, "group_block_id": 1},
-    ).sort([("group_block_id", 1), ("group_id", 1), ("check_out", -1), ("id", 1)]).limit(MAX_ARRIVALS + 1).to_list(None)
+    ).sort([("group_block_id", 1), ("group_id", 1), ("check_out", -1), ("check_out_date", -1), ("id", 1)]).limit(MAX_ARRIVALS + 1).to_list(None)
     reserved = set()
     shared_candidates = {}
     rows = []
@@ -137,8 +145,10 @@ async def commit_assignment(database, client, tenant_id, day, selection, actor, 
             for night in nights
         ], session=session)
         number = room.get("room_number") or room.get("name") or room["id"]
+        check_in, check_out = stay_dates(booking)
         await database.bookings.update_one(scope, {"$set": {
             "room_id": room["id"], "room_number": number, "room_assigned_at": now,
+            "check_in": check_in, "check_out": check_out,
             "room_assigned_by": actor, "allocation_source": "frontdesk_batch_assignment", "updated_at": now,
         }, "$unset": {"auto_assignment_reason": ""}}, session=session)
         await database.activity_log.insert_one({
