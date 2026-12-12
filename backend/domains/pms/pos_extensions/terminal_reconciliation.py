@@ -31,6 +31,7 @@ class CountedTender(BaseModel):
     method: Literal["cash", "card"]
     currency: str = Field(pattern=r"^[A-Z]{3}$")
     amount: Decimal = Field(ge=-100000000, le=100000000, decimal_places=2)
+    opening_cash: Decimal = Field(default=Decimal(0), ge=0, le=100000000, decimal_places=2)
 
 
 class ReconciliationIn(BaseModel):
@@ -177,9 +178,15 @@ async def save_reconciliation(database, tenant, actor, terminal_id, body):
         expected = {(row["method"], row["currency"]): as_money(row["amount"]) for row in current["expected"]}
         if not counted or len(counted) != len(body.counted) or not expected.keys() <= counted.keys():
             raise HTTPException(422, "Her beklenen ödeme türü ve para birimi için bir sayım girin")
-        lines = [{"method": method, "currency": currency, "expected": float(expected.get((method, currency), 0)),
-                  "counted": float(counted[(method, currency)]), "difference": float(counted[(method, currency)] - expected.get((method, currency), 0))}
-                 for method, currency in sorted(counted)]
+        lines = []
+        for row in body.counted:
+            if row.method == "card" and row.opening_cash:
+                raise HTTPException(422, "Başlangıç nakdi yalnızca nakit sayımına eklenebilir")
+            expected_total = expected.get((row.method, row.currency), Decimal(0)) + row.opening_cash
+            lines.append({"method": row.method, "currency": row.currency, "opening_cash": float(row.opening_cash),
+                          "expected": float(expected_total), "counted": float(row.amount),
+                          "difference": float(row.amount - expected_total)})
+        lines.sort(key=lambda row: (row["method"], row["currency"]))
         if (any(row["difference"] for row in lines) or current["unassigned_count"]) and len(body.reason) < 3:
             raise HTTPException(422, "Fark veya terminali bilinmeyen işlemler için açıklama girin")
         doc = {**current, "id": key, "terminal_id": terminal_id, "tenant_id": tenant, "outlet_id": terminal["outlet_id"],

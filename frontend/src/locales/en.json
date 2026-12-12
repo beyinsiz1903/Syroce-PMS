@@ -1,5 +1,6 @@
 {
   "posContinuity": {
+    "openingCash": "Opening cash",
     "terminalReconciliation": "Terminal reconciliation",
     "outlet": "Outlet",
     "terminal": "Terminal",

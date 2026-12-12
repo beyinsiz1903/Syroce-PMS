@@ -8,7 +8,7 @@ import apiErrorText from '@/utils/apiErrorText';
 
 const endpoint = '/pos/ext/shifts/terminals';
 const field = 'block min-h-10 w-full rounded-md border bg-background p-2';
-const emptyTender = { method: 'card', currency: 'TRY', amount: '' };
+const emptyTender = { method: 'card', currency: 'TRY', amount: '', opening_cash: '' };
 
 export default function POSTerminalReconciliation() {
   const { t } = useTranslation();
@@ -90,7 +90,7 @@ export default function POSTerminalReconciliation() {
       const { data } = await axios.get(reconciliation, { params: { business_date: date } });
       setPreview(data);
       setSaved(null);
-      setCounted(data.expected.length ? data.expected.map(row => ({ ...row, amount: '' })) : [{ ...emptyTender }]);
+      setCounted(data.expected.length ? data.expected.map(row => ({ ...row, amount: '', opening_cash: '' })) : [{ ...emptyTender }]);
     })}>{tr('preview')}</Button>
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     {preview && <form className="space-y-3" onSubmit={e => {
@@ -98,7 +98,8 @@ export default function POSTerminalReconciliation() {
       run(async () => {
         const { data } = await axios.post(reconciliation, { business_date: date, snapshot: preview.snapshot,
           statement_reference: reference, reason,
-          counted: counted.map(row => ({ ...row, amount: row.amount.replace(',', '.') })) });
+          counted: counted.map(row => ({ ...row, amount: row.amount.replace(',', '.'),
+            opening_cash: row.method === 'cash' ? row.opening_cash.replace(',', '.') || '0' : '0' })) });
         setSaved(data);
       });
     }}>
@@ -114,7 +115,10 @@ export default function POSTerminalReconciliation() {
             onChange={e => editTender(index, 'currency', e.target.value.toUpperCase())} required /></label>
           <label>{tr('reported')}<Input inputMode="decimal" pattern="-?[0-9]+([.,][0-9]{1,2})?" value={row.amount}
             onChange={e => editTender(index, 'amount', e.target.value)} required /></label>
-          <p className="self-end text-sm">{tr('expected')} {formatCurrency(original?.amount || 0, row.currency.length === 3 ? row.currency : 'TRY')}</p>
+          {row.method === 'cash' && <label>{tr('openingCash')}<Input inputMode="decimal" pattern="[0-9]+([.,][0-9]{1,2})?"
+            value={row.opening_cash} onChange={e => editTender(index, 'opening_cash', e.target.value)} /></label>}
+          <p className="self-end text-sm">{tr('expected')} {formatCurrency((original?.amount || 0) +
+            (row.method === 'cash' ? Number(row.opening_cash.replace(',', '.')) || 0 : 0), row.currency.length === 3 ? row.currency : 'TRY')}</p>
         </fieldset>;
       })}
       <Button type="button" variant="outline" disabled={counted.length >= 40 || busy}
