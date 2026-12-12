@@ -5604,7 +5604,7 @@ async def group_check_out_all(
     if not group:
         raise HTTPException(status_code=404, detail="Grup bulunamadi")
 
-    from core.atomic_checkin_checkout import CheckOutError, check_out_booking_atomic
+    from core.atomic_checkin_checkout import CheckOutError, UnsettledGroupPayers, check_out_booking_atomic
     from routers.webhook_retry_service import schedule_emit_reservation_updated
 
     group_booking_ids = list(group.get("booking_ids", []))
@@ -5617,9 +5617,17 @@ async def group_check_out_all(
     }
     business_date = await ensure_business_date_initialized(db, tid)
     checked_out = 0
+    already_checked_out = 0
     errors = []
     for bid in group_booking_ids:
-        if reservation_is_historical(group_bookings.get(bid, {}), business_date["business_date"]):
+        booking = group_bookings.get(bid)
+        if not booking:
+            errors.append({"booking_id": bid, "error": "Gruba bağlı rezervasyon bulunamadı"})
+            continue
+        if booking.get("status") == "checked_out":
+            already_checked_out += 1
+            continue
+        if reservation_is_historical(booking, business_date["business_date"]):
             errors.append({"booking_id": bid, "error": "Geçmiş rezervasyon salt okunurdur"})
             continue
         try:
@@ -5628,16 +5636,22 @@ async def group_check_out_all(
                 tenant_id=tid,
                 actor_id=current_user.id,
                 actor_name=current_user.name,
-                force=True,  # Group checkout forces past balance blockers
+                require_settled_payers=True,
             )
             checked_out += 1
             # Acente webhook: grup içinden tek tek emit (her booking ayrı agency olabilir)
             schedule_emit_reservation_updated(tid, bid, "checked_out", {"group_id": group_id})
+        except UnsettledGroupPayers as e:
+            errors.append({"booking_id": bid, "error": str(e), "folios": e.folios})
         except CheckOutError as e:
-            errors.append({"booking_id": bid, "error": str(e)})
+            if await db.bookings.find_one({"id": bid, "tenant_id": tid, "status": "checked_out"}, {"_id": 1}):
+                already_checked_out += 1
+            else:
+                errors.append({"booking_id": bid, "error": str(e)})
 
     _invalidate_group_bookings_cache(tid)
-    return {"success": True, "checked_out_count": checked_out, "errors": errors}
+    return {"success": True, "checked_out_count": checked_out,
+            "already_checked_out_count": already_checked_out, "errors": errors}
 
 
 # ── Communication Log Endpoints ──

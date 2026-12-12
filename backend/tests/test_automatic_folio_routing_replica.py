@@ -234,3 +234,31 @@ async def test_unrouted_extra_with_multiple_open_windows_fails_without_writing(a
         await insert_booking_extra(a.db, 'qa', charge)
     assert error.value.status_code == 409
     assert await a.db.extra_charges.count_documents({'id': 'new-charge'}) == 0
+
+
+async def test_night_close_rejects_a_closed_routing_target_before_any_posting(acceptance, monkeypatch):
+    from unittest.mock import AsyncMock
+
+    from core import night_audit_hardened as audit
+
+    a = acceptance
+    await setup(a, charge_codes=["ROOM"])
+    await a.db.folios.update_one({"id": "company-window"}, {"$set": {"status": "closed"}})
+    await a.db.night_audit_runs.insert_one({"tenant_id": "qa", "id": "routing-audit", "status": audit.S_RUNNING})
+    await a.db.night_audit_run_items.insert_one({
+        "tenant_id": "qa", "run_id": "routing-audit", "booking_id": "synthetic-stay",
+        "folio_id": "synthetic-folio", "currency": "USD", "posting_date": "2026-10-26",
+        "posting_type": "room_charge", "status": audit.IS_PENDING,
+    })
+    monkeypatch.setattr(audit, "db", a.db)
+    monkeypatch.setattr(audit, "load_mapping_issues", AsyncMock(return_value=[]))
+    posting = AsyncMock()
+    monkeypatch.setattr(audit, "_post_charges", posting)
+    result = await audit._posting_and_close("routing-audit", "qa", "2026-10-26")
+    assert result["code"] == "VALIDATION_BLOCKED"
+    assert "Yönlendirme hedefi açık" in result["blockers"][0]
+    posting.assert_not_called()
+    assert (await a.db.night_audit_runs.find_one({"id": "routing-audit"}))["status"] == audit.S_BLOCKED
+    assert "posting_revision" not in await a.db.folio_routing.find_one({"id": "route"})
+    await a.db.folios.update_one({"id": "company-window"}, {"$set": {"status": "open"}})
+    assert await audit._room_routing_blockers("qa", "routing-audit") == []

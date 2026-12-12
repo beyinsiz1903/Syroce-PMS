@@ -41,6 +41,12 @@ class CheckOutError(Exception):
     """Raised when check-out fails validation."""
 
 
+class UnsettledGroupPayers(CheckOutError):
+    def __init__(self, folios: list[dict[str, Any]]):
+        super().__init__("Ödeyen folyolarında kapatılmamış bakiye var")
+        self.folios = folios
+
+
 # ═══════════════════════════════════════════════════════════
 #  CHECK-IN (ATOMIC)
 # ═══════════════════════════════════════════════════════════
@@ -293,6 +299,8 @@ async def check_out_booking_atomic(
     actor_name: str = "",
     force: bool = False,
     extra_fields: dict[str, Any] | None = None,
+    *,
+    require_settled_payers: bool = False,
 ) -> dict[str, Any]:
     """
     Atomically check out a booking.
@@ -342,6 +350,13 @@ async def check_out_booking_atomic(
         )
 
         room_id = booking.get("room_id")
+
+        if require_settled_payers:
+            # Same transaction and per-booking lock as folio transfers.
+            await db.reservation_financial_locks.update_one(
+                {"tenant_id": tenant_id, "kind": "booking", "resource_id": booking_id},
+                {"$set": {"touched_at": now_iso}}, upsert=True, session=session,
+            )
 
         # ── 2. Folio balance validation ──
         # NOTE: Balance is read from db.folio_ledger (canonical source) using the
@@ -393,7 +408,18 @@ async def check_out_booking_atomic(
                 booking=booking,
                 posted_by=f"checkout:{actor_name or actor_id}",
                 session=session,
+                prefer_primary_folio=require_settled_payers,
             )
+            if require_settled_payers:
+                from core.group_checkout_settlement import unsettled_group_windows
+
+                issues = await unsettled_group_windows(db, tenant_id, booking, session)
+                if issues:
+                    raise UnsettledGroupPayers(issues)
+                from routers.reservation_detail import _reservation_outstanding_balance
+
+                if await _reservation_outstanding_balance(tenant_id, booking, session=session, database=db) >= 0.01:
+                    raise CheckOutError("Rezervasyonda ödeyene bağlanmamış açık bakiye var")
         except ValueError as exc:
             raise CheckOutError(str(exc)) from exc
 
@@ -433,7 +459,7 @@ async def check_out_booking_atomic(
         # ── 5. Close open folios ──
         await db.folios.update_many(
             {"booking_id": booking_id, "tenant_id": tenant_id, "status": "open"},
-            {"$set": {"status": "closed", "closed_at": now_iso}},
+            {"$set": {"status": "closed", "closed_at": now_iso, **({"balance": 0.0} if require_settled_payers else {})}},
             session=session,
         )
 
@@ -513,6 +539,8 @@ async def check_out_booking_atomic(
 
     with tenant_context(tenant_id):
         if os.environ.get("MONGO_DISABLE_TRANSACTIONS") == "1":
+            if require_settled_payers:
+                raise CheckOutError("Toplu çıkış için güvenli finansal işlem desteği gerekli")
             txn_result = await _txn(None)
         else:
             async with await client.start_session() as session:

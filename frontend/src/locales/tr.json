@@ -10892,5 +10892,24 @@
     "PleaseFillPaymentDetails": "Lütfen ödeme bilgilerini doldurun.",
     "CheckInFailed": "Misafir girişi tamamlanamadı.",
     "CheckInSuccessfulYourDigitalKeyIsReady": "Giriş tamamlandı. Dijital anahtarınız hazır."
+  },
+  "postedFolioRouting": {
+    "preview": "Mevcut masrafları önizle",
+    "summary": "Ödeyen hesabına göre aktarım planı",
+    "empty": "Kurallarla eşleşen masraf yok.",
+    "items_one": "{{count}} kalem",
+    "items_other": "{{count}} kalem",
+    "apply": "Yönlendirmeyi onayla",
+    "moved_one": "{{count}} masraf yönlendirildi",
+    "moved_other": "{{count}} masraf yönlendirildi"
+  },
+  "groupCheckoutSettlement": {
+    "title": "Çıkışı bekleyen rezervasyonlar",
+    "description": "Engeli gidermek için rezervasyon kartını ve ödeyen hesabını açın. Ardından toplu çıkışı yeniden çalıştırabilirsiniz.",
+    "reservation": "Grup rezervasyonu",
+    "openReservation": "Rezervasyonu aç",
+    "credit": "{{amount}} iade veya mahsup bekliyor",
+    "debit": "{{amount}} tahsilat veya cari aktarım bekliyor",
+    "confirmation": "Borç veya alacak bakiyesi kalan ödeyen hesapları kapatılmaz. Diğer uygun rezervasyonlar çıkış yapar."
   }
 }
