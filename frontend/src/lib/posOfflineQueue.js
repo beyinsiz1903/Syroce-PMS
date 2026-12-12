@@ -84,3 +84,20 @@ export async function recoverPendingOrders(scope, api, { onRecovered, storage = 
   }
   return recovered;
 }
+
+export function checkoutReference(scope, storage = localStorage) {
+  return storage.getItem(`pos-checkout-check:${queueKey(scope)}`);
+}
+
+export function rememberCheckout(scope, orderId, storage = localStorage) {
+  storage.setItem(`pos-checkout-check:${queueKey(scope)}`, orderId);
+}
+
+export function forgetCheckout(scope, orderId, storage = localStorage) {
+  if (checkoutReference(scope, storage) === orderId) storage.removeItem(`pos-checkout-check:${queueKey(scope)}`);
+}
+
+export function isUncertainCheckout(error) {
+  const status = error?.response?.status;
+  return !status || status >= 500 || retryableCodes.has(status);
+}

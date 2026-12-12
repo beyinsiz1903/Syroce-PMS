@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { enqueueOrder, readQueue, recoverPendingOrders, sendQueuedOrder } from './posOfflineQueue';
+import { checkoutReference, enqueueOrder, forgetCheckout, isUncertainCheckout, readQueue, recoverPendingOrders, rememberCheckout, sendQueuedOrder } from './posOfflineQueue';
 
 const scope = { tenant_id: 'hotel1', actor_id: 'waiter1' };
 const body = { items: [{ item_id: 'tea', quantity: 2 }], idempotency_key: 'one' };
@@ -67,6 +67,18 @@ describe('durable tenant-scoped POS queue', () => {
     expect(await recoverPendingOrders(scope, api, { onRecovered: recovered })).toBe(1);
     expect(readQueue(scope).map(row => row.state)).toEqual(['conflict']);
     expect(recovered).toHaveBeenCalledOnce();
+  });
+
+  it('keeps only an uncertain checkout reference scoped to this cashier', () => {
+    rememberCheckout(scope, 'check-1');
+    expect(checkoutReference(scope)).toBe('check-1');
+    expect(checkoutReference({ ...scope, actor_id: 'waiter2' })).toBeNull();
+    expect(isUncertainCheckout(new Error('offline'))).toBe(true);
+    expect(isUncertainCheckout({ response: { status: 422 } })).toBe(false);
+    forgetCheckout(scope, 'check-2');
+    expect(checkoutReference(scope)).toBe('check-1');
+    forgetCheckout(scope, 'check-1');
+    expect(checkoutReference(scope)).toBeNull();
   });
 
   it('fails visibly before sending when persistence is unavailable', () => {
