@@ -34,6 +34,9 @@
     "frozenSaved": "Dondurma dönemi kaydedildi"
   },
   "spaAllowances": {
+    "diningStay": "Otel rezervasyonu",
+    "diningNoStay": "Otel rezervasyonuna bağlama",
+    "diningLookupFailed": "Otel rezervasyonları yüklenemedi.",
     "button": "Paket hakları",
     "dining": "Restoran",
     "included": "dahil",

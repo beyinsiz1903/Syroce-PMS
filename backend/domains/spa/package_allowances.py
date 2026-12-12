@@ -51,7 +51,10 @@ def parent_window(booking, day):
 
 
 async def candidates(db, tenant, beneficiary_ids, session=None):
+    from core.scheduled_guest_services import timezone_for
+
     result = []
+    zone = await timezone_for(db, tenant)
     for service, collection in (("spa", db.spa_appointments), ("dining", db.pos_table_reservations)):
         async for row in collection.find(
             {"tenant_id": tenant, "status": {"$in": list(SERVICE_APPROVABLE)}, "$or": [
@@ -59,10 +62,17 @@ async def candidates(db, tenant, beneficiary_ids, session=None):
             ]}, {"_id": 0}, session=session,
         ).sort("created_at", -1).limit(100):
             bid = row.get("reservation_id") or row.get("booking_id")
-            if bid in beneficiary_ids:
+            if bid in beneficiary_ids and not row.get("package_booking_id"):
+                day = row.get("res_date") or ""
+                if not day and row.get("starts_at"):
+                    try:
+                        instant = datetime.fromisoformat(str(row["starts_at"]))
+                        day = (instant.astimezone(zone) if instant.tzinfo else instant).date().isoformat()
+                    except ValueError:
+                        continue
                 result.append({"service": service, "source_id": row["id"], "reservation_id": bid,
                                "label": row.get("service_name") or row.get("table_number") or row["id"],
-                               "date": str(row.get("starts_at") or row.get("res_date") or "")[:10]})
+                               "date": day})
     return result
 
 

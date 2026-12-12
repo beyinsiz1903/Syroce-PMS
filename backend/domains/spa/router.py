@@ -760,7 +760,7 @@ async def change_status(
         old = current.get('status', 'scheduled')
         if current.get('finance_pending'):
             raise HTTPException(409, 'Bekleyen SPA finans işlemini aynı istekle tamamlayın')
-        if current.get('package_allowance_use_id') and body.status in {'cancelled', 'no_show'}:
+        if current.get('package_allowance_charge_id') and body.status in {'cancelled', 'no_show'}:
             raise HTTPException(409, 'Paket hakkı işlenmiş randevunun iptalinden önce hak ve folyo kaydını düzeltin')
         if body.status not in _SPA_TRANSITIONS.get(old, set()):
             raise HTTPException(409, f'Geçersiz geçiş: {old} → {body.status}')
