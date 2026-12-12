@@ -28,6 +28,7 @@ class MembershipIn(BaseModel):
     price: Decimal = Field(ge=0, le=100000000, decimal_places=2)
     currency: str = Field(pattern=r"^[A-Z]{3}$")
     visit_limit: int | None = Field(default=None, ge=1, le=1000)
+    renewed_from: str | None = Field(default=None, min_length=1, max_length=128)
 
     @model_validator(mode="after")
     def duration(self):
@@ -126,6 +127,18 @@ async def create_membership(body: MembershipIn, user: User = Depends(get_current
            "freezes": [], "created_at": now, "created_by": user.id}
 
     async def commit(session):
+        if body.renewed_from:
+            previous = await find_member(db, tenant, body.renewed_from, session)
+            if previous["guest_id"] != body.guest_id or previous["activity"] != body.activity:
+                raise HTTPException(409, "Yenileme aynı misafire ve üyelik türüne ait olmalı")
+            view = membership_view(previous, doc["start_date"])
+            if view["operational_status"] == "cancelled" or view["effective_end_date"] >= doc["start_date"]:
+                raise HTTPException(409, "Yeni dönem önceki etkin dönemin bitişinden sonra başlamalı")
+            if await db.pos_spa_memberships.find_one(
+                {"tenant_id": tenant, "renewed_from": previous["id"], "status": {"$nin": ["cancelled", "inactive"]}},
+                {"_id": 1}, session=session,
+            ):
+                raise HTTPException(409, "Bu üyelik dönemi zaten yenilendi")
         async for existing in db.pos_spa_memberships.find({
             "tenant_id": tenant, "guest_id": body.guest_id, "activity": body.activity,
             "status": {"$nin": ["cancelled", "inactive"]}, "start_date": {"$lte": doc["end_date"]},
@@ -171,6 +184,18 @@ async def freeze_membership(member_id: str, body: FreezeIn, user: User = Depends
 
     return await with_resource_locks(client=db.client, db=db, tenant_id=tenant, locks_collection="spa_locks",
                                      resources=[("member", member["guest_id"])], callback=commit)
+
+
+@router.get("/{member_id}/visits")
+async def membership_visits(member_id: str, user: User = Depends(get_current_user)):
+    require_spa_ops(user)
+    db = get_system_db()
+    await find_member(db, user.tenant_id, member_id)
+    visits = await db.spa_membership_visits.find(
+        {"tenant_id": user.tenant_id, "membership_id": member_id},
+        {"_id": 0, "business_date": 1, "recorded_at": 1},
+    ).sort("recorded_at", -1).limit(30).to_list(None)
+    return {"visits": visits}
 
 
 @router.post("/{member_id}/visit")
