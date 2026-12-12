@@ -9,7 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { alertDialog } from '@/lib/dialogs';
 import { Loader2, Hotel, AlertTriangle, CheckCircle2, Minus, Plus, MessageSquare, ChevronLeft, ChevronRight, ShieldCheck } from "lucide-react";
-import { ICONS, LANGS, UI, LOCALE, DEPT_LABELS, DEPT_ICONS, DEPT_DESCRIPTIONS, EXPERIENCE_COPY } from "./constants";
+import { ICONS, LANGS, UI, LOCALE, DEPT_LABELS, DEPT_ICONS, DEPT_DESCRIPTIONS, EXPERIENCE_COPY, REQUEST_PROGRESS } from "./constants";
 import { useGuestCart } from "./hooks/useGuestCart";
 
 function fmtGuestTime(iso, lang) {
@@ -59,11 +59,13 @@ function formatRoomCharge(minor, currency, lang) {
 
 function GuestThread({ tenantId, roomId, token, t, lang, rtl, accent, alwaysShow }) {
   const [messages, setMessages] = useState([]);
+  const [requests, setRequests] = useState([]);
   const [loaded, setLoaded] = useState(false);
   const [reply, setReply] = useState("");
   const [sending, setSending] = useState(false);
   const mountedRef = useRef(true);
   const scrollRef = useRef(null);
+  const progress = REQUEST_PROGRESS[lang] || REQUEST_PROGRESS.tr;
 
   const load = useCallback(async () => {
     try {
@@ -73,8 +75,12 @@ function GuestThread({ tenantId, roomId, token, t, lang, rtl, accent, alwaysShow
       );
       if (!mountedRef.current) return;
       setMessages(r.data?.messages || []);
-    } catch {
-      // thread optional
+      setRequests(Array.isArray(r.data?.requests) ? r.data.requests : []);
+    } catch (error) {
+      if (mountedRef.current && [401, 403, 410].includes(error.response?.status)) {
+        setMessages([]);
+        setRequests([]);
+      }
     } finally {
       if (mountedRef.current) setLoaded(true);
     }
@@ -128,9 +134,32 @@ function GuestThread({ tenantId, roomId, token, t, lang, rtl, accent, alwaysShow
     }
   };
 
-  if (!alwaysShow && (!loaded || messages.length === 0)) return null;
+  const history = requests.length > 0 && (
+    <Card className="mt-4 rounded-[1.5rem]" aria-label={progress.title}>
+      <CardHeader><CardTitle className="text-lg">{progress.title}</CardTitle></CardHeader>
+      <CardContent>
+        <ul className="divide-y" aria-live="polite">
+          {requests.map(request => (
+            <li key={request.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2 text-sm">
+              <span className="min-w-0 break-words">
+                {getLocalizedText(request.labels, lang, progress.fallback)}
+                <span className="block text-xs text-slate-500">{fmtGuestTime(request.created_at, lang)}</span>
+              </span>
+              <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700">
+                {Object.hasOwn(progress, request.status) ? progress[request.status] : progress.unknown}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </CardContent>
+    </Card>
+  );
+
+  if (!alwaysShow && (!loaded || messages.length === 0)) return loaded ? history : null;
 
   return (
+    <>
+      {history}
     <Card className="mt-4 rounded-[1.5rem] border-slate-200/80 shadow-[0_18px_45px_-32px_rgba(15,23,42,0.6)]" data-testid="guest-thread-card">
       <CardHeader>
         <CardTitle className="text-lg">{t.conversation}</CardTitle>
@@ -179,6 +208,7 @@ function GuestThread({ tenantId, roomId, token, t, lang, rtl, accent, alwaysShow
         </div>
       </CardContent>
     </Card>
+    </>
   );
 }
 
@@ -782,7 +812,7 @@ export default function RoomRequestPage() {
               </div>
             </CardContent>
           </Card>
-          <GuestThread tenantId={tenantId} roomId={roomId} token={guestSession} t={t} lang={lang} rtl={rtl} accent={accent} alwaysShow={true} />
+          <GuestThread key={guestSession} tenantId={tenantId} roomId={roomId} token={guestSession} t={t} lang={lang} rtl={rtl} accent={accent} alwaysShow={true} />
         </div>
       </div>
     );
@@ -863,7 +893,7 @@ export default function RoomRequestPage() {
                </CardContent>
              </Card>
           )}
-          <GuestThread tenantId={tenantId} roomId={roomId} token={guestSession} t={t} lang={lang} rtl={rtl} accent={accent} alwaysShow={false} />
+          <GuestThread key={guestSession} tenantId={tenantId} roomId={roomId} token={guestSession} t={t} lang={lang} rtl={rtl} accent={accent} alwaysShow={false} />
         </div>
       </div>
     );
@@ -1064,7 +1094,7 @@ export default function RoomRequestPage() {
           </Card>
         )}
 
-        <GuestThread tenantId={tenantId} roomId={roomId} token={guestSession} t={t} lang={lang} rtl={rtl} accent={accent} alwaysShow={false} />
+        <GuestThread key={guestSession} tenantId={tenantId} roomId={roomId} token={guestSession} t={t} lang={lang} rtl={rtl} accent={accent} alwaysShow={false} />
       </main>
 
       {cartState.totalItems > 0 && view !== "review" && (

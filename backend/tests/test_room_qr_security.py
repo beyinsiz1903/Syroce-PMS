@@ -162,6 +162,7 @@ def mock_db():
                 self.items = items
             def sort(self, *args, **kwargs): return self
             def limit(self, *args, **kwargs): return self
+            async def to_list(self, length): return self.items[:length]
             def __aiter__(self):
                 self.iter = iter(self.items)
                 return self
@@ -189,6 +190,8 @@ def mock_db():
         db["room_guest_sessions"].insert_one = AsyncMock()
         db["properties"].find_one = AsyncMock(side_effect=mock_properties_find_one)
         db["room_qr_requests"].insert_one = AsyncMock()
+        for collection in ("room_qr_requests", "qr_requests", "guest_service_submissions"):
+            db[collection].find = MagicMock(side_effect=lambda *args, **kwargs: FakeCursor([]))
         gr_db["guest_room_messages"].insert_one = AsyncMock()
 
         # Patch the GR_COLL find for the new thread isolated queries
