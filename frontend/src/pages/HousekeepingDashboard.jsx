@@ -1,5 +1,6 @@
 import { useEffect, useState, lazy, Suspense } from 'react';
 import { useNavigate } from 'react-router-dom';
+import HousekeepingWorkPlan from '@/components/HousekeepingWorkPlan';
 import axios from 'axios';
 
 // Ağır alt-componentler lazy yüklenir — sayfa header + KPI kartları
@@ -114,6 +115,8 @@ const HousekeepingDashboard = ({ user, tenant, onLogout }) => {
             <HousekeepingQualityPanel rooms={roomStatus.rooms} />
           </Suspense>
         ) : null}
+
+        {['admin', 'super_admin', 'supervisor'].includes(user?.role) && <HousekeepingWorkPlan />}
 
         {/* Staff Assignment */}
         <Suspense fallback={<Skeleton className="h-32" />}>

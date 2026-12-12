@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel, Field
 
-from core.database import db
+from core.database import client, db
 from core.helpers import (
     create_audit_log,
     require_module,
@@ -22,6 +22,7 @@ from core.security import (
     security,
 )
 from models.schemas import ReportIssueRequest, UploadPhotoRequest, User
+from modules.pms_core.housekeeping_work_plan import task_owner, transition_owned_task
 from modules.pms_core.role_permission_service import (
     require_module_role,  # v99 DW
     require_op,  # v99 DW
@@ -225,14 +226,14 @@ async def get_housekeeping_photo_feed(limit: int = 12, room_id: str | None = Non
 
 # rbac-allow: cache-rbac — kullanıcı kendi tasks (require_module + staff-scoped)
 @router.get("/housekeeping/mobile/my-tasks")
-@cached(ttl=60, key_prefix="mobile_hk_my_tasks")  # Cache for 1 min
 async def get_my_housekeeping_tasks(
     status: str = None,
     current_user: User = Depends(get_current_user),
     _: None = Depends(require_module("mobile_housekeeping")),
 ):
     """Get tasks assigned to current user"""
-    query = {"tenant_id": current_user.tenant_id, "assigned_to": current_user.name}
+    names = [value for value in {current_user.name, current_user.username} if value]
+    query = {"tenant_id": current_user.tenant_id, **task_owner(current_user.id, names)}
     if status:
         query["status"] = status
 
@@ -255,56 +256,39 @@ async def start_housekeeping_task(
     current_user: User = Depends(get_current_user),
     _perm=Depends(require_module_role("housekeeping")),  # v99 DW
 ):
-    """Start working on a task"""
-    task = await db.housekeeping_tasks.find_one({"id": task_id, "tenant_id": current_user.tenant_id, "assigned_to": current_user.name})
-
-    if not task:
-        raise HTTPException(status_code=404, detail="Task not found")
-
-    await db.housekeeping_tasks.update_one({"id": task_id, "tenant_id": current_user.tenant_id}, {"$set": {"status": "in_progress", "started_at": datetime.now(UTC).isoformat()}})
-
-    if task.get("room_id"):
-        await db.rooms.update_one({"id": task["room_id"], "tenant_id": current_user.tenant_id}, {"$set": {"room_status": "cleaning", "housekeeping_status": "cleaning"}})
-        try:
-            from websocket_server import broadcast_room_status_update
-
-            await broadcast_room_status_update(task["room_id"], "cleaning", tenant_id=current_user.tenant_id)
-        except Exception as exc:
-            logger.warning("[HK-WS] room status yayini basarisiz room=%s: %s", task["room_id"], exc)
-
-    return {"message": "Task started successfully"}
+    result = await transition_owned_task(db, client, current_user.tenant_id, task_id, current_user, "in_progress")
+    await _publish_hk_task_status(current_user.tenant_id, result)
+    return {"message": "Temizlik görevi başlatıldı"}
 
 
 @router.post("/housekeeping/mobile/complete-task/{task_id}")
 async def complete_housekeeping_task(
     task_id: str,
-    notes: str = None,
+    notes: str | None = None,
     photos: list = [],
     current_user: User = Depends(get_current_user),
-    _perm=Depends(require_module_role("housekeeping")),  # v99 DW
+    _perm=Depends(require_module_role("housekeeping")),
 ):
-    """Complete a housekeeping task"""
-    task = await db.housekeeping_tasks.find_one({"id": task_id, "tenant_id": current_user.tenant_id, "assigned_to": current_user.name})
+    result = await transition_owned_task(db, client, current_user.tenant_id, task_id, current_user, "completed", notes, photos)
+    from core.entitlements.quota import release_quota
 
-    if not task:
-        raise HTTPException(status_code=404, detail="Task not found")
+    await release_quota(current_user.tenant_id, "housekeeping", "active_tasks", task_id)
+    await _publish_hk_task_status(current_user.tenant_id, result)
+    return {"message": "Görev tamamlandı"}
 
-    await db.housekeeping_tasks.update_one(
-        {"id": task_id, "tenant_id": current_user.tenant_id}, {"$set": {"status": "completed", "completed_at": datetime.now(UTC).isoformat(), "completion_notes": notes, "photos": photos}}
-    )
 
-    # Update room status based on task type
-    if task.get("room_id"):
-        new_status = "inspected" if task.get("task_type") == "inspection" else "clean"
-        await db.rooms.update_one({"id": task["room_id"], "tenant_id": current_user.tenant_id}, {"$set": {"room_status": new_status, "housekeeping_status": new_status}})
-        try:
-            from websocket_server import broadcast_room_status_update
+async def _publish_hk_task_status(tenant_id, result):
+    if not result["changed"] or not result["task"].get("room_id"):
+        return
+    from routers.housekeeping import _invalidate_hk_caches
 
-            await broadcast_room_status_update(task["room_id"], new_status, tenant_id=current_user.tenant_id)
-        except Exception as exc:
-            logger.warning("[HK-WS] room status yayini basarisiz room=%s: %s", task["room_id"], exc)
+    _invalidate_hk_caches(tenant_id)
+    try:
+        from websocket_server import broadcast_room_status_update
 
-    return {"message": "Task completed successfully"}
+        await broadcast_room_status_update(result["task"]["room_id"], result["room_status"], tenant_id=tenant_id)
+    except Exception as exc:
+        logger.warning("[HK-WS] Oda durumu yayımlanamadı: %s", exc)
 
 
 @router.delete("/housekeeping/tasks/{task_id}")

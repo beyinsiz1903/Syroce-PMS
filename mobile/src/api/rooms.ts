@@ -80,6 +80,8 @@ export type RoomTask = {
   room_number?: string;
   task_type?: string;
   assigned_to?: string | null;
+  assigned_to_user_id?: string | null;
+  handoff?: { to_user_id: string; to_name: string; from_name?: string | null; reason: string } | null;
   priority?: string;
   status?: string;
   notes?: string | null;

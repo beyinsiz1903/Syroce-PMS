@@ -10938,5 +10938,29 @@
     "credit": "{{amount}} iade veya mahsup bekliyor",
     "debit": "{{amount}} tahsilat veya cari aktarım bekliyor",
     "confirmation": "Borç veya alacak bakiyesi kalan ödeyen hesapları kapatılmaz. Diğer uygun rezervasyonlar çıkış yapar."
+  },
+  "hkWorkPlan": {
+    "title": "İş Yükü Çizelgesi",
+    "description": "Vardiya dakikalarına göre görev önerin. Çıkışı henüz tamamlanmamış odalar tahmin olarak gösterilir.",
+    "date": "Plan tarihi",
+    "preview": "Kapasiteyi önizle",
+    "failed": "Çizelge işlemi tamamlanamadı",
+    "minutes": "Mevcut iş {{used}} dk · Plandan sonra {{free}} dk",
+    "capacity": "{{name}} için kapasite (dakika)",
+    "noStaff": "Aktif kat hizmetleri personeli bulunamadı.",
+    "uncovered_one": "Karşılanamayan iş yükü {{count}} dk",
+    "uncovered_other": "Karşılanamayan iş yükü {{count}} dk",
+    "room": "Oda {{number}} · {{minutes}} dk",
+    "unassigned": "Kapasite yetersiz",
+    "forecast": "Çıkış tahmini",
+    "apply": "Hazır görevleri ata",
+    "applied_one": "{{count}} görev atandı",
+    "applied_other": "{{count}} görev atandı",
+    "handoff": "Cihazlar arası görev devri",
+    "task": "Atanmış görev seçin",
+    "recipient": "Devralacak personel",
+    "reason": "Devir gerekçesi",
+    "offer": "Devri gönder",
+    "offered": "Devralma onayı bekleniyor"
   }
 }

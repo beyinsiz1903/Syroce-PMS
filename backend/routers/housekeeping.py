@@ -16,13 +16,23 @@ from fastapi.security import HTTPBearer
 from pydantic import BaseModel, Field
 
 from core.business_date_service import ensure_business_date_initialized
-from core.database import db
+from core.database import client, db
 from core.entitlements.enforcement import get_tenant_limit, require_feature
 from core.entitlements.quota import QuotaExceededException, release_quota, reserve_quota
 from core.security import get_current_user
 from models.schemas import HousekeepingTask, User
 from modules.inventory.services.create_room_block_service import CreateRoomBlockService
 from modules.inventory.services.release_room_block_service import ReleaseRoomBlockService
+from modules.pms_core.housekeeping_work_plan import (
+    MANAGER_ROLES,
+    HandoffRequest,
+    WorkPlanRequest,
+    build_plan,
+    offer_handoff,
+    save_plan,
+    settle_handoff,
+    transition_owned_task,
+)
 from modules.pms_core.role_permission_service import require_op  # v77 Bug DM
 from modules.pms_core.stay_night_metrics import is_physical_room
 from shared_kernel.idempotency import (
@@ -56,6 +66,7 @@ def _invalidate_hk_caches(tenant_id: str) -> None:
         return
     try:
         cache.invalidate_tenant_cache(tenant_id, "hk_active_timers")
+        cache.invalidate_tenant_cache(tenant_id, "housekeeping_tasks")
         cache.invalidate_tenant_cache(tenant_id, "housekeeping_performance")
         cache.invalidate_tenant_cache(tenant_id, "housekeeping_room_status")
         cache.invalidate_tenant_cache(tenant_id, "hk_room_status_report")
@@ -74,6 +85,44 @@ async def _operational_date(tenant_id: str):
     """Return the hotel's authoritative PMS date, never the server calendar date."""
     payload = await ensure_business_date_initialized(db, tenant_id)
     return datetime.fromisoformat(payload["business_date"]).date()
+
+
+@router.post("/housekeeping/work-plan/preview")
+async def preview_hk_work_plan(body: WorkPlanRequest, current_user: User = Depends(get_current_user),
+                               _perm=Depends(require_module_role("housekeeping"))):
+    if current_user.role not in MANAGER_ROLES:
+        raise HTTPException(403, "İş yükü çizelgesi için yönetici yetkisi gerekli")
+    active = await _operational_date(current_user.tenant_id)
+    body.business_date = body.business_date or active
+    if body.business_date < active or (body.business_date - active).days > 31:
+        raise HTTPException(422, "Etkin iş günü veya sonraki 31 gün içinden tarih seçin")
+    return await build_plan(db, current_user.tenant_id, body, active.isoformat())
+
+
+@router.post("/housekeeping/work-plan/apply")
+async def apply_hk_work_plan(body: WorkPlanRequest, current_user: User = Depends(get_current_user),
+                             _perm=Depends(require_module_role("housekeeping"))):
+    if current_user.role not in MANAGER_ROLES:
+        raise HTTPException(403, "İş yükü çizelgesi için yönetici yetkisi gerekli")
+    active = await _operational_date(current_user.tenant_id)
+    body.business_date = body.business_date or active
+    result = await save_plan(db, client, current_user.tenant_id, current_user.id, body, active.isoformat())
+    _invalidate_hk_caches(current_user.tenant_id)
+    return result
+
+
+@router.post("/housekeeping/tasks/{task_id}/handoff")
+async def request_hk_task_handoff(task_id: str, body: HandoffRequest, current_user: User = Depends(get_current_user),
+                                  _perm=Depends(require_module_role("housekeeping"))):
+    return await offer_handoff(db, current_user.tenant_id, task_id, current_user, body)
+
+
+@router.post("/housekeeping/tasks/{task_id}/handoff/resolve")
+async def resolve_hk_task_handoff(task_id: str, accept: bool, current_user: User = Depends(get_current_user),
+                                  _perm=Depends(require_module_role("housekeeping"))):
+    result = await settle_handoff(db, current_user.tenant_id, task_id, current_user, accept)
+    _invalidate_hk_caches(current_user.tenant_id)
+    return result
 
 
 # ============= HOUSEKEEPING =============
@@ -251,6 +300,21 @@ async def update_housekeeping_task(
     task_before = await db.housekeeping_tasks.find_one({"id": task_id, "tenant_id": current_user.tenant_id}, {"_id": 0})
     if not task_before:
         raise HTTPException(status_code=404, detail="Görev bulunamadı")
+    if task_before.get("handoff"):
+        raise HTTPException(409, "Görev devir onayı bekliyor")
+    if task_before.get("assignment_revision") is not None and current_user.role not in MANAGER_ROLES:
+        if assigned_to_user_id or status not in {"in_progress", "completed"}:
+            raise HTTPException(403, "Planlanmış görevin atamasını yönetici değiştirir")
+        try:
+            await transition_owned_task(db, client, current_user.tenant_id, task_id, current_user, status)
+        except HTTPException as exc:
+            if exc.status_code == 404:
+                raise HTTPException(409, "Görev artık bu hesaba atanmış değil") from exc
+            raise
+        if status == "completed":
+            await release_quota(current_user.tenant_id, "housekeeping", "active_tasks", task_id)
+        _invalidate_hk_caches(current_user.tenant_id)
+        return await db.housekeeping_tasks.find_one({"id": task_id, "tenant_id": current_user.tenant_id}, {"_id": 0})
 
     updates = {}
     if status:
