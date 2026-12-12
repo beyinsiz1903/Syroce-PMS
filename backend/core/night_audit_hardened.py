@@ -224,7 +224,7 @@ async def ensure_night_audit_indexes():
 
     # Establish the audit namespace before concurrent posting transactions.
     # Otherwise two first-time closes can race to create the same collection.
-    await db.pms_audit_trail.create_index(
+    await db["pms_audit_trail"].create_index(
         [("tenant_id", 1), ("entity_id", 1), ("timestamp", -1)],
         name="idx_audit_entity",
         background=True,

@@ -41,6 +41,11 @@ async def test_night_audit_charge_dedup_index_only_covers_active_room_and_no_sho
 
     await night_audit_hardened.ensure_night_audit_indexes()
 
+    database["pms_audit_trail"].create_index.assert_awaited_once_with(
+        [("tenant_id", 1), ("entity_id", 1), ("timestamp", -1)],
+        name="idx_audit_entity",
+        background=True,
+    )
     database.folio_charges.drop_index.assert_awaited_once_with("idx_folio_charges_na_dedup")
     matching_calls = [
         call for call in database.folio_charges.create_index.await_args_list
