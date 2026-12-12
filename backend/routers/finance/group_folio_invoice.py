@@ -24,8 +24,10 @@ def banquet_items(charge):
     if rate is None:
         # Historical postings have the actual net and tax even without the rate.
         rate = float(tax * 100 / taxable) if taxable else 0
+    description = charge.get("description") or "Banket"
+    version = charge.get("mice_document_number")
     item = {
-        "description": charge.get("description") or "Banket",
+        "description": f"{description} · BEO v{version}" if version else description,
         "quantity": 1,
         "category": "banquet",
         "vat_rate": float(rate),
@@ -59,12 +61,15 @@ async def generate_group_invoice(db, request, user):
         charges = await db.folio_charges.find({**scope, "folio_id": fid, "voided": {"$ne": True}}, session=session).sort("_id", 1).to_list(None)
         if not charges:
             raise HTTPException(409, "Grup ana folyosunda faturalanacak masraf yok")
-        items, sources = [], []
+        items, sources, banquet_sources = [], [], []
         for charge in charges:
             if (charge.get("currency") or currency) != currency:
                 raise HTTPException(409, "Grup masraflarının dövizlerini mutabık hale getirin")
             if charge.get("mice_event_id") and charge.get("tax_amount") is not None:
                 lines = banquet_items(charge)
+                if charge.get("mice_document_id"):
+                    banquet_sources.append({"event_id": charge["mice_event_id"], "document_id": charge["mice_document_id"],
+                                            "document_number": charge["mice_document_number"]})
             else:
                 lines = folio_charge_to_invoice_items(charge, settings.get("default_accommodation_vat_rate", ACCOMMODATION_VAT_RATE))
             gross = sum(cents(line["total"]) for line in lines)
@@ -104,6 +109,7 @@ async def generate_group_invoice(db, request, user):
             "customer_email": group.get("contact_email") or "",
             "customer_address": group.get("billing_address") or "",
             "items": items,
+            **({"banquet_sources": banquet_sources} if banquet_sources else {}),
             "currency": currency,
             "subtotal": float(net),
             "total_vat": float(tax),

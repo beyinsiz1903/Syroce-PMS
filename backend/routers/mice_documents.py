@@ -28,6 +28,63 @@ def snapshot_changes(before, after, path=""):
     return [] if before == after else [{"field": path, "before": before, "after": after}]
 
 
+def operational_snapshot(snapshot):
+    event = snapshot.get("event", {})
+    return {
+        "name": event.get("name"), "start_date": event.get("start_date"), "end_date": event.get("end_date"),
+        "pax": event.get("expected_pax"), "timezone": event.get("timezone"),
+        "agenda": [{k: row.get(k) for k in ("starts_at", "ends_at", "title", "kind", "location", "owner", "notes")}
+                   for row in snapshot.get("agenda", [])],
+        "resources": [{k: row.get(k) for k in ("name", "quantity", "unit", "type", "space_id", "space_name", "notes", "menu_snapshot")}
+                      for row in snapshot.get("resources", [])],
+        "spaces": [{k: row.get(k) for k in ("space_id", "space_name", "starts_at", "ends_at", "setup_style", "expected_pax", "setup_minutes", "teardown_minutes")}
+                   for row in snapshot.get("spaces", [])],
+    }
+
+
+def published_document(event):
+    release = event.get("operations_publication") or {}
+    return next((doc for doc in event.get("document_history") or [] if doc["id"] == release.get("document_id")), None)
+
+
+def is_current_document(event, document_id):
+    release = event.get("operations_publication") or {}
+    return bool(event.get("status") != "cancelled" and (
+        event.get("active_document_id") == document_id
+        or (release.get("document_id") == document_id and not release.get("stale"))
+    ))
+
+
+async def prepare_document_deliveries(db, event, doc, user, session, *, coordinated=False):
+    deliveries = list(event.get("document_deliveries") or [])
+    targets = {(task["department"], task["owner_user_id"]) for task in event.get("operations_tasks") or []
+               if task.get("owner_user_id") and task["status"] != "cancelled"}
+    if coordinated:
+        staff = {person["id"] async for person in db.users.find(
+            {"tenant_id": user.tenant_id, "id": {"$in": list({owner for _, owner in targets})},
+             "is_active": {"$ne": False}, "role": {"$nin": ["guest", "agency_admin", "agency_agent"]}},
+            {"_id": 0, "id": 1}, session=session)}
+        targets = {(department, owner) for department, owner in targets if owner in staff}
+        required = {"banquet"} | ({"kitchen"} if any(line.get("type") == "fb" and (line.get("quantity") or 0) > 0 for line in doc["snapshot"]["resources"]) else set())
+        if required - {department for department, _ in targets}:
+            raise HTTPException(422, "Operasyon görevlerinden aktif servis ve yiyecek-içecek varsa mutfak sorumlusu atayın")
+    if not targets:
+        raise HTTPException(422, "Önce departman görevlerine sorumlu personel hesabı atayın")
+    now = datetime.now(UTC).isoformat()
+    completed = {(row["department"], row["user_id"]) for row in deliveries if row["document_id"] == doc["id"]}
+    for department, owner in sorted(targets - completed):
+        delivery = {"id": str(uuid.uuid4()), "document_id": doc["id"], "department": department,
+                    "user_id": owner, "sent_at": now, "sent_by": user.username, "acknowledged_at": None}
+        deliveries.append(delivery)
+        notice_id = f"mice-document:{delivery['id']}"
+        await db.notifications.insert_one({"_id": notice_id, "id": notice_id, "tenant_id": user.tenant_id,
+            "type": "mice_document", "title": f"Banket BEO v{doc['number']}: yeni belge",
+            "message": "Değişiklik dökümünü inceleyip teslim aldığınızı onaylayın.", "target_roles": [],
+            "target_user_ids": [owner], "event_id": event["id"], "document_id": doc["id"],
+            "read": False, "created_at": now, "action_url": f"/app/mice?event_id={event['id']}"}, session=session)
+    return deliveries
+
+
 @router.get("/document-deliveries/{notification_id}")
 async def recipient_document(notification_id: str, current_user: User = Depends(get_current_user)):
     db = get_system_db()
@@ -39,7 +96,7 @@ async def recipient_document(notification_id: str, current_user: User = Depends(
         raise HTTPException(404, "Teslim kaydı bulunamadı")
     event = await db.mice_events.find_one(
         {"id": notice["event_id"], "tenant_id": current_user.tenant_id},
-        {"active_document_id": 1, "document_deliveries": 1, "document_history": 1},
+        {"active_document_id": 1, "document_deliveries": 1, "document_history": 1, "operations_publication": 1, "status": 1},
     ) or {}
     doc_id = notice["document_id"]
     delivery = next((item for item in event.get("document_deliveries", [])
@@ -50,22 +107,12 @@ async def recipient_document(notification_id: str, current_user: User = Depends(
     if not delivery or not document:
         raise HTTPException(404, "Teslim kaydı bulunamadı")
 
-    def operational_snapshot(snapshot):
-        info = snapshot.get("event", {})
-        return {
-            "name": info.get("name"), "start_date": info.get("start_date"), "end_date": info.get("end_date"),
-            "pax": info.get("expected_pax"),
-            "resources": [{k: row.get(k) for k in ("name", "quantity", "unit")} for row in snapshot.get("resources", [])],
-            "spaces": [{k: row.get(k) for k in ("space_name", "starts_at", "ends_at", "setup_style")}
-                       for row in snapshot.get("spaces", [])],
-        }
-
     previous = next((item for item in history if item["number"] == document["number"] - 1), None)
     current = operational_snapshot(document["snapshot"])
     return {
         "event_id": notice["event_id"], "document_id": doc_id, "number": document["number"],
         "department": delivery["department"], "reason": document.get("reason"),
-        "current": event.get("active_document_id") == doc_id, "acknowledged_at": delivery.get("acknowledged_at"),
+        "current": is_current_document(event, doc_id), "acknowledged_at": delivery.get("acknowledged_at"),
         "order": current, "changes": snapshot_changes(operational_snapshot(previous["snapshot"]), current) if previous else [],
     }
 
@@ -80,7 +127,7 @@ async def document_changes(event_id: str, to_id: str = Query(...), from_id: str 
         raise HTTPException(404, "Belge sürümü bulunamadı")
     return {"from_number": previous["number"] if previous else None, "to_number": target["number"],
             "changes": snapshot_changes(previous["snapshot"] if previous else {}, target["snapshot"]),
-            "document_id": to_id, "can_acknowledge": event.get("active_document_id") == to_id and any(d["document_id"] == to_id and d["user_id"] == current_user.id and not d.get("acknowledged_at") for d in event.get("document_deliveries") or []),
+            "document_id": to_id, "can_acknowledge": is_current_document(event, to_id) and any(d["document_id"] == to_id and d["user_id"] == current_user.id and not d.get("acknowledged_at") for d in event.get("document_deliveries") or []),
             "deliveries": [d for d in (event.get("document_deliveries") or []) if d["document_id"] == to_id and (can_manage_operations(current_user) or d["user_id"] == current_user.id)]}
 
 
@@ -95,18 +142,7 @@ async def distribute_document(event_id: str, document_id: str, current_user: Use
             raise HTTPException(404, "Belge bulunamadı")
         if event.get("active_document_id") != document_id:
             raise HTTPException(409, "Yalnız güncel belge departmanlara dağıtılabilir")
-        existing = event.get("document_deliveries") or []
-        targets = {(t["department"], t["owner_user_id"]) for t in event.get("operations_tasks") or [] if t.get("owner_user_id") and t["status"] != "cancelled"}
-        if not targets:
-            raise HTTPException(422, "Önce departman görevlerine sorumlu personel hesabı atayın")
-        now = datetime.now(UTC).isoformat()
-        for department, owner in sorted(targets):
-            if any(d["document_id"] == document_id and d["department"] == department and d["user_id"] == owner for d in existing):
-                continue
-            delivery = {"id": str(uuid.uuid4()), "document_id": document_id, "department": department, "user_id": owner, "sent_at": now, "sent_by": current_user.username, "acknowledged_at": None}
-            existing.append(delivery)
-            nid = f"mice-document:{delivery['id']}"
-            await db.notifications.insert_one({"_id": nid, "id": nid, "tenant_id": tid, "type": "mice_document", "title": f"Banket BEO v{doc['number']}: yeni belge", "message": "Değişiklik dökümünü inceleyip teslim aldığınızı onaylayın.", "target_roles": [], "target_user_ids": [owner], "event_id": event_id, "document_id": document_id, "read": False, "created_at": now, "action_url": f"/app/mice?event_id={event_id}"}, session=session)
+        existing = await prepare_document_deliveries(db, event, doc, current_user, session)
         await db.mice_events.update_one({"tenant_id": tid, "id": event_id}, {"$set": {"document_deliveries": existing}}, session=session)
         return {"deliveries": [d for d in existing if d["document_id"] == document_id], "notice": "Uygulama içi bildirim oluşturuldu; e-posta gönderilmedi."}
     return await with_resource_locks(client=db.client, db=db, tenant_id=tid, locks_collection="mice_locks", resources=[("event", event_id)], callback=distribute)
@@ -117,7 +153,7 @@ async def acknowledge_document(event_id: str, document_id: str, current_user: Us
     db, tid = get_system_db(), current_user.tenant_id
     async def accept(session):
         event = await db.mice_events.find_one({"tenant_id": tid, "id": event_id}, session=session)
-        if not event or event.get("active_document_id") != document_id:
+        if not event or not is_current_document(event, document_id):
             raise HTTPException(409, "Belge güncel değil; son sürümü inceleyin")
         deliveries = event.get("document_deliveries") or []
         own = [d for d in deliveries if d["document_id"] == document_id and d["user_id"] == current_user.id]

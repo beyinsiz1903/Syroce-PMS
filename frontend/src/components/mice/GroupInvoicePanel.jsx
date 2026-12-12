@@ -49,7 +49,9 @@ export default function GroupInvoicePanel({ blockId, canIssue = false }) {
     {account && !folio && <p>{account.message}</p>}
     {folio && <>
       <p>{account.organization || 'Fatura alıcısı eksik'} · {account.block_name}</p>
-      <ul>{account.charges.map((row, index) => <li key={row.id || index}>{row.description} · {formatCurrency(row.total ?? row.amount, folio.currency)}</li>)}</ul>
+      <ul>{account.charges.map((row, index) => <li key={row.id || index}>
+        {row.description}{row.mice_document_number ? ` · BEO v${row.mice_document_number}` : ''} · {formatCurrency(row.total ?? row.amount, folio.currency)}
+      </li>)}</ul>
       <p>Fatura toplamı {formatCurrency(folio.total_charges, folio.currency)} · Kalan bakiye {formatCurrency(folio.balance, folio.currency)}</p>
       {folio.invoice_id
         ? <p>Fatura numarası <strong>{folio.invoice_number}</strong></p>

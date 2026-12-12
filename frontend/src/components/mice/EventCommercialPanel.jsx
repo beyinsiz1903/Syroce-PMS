@@ -7,16 +7,18 @@ import { formatCurrency } from '@/lib/currency';
 import { promptDialog } from '@/lib/dialogs';
 import apiErrorText from '@/utils/apiErrorText';
 import EventConsumption from './EventConsumption';
+import { useTranslation } from 'react-i18next';
 
 const emptyActuals = { actual_pax: '', guaranteed_pax: '', budget_cost: 0, costs: [], costs_complete: false, notes: '' };
 export default function EventCommercialPanel({ eventId, canManage, canFinance, canActuals, refreshKey, onChanged }) {
+  const { t } = useTranslation();
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [actuals, setActuals] = useState(null);
   const [report, setReport] = useState(null);
   const [changes, setChanges] = useState(null);
-  const requestKey = useRef(crypto.randomUUID());
+  const issueRequest = useRef(null);
   const load = async () => {
     const [event, versions] = await Promise.all([axios.get(`/mice/events/${eventId}`), axios.get(`/mice/events/${eventId}/documents`)]);
     setData({ event: event.data, ...versions.data }); setError('');
@@ -35,12 +37,24 @@ export default function EventCommercialPanel({ eventId, canManage, canFinance, c
     catch (e) { toast.error(apiErrorText(e, 'İşlem tamamlanamadı')); }
     finally { setBusy(false); }
   };
-  const issue = async () => {
-    const reason = await promptDialog({ title: 'BEO sürümü oluştur', message: 'Belge notu (en az 5 karakter)', defaultValue: 'Satış teklifi düzenlendi' });
+  const issue = async (publishOperations = false) => {
+    const reason = await promptDialog({
+      title: publishOperations ? t('miceRelease.publish') : 'BEO sürümü oluştur',
+      message: publishOperations ? t('miceRelease.publishHelp') : 'Belge notu (en az 5 karakter)',
+      defaultValue: publishOperations ? '' : 'Satış teklifi düzenlendi',
+    });
     if (!reason) return;
     await action(async () => {
-      await axios.post(`/mice/events/${eventId}/documents`, { reason, expected_revision: data.event.updated_at || data.event.created_at, client_request_id: requestKey.current });
-      requestKey.current = crypto.randomUUID(); toast.success('Belge sürümü kaydedildi');
+      const revision = data.event.updated_at || data.event.created_at;
+      const requestScope = JSON.stringify([eventId, revision, reason, publishOperations]);
+      if (issueRequest.current?.scope !== requestScope) issueRequest.current = { scope: requestScope, id: crypto.randomUUID() };
+      await axios.post(`/mice/events/${eventId}/documents`, {
+        reason, expected_revision: revision, client_request_id: issueRequest.current.id,
+        ...(publishOperations ? { publish_operations: true } : {}),
+      });
+      issueRequest.current = null;
+      if (publishOperations) setChanges(null);
+      toast.success(publishOperations ? t('miceRelease.published') : 'Belge sürümü kaydedildi');
     });
   };
   const amend = async () => {
@@ -68,14 +82,26 @@ export default function EventCommercialPanel({ eventId, canManage, canFinance, c
   });
   if (error) return <div role="alert" className="rounded border p-3 text-sm">{error}<Button variant="outline" onClick={() => action(load)}>Tekrar dene</Button></div>;
   if (!data) return <p role="status">Belge sürümleri yükleniyor…</p>;
+  const publication = data.operations_publication;
+  const eventOpen = !data.event.signature && !['completed', 'cancelled'].includes(data.event.status);
   return <section className="space-y-4 rounded-lg border p-3">
     <h3 className="font-semibold">Belge sürümleri ve etkinlik analizi</h3>
     <p className="text-xs text-muted-foreground">Kayıtlı PDF değişmez. Müşteri onay bağlantısı oluşturulurken de ayrı sürüm kaydedilir. Normal PDF İndir / Yazdır güncel taslağı gösterir.</p>
     <div className="flex flex-wrap gap-2">
-      {canManage && <Button size="sm" variant="outline" disabled={busy || Boolean(data.event.signature) || ['completed', 'cancelled'].includes(data.event.status)} onClick={issue}>BEO sürümü kaydet</Button>}
+      {canManage && <Button size="sm" variant="outline" disabled={busy || !eventOpen} onClick={() => issue()}>BEO sürümü kaydet</Button>}
+      {canManage && eventOpen && ['tentative', 'definite', 'confirmed'].includes(data.event.status) && (
+        <Button size="sm" disabled={busy} onClick={() => issue(true)}>{t('miceRelease.publish')}</Button>
+      )}
       {canManage && Boolean(data.event.signature) && <Button size="sm" variant="outline" disabled={busy || Boolean(data.event.gl_journal_entry_id)} onClick={amend}>Onaylı belgeye revizyon aç</Button>}
       {canFinance && canActuals && <Button size="sm" variant="outline" disabled={busy} onClick={() => action(readActuals)}>Katılım / maliyet analizi</Button>}
     </div>
+    {publication && (
+      <div className="space-y-1 rounded-md border p-2 text-sm">
+        <p className="font-medium">{t('miceRelease.version', { number: publication.number })}</p>
+        {publication.stale && <p role="status">{t('miceRelease.pendingRevision')}</p>}
+        {canFinance && publication.totals && <p>{t('miceRelease.invoicePreview')} · {formatCurrency(publication.totals.grand_total, publication.currency)} · {t('miceRelease.tax')} {formatCurrency(publication.totals.tax_total || 0, publication.currency)}</p>}
+      </div>
+    )}
     {!data.documents?.length && <p className="text-xs">Henüz kayıtlı belge sürümü yok.</p>}
     {data.documents?.map(document => <div key={document.id} className="flex flex-wrap items-center justify-between gap-2 border-t pt-2 text-xs">
       <span>v{document.number} · {document.issued_at?.slice(0, 16)} · {document.reason}{document.signature ? ' · Önceki müşteri onayı arşivlendi' : ''}</span>
@@ -87,7 +113,7 @@ export default function EventCommercialPanel({ eventId, canManage, canFinance, c
       <h4 className="font-semibold">{changes.from_number ? `v${changes.from_number} → v${changes.to_number}` : `İlk belge: v${changes.to_number}`}</h4>
       {!changes.changes.length && <p>İçerik değişikliği yok.</p>}
       <div className="max-h-64 overflow-auto">{changes.changes.map(c => <div key={c.field} className="border-b py-1"><strong>{c.field}</strong><p>Önce: {JSON.stringify(c.before) ?? '—'}</p><p>Sonra: {JSON.stringify(c.after) ?? '—'}</p></div>)}</div>
-      {changes.deliveries.map(d => <p key={d.id}>{d.department} · {d.acknowledged_at ? `Teslim alındı: ${d.acknowledged_at.slice(0, 16)}` : 'Teslim onayı bekliyor'}</p>)}
+      {changes.deliveries.map(d => <p key={d.id}>{t(`miceRelease.department.${d.department}`, { defaultValue: d.department })} · {d.acknowledged_at ? `Teslim alındı: ${d.acknowledged_at.slice(0, 16)}` : 'Teslim onayı bekliyor'}</p>)}
       {changes.can_acknowledge && <Button variant="outline" size="sm" disabled={busy} onClick={() => action(async () => { await axios.post(`/mice/events/${eventId}/documents/${changes.document_id}/acknowledge`); await readChanges(changes.document_id); })}>Belgeyi inceledim / teslim aldım</Button>}
     </div>}
     {canFinance && canActuals && <EventConsumption eventId={eventId} onChanged={readActuals} />}

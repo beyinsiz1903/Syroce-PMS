@@ -1,5 +1,6 @@
 import { Button } from '@/components/ui/button';
 import { Modal } from '../_shared';
+import { interfaceLabel } from '@/utils/interfaceLabel';
 const OpsModal = ({
   opsData,
   onClose
@@ -20,9 +21,17 @@ const OpsModal = ({
                 <td className="border p-1 font-mono">
                   {r.starts_at?.slice(11, 16)}–{r.ends_at?.slice(11, 16)}
                 </td>
-                <td className="border p-1 font-semibold">{r.event_name}</td>
+                <td className="border p-1 font-semibold">
+                  {r.event_name}{r.document_number ? ` · BEO v${r.document_number}` : ''}
+                  {r.draft_pending && <p className="font-normal">{interfaceLabel('miceRelease.pendingRevision', 'Yeni değişiklik taslakta. Son yayımlanan plan görüntüleniyor.')}</p>}
+                </td>
                 <td className="border p-1">{r.client_name}</td>
-                <td className="border p-1">{r.space_name}</td>
+                <td className="border p-1">
+                  {r.space_name}
+                  {r.resources?.length > 0 && <ul className="mt-1 text-muted-foreground">
+                    {r.resources.map((resource, index) => <li key={index}>{resource.name} · {resource.quantity} {resource.unit}</li>)}
+                  </ul>}
+                </td>
                 <td className="border p-1 text-center">{r.setup_style} / {r.expected_pax}</td>
                 <td className="border p-1">{r.organizer_user || '—'}</td>
                 <td className="border p-1">
