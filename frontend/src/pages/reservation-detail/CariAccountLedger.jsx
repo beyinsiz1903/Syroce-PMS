@@ -17,7 +17,7 @@ function balanceEffect(row) {
   return `${effect > 0 ? '+' : effect < 0 ? '−' : ''}${fmtCurrency(Math.abs(effect), row.currency)}`;
 }
 
-export default function CariAccountLedger() {
+export default function CariAccountLedger({ refreshVersion = 0 }) {
   const [accounts, setAccounts] = useState([]);
   const [accountId, setAccountId] = useState('');
   const [rows, setRows] = useState([]);
@@ -42,7 +42,7 @@ export default function CariAccountLedger() {
       } finally { if (active) setLoading(false); }
     })();
     return () => { active = false; };
-  }, [accountId, revision]);
+  }, [accountId, revision, refreshVersion]);
   const account = accounts.find(item => item.id === accountId);
   return <section className="rounded border p-4 space-y-3" aria-label="Cari hesap hareketleri">
     <div className="flex justify-between gap-2"><h3 className="font-semibold">Cari hesap hareketleri</h3><Button type="button" variant="outline" onClick={() => setRevision(value => value + 1)} disabled={loading}>Hareketleri yenile</Button></div>

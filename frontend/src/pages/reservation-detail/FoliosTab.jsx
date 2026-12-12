@@ -18,7 +18,7 @@ import { reservationPaymentSummary } from './paymentSummary';
 import { UnpostedRoomBreakdown } from './UnpostedRoomBreakdown';
 import { isMoneyInput, parseMoneyInput } from '@/lib/moneyInput';
 import { parseExchangeRate, parseMoney } from '@/lib/financialInput';
-import { submitCariAgencyIntent } from '@/lib/cariAgencyIntent';
+import { submitCariAgencyIntent, submitCariReconciliationIntent } from '@/lib/cariAgencyIntent';
 import SplitFolioDialog from '@/components/SplitFolioDialog';
 import FolioWindowsPanel from '@/components/folio/FolioWindowsPanel';
 import LegacyExtraOwnership from '@/components/folio/LegacyExtraOwnership';
@@ -96,6 +96,7 @@ export function FoliosTab({ folios, charges, payments, extra_charges, summary, b
   const [payForm, setPayForm] = useState({ amount: '', method: 'cash', reference: '' });
   const [cariAccounts, setCariAccounts] = useState([]);
   const [showCariLedger, setShowCariLedger] = useState(false);
+  const [cariLedgerRevision, setCariLedgerRevision] = useState(0);
   const [cariForm, setCariForm] = useState({ amount: '', cari_account_id: '', description: '' });
   const [agencyForm, setAgencyForm] = useState({ amount: '', agency_name: '', reference: '' });
   const [cariTransferForm, setCariTransferForm] = useState({ source_id: '', target_id: '', amount: '', description: '' });
@@ -103,8 +104,14 @@ export function FoliosTab({ folios, charges, payments, extra_charges, summary, b
   const cariTransferCurrency = cariTransferSource?.currency ? normalizeCurrency(cariTransferSource.currency) : null;
   const [priceCorrectionForm, setPriceCorrectionForm] = useState({ target_total: '', reason: '' });
   const [showNewCari, setShowNewCari] = useState(false);
-  const [newCariForm, setNewCariForm] = useState({ name: '', account_type: 'agency', tax_id: '', tax_office: '', address: '', phone: '', email: '' });
+  const [newCariForm, setNewCariForm] = useState({ name: '', account_type: 'agency', currency: normalizeCurrency(currency), tax_id: '', tax_office: '', address: '', phone: '', email: '' });
   const [reconcileForm, setReconcileForm] = useState({ cari_account_id: '', amount: '', description: '' });
+  const reconciliationAccounts = cariAccounts.filter(account =>
+    account.account_source === 'cari_accounts' && /^(TL|[A-Z]{3})$/i.test(String(account.currency || '').trim()) &&
+    account.is_active !== false && String(account.status || 'active').toLowerCase() === 'active' &&
+    !account.deleted && !account.deleted_at);
+  const reconciliationAccount = reconciliationAccounts.find(account => account.id === reconcileForm.cari_account_id);
+  const reconciliationCurrency = reconciliationAccount ? normalizeCurrency(String(reconciliationAccount.currency).trim()) : '';
   const [showSplit, setShowSplit] = useState(false);
   const [showAllocation, setShowAllocation] = useState(false);
   const [showEnterprise, setShowEnterprise] = useState(false);
@@ -315,7 +322,7 @@ export function FoliosTab({ folios, charges, payments, extra_charges, summary, b
 
   const loadCari = async () => { try { const r = await axios.get(`/pms/cari-accounts`); setCariAccounts(r.data.accounts || []); } catch { /* fetch error */ } };
 
-  const exec = async (fn) => { setLoading(true); setActionError(''); try { await fn(); onRefresh?.(); } catch (e) { const message = e.response?.data?.detail || e.message; setActionError(message); toast.error('İşlem Hatası: ' + message); } setLoading(false); };
+  const exec = async (fn) => { setLoading(true); setActionError(''); try { await fn(); onRefresh?.(); } catch (e) { const message = displayErrorMessage(e.response?.data?.detail || e.message) || 'İşlem tamamlanamadı.'; setActionError(message); toast.error('İşlem Hatası: ' + message); } setLoading(false); };
 
   const allItems = useMemo(() => {
     const seen = new Set();
@@ -445,7 +452,7 @@ export function FoliosTab({ folios, charges, payments, extra_charges, summary, b
         </div>
       )}
       <Button type="button" variant="outline" onClick={() => setShowCariLedger(value => !value)}>Cari hesap hareketlerini göster</Button>
-      {showCariLedger && <Suspense fallback={<p>Hareketler yükleniyor...</p>}><CariAccountLedger /></Suspense>}
+      {showCariLedger && <Suspense fallback={<p>Hareketler yükleniyor...</p>}><CariAccountLedger refreshVersion={cariLedgerRevision} /></Suspense>}
       <FolioWindowsPanel key={`windows:${booking.id}`} bookingId={booking.id} readOnly={readOnly} onChanged={onRefresh} currentFolioId={targetFolioId} onSelect={selectTargetFolio}
         revision={`${windowRevision}:${folioList.map(f => `${f.id}:${f.status}:${f.balance}`).join('|')}`} />
       <LegacyExtraOwnership key={`legacy-extras:${booking.id}`} bookingId={booking.id} folios={folioList}
@@ -471,7 +478,7 @@ export function FoliosTab({ folios, charges, payments, extra_charges, summary, b
           <Button size="sm" variant="outline" onClick={openCariForm} className="h-8 text-xs border-amber-300 text-amber-700 hover:bg-amber-50" data-testid="btn-cariye-aktar"><ArrowRightLeft className="w-3 h-3 mr-1" /> Cariye Aktar</Button>
           <Button size="sm" variant="outline" onClick={() => { const bal = reservationTotalDue; setAgencyForm(p => ({ ...p, amount: bal > 0 ? String(bal) : p.amount })); setShowAgency(!showAgency); }} className="h-8 text-xs border-indigo-300 text-indigo-700 hover:bg-indigo-50" data-testid="btn-acente-odemesi"><Building2 className="w-3 h-3 mr-1" /> Acente Ödemesi</Button>
           <Button size="sm" variant="outline" onClick={() => { setShowCariTransfer(!showCariTransfer); loadCari(); }} className="h-8 text-xs border-indigo-300 text-indigo-700 hover:bg-indigo-50" data-testid="btn-acenteye-aktar"><ArrowDownUp className="w-3 h-3 mr-1" /> Acenteye Aktar</Button>
-          <Button size="sm" variant="outline" onClick={() => { const bal = reservationTotalDue; setReconcileForm(p => ({ ...p, amount: bal > 0 ? String(bal) : p.amount })); setShowReconcile(!showReconcile); loadCari(); }} className="h-8 text-xs border-teal-300 text-teal-700 hover:bg-teal-50" data-testid="btn-mahsuplastir"><DollarSign className="w-3 h-3 mr-1" /> Mahsuplaştır</Button>
+          <Button size="sm" variant="outline" onClick={() => { setShowReconcile(!showReconcile); loadCari(); }} className="h-8 text-xs border-teal-300 text-teal-700 hover:bg-teal-50" data-testid="btn-mahsuplastir"><DollarSign className="w-3 h-3 mr-1" /> Cari Mahsup</Button>
           <Button size="sm" variant="outline" onClick={openSplit} className="h-8 text-xs border-sky-300 text-sky-700 hover:bg-sky-50" data-testid="btn-folyo-bol"><Split className="w-3 h-3 mr-1" /> Folyo Böl</Button>
           <Button size="sm" variant="outline" onClick={() => setShowAllocation(value => !value)} className="h-8 text-xs" data-testid="btn-folyo-paylastir"><ArrowRightLeft className="w-3 h-3 mr-1" /> Hesaplar Arası Paylaştır</Button>
           {!readOnly && summary?.room_plan_fully_posted && (
@@ -739,9 +746,11 @@ export function FoliosTab({ folios, charges, payments, extra_charges, summary, b
         <div className="border rounded-lg p-4 bg-indigo-50/50 space-y-3" data-testid="new-cari-form">
           <div className="text-sm font-semibold text-indigo-800">Yeni Cari Hesap Oluştur</div>
           <div className="grid grid-cols-2 gap-3">
-            <FormField label="Hesap Adi *" value={newCariForm.name} onChange={v => setNewCariForm(p => ({ ...p, name: v }))} placeholder="Acente / Şirket adi" />
+            <FormField label="Hesap adı" value={newCariForm.name} onChange={v => setNewCariForm(p => ({ ...p, name: v }))} placeholder="Acente veya şirket adı" />
             <SelectField label="Hesap Tipi" value={newCariForm.account_type} onChange={v => setNewCariForm(p => ({ ...p, account_type: v }))}
               options={[['agency','Acente'],['corporate','Kurumsal'],['individual','Bireysel']]} />
+            <SelectField label="Para birimi" value={newCariForm.currency} onChange={v => setNewCariForm(p => ({ ...p, currency: v }))}
+              options={[...new Set(['TRY', ...COMMON_PAYMENT_CURRENCIES, normalizeCurrency(currency)])].map(code => [code, code])} />
             <FormField label="Vergi No" value={newCariForm.tax_id} onChange={v => setNewCariForm(p => ({ ...p, tax_id: v }))} placeholder="Vergi / TC No" />
             <FormField label="Vergi Dairesi" value={newCariForm.tax_office} onChange={v => setNewCariForm(p => ({ ...p, tax_office: v }))} placeholder="Vergi dairesi" />
             <FormField label="Telefon" value={newCariForm.phone} onChange={v => setNewCariForm(p => ({ ...p, phone: v }))} placeholder="Telefon" />
@@ -756,7 +765,7 @@ export function FoliosTab({ folios, charges, payments, extra_charges, summary, b
                 await axios.post(`/pms/cari-accounts/create`, newCariForm);
                 toast.success('Yeni cari hesap oluşturuldu');
                 setShowNewCari(false);
-                setNewCariForm({ name: '', account_type: 'agency', tax_id: '', tax_office: '', address: '', phone: '', email: '' });
+                setNewCariForm({ name: '', account_type: 'agency', currency: normalizeCurrency(currency), tax_id: '', tax_office: '', address: '', phone: '', email: '' });
                 loadCari();
               } catch (e) { toast.error(displayErrorMessage('İşlem Hatası: ' + (e.response?.data?.detail || e.message))); }
               setLoading(false);
@@ -769,25 +778,28 @@ export function FoliosTab({ folios, charges, payments, extra_charges, summary, b
       )}
 
       {showReconcile && (
-        <FormPanel color="teal" title="Mahsuplaştırma (Cari Ödeme)" testid="reconcile-form" onClose={() => setShowReconcile(false)} loading={loading}
+        <FormPanel color="teal" title="Cari mahsup" testid="reconcile-form" onClose={() => setShowReconcile(false)} loading={loading}
           onSubmit={() => exec(async () => {
-            if (!reconcileForm.cari_account_id) { toast.error('Cari hesap seçiniz'); return; }
-            await axios.post(`/pms/cari-accounts/${reconcileForm.cari_account_id}/reconcile`, {
-              amount: (() => {
-                const amount = parseMoney(reconcileForm.amount);
-                if (!Number.isFinite(amount) || amount <= 0) throw new Error('Tutarı virgül veya nokta ile doğru girin.');
-                return amount;
-              })(),
-              description: reconcileForm.description || 'Mahsuplaştırma'
-            });
-            toast.success('Mahsuplaştırma kaydedildi');
+            if (!reconciliationAccount) throw new Error('Cari hesap seçin.');
+            const amount = parseMoney(reconcileForm.amount);
+            if (!Number.isFinite(amount) || amount <= 0) throw new Error('Pozitif bir tutar girin.');
+            if (amount > 1e9) throw new Error('Mahsup tutarı 1 milyarı aşamaz.');
+            const payload = { amount, currency: reconciliationCurrency, description: reconcileForm.description || 'Mahsuplaştırma' };
+            await submitCariReconciliationIntent(booking.tenant_id, reconciliationAccount.id, payload,
+              body => axios.post(`/pms/cari-accounts/${encodeURIComponent(reconciliationAccount.id)}/reconcile`, body));
+            toast.success('Cari mahsup kaydedildi');
             setShowReconcile(false);
             setReconcileForm({ cari_account_id: '', amount: '', description: '' });
+            setCariLedgerRevision(value => value + 1);
+            void loadCari();
           })}>
-          <div className="grid grid-cols-2 gap-3">
-            <SelectField label="Cari Hesap" value={reconcileForm.cari_account_id} onChange={v => setReconcileForm(p => ({ ...p, cari_account_id: v }))}
-              options={[['','Hesap Seçiniz...'], ...cariAccounts.map(a => [a.id, `${a.name} (${a.account_type || ''})`])]} />
-            <FormField label={`Tutar (${currency})`} type="text" inputMode="decimal" hint="Virgül veya nokta ile iki ondalık basamak." value={reconcileForm.amount} onChange={v => setReconcileForm(p => ({ ...p, amount: v }))} />
+          <p className="text-xs text-slate-600">Mahsup, seçili cari hesabın alacağını azaltır. Şehir hesabı tahsilatları Cari Hesaplar ekranından işlenir.</p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <SelectField label="Cari hesap" value={reconcileForm.cari_account_id} onChange={v => setReconcileForm(p => ({ ...p, cari_account_id: v, amount: '' }))}
+              options={[['', 'Hesap seçin'], ...reconciliationAccounts.map(account =>
+                [account.id, `${account.name} (${normalizeCurrency(String(account.currency).trim())})`])]} />
+            <FormField label={reconciliationCurrency ? `Tutar (${reconciliationCurrency})` : 'Tutar'} type="money" value={reconcileForm.amount} onChange={v => setReconcileForm(p => ({ ...p, amount: v }))}
+              hint={reconciliationAccount ? `Açık bakiye ${fmtCurrency(reconciliationAccount.balance, reconciliationCurrency)}` : 'Para birimini görmek için cari hesabı seçin.'} />
           </div>
           <FormField label="Açıklama" value={reconcileForm.description} onChange={v => setReconcileForm(p => ({ ...p, description: v }))} placeholder="Mahsuplaştırma açıklaması" />
         </FormPanel>

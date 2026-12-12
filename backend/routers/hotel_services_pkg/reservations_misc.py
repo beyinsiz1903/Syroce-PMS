@@ -8,7 +8,9 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from core.database import db
 from core.security import get_current_user
+from core.tenant_currency import get_tenant_currency
 from models.schemas import User, _ensure_hotel_context
+from modules.pms_core.report_money import currency_code
 from modules.pms_core.role_permission_service import (
     RolePermissionService,
     require_module_role,
@@ -200,11 +202,15 @@ async def create_cari_account(
     tid = current_user.tenant_id
 
     account_id = str(uuid.uuid4())
+    code = body.currency
+    if code is None:
+        code, _ = await get_tenant_currency(tid)
     account = {
         "id": account_id,
         "tenant_id": tid,
         "name": body.name,
         "account_type": body.account_type,
+        "currency": currency_code(code),
         "tax_id": body.tax_id,
         "tax_office": body.tax_office,
         "address": body.address,
