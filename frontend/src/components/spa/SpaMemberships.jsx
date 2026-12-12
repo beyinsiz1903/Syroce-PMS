@@ -32,6 +32,9 @@ export default function SpaMemberships({ currency, user }) {
   const canManage = ['admin', 'super_admin', 'supervisor'].includes(user?.role);
   const load = async () => {
     const result = await axios.get(path);
+    if (!Array.isArray(result.data?.memberships) || !result.data?.business_date) {
+      throw new Error('Membership response is incomplete');
+    }
     setData(result.data);
   };
 

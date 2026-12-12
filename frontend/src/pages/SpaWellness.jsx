@@ -550,7 +550,7 @@ const SpaWellness = ({ user, tenant, onLogout }) => {
           {activeTab === 'availability' && <SpaAvailability services={services} timeZone={timeZone} />}
         </TabsContent>}
         <TabsContent value="memberships">
-          <SpaMemberships currency={tenant?.currency || tenantCurrency} user={user} />
+          {activeTab === 'memberships' && <SpaMemberships currency={tenant?.currency || tenantCurrency} user={user} />}
         </TabsContent>
         {hasCrossDepartmentPackages && <TabsContent value="packages">
           <Card>
