@@ -5546,7 +5546,7 @@ async def group_check_in_all(
     from core.atomic_checkin_checkout import CheckInError, check_in_booking_atomic
     from routers.webhook_retry_service import schedule_emit_reservation_updated
 
-    group_booking_ids = list(group.get("booking_ids", []))
+    group_booking_ids = list(dict.fromkeys(group.get("booking_ids") or []))
     group_bookings = {
         item["id"]: item
         async for item in db.bookings.find(
@@ -5556,9 +5556,17 @@ async def group_check_in_all(
     }
     business_date = await ensure_business_date_initialized(db, tid)
     checked_in = 0
+    already_checked_in = 0
     errors = []
     for bid in group_booking_ids:
-        if reservation_is_historical(group_bookings.get(bid, {}), business_date["business_date"]):
+        booking = group_bookings.get(bid)
+        if not booking:
+            errors.append({"booking_id": bid, "error": "Bağlı rezervasyon bulunamadı"})
+            continue
+        if booking.get("status") == "checked_in":
+            already_checked_in += 1
+            continue
+        if reservation_is_historical(booking, business_date["business_date"]):
             errors.append({"booking_id": bid, "error": "Geçmiş rezervasyon salt okunurdur"})
             continue
         try:
@@ -5572,10 +5580,13 @@ async def group_check_in_all(
             # Acente webhook: grup içinden tek tek emit (her booking ayrı agency olabilir)
             schedule_emit_reservation_updated(tid, bid, "checked_in", {"group_id": group_id})
         except CheckInError as e:
-            errors.append({"booking_id": bid, "error": str(e)})
+            if await db.bookings.find_one({"id": bid, "tenant_id": tid, "status": "checked_in"}, {"_id": 1}):
+                already_checked_in += 1
+            else:
+                errors.append({"booking_id": bid, "error": str(e)})
 
     _invalidate_group_bookings_cache(tid)
-    return {"success": True, "checked_in_count": checked_in, "errors": errors}
+    return {"success": True, "checked_in_count": checked_in, "already_checked_in_count": already_checked_in, "errors": errors}
 
 
 @router.post("/group-bookings/{group_id}/check-out-all")
