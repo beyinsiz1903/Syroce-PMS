@@ -1,12 +1,12 @@
 import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
-import { useState, useEffect, useCallback } from 'react';
+import { lazy, Suspense, useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -26,6 +26,9 @@ import {
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { cachedTenantCurrency, formatCurrency } from '@/lib/currency';
+import { folioPayorLabel } from '@/lib/folioPresentation';
+
+const ReservationDetailModal = lazy(() => import('@/pages/ReservationDetailModal'));
 
 const todayISO = () => new Date().toISOString().slice(0, 10);
 const tomorrowISO = () => {
@@ -69,7 +72,8 @@ function normalizeBulkError(error) {
   if (value.includes('bağlı rezervasyon bulunamadı')) return 'Gruba bağlı rezervasyon bulunamadı';
   if (value.includes('salt okunurdur')) return 'Geçmiş rezervasyon işleme kapalı';
   if (value.includes('kbs kimlik')) return 'Giriş için KBS kimlik bilgileri eksik';
-  if (value.includes('balance') || value.includes('folio')) return 'Açık folyo bakiyesi bulunuyor';
+  if (value.includes('açık bakiye') || value.includes('kapatılmamış bakiye') || value.includes('balance') || value.includes('folio')) return 'Açık folyo bakiyesi bulunuyor';
+  if (value.includes('business_date')) return 'PMS iş günü henüz planlanan çıkış tarihine ulaşmadı';
   if (value.includes('room')) return 'Oda durumu işlem için uygun değil';
   if (value.includes('status') || value.includes('checked_') || value.includes('no_show') || value.includes('cancel')) {
     return 'Rezervasyon durumu işlem için uygun değil';
@@ -110,6 +114,8 @@ export default function GroupBookings({ user, tenant, onLogout }) {
   const [newRows, setNewRows] = useState([emptyRow()]);
   const [pendingBulkAction, setPendingBulkAction] = useState(null);
   const [bulkSubmitting, setBulkSubmitting] = useState(false);
+  const [checkoutResult, setCheckoutResult] = useState(null);
+  const [checkoutBookingId, setCheckoutBookingId] = useState(null);
 
   const loadGroups = useCallback(async () => {
     setRefreshing(true);
@@ -233,10 +239,12 @@ export default function GroupBookings({ user, tenant, onLogout }) {
     try {
       const res = await axios.post(`/pms/group-bookings/${groupId}/check-out-all`);
       const ok = res.data.checked_out_count || 0;
+      const already = res.data.already_checked_out_count || 0;
       const errs = res.data.errors || [];
-      if (ok > 0) toast.success(`${ok} misafir çıkış yaptı`);
-      if (errs.length > 0) showBulkErrors(`${errs.length} rezervasyon çıkış yapamadı`, errs);
-      if (ok === 0 && errs.length === 0) toast('Çıkış yapılacak rezervasyon yok');
+      if (ok > 0) toast.success(`${ok} rezervasyonun çıkışı tamamlandı`);
+      if (already > 0) toast.info(`${already} rezervasyonun çıkışı daha önce tamamlanmış`);
+      if (errs.length > 0) setCheckoutResult({ groupId, errors: errs });
+      if (ok === 0 && already === 0 && errs.length === 0) toast('Çıkış yapılacak rezervasyon yok');
       loadGroups();
       if (showDetail) loadGroupDetail(groupId);
     } catch (e) {
@@ -585,6 +593,40 @@ export default function GroupBookings({ user, tenant, onLogout }) {
         </DialogContent>
       </Dialog>
 
+      <Dialog open={!!checkoutResult && !checkoutBookingId} onOpenChange={open => { if (!open) setCheckoutResult(null); }}>
+        <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>{t('groupCheckoutSettlement.title')}</DialogTitle>
+            <DialogDescription>{t('groupCheckoutSettlement.description')}</DialogDescription>
+          </DialogHeader>
+          <ul className="space-y-3">
+            {checkoutResult?.errors.map(issue => {
+              const group = showDetail?.id === checkoutResult.groupId ? showDetail
+                : groups.find(item => item.id === checkoutResult.groupId);
+              const booking = group?.bookings?.find(row => row.id === issue.booking_id);
+              return <li key={issue.booking_id} className="space-y-2 rounded-md border p-3 text-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="font-semibold">{booking?.guest_name || booking?.guest_detail?.name || t('groupCheckoutSettlement.reservation')}</p>
+                    <p className="text-muted-foreground">{normalizeBulkError(issue.error)}</p>
+                  </div>
+                  {booking && <Button size="sm" variant="outline" onClick={() => { setCheckoutBookingId(issue.booking_id); setCheckoutResult(null); setShowDetail(null); }}>{t('groupCheckoutSettlement.openReservation')}</Button>}
+                </div>
+                {!!issue.folios?.length && <ul className="space-y-1">
+                  {issue.folios.map(folio => <li key={`${folio.folio_id}:${folio.currency}`} className="flex flex-wrap justify-between gap-2">
+                    <span>{folio.folio_number || '—'} · {folioPayorLabel(folio)}</span>
+                    <strong>{t(folio.balance < 0 ? 'groupCheckoutSettlement.credit' : 'groupCheckoutSettlement.debit', { amount: formatCurrency(Math.abs(folio.balance), folio.currency) })}</strong>
+                  </li>)}
+                </ul>}
+              </li>;
+            })}
+          </ul>
+        </DialogContent>
+      </Dialog>
+      {checkoutBookingId && <Suspense fallback={null}>
+        <ReservationDetailModal bookingId={checkoutBookingId} property={tenant} onClose={() => setCheckoutBookingId(null)} onOperationComplete={loadGroups} />
+      </Suspense>}
+
       <AlertDialog
         open={!!pendingBulkAction}
         onOpenChange={(open) => {
@@ -599,6 +641,7 @@ export default function GroupBookings({ user, tenant, onLogout }) {
             <AlertDialogDescription>
               <strong>{pendingBulkAction?.groupName}</strong> grubundaki {pendingBulkAction?.bookingCount} rezervasyon kontrol edilecek.
               Uygun rezervasyonlar için {pendingBulkAction?.kind === 'checkin' ? 'giriş' : 'çıkış'} tamamlanacak.
+              {pendingBulkAction?.kind === 'checkout' && <span className="mt-2 block">{t('groupCheckoutSettlement.confirmation')}</span>}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

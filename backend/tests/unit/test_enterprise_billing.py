@@ -573,3 +573,24 @@ async def test_catalog_not_configured_is_explicit_and_never_calls_provider(monke
     assert not catalog['not_enabled'] and 'authorization' in catalog['non_collection_operations']
     assert {row['code'] for row in catalog['instrument_methods']} == {'wallet', 'gift_card_redemption', 'loyalty_redemption', 'barter', 'write_off', 'cheque_pending_clearance'}
     assert all(row['requires_explicit_account_and_evidence'] for row in catalog['instrument_methods'])
+
+
+@pytest.mark.asyncio
+async def test_posted_routing_preview_binds_each_payer_to_reviewed_amount(routing):
+    db, router = routing
+    actor = SimpleNamespace(tenant_id="A", id="operator")
+    db.folios.rows[1].update(folio_number="F-SIRKET", payor_type="company")
+    preview = await router.preview_posted_routing("guest", actor, None)
+    assert preview["movements"] == [{
+        "rule_id": "rule", "dest_folio_id": "company", "folio_number": "F-SIRKET",
+        "payor_type": "company", "currency": "TRY", "count": 1, "amount": 1000.0,
+    }]
+    assert db.folio_charges.rows[0]["folio_id"] == "guest"
+    db.folio_charges.rows[0]["total"] = 1100
+    with pytest.raises(HTTPException, match="Önizlemeden sonra") as exc:
+        await router.apply_routing("guest", actor, None, expected_plan=preview["plan_token"])
+    assert exc.value.status_code == 409
+    assert db.folio_charges.rows[0]["folio_id"] == "guest"
+    refreshed = await router.preview_posted_routing("guest", actor, None)
+    assert refreshed["movements"][0]["amount"] == 1100.0
+    assert refreshed["plan_token"] != preview["plan_token"]

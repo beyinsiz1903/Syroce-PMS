@@ -10,7 +10,7 @@ import ReservationOccupancyEditor from '@/pages/reservation-detail/ReservationOc
 
 vi.mock('axios', () => ({ default: { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() } }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }));
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k, f) => f || k }) }));
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k, f) => typeof f === 'string' ? f : k }) }));
 const booking = { id: 'b1', currency: 'TRY', adults: 2, children: 1, children_ages: [8], check_in: '2026-11-15', check_out: '2026-11-17', total_amount: 1000 };
 const folios = [
   { id: 'f1', booking_id: 'b1', folio_number: 'F1', status: 'open', balance: 100, currency: 'TRY' },
@@ -222,4 +222,26 @@ it('can opt out of automatic future posting while preserving manual rule behavio
   await waitFor(() => expect(screen.getByRole('button', { name: 'Kuralı kaydet' })).toBeEnabled());
   fireEvent.click(screen.getByRole('button', { name: 'Kuralı kaydet' }));
   await waitFor(() => expect(axios.post).toHaveBeenCalledWith('/folio-routing', expect.objectContaining({ apply_to_future: false })));
+});
+
+it('reviews each payer amount before sending the exact posted routing plan', async () => {
+  const targets = [...folios, { id: 'f3', status: 'open', folio_number: 'F3', payor_type: 'company', balance: 0, currency: 'TRY' }];
+  axios.get.mockImplementation(path => Promise.resolve({ data: path.includes('preview') ? {
+    plan_token: 'reviewed-plan',
+    movements: [
+      { rule_id: 'r1', folio_number: 'F2', payor_type: 'agency', amount: 100, count: 1, currency: 'TRY' },
+      { rule_id: 'r2', folio_number: 'F3', payor_type: 'company', amount: 70, count: 1, currency: 'TRY' },
+    ],
+  } : [{ id: 'r1', source_folio_id: 'f1', dest_folio_id: 'f2', charge_codes: ['ROOM'] }] }));
+  axios.post.mockResolvedValue({ data: { moved: 2 } });
+  render(<FolioCardTools booking={booking} folios={targets} onClose={vi.fn()} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Masrafları yönlendir' }));
+  fireEvent.change(screen.getByLabelText('Kaynak hesap'), { target: { value: 'f1' } });
+  fireEvent.click(await screen.findByRole('button', { name: 'postedFolioRouting.preview' }));
+  expect(await screen.findByText('F2 · Acente')).toBeInTheDocument();
+  expect(screen.getByText('F3 · Şirket')).toBeInTheDocument();
+  expect(axios.post).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'postedFolioRouting.apply' }));
+  await waitFor(() => expect(axios.post).toHaveBeenCalledWith('/folio-routing/apply/f1', null,
+    { params: { expected_plan: 'reviewed-plan' } }));
 });
