@@ -223,9 +223,11 @@ class PosFnbServiceV2:
         source: str | None = None,
         guest_request_hash: str | None = None,
         expected_total: float | None = None,
+        channel_reference: dict | None = None,
     ) -> ServiceResult:
         from domains.pms.pos_fnb.checkout_benefits import fingerprint
-        request_hash = fingerprint([outlet_id, table_number, items, guest_name, booking_id, order_type])
+        request_hash = fingerprint([outlet_id, table_number, items, guest_name, booking_id, order_type,
+                                    *([channel_reference, expected_total] if channel_reference else [])])
         # Idempotency guard
         if idempotency_key:
             existing = await self._db.pos_orders.find_one({"idempotency_key": idempotency_key, "tenant_id": ctx.tenant_id})
@@ -296,6 +298,8 @@ class PosFnbServiceV2:
             "business_date": business_date,
             "created_at": now.isoformat(),
         }
+        if channel_reference:
+            order_doc["channel_reference"] = channel_reference
         # Create kitchen orders per station
         stations = {}
         kitchen_items = [item for item in order_items if item.get("category") != "retail"]
