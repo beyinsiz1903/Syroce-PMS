@@ -1,12 +1,13 @@
+from datetime import UTC, datetime
+
 import pytest
-from datetime import datetime, UTC
-import uuid
+from pydantic import ValidationError
 
 from domains.guest.qr_catalogue_service import validate_input_value
 from domains.guest.qr_request_description import compute_payload_fingerprint
-from domains.guest.qr_submission_service import _build_ledger_upsert_update, generate_deterministic_description
-from models.schemas.qr_catalogue_submission import StructuredRequestSubmit, LegacyRequestSubmit
-from pydantic import ValidationError
+from domains.guest.qr_submission_service import _build_ledger_upsert_update
+from models.schemas.qr_catalogue_submission import LegacyRequestSubmit, StructuredRequestSubmit
+
 
 def test_fingerprint_normalization():
     payload1 = {
@@ -112,7 +113,8 @@ class FakeAsyncCollection:
         pass
 
 import asyncio
-from unittest.mock import patch, MagicMock, AsyncMock
+from unittest.mock import AsyncMock, MagicMock, patch
+
 
 def test_exact_index_definitions():
     import routers.room_qr_requests as router_module
@@ -143,7 +145,7 @@ def test_exact_index_definitions():
     asyncio.run(run())
 
     calls = submissions_coll.create_index.call_args_list
-    assert len(calls) == 2, f"Expected 2 index calls, got {len(calls)}"
+    assert len(calls) == 2, f"Expected 2 ledger index calls, got {len(calls)}"
 
     assert calls[0][0][0] == [("tenant_id", 1), ("property_id", 1), ("booking_id", 1), ("idempotency_key", 1)]
     assert calls[0][1] == {"unique": True, "name": "gsc_ledger_unique"}
@@ -152,7 +154,7 @@ def test_exact_index_definitions():
     assert calls[1][1] == {"unique": True, "name": "gsc_ledger_reference_unique"}
 
     calls = requests_coll.create_index.call_args_list
-    assert len(calls) == 2, f"Expected 2 index calls, got {len(calls)}"
+    assert len(calls) == 3, f"Expected 3 request index calls, got {len(calls)}"
 
     assert calls[0][0][0] == [("tenant_id", 1), ("submission_group_id", 1), ("service_code", 1)]
     assert calls[0][1] == {"unique": True, "partialFilterExpression": {"submission_group_id": {"$exists": True}, "service_code": {"$exists": True}}, "name": "gsc_request_group_service_unique"}
@@ -160,11 +162,16 @@ def test_exact_index_definitions():
     assert calls[1][0][0] == [("tenant_id", 1), ("request_reference", 1)]
     assert calls[1][1] == {"unique": True, "partialFilterExpression": {"request_reference": {"$exists": True}}, "name": "gsc_request_reference_unique"}
 
+    assert calls[2][0][0] == [("tenant_id", 1), ("property_id", 1), ("room_id", 1), ("booking_id", 1), ("created_at", -1)]
+    assert calls[2][1] == {"name": "guest_stay_request_history"}
+
 
 def test_structured_response_no_pydantic_exposure():
-    from routers.room_qr_requests import public_submit_request
-    from fastapi import HTTPException
     import asyncio
+
+    from fastapi import HTTPException
+
+    from routers.room_qr_requests import public_submit_request
 
     payload = {
         "items": [
@@ -200,10 +207,9 @@ def test_structured_response_no_pydantic_exposure():
 
 
 
-import asyncio
-from unittest.mock import patch, MagicMock, AsyncMock
 from fastapi import HTTPException
 from pymongo.errors import DuplicateKeyError
+
 from domains.guest.qr_submission_service import handle_structured_submission
 
 

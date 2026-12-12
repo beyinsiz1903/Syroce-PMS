@@ -11,6 +11,7 @@ from fastapi import HTTPException
 from domains.guest import checkin_router
 from domains.guest import qr_submission_service as qr
 from domains.guest.experience_router import upsell
+from routers import room_qr_requests
 from tests.test_department_live_folio_acceptance import actor, db, wired  # noqa: F401
 
 
@@ -60,6 +61,33 @@ async def accept():
 async def post_qr(database):
     ledger = await database.guest_service_submissions.find_one({"submission_group_id": "submission"})
     return await qr._post_room_service_charges("t", database, "b", "submission", ledger["prepared_items"])
+
+
+async def test_guest_progress_lists_only_committed_requests_and_public_fields(guest_services, monkeypatch):
+    monkeypatch.setattr(room_qr_requests, "raw_db", guest_services)
+    scope = {"tenant_id": "t", "property_id": "p", "room_id": "r", "booking_id": "b"}
+    row = {
+        **scope, "source": "qr", "category": "housekeeping", "status": "in_progress",
+        "created_at": datetime.now(UTC), "description": "Internal description",
+        "assigned_to": "Internal staff identifier", "guest_phone": "Internal contact",
+    }
+    await guest_services.qr_requests.insert_many([
+        {**row, "_id": "visible", "submission_group_id": "submission", "catalogue_snapshot": {"labels": {"en": "Tea", "tr": "Çay"}}},
+        {**row, "_id": "previous-stay", "booking_id": "previous", "submission_group_id": "submission"},
+    ])
+    await guest_services.room_qr_requests.insert_one({**row, "_id": "legacy", "status": "new"})
+    history = await room_qr_requests._guest_request_progress("t", "p", "r", "b")
+    assert [item["id"] for item in history] == ["legacy"]
+
+    await guest_services.guest_service_submissions.update_one(
+        {"submission_group_id": "submission"}, {"$set": {"status": "completed", "completed_at": datetime.now(UTC)}},
+    )
+    await guest_services.qr_requests.update_one({"_id": "visible"}, {"$set": {"status": "completed"}})
+    history = await room_qr_requests._guest_request_progress("t", "p", "r", "b")
+    assert {item["id"]: item["status"] for item in history} == {"visible": "completed", "legacy": "new"}
+    structured = next(item for item in history if item["id"] == "visible")
+    assert structured["labels"] == {"en": "Tea", "tr": "Çay"}
+    assert set(structured) == {"id", "labels", "status", "created_at"}
 
 
 async def test_upsell_preserves_currency_declared_gross_tax_and_source_day(guest_services):

@@ -18,6 +18,29 @@ export const LANGS = [
   { code: "ar", label: "العربية" },
 ];
 
+export const REQUEST_PROGRESS = {
+  tr: {
+    title: "Taleplerim", fallback: "Hizmet talebi",
+    new: "Alındı", assigned: "Ekibe iletildi", in_progress: "İşlemde", completed: "Tamamlandı", cancelled: "İptal edildi", unknown: "Durum bilinmiyor",
+  },
+  en: {
+    title: "My requests", fallback: "Service request",
+    new: "Received", assigned: "Assigned", in_progress: "In progress", completed: "Completed", cancelled: "Cancelled", unknown: "Status unavailable",
+  },
+  de: {
+    title: "Meine Anfragen", fallback: "Serviceanfrage",
+    new: "Eingegangen", assigned: "Zugewiesen", in_progress: "In Bearbeitung", completed: "Abgeschlossen", cancelled: "Storniert", unknown: "Status nicht verfügbar",
+  },
+  ru: {
+    title: "Мои запросы", fallback: "Запрос на обслуживание",
+    new: "Получен", assigned: "Передан сотрудникам", in_progress: "В работе", completed: "Выполнен", cancelled: "Отменён", unknown: "Статус недоступен",
+  },
+  ar: {
+    title: "طلباتي", fallback: "طلب خدمة",
+    new: "تم الاستلام", assigned: "أُحيل إلى الفريق", in_progress: "قيد التنفيذ", completed: "مكتمل", cancelled: "ملغى", unknown: "الحالة غير متاحة",
+  },
+};
+
 export const EXPERIENCE_COPY = {
   tr: {
     guestServices: "Misafir Hizmetleri",
