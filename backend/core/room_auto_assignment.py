@@ -101,17 +101,22 @@ async def find_auto_assignment_candidates(
         return []
 
     room_ids = [room["id"] for room in eligible]
+    arrival_filter = {"$lt": check_out}
     departure_filter = {"$gt": check_in}
+    stay_filter = {"check_in": arrival_filter, "check_out": departure_filter}
     if align_to_nights:
         first_following_day = (datetime.fromisoformat(check_in).date() + timedelta(days=1)).isoformat()
         departure_filter = {"$gte": first_following_day}
+        stay_filter = {"$and": [
+            {"$or": [{"check_in": arrival_filter}, {"check_in": {"$in": [None, ""]}, "check_in_date": arrival_filter}]},
+            {"$or": [{"check_out": departure_filter}, {"check_out": {"$in": [None, ""]}, "check_out_date": departure_filter}]},
+        ]}
     bookings = await database.bookings.find(
         {
             "tenant_id": tenant_id,
             "room_id": {"$in": room_ids},
             "status": {"$nin": list(TERMINAL_BOOKING_STATUSES)},
-            "check_in": {"$lt": check_out},
-            "check_out": departure_filter,
+            **stay_filter,
         },
         {"_id": 0, "room_id": 1},
         **kwargs,
