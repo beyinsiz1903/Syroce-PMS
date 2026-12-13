@@ -40,6 +40,14 @@ axios.interceptors.request.use(
   (config) => {
     config._frontdeskPresentationTenant = storedPresentationTenant();
     const url = config.url || "";
+    if (url.startsWith("/public/room-qr/")) {
+      config._noCache = true;
+      config._skipAuthRetry = true;
+      config.withCredentials = false;
+      delete config.headers.Authorization;
+      delete config.headers.authorization;
+      return config;
+    }
     const isPublicAuthEndpoint =
       url.includes("/auth/login") ||
       url.includes("/auth/register") ||

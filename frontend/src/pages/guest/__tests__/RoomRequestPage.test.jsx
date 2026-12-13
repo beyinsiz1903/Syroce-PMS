@@ -4,12 +4,8 @@ import { vi, describe, it, expect, beforeEach } from 'vitest';
 import RoomRequestPage from '../RoomRequestPage';
 import axios from 'axios';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import * as dialogs from '@/lib/dialogs';
 
 vi.mock('axios');
-vi.mock('@/lib/dialogs', () => ({
-  alertDialog: vi.fn(),
-}));
 
 const renderComponent = () => {
   return render(
@@ -25,7 +21,7 @@ const mockMeta = {
   hotel_name: "Test Hotel",
   room_number: "101",
   categories: [
-    { id: "legacy1", department: "rooms", labels: { tr: "Eski Temizlik" } }
+    { id: "legacy1", department: "rooms", labels: { tr: "Eski Temizlik", en: "Legacy cleaning" } }
   ]
 };
 
@@ -57,6 +53,7 @@ describe('RoomRequestPage', () => {
     vi.clearAllMocks();
     Object.defineProperty(navigator, 'language', { value: 'en-US', configurable: true });
     window.HTMLElement.prototype.scrollIntoView = vi.fn();
+    window.scrollTo = vi.fn();
   });
 
   // Basic rendering
@@ -150,8 +147,8 @@ describe('RoomRequestPage', () => {
     renderComponent();
     await waitFor(() => screen.getByText("Housekeeping"));
     fireEvent.click(screen.getByText("Housekeeping"));
-    await waitFor(() => screen.getByText("legacy1"));
-    fireEvent.click(screen.getByText("legacy1"));
+    await waitFor(() => screen.getByText("Legacy cleaning"));
+    fireEvent.click(screen.getByText("Legacy cleaning"));
     await waitFor(() => screen.getByText("Submit Request"));
     
     axios.post.mockImplementation((url, data) => {
@@ -183,6 +180,7 @@ describe('RoomRequestPage', () => {
     });
     axios.post.mockResolvedValue({ data: { session_token: "guest123" } });
     renderComponent();
+    fireEvent.click(await screen.findByRole("button", { name: "Front desk", exact: true }));
     await waitFor(() => expect(screen.getByText("Hello")).toBeInTheDocument(), { timeout: 3000 });
   });
 
@@ -197,8 +195,8 @@ describe('RoomRequestPage', () => {
     });
     axios.post.mockResolvedValue({ data: { session_token: 'guest123' } });
     renderComponent();
-    expect(await screen.findByText('My requests')).toBeInTheDocument();
-    expect(screen.getByText('Extra towel')).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: 'My requests', exact: true }));
+    expect(await screen.findByText('Extra towel')).toBeInTheDocument();
     expect(screen.getByText('In progress')).toBeInTheDocument();
     expect(screen.queryByTestId('guest-thread-card')).not.toBeInTheDocument();
   });
@@ -216,6 +214,7 @@ describe('RoomRequestPage', () => {
     });
 
     renderComponent();
+    fireEvent.click(await screen.findByRole("button", { name: "Front desk", exact: true }));
     await waitFor(() => expect(screen.getByText("Otel yanıtı")).toBeInTheDocument());
 
     fireEvent.change(screen.getByTestId('input-guest-reply'), {
@@ -230,6 +229,56 @@ describe('RoomRequestPage', () => {
         { headers: { 'X-Guest-Session': 'guest123' } },
       );
     });
+  });
+
+  it('offers reception with an empty catalogue and a real property phone, and retains an unsent message', async () => {
+    axios.get.mockImplementation(async url => {
+      if (url.endsWith('/catalogue')) return { status: 200, data: { departments: [], services: [] } };
+      if (url.endsWith('/thread')) return { data: { messages: [], requests: [] } };
+      return { data: mockMeta };
+    });
+    axios.post.mockImplementation(async url => {
+      if (url.endsWith('/thread/message')) throw new Error('Offline');
+      return { data: { session_token: 'guest123', contact_phone: '+902125550110' } };
+    });
+    renderComponent();
+    expect(await screen.findByText(/no services listed/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('navigation').querySelector('button:last-child'));
+    expect(screen.getByRole('link', { name: 'Call the hotel' })).toHaveAttribute('href', 'tel:+902125550110');
+    const draft = screen.getByTestId('input-guest-reply');
+    fireEvent.change(draft, { target: { value: 'Could I leave my luggage after checkout?' } });
+    fireEvent.click(screen.getByTestId('button-guest-send'));
+    expect(await screen.findByText(/Your draft is still here/)).toBeInTheDocument();
+    expect(draft).toHaveValue('Could I leave my luggage after checkout?');
+  });
+
+  it('shows staff replies under the exact request and updates the status from the server', async () => {
+    let completed = false;
+    axios.get.mockImplementation(async url => {
+      if (url.endsWith('/catalogue')) return { status: 200, data: mockCatalogue };
+      if (url.endsWith('/thread')) return { data: {
+        messages: completed ? [
+          { id: 'm1', request_id: 'r1', sender_type: 'staff', body: 'We delivered two fresh towels.' },
+          { id: 'm2', sender_type: 'staff', body: 'General front desk message' },
+        ] : [],
+        requests: [
+          { id: 'r1', labels: { en: 'Towels' }, status: completed ? 'completed' : 'in_progress' },
+          { id: 'r2', labels: { en: 'Bottled water' }, status: 'new' },
+        ],
+      } };
+      return { data: mockMeta };
+    });
+    axios.post.mockResolvedValue({ data: { session_token: 'guest123' } });
+    renderComponent();
+    fireEvent.click(await screen.findByRole('button', { name: 'My requests' }));
+    const towels = (await screen.findByRole('heading', { name: 'Towels' })).closest('li');
+    expect(towels).toHaveTextContent('In progress');
+    completed = true;
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    await screen.findByText('We delivered two fresh towels.');
+    expect(towels).toHaveTextContent('Completed');
+    expect(towels).toHaveTextContent('We delivered two fresh towels.');
+    expect(screen.queryByText('General front desk message')).not.toBeInTheDocument();
   });
 
   // Valid Catalogue Scenarios
@@ -733,7 +782,7 @@ describe('RoomRequestPage', () => {
     fireEvent.click(screen.getByText("Submit Request"));
     
     await waitFor(() => {
-      expect(dialogs.alertDialog).toHaveBeenCalledWith({ message: "Failed" });
+      expect(screen.getByRole("alert")).toHaveTextContent("couldn't confirm receipt");
     });
     
     const call1 = axios.post.mock.calls.find(c => c[0].includes('/submit'));
@@ -773,7 +822,7 @@ describe('RoomRequestPage', () => {
     fireEvent.click(screen.getByText("Submit Request"));
     
     await waitFor(() => {
-      expect(dialogs.alertDialog).toHaveBeenCalledWith({ message: "Failed" });
+      expect(screen.getByRole("alert")).toHaveTextContent("couldn't confirm receipt");
     });
     
     const call1 = axios.post.mock.calls.find(c => c[0].includes('/submit'));
@@ -853,7 +902,7 @@ describe('RoomRequestPage', () => {
     fireEvent.click(screen.getByText("Submit Request"));
     
     await waitFor(() => {
-      expect(dialogs.alertDialog).toHaveBeenCalledWith({ message: "Your request may have already been processed or updated. Please try again." });
+      expect(screen.getByRole("alert")).toHaveTextContent("The service details may have changed.");
     });
   });
 

@@ -240,13 +240,16 @@ async def require_guest_request_access(
     return current_user
 
 
+def _message_timestamp(value):
+    if not isinstance(value, datetime):
+        return value
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=UTC)
+    return value.astimezone(UTC).isoformat()
+
+
 def _serialize(msg: dict, *, viewer_user_id: str | None = None) -> dict:
     """Mongo dokümanını API gövdesine çevirir (_id düşer, tarih isoformat)."""
-    created = msg.get("created_at")
-    if isinstance(created, datetime):
-        created_out = created.astimezone(UTC).isoformat()
-    else:
-        created_out = created
     read_by = msg.get("read_by") or []
     out = {
         "id": msg.get("id"),
@@ -260,7 +263,7 @@ def _serialize(msg: dict, *, viewer_user_id: str | None = None) -> dict:
         "department": msg.get("department"),
         "priority": msg.get("priority"),
         "request_id": msg.get("request_id"),
-        "created_at": created_out,
+        "created_at": _message_timestamp(msg.get("created_at")),
     }
     if viewer_user_id is not None:
         # Personel tarafı: misafir mesajını ben okudum mu?
@@ -335,9 +338,6 @@ async def list_threads_for_staff(tenant_id: str, *, limit: int = 100) -> list[di
     ]
     rooms: list[dict] = []
     async for row in raw_db[GR_COLL].aggregate(pipeline):
-        last_created = row.get("last_created_at")
-        if isinstance(last_created, datetime):
-            last_created = last_created.astimezone(UTC).isoformat()
         rooms.append(
             {
                 "room_id": row.get("_id"),
@@ -345,7 +345,7 @@ async def list_threads_for_staff(tenant_id: str, *, limit: int = 100) -> list[di
                 "last_body": row.get("last_body"),
                 "last_sender_type": row.get("last_sender_type"),
                 "last_category": row.get("last_category"),
-                "last_created_at": last_created,
+                "last_created_at": _message_timestamp(row.get("last_created_at")),
                 "total": row.get("total", 0),
                 "last_request_id": row.get("last_request_id"),
             }
@@ -449,10 +449,10 @@ async def public_get_guest_thread(
         query["created_at"] = {"$gte": since}
 
     msgs = []
-    cursor = raw_db[GR_COLL].find(query).sort("created_at", 1).limit(int(limit))
+    cursor = raw_db[GR_COLL].find(query).sort("created_at", -1).limit(int(limit))
     async for msg in cursor:
         msgs.append(_serialize(msg))
-    return msgs
+    return list(reversed(msgs))
 
 
 async def mark_thread_read(tenant_id: str, room_id: str, user_id: str) -> int:

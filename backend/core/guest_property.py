@@ -35,7 +35,7 @@ async def guest_property_context(db, tenant_id, property_id, session=None):
         return None
     settings = await db["hotel_settings"].find_one({"tenant_id": tenant_id}, **kwargs) or {}
     result = {"id": tenant_id, "tenant_id": tenant_id, "scope": "legacy_single_property"}
-    for field in ("property_name", "name", "display_name", "logo_url", "logo", "primary_color", "timezone", "default_language", "checkout_time", "currency"):
+    for field in ("property_name", "name", "display_name", "logo_url", "logo", "primary_color", "timezone", "default_language", "checkout_time", "currency", "contact_phone", "phone"):
         value = settings.get(field) or tenant.get(field)
         if value is not None:
             result[field] = value
