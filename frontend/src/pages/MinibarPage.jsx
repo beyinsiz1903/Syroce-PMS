@@ -7,11 +7,12 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { PageHeader } from '@/components/ui/page-header';
 import { KpiCard } from '@/components/ui/kpi-card';
 import { confirmDialog } from '@/lib/dialogs';
+import { hasEffectivePermission } from '@/utils/moduleAccess';
 import { cachedTenantCurrency, formatCurrency } from '@/lib/currency';
 import {
   Wine, Plus, RefreshCw, Trash2, Pencil, Receipt,
@@ -70,9 +71,15 @@ const readPending = key => {
 };
 
 const MinibarWorkspace = ({ user }) => {
-  useTranslation();
+  const { t } = useTranslation();
   const currency = cachedTenantCurrency();
   const { canManageCatalog, canConsume } = minibarCapabilities(user);
+  const canReverse = Boolean(user?.is_super_admin) || user?.role === 'admin'
+    || hasEffectivePermission(user, 'void_charge');
+  const [reversal, setReversal] = useState(null);
+  const [reversalReason, setReversalReason] = useState('');
+  const [reversing, setReversing] = useState(false);
+  const [reversalError, setReversalError] = useState('');
   const [tab, setTab] = useState('consume');
 
   // Katalog
@@ -356,12 +363,15 @@ const MinibarWorkspace = ({ user }) => {
       const res = pending.booking_id
         ? await axios.post('/minibar/consume', pending)
         : await axios.post('/minibar/consume', pending, { params: { replay_only: true } });
-      if (res.data?.posted_to_folio) {
+      if (res.data?.folio_status === 'reversed') {
+        toast.info(t('minibarReversal.alreadyCancelled'));
+      } else if (res.data?.posted_to_folio) {
         toast.success('Tüketim folio\'ya işlendi');
       } else {
         toast.warning('Folio açık değil — late-charge kaydına yönlendirildi');
       }
-      if (res.data?.stock_complete === false || (res.data?.stock || []).some(row => !['depleted', 'already_applied'].includes(row.status))) {
+      if (res.data?.folio_status !== 'reversed' &&
+          (res.data?.stock_complete === false || (res.data?.stock || []).some(row => !['depleted', 'already_applied'].includes(row.status)))) {
         toast.warning('Tüketim kaydedildi fakat bazı stok hareketleri tamamlanamadı; stok kayıtlarını inceleyin.');
       }
       sessionStorage.removeItem(storageKey);
@@ -421,6 +431,35 @@ const MinibarWorkspace = ({ user }) => {
     } catch (error) {
       toast.error(displayErrorMessage(error.response?.data?.detail || 'Stok işlemi doğrulanamadı; aynı işlem güvenle yeniden denenebilir'));
     } finally { setStockBusy(false); }
+  };
+
+  const openReversal = consumption => {
+    setReversal(consumption);
+    setReversalReason('');
+    setReversalError('');
+  };
+
+  const cancelConsumption = async event => {
+    event.preventDefault();
+    if (reversing || reversalReason.trim().length < 5) return;
+    setReversing(true);
+    setReversalError('');
+    try {
+      await axios.post(`/minibar/consumptions/${reversal.id}/reverse`, {
+        reason: reversalReason.trim(), expected_total: String(reversal.total), currency: reversal.currency,
+      });
+      setReversal(null);
+      toast.success(t('minibarReversal.success'));
+      loadConsumptions(selectedRoom);
+      loadLateCharges();
+      loadInventoryProducts();
+    } catch (error) {
+      const detail = error.response?.data?.detail;
+      const key = `minibarReversal.errors.${detail?.code}`;
+      setReversalError(t(key, { defaultValue: displayErrorMessage(detail) || t('minibarReversal.error') }));
+    } finally {
+      setReversing(false);
+    }
   };
 
   const fmt = (n) => Number(n || 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -583,7 +622,7 @@ const MinibarWorkspace = ({ user }) => {
                 <div className="grid gap-2">
                   {consumptions.slice(0, 20).map((c) => (
                     <Card key={c.id}>
-                      <CardContent className="p-3 flex items-center justify-between gap-3 text-sm">
+                      <CardContent className="p-3 flex flex-wrap items-start justify-between gap-3 text-sm">
                         <div className="min-w-0">
                           <div className="font-medium">
                             Oda {c.room_number} · {formatCurrency(c.total, c.currency || currency)}
@@ -592,18 +631,22 @@ const MinibarWorkspace = ({ user }) => {
                             {(c.lines || []).map((l) => `${l.item_name} x${l.quantity}`).join(', ')}
                           </div>
                           <div className="text-xs text-muted-foreground" data-testid={`minibar-stock-${c.id}`}>
-                            {(c.stock || []).map(job => `${job.item_name || 'Ürün'}: ${STOCK_LABELS[job.status] || 'Stok doğrulanamadı'}`).join(' · ')}
-                            {c.stock_complete === false && canManageCatalog && <Button size="sm" variant="outline" className="ml-2 h-7"
+                            {(c.stock || []).map(job => `${job.item_name || 'Ürün'}: ${job.status === 'returned' || job.status === 'cancelled' ? t(`minibarReversal.stock.${job.status}`) : STOCK_LABELS[job.status] || 'Stok doğrulanamadı'}`).join(' · ')}
+                            {c.status !== 'reversed' && c.stock_complete === false && canManageCatalog && <Button size="sm" variant="outline" className="ml-2 h-7"
                               onClick={() => openStockDialog(c)}>Stok işlemini tamamla</Button>}
                           </div>
                         </div>
-                        <span className={`text-xs px-2 py-0.5 rounded-full border shrink-0 ${
-                          c.status === 'posted'
-                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                            : 'bg-amber-50 text-amber-700 border-amber-200'
-                        }`}>
-                          {c.status === 'posted' ? 'Folio' : 'Late-charge'}
-                        </span>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="rounded-full border px-2 py-0.5 text-xs">
+                            {t(`minibarReversal.status.${c.status}`, { defaultValue: t('minibarReversal.status.unknown') })}
+                          </span>
+                          {canReverse && !loadErrors.consumptions && c.currency && c.total != null &&
+                            ['posted', 'late_charge'].includes(c.status) && (
+                              <Button size="sm" variant="outline" onClick={() => openReversal(c)}>
+                                {t('minibarReversal.action')}
+                              </Button>
+                            )}
+                        </div>
                       </CardContent>
                     </Card>
                   ))}
@@ -742,6 +785,35 @@ const MinibarWorkspace = ({ user }) => {
             <Button variant="outline" onClick={() => setShowItemDialog(false)}>Vazgeç</Button>
             <Button onClick={saveItem} disabled={Boolean(loadErrors.inventory)}>{editItem ? 'Kaydet' : 'Ekle'}</Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={Boolean(reversal)} onOpenChange={open => { if (!open && !reversing) setReversal(null); }}>
+        <DialogContent>
+          <form onSubmit={cancelConsumption} className="space-y-4">
+            <DialogHeader>
+              <DialogTitle>{t('minibarReversal.action')}</DialogTitle>
+              <DialogDescription>
+                {t(reversal?.status === 'late_charge' ? 'minibarReversal.lateDescription' : 'minibarReversal.postedDescription')}
+              </DialogDescription>
+            </DialogHeader>
+            {reversal && <p className="text-sm font-medium">{t('minibarReversal.summary', {
+              room: reversal.room_number || '—', amount: formatCurrency(reversal.total, reversal.currency),
+            })}</p>}
+            <div className="space-y-2">
+              <Label htmlFor="minibar-reversal-reason">{t('minibarReversal.reason')}</Label>
+              <Input id="minibar-reversal-reason" value={reversalReason} maxLength={500} required minLength={5}
+                onChange={event => setReversalReason(event.target.value)} disabled={reversing} />
+            </div>
+            {reversalError && <p role="alert" className="text-sm text-destructive">{reversalError}</p>}
+            <DialogFooter>
+              <Button type="button" variant="outline" disabled={reversing} onClick={() => setReversal(null)}>
+                {t('minibarReversal.dismiss')}
+              </Button>
+              <Button type="submit" variant="destructive" disabled={reversing || reversalReason.trim().length < 5}>
+                {t(reversing ? 'minibarReversal.saving' : 'minibarReversal.confirm')}
+              </Button>
+            </DialogFooter>
+          </form>
         </DialogContent>
       </Dialog>
       <Dialog open={Boolean(stockDialog)} onOpenChange={open => { if (!open && !stockBusy) setStockDialog(null); }}>

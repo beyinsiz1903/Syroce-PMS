@@ -1,4 +1,44 @@
 {
+  "minibarReversal": {
+    "action": "Tüketimi iptal et",
+    "confirm": "İptali onayla",
+    "dismiss": "Vazgeç",
+    "saving": "İptal ediliyor…",
+    "postedDescription": "Açık folyoya ters kayıt eklenir. Stoktan düşülen ürünler depoya geri alınır.",
+    "lateDescription": "İnceleme bekleyen ücret iptal edilir. Stoktan düşülen ürünler depoya geri alınır.",
+    "reason": "İptal gerekçesi (en az 5 karakter)",
+    "summary": "Oda {{room}} · {{amount}}",
+    "success": "Minibar tüketimi iptal edildi.",
+    "alreadyCancelled": "Bu minibar tüketimi daha önce iptal edildi.",
+    "error": "Minibar iptali doğrulanamadı. Aynı işlemi yeniden deneyin.",
+    "status": {
+      "posted": "Folyoya işlendi",
+      "late_charge": "Geç ücret incelemede",
+      "reversed": "İptal edildi",
+      "unknown": "Durum bilinmiyor"
+    },
+    "stock": {
+      "returned": "Stoğa iade edildi",
+      "cancelled": "Stok çıkışı iptal edildi"
+    },
+    "errors": {
+      "chargeEvidence": "Minibar ücretinin kaynak satırları doğrulanamadı. Folyo hareketlerini inceleyin.",
+      "stockEvidence": "Minibar stok çıkışı doğrulanamadı. Depo hareketlerini inceleyin.",
+      "openFolio": "Minibar iptali aynı rezervasyonun açık, faturasız folyosunda yapılabilir.",
+      "invoiced": "Bu rezervasyon için fatura kaydı var. Fatura düzeltme akışını kullanın.",
+      "balance": "Folyo bakiyesi iptal tutarını karşılamıyor veya kaleme ödeme uygulanmış. Ödeme ya da mahsup kaydını inceleyin.",
+      "missingBooking": "Tüketimin bağlı rezervasyonu bulunamadı.",
+      "stockUnit": "Stok kartı veya ölçü birimi değişmiş. Depo hareketlerini inceleyin.",
+      "stockChanged": "Stok miktarı değişti. Minibar iptalini yeniden deneyin.",
+      "reason": "En az 5 karakterlik iptal gerekçesi yazın.",
+      "notFound": "Minibar tüketimi bulunamadı.",
+      "stale": "Tüketim tutarı veya para birimi değişti. Listeyi yenileyin.",
+      "ineligible": "Bu minibar kaydı iptal için doğrulanamadı.",
+      "dayChanged": "PMS iş günü değişti. Minibar iptalini yeniden deneyin.",
+      "noPendingCharge": "İnceleme bekleyen geç ücret kaydı bulunamadı.",
+      "permission": "Minibar tüketimini iptal etme yetkiniz yok."
+    }
+  },
   "miceRelease": {
     "resourceSpace": "Kaynağın kullanılacağı salon",
     "wholeEvent": "Etkinliğin tamamı",

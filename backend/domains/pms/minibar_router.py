@@ -20,6 +20,7 @@ tüketici asenkron outbox yerine personel-tetikli senkron akış olmasıdır
 import logging
 import uuid
 from datetime import UTC, datetime
+from decimal import Decimal
 from typing import Literal
 from uuid import UUID
 
@@ -278,6 +279,11 @@ class StockRetryIn(BaseModel):
     reason: str = Field(..., min_length=5, max_length=500)
 
 
+class ReverseConsumptionIn(StockRetryIn):
+    expected_total: Decimal = Field(..., ge=0, decimal_places=2)
+    currency: str = Field(..., pattern=r'^[A-Z]{3}$')
+
+
 class StockBinding(BaseModel):
     line_no: int = Field(..., ge=0, le=49)
     inventory_product_id: str = Field(..., min_length=1, max_length=64)
@@ -344,6 +350,21 @@ async def reconcile_stock(consumption_id: str, payload: StockReconcileIn, curren
 
     return await reconcile_bindings(db, _tenant_of(current_user), consumption_id, payload.bindings,
         _actor_id(current_user), payload.reason.strip())
+
+
+@router.post('/consumptions/{consumption_id}/reverse')
+async def reverse_consumption(consumption_id: str, payload: ReverseConsumptionIn,
+                              current_user: User = Depends(get_current_user)):
+    from domains.pms.minibar_reversal import reverse_consumption as reverse
+    from modules.pms_core.role_permission_service import RolePermissionService
+    from shared_kernel.minibar import reversal_error
+
+    _require_role(current_user, _READ_ROLES)
+    if not getattr(current_user, 'is_super_admin', False) and not RolePermissionService().check_permission(
+        _role_of(current_user), 'void_charge', getattr(current_user, 'granted_permissions', None),
+    ):
+        raise reversal_error('permission')
+    return await reverse(db, _tenant_of(current_user), consumption_id, _actor_id(current_user), payload)
 
 
 @router.get("/rooms/{room_id}/charge-target")

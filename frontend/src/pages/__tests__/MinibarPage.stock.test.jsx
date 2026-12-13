@@ -254,3 +254,42 @@ describe('Minibar permission surface matches backend roles', () => {
     expect(api.get.mock.calls.some(([url]) => url === '/minibar/inventory-products')).toBe(false);
   });
 });
+
+describe('Minibar cancellation', () => {
+  const consumption = { id: 'stay-consumption-1', status: 'posted', total: 60, currency: 'TRY',
+    room_number: '101', stock_complete: true, lines: [item] };
+
+  it('asks for a reason, sends the confirmed amount, and removes actions after cancellation', async () => {
+    let cancelled = false;
+    const load = api.get.getMockImplementation();
+    api.get.mockImplementation(url => url === '/minibar/consumptions'
+      ? Promise.resolve({ data: { consumptions: [
+          { ...consumption, status: cancelled ? 'reversed' : 'posted', stock_complete: !cancelled },
+        ] } }) : load(url));
+    api.post.mockImplementationOnce(async () => {
+      cancelled = true;
+      return { data: {} };
+    });
+    render(<MinibarPage user={staff} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'minibarReversal.action' }));
+    const confirmation = screen.getByRole('button', { name: 'minibarReversal.confirm' });
+    expect(confirmation).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('minibarReversal.reason'), { target: { value: 'Yanlış tüketim kaydı' } });
+    fireEvent.click(confirmation);
+    await screen.findByText('minibarReversal.status.reversed');
+    expect(api.post).toHaveBeenCalledWith('/minibar/consumptions/stay-consumption-1/reverse', {
+      reason: 'Yanlış tüketim kaydı', currency: 'TRY', expected_total: '60',
+    });
+    expect(screen.queryByRole('button', { name: 'minibarReversal.action' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Stok işlemini tamamla' })).not.toBeInTheDocument();
+  });
+
+  it('keeps the operation unavailable without void-charge permission', async () => {
+    const load = api.get.getMockImplementation();
+    api.get.mockImplementation(url => url === '/minibar/consumptions'
+      ? Promise.resolve({ data: { consumptions: [consumption] } }) : load(url));
+    render(<MinibarPage user={{ ...staff, role: 'housekeeping' }} />);
+    await screen.findByText('minibarReversal.status.posted');
+    expect(screen.queryByRole('button', { name: 'minibarReversal.action' })).not.toBeInTheDocument();
+  });
+});
