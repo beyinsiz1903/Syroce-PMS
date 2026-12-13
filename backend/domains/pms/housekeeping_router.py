@@ -303,6 +303,8 @@ async def delete_housekeeping_task(
         raise HTTPException(status_code=404, detail="Task not found")
     if task.get("status") == "in_progress":
         raise HTTPException(status_code=400, detail="Cannot delete an in-progress task")
+    if task.get("task_type") == "turndown" and task.get("turndown_declined_at"):
+        raise HTTPException(409, "Misafirin servis reddi kaydı bu iş günü için korunur.")
     await db.housekeeping_tasks.delete_one({"id": task_id, "tenant_id": current_user.tenant_id})
     return {"success": True, "message": "Housekeeping task deleted"}
 

@@ -11150,6 +11150,23 @@
     "matched": "Reconciliation saved for invoice {{number}}.",
     "matchError": "Could not complete reconciliation."
   },
+  "turndownStay": {
+    "refused": "Guest declined service",
+    "refusedOnReservation": "The guest’s decision was recorded. No new task will be scheduled for this stay today.",
+    "conflictOnReservation": "Review the task on the Evening Room Preparation page.",
+    "moved": "The evening preparation task was moved to the current room.",
+    "scheduleResult": "{{created}} new tasks, {{existing}} existing tasks, {{moved}} room moves, {{declined}} declined services.",
+    "unresolved": "{{count}} tasks need attention due to a room conflict or a status change.",
+    "changedRoom": "The stay is now in room {{room}}. Move the task before starting service.",
+    "move": "Move to current room",
+    "decline": "Record service refusal",
+    "moveDescription": "The task moves to the stay’s current room. Service already started will need to restart in the new room.",
+    "declineDescription": "Close the task when the guest declines service. It will not be rescheduled for the same stay and date.",
+    "reason": "Reason for declining service",
+    "cancel": "Back",
+    "confirm": "Confirm",
+    "saveError": "Could not update the evening preparation task."
+  },
   "hkTaskInbox": {
     "title": "Tasks and handoffs",
     "refresh": "Refresh tasks",
