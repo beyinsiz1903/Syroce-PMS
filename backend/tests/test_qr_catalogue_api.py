@@ -1,14 +1,21 @@
-import pytest
-from fastapi.testclient import TestClient
-from datetime import datetime, UTC
 import asyncio
+from datetime import datetime
 
-from core.database import _raw_db as raw_db
-from pydantic import ValidationError
-from models.schemas.qr_catalogue import (
-    QuantityConfig, ChoiceConfig, ChoiceOption, GuestServiceDepartment, GuestServiceItem, DateConstraints, TimeConstraints, DateTimeConstraints, GuestServiceCatalogueSettings
-)
+import pytest
 from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from pydantic import ValidationError
+
+from models.schemas.qr_catalogue import (
+    ChoiceConfig,
+    ChoiceOption,
+    DateConstraints,
+    DateTimeConstraints,
+    GuestServiceCatalogueSettings,
+    GuestServiceDepartment,
+    QuantityConfig,
+    TimeConstraints,
+)
 from routers.room_qr_requests import router
 
 app = FastAPI()
@@ -195,7 +202,7 @@ def mock_session(monkeypatch):
              raise HTTPException(status_code=401, detail="Yetkisiz: Geçersiz oturum")
         if tenant_id != TEST_TENANT or room_id != TEST_ROOM:
             raise HTTPException(status_code=403, detail="Hizmet şu anda kullanılamıyor")
-        return {"property_id": TEST_PROPERTY, "id": "test_booking_123", "guest_id": "test_guest_123"}, {"id": "test_session_123", "property_id": TEST_PROPERTY, "token_hash": "mocked_token_hash", "session_hash": "mocked_session_hash"}
+        return {"property_id": TEST_PROPERTY, "id": "test_booking_123", "guest_id": "test_guest_123"}, {"id": "test_session_123", "property_id": TEST_PROPERTY, "qr_guest_id": "test_guest_123", "guest_name": "Test Guest"}
 
     import routers.room_qr_requests
     monkeypatch.setattr(routers.room_qr_requests, "_verify_guest_session", mock_verify)
@@ -537,7 +544,6 @@ def test_time_injection_and_service_hours(mock_session, mock_db, monkeypatch):
             return self.dt.isoformat()
 
     def set_time(hour, minute):
-        import zoneinfo
         dt = datetime.datetime.now(datetime.UTC).replace(hour=hour, minute=minute, second=0, microsecond=0)
 
         def mock_utc_now():

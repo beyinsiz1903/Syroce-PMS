@@ -63,9 +63,41 @@ async def post_qr(database):
     return await qr._post_room_service_charges("t", database, "b", "submission", ledger["prepared_items"])
 
 
+async def test_four_registered_room_guests_verify_independently(guest_services, monkeypatch):
+    from domains.guest.room_qr_occupants import active_occupant, identify_occupant
+    from security.field_encryption import FieldEncryptionService
+
+    guests = [
+        {"id": f"g{index}", "tenant_id": "t", "name": f"Test Guest {index}", "birth_date": f"1990-01-0{index}",
+         "passport_number": f"TEST-AB0{index}", "id_type": "passport"}
+        for index in range(1, 5)
+    ]
+    service = FieldEncryptionService()
+    monkeypatch.setattr("security.encrypted_lookup._svc", lambda: service)
+    await guest_services.guests.insert_many([service.encrypt_document(guest, collection="guests") for guest in guests])
+    booking = {"id": "b", "guest_id": "g1"}
+    await guest_services.booking_guests.insert_many([
+        {"tenant_id": "t", "booking_id": "b", "guest_id": guest["id"]} for guest in guests[1:]
+    ])
+    for index, guest in enumerate(guests, 1):
+        assert (await identify_occupant(guest_services, "t", booking, guest["birth_date"], f"AB0{index}"))["id"] == guest["id"]
+    assert await identify_occupant(guest_services, "t", booking, guests[1]["birth_date"], "AB01") is None
+    assert await identify_occupant(guest_services, "other", booking, guests[1]["birth_date"], "AB02") is None
+
+    await guest_services.booking_guests.update_one({"guest_id": "g2"}, {"$set": {"checkout_date": "2026-10-26"}})
+    assert await identify_occupant(guest_services, "t", booking, guests[1]["birth_date"], "AB02") is None
+    assert not await active_occupant(guest_services, "t", booking, "g2")
+    assert await active_occupant(guest_services, "t", booking, "g3")
+
+    duplicate = service.encrypt_document({**guests[2], "id": "g5"}, collection="guests")
+    await guest_services.guests.insert_one(duplicate)
+    await guest_services.booking_guests.insert_one({"tenant_id": "t", "booking_id": "b", "guest_id": "g5"})
+    assert await identify_occupant(guest_services, "t", booking, guests[2]["birth_date"], "AB03") is None
+
+
 async def test_guest_progress_lists_only_committed_requests_and_public_fields(guest_services, monkeypatch):
     monkeypatch.setattr(room_qr_requests, "raw_db", guest_services)
-    scope = {"tenant_id": "t", "property_id": "p", "room_id": "r", "booking_id": "b"}
+    scope = {"tenant_id": "t", "property_id": "p", "room_id": "r", "booking_id": "b", "qr_guest_id": "g1"}
     row = {
         **scope, "source": "qr", "category": "housekeeping", "status": "in_progress",
         "created_at": datetime.now(UTC), "description": "Internal description",
@@ -74,16 +106,17 @@ async def test_guest_progress_lists_only_committed_requests_and_public_fields(gu
     await guest_services.qr_requests.insert_many([
         {**row, "_id": "visible", "submission_group_id": "submission", "catalogue_snapshot": {"labels": {"en": "Tea", "tr": "Çay"}}},
         {**row, "_id": "previous-stay", "booking_id": "previous", "submission_group_id": "submission"},
+        {**row, "_id": "other-guest", "qr_guest_id": "g2", "submission_group_id": "submission"},
     ])
     await guest_services.room_qr_requests.insert_one({**row, "_id": "legacy", "status": "new"})
-    history = await room_qr_requests._guest_request_progress("t", "p", "r", "b")
+    history = await room_qr_requests._guest_request_progress("t", "p", "r", "b", "g1")
     assert [item["id"] for item in history] == ["legacy"]
 
     await guest_services.guest_service_submissions.update_one(
-        {"submission_group_id": "submission"}, {"$set": {"status": "completed", "completed_at": datetime.now(UTC)}},
+        {"submission_group_id": "submission"}, {"$set": {"status": "completed", "qr_guest_id": "g1", "completed_at": datetime.now(UTC)}},
     )
     await guest_services.qr_requests.update_one({"_id": "visible"}, {"$set": {"status": "completed"}})
-    history = await room_qr_requests._guest_request_progress("t", "p", "r", "b")
+    history = await room_qr_requests._guest_request_progress("t", "p", "r", "b", "g1")
     assert {item["id"]: item["status"] for item in history} == {"visible": "completed", "legacy": "new"}
     structured = next(item for item in history if item["id"] == "visible")
     assert structured["labels"] == {"en": "Tea", "tr": "Çay"}
