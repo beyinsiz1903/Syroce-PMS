@@ -450,7 +450,8 @@ async def test_bulk_qr_exposes_exact_scope_not_first_room(services, monkeypatch,
 async def test_seed_room_group_shares_the_existing_hotel_guide(services, monkeypatch):
     from datetime import UTC, datetime
 
-    from starlette.requests import Request, Response
+    from starlette.requests import Request
+    from starlette.responses import Response
 
     from domains.guest.room_qr_guide import GuestGuide, add_qr_response_deadlines
     from routers import room_qr_requests as qr
