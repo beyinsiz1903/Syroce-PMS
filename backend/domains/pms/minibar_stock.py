@@ -124,6 +124,8 @@ async def run_stock(db, tenant_id, consumption_id, actor_id, reason='Minibar tü
         consumption = await db.minibar_consumptions.find_one(query, {'_id': 0}, session=session)
         if not consumption:
             raise HTTPException(404, 'Minibar tüketimi bulunamadı')
+        if consumption.get('status') == 'reversed':
+            return stock_view(consumption)
         if consumption.get('stock_jobs') is None:
             # The old best-effort decrement could have succeeded before its
             # movement failed. Missing evidence is NOT permission to decrement.
@@ -223,6 +225,8 @@ async def reconcile_bindings(db, tenant_id, consumption_id, bindings, actor_id, 
         consumption = await db.minibar_consumptions.find_one({'tenant_id': tenant_id, 'id': consumption_id}, {'_id': 0}, session=session)
         if not consumption:
             raise HTTPException(404, 'Minibar tüketimi bulunamadı')
+        if consumption.get('status') == 'reversed':
+            raise HTTPException(409, 'İptal edilen tüketim için stok çıkışı yapılamaz.')
         jobs = deepcopy(consumption.get('stock_jobs'))
         if jobs is None:
             if any(line.get('inventory_product_id') for line in consumption.get('lines', [])):

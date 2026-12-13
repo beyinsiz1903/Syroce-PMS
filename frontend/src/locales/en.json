@@ -1,4 +1,44 @@
 {
+  "minibarReversal": {
+    "action": "Cancel consumption",
+    "confirm": "Confirm cancellation",
+    "dismiss": "Back",
+    "saving": "Cancelling…",
+    "postedDescription": "A credit is posted to the open folio. Any stock deducted for this consumption is returned.",
+    "lateDescription": "The pending late charge is cancelled. Any stock deducted for this consumption is returned.",
+    "reason": "Cancellation reason (at least 5 characters)",
+    "summary": "Room {{room}} · {{amount}}",
+    "success": "Minibar consumption was cancelled.",
+    "alreadyCancelled": "This minibar consumption was already cancelled.",
+    "error": "Minibar cancellation could not be confirmed. Retry the same operation.",
+    "status": {
+      "posted": "Posted to folio",
+      "late_charge": "Late charge under review",
+      "reversed": "Cancelled",
+      "unknown": "Unknown status"
+    },
+    "stock": {
+      "returned": "Returned to stock",
+      "cancelled": "Stock issue cancelled"
+    },
+    "errors": {
+      "chargeEvidence": "The original minibar charges could not be verified. Review the folio activity.",
+      "stockEvidence": "The original stock issue could not be verified. Review inventory movements.",
+      "openFolio": "Cancellation requires an open, uninvoiced folio on the same reservation.",
+      "invoiced": "This reservation has an invoice. Use the invoice adjustment workflow.",
+      "balance": "The folio balance is insufficient or a payment was applied to the charge. Review payments and offsets.",
+      "missingBooking": "The reservation linked to this consumption was not found.",
+      "stockUnit": "The stock item or unit of measure has changed. Review inventory movements.",
+      "stockChanged": "Stock quantity changed. Retry the cancellation.",
+      "reason": "Enter a cancellation reason of at least five characters.",
+      "notFound": "Minibar consumption was not found.",
+      "stale": "The amount or currency changed. Refresh the list.",
+      "ineligible": "This minibar entry could not be verified for cancellation.",
+      "dayChanged": "The PMS business date changed. Retry the cancellation.",
+      "noPendingCharge": "The late charge is no longer pending review.",
+      "permission": "You do not have permission to cancel minibar consumption."
+    }
+  },
   "miceRelease": {
     "resourceSpace": "Room using the resource",
     "wholeEvent": "Entire event",

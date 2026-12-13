@@ -1107,6 +1107,11 @@ class FrontdeskServiceV2:
         charge = await self._db.folio_charges.find_one({"id": charge_id, "tenant_id": ctx.tenant_id}, {"_id": 0})
         if not charge:
             return ServiceResult.fail("Charge not found", "NOT_FOUND")
+        if charge.get("source_minibar_log_id") or charge.get("source_minibar_reversal_id"):
+            from shared_kernel.minibar import MINIBAR_VOID_NOTICE
+
+            return ServiceResult.fail(MINIBAR_VOID_NOTICE, "CONFLICT")
+
         if charge.get("voided"):
             return ServiceResult.success({"message": "Already voided (idempotent)", "idempotent": True})
 
