@@ -9,6 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { cachedTenantCurrency, formatCurrency } from '@/lib/currency';
 import { accountingQueueStatusLabel, ledgerAccountTypeLabel } from '@/lib/accountingLabels';
@@ -197,6 +198,11 @@ export const normalizeAccountCode = (value) => String(value || '').trim().split(
 
 export const toVoucherPayload = (journal, baseCurrency = 'TRY') => ({
   date: journal.date,
+  ...(journal.document_date !== undefined ? {
+    document_date: journal.document_date || null,
+    document_reference: journal.document_reference?.trim() || null,
+    late_entry_reason: journal.late_entry_reason?.trim() || null,
+  } : {}),
   memo: journal.description.trim(),
   voucher_type: VOUCHER_TYPE_BY_LABEL[journal.type] || 'mahsup',
   lines: journal.lines.map((line) => ({
@@ -327,6 +333,9 @@ const VOUCHER_LABEL_BY_TYPE = {
 
 const journalFromVoucher = (voucher) => ({
   date: voucher.date,
+  document_date: voucher.document_date || '',
+  document_reference: voucher.document_reference || '',
+  late_entry_reason: voucher.late_entry_reason || '',
   type: VOUCHER_LABEL_BY_TYPE[voucher.voucher_type] || 'Mahsup',
   description: voucher.memo || '',
   idempotency_key: newRequestKey(),
@@ -1098,6 +1107,19 @@ const GeneralLedgerModule = () => {
       toast.error(validationError);
       return;
     }
+    if (!newJournal.date) {
+      toast.error(t('voucherEvidence.missingPostingDate'));
+      return;
+    }
+    if (newJournal.document_date && newJournal.document_date > newJournal.date) {
+      toast.error(t('voucherEvidence.documentAfterPosting'));
+      return;
+    }
+    if (newJournal.document_date && newJournal.document_date.slice(0, 7) !== newJournal.date.slice(0, 7) &&
+        (!newJournal.document_reference.trim() || newJournal.late_entry_reason.trim().length < 5)) {
+      toast.error(t('voucherEvidence.missingPriorMonthEvidence'));
+      return;
+    }
 
     setJournalSaving(true);
     try {
@@ -1354,8 +1376,8 @@ const GeneralLedgerModule = () => {
                 <CardContent className="space-y-4">
                   <div className="grid gap-4 sm:grid-cols-3">
                     <div>
-                      <label className="text-sm font-medium mb-1 block">Tarih</label>
-                      <Input type="date" value={newJournal.date} onChange={e => setNewJournal({...newJournal, date: e.target.value})} />
+                      <Label htmlFor="gl-posting-date" className="mb-1 block">{t('voucherEvidence.postingDate')}</Label>
+                      <Input id="gl-posting-date" type="date" value={newJournal.date} onChange={e => setNewJournal({...newJournal, date: e.target.value})} />
                     </div>
                     <div>
                       <label className="text-sm font-medium mb-1 block">Fiş Tipi</label>
@@ -1369,6 +1391,36 @@ const GeneralLedgerModule = () => {
                       <label className="text-sm font-medium mb-1 block">Açıklama</label>
                       <Input type="text" placeholder="Fiş Geneli Açıklaması" value={newJournal.description} onChange={e => setNewJournal({...newJournal, description: e.target.value})} />
                     </div>
+                  </div>
+
+                  <div className="space-y-3 rounded-md border p-3">
+                    <p className="text-sm text-muted-foreground">{t('voucherEvidence.help')}</p>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div>
+                        <Label htmlFor="gl-document-date">{t('voucherEvidence.documentDate')}</Label>
+                        <Input id="gl-document-date" type="date" max={newJournal.date} value={newJournal.document_date}
+                          onChange={e => {
+                            const value = e.target.value;
+                            setNewJournal(previous => value
+                              ? { ...previous, document_date: value }
+                              : { ...previous, document_date: '', document_reference: '', late_entry_reason: '' });
+                          }} />
+                      </div>
+                      {newJournal.document_date && (
+                        <div>
+                          <Label htmlFor="gl-document-reference">{t('voucherEvidence.reference')}</Label>
+                          <Input id="gl-document-reference" maxLength={120} value={newJournal.document_reference}
+                            onChange={e => setNewJournal({ ...newJournal, document_reference: e.target.value })} />
+                        </div>
+                      )}
+                    </div>
+                    {newJournal.document_date && (newJournal.document_date.slice(0, 7) !== newJournal.date?.slice(0, 7) || newJournal.late_entry_reason) && (
+                      <div>
+                        <Label htmlFor="gl-late-entry-reason">{t('voucherEvidence.reason')}</Label>
+                        <Input id="gl-late-entry-reason" maxLength={500} value={newJournal.late_entry_reason}
+                          onChange={e => setNewJournal({ ...newJournal, late_entry_reason: e.target.value })} />
+                      </div>
+                    )}
                   </div>
 
                   <div className="border rounded-md overflow-x-auto mt-4">
@@ -1472,6 +1524,17 @@ const GeneralLedgerModule = () => {
                           </div>
                           <span className={`shrink-0 rounded-full px-2 py-1 text-[11px] font-semibold ${status.className}`}>{status.label}</span>
                         </div>
+                        {voucher.document_date && (
+                          <p className="mt-2 break-words text-xs text-muted-foreground">
+                            {t('voucherEvidence.documentDate')}: {voucher.document_date}
+                            {voucher.document_reference && ` · ${voucher.document_reference}`}
+                          </p>
+                        )}
+                        {voucher.late_entry_reason && (
+                          <p className="mt-1 break-words text-xs text-muted-foreground">
+                            {t('voucherEvidence.reason')}: {voucher.late_entry_reason}
+                          </p>
+                        )}
                         {voucher.rejection_reason && <p className="mt-2 text-xs text-red-700">Ret: {voucher.rejection_reason}</p>}
                         {voucher.last_post_error && <p className="mt-2 text-xs text-red-700">Yevmiye hatası: {voucher.last_post_error}</p>}
                         {voucher.journal_entry_no && <p className="mt-2 text-xs text-emerald-700">Yevmiye: {voucher.journal_entry_no}</p>}
@@ -1530,6 +1593,17 @@ const GeneralLedgerModule = () => {
                         <span className="font-bold text-gray-900">{fmtMoney(j.total_debit)}</span>
                       </div>
                       <p className="text-sm text-gray-600 truncate">{j.memo}</p>
+                      {j.source === 'manual_voucher' && j.source_manifest?.document_date && (
+                        <p className="mt-1 break-words text-xs text-muted-foreground">
+                          {t('voucherEvidence.documentDate')}: {j.source_manifest.document_date}
+                          {j.source_manifest.document_reference && ` · ${j.source_manifest.document_reference}`}
+                        </p>
+                      )}
+                      {j.source === 'manual_voucher' && j.source_manifest?.late_entry_reason && (
+                        <p className="mt-1 break-words text-xs text-muted-foreground">
+                          {t('voucherEvidence.reason')}: {j.source_manifest.late_entry_reason}
+                        </p>
+                      )}
                       <JournalSourceDetails journal={j} accounts={accounts} currency={ledgerCurrency} />
                       {j.reversal_status === 'reversed' && <p className="text-xs text-amber-700 mt-2">Bu fiş için ters kayıt oluşturuldu.</p>}
                       {journalReversalBlocker(j, journalReversalControls[j.id]) ? <p className="mt-2 text-xs text-slate-600">{journalReversalBlocker(j, journalReversalControls[j.id])}</p> : (
