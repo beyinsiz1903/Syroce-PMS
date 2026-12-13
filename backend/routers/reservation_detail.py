@@ -6192,8 +6192,9 @@ async def unlink_reservation_guest(
     return {"status": "ok"}
 
 
+@router.post("/{booking_id}/guests/{guest_id}/checkout", response_model=dict, include_in_schema=False)
 @router.post(
-    "/{booking_id}/guests/{guest_id}/checkout",
+    "/reservations/{booking_id}/guests/{guest_id}/checkout",
     response_model=dict,
     summary="Checkout a specific guest",
     description="Marks a specific guest as checked out and enqueues a KBS checkout job.",
@@ -6202,13 +6203,16 @@ async def checkout_reservation_guest(
     booking_id: str,
     guest_id: str,
     current_user: User = Depends(get_current_user),
+    _perm=Depends(require_module_role("frontdesk")),
 ):
+    _enforce_perm(current_user, "checkout")
+    _ensure_hotel_context(current_user)
     tenant_id = current_user.tenant_id
 
     # Ana misafir mi kontrol et
     booking = await db.bookings.find_one({"tenant_id": tenant_id, "id": booking_id}, {"_id": 0, "guest_id": 1, "status": 1})
     if not booking:
-        raise HTTPException(status_code=404, detail="Reservation not found")
+        raise HTTPException(status_code=404, detail="Rezervasyon bulunamadı")
 
     if booking.get("guest_id") == guest_id:
         raise HTTPException(status_code=400, detail="Ana misafir erken çıkış yapamaz. Tüm rezervasyonu çıkış yapmalısınız.")
@@ -6216,12 +6220,10 @@ async def checkout_reservation_guest(
     # Ekstra misafir kontrolü
     bg = await db.booking_guests.find_one({"tenant_id": tenant_id, "booking_id": booking_id, "guest_id": guest_id})
     if not bg:
-        raise HTTPException(status_code=404, detail="Guest is not linked to this reservation")
+        raise HTTPException(status_code=404, detail="Misafir bu rezervasyona bağlı değil")
 
     if bg.get("checkout_date"):
         raise HTTPException(status_code=400, detail="Misafir zaten çıkış yapmış")
-
-    from datetime import UTC, datetime
 
     now_iso = datetime.now(UTC).isoformat()
 
