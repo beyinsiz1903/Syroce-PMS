@@ -166,7 +166,13 @@ async def test_chain_property_metrics_preserve_currency_and_operational_sources(
         bookings=_MetricCollection(count=booking_count),
         housekeeping_tasks=_MetricCollection(count=2),
         folios=_MetricCollection(docs=[{"balance": 125, "currency": "EUR"}]),
-        payments=_MetricCollection(docs=[{"amount": 500, "currency": "EUR"}]),
+        payments=_MetricCollection(docs=[
+            {"amount": 520, "currency": "EUR", "idempotency_key": "receipt", "status": "paid"},
+            {"amount": 520, "currency": "EUR", "idempotency_key": "receipt", "status": "paid"},
+            {"amount": 20, "currency": "EUR", "payment_type": "refund", "status": "refunded"},
+            {"amount": 200, "currency": "EUR", "status": "pending"},
+            {"amount": 50, "currency": "EUR", "method": "city_ledger"},
+        ]),
         folio_charges=_MetricCollection(docs=[{"total": 300, "currency": "EUR"}]),
         hotel_settings=_MetricCollection(one={"currency": "EUR"}),
         provider_connections=_MetricCollection(one=None),
@@ -197,4 +203,34 @@ async def test_chain_property_metrics_preserve_currency_and_operational_sources(
     assert result["room_revenue_by_currency"] == {"EUR": 300.0}
     assert result["adr_by_currency"] == {"EUR": 75.0}
 
-    assert {"business_date": "2026-09-29"} in database.payments.last_find_query["$or"]
+    assert database.payments.last_find_query["$or"][0] == {
+        "business_date": {"$gte": "2026-09-29", "$lt": "2026-09-30"},
+    }
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("second_currency,second_day,expected", [
+    ("EUR", "2026-10-18", None),
+    ("TRY", "2026-10-17", None),
+    ("TRY", "2026-10-18", 600.0),
+])
+async def test_chain_summary_only_has_single_collection_total_for_compatible_rows(monkeypatch, second_currency, second_day, expected):
+    from domains.pms import enterprise_router
+
+    async def properties(_user):
+        return {"id": "head", "chain_id": "chain"}, [{"id": "head"}, {"id": "branch"}]
+
+    async def metrics(_database, member, *_):
+        result = dict.fromkeys(("total_rooms", "occupied_rooms", "total_guests", "arrivals_today", "departures_today",
+            "pickup_7d", "housekeeping_pending", "out_of_order_rooms", "open_folios", "today_revenue", "occupancy_pct"), 0)
+        if member["id"] == "head":
+            return {**result, "business_date": "2026-10-18", "today_revenue_by_currency": {"TRY": 500}}
+        return {**result, "business_date": second_day, "today_revenue_by_currency": {second_currency: 100}}
+
+    monkeypatch.setattr(enterprise_router, "_chain_scope", properties)
+    monkeypatch.setattr(enterprise_router, "_chain_property_metrics", metrics)
+    monkeypatch.setattr("core.tenant_db.get_system_db", lambda: None)
+    response = await enterprise_router.get_multi_property_dashboard(current_user=SimpleNamespace(tenant_id="head"))
+    assert response["summary"]["total_revenue"] == expected
+    breakdown = {"TRY": 600.0} if second_currency == "TRY" else {"TRY": 500.0, "EUR": 100.0}
+    assert response["summary"]["total_revenue_by_currency"] == breakdown
