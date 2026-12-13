@@ -16,6 +16,8 @@ from core.audit import log_audit_event as log_chained_audit_event
 from core.booking_atomicity import with_resource_locks
 from domains.pms.pos_fnb.daily_closure import VERSION as POS_CLOSURE_VERSION
 from domains.pms.pos_fnb.daily_closure import preview as pos_closure_preview
+from modules.pms_core.report_money import add_amount, currency_code, rounded_totals, single_amount
+from modules.pms_core.reporting_financials import deduplicate_report_payments, effective_collection, report_payment_day_match
 from modules.pms_core.role_permission_service import require_module_role  # v99 DW
 
 
@@ -300,7 +302,10 @@ async def _chain_property_metrics(sys_db, tenant: dict, today_start: str, tomorr
     # Chain reporting must follow each property's open PMS day.  Using the
     # server's UTC date makes a property that has not completed night audit
     # appear on the wrong operating day and corrupts cross-property KPIs.
-    business_date = str((tenant_settings or {}).get("business_date") or today_start[:10])[:10]
+    try:
+        business_date = date.fromisoformat(str((tenant_settings or {}).get("business_date"))[:10]).isoformat()
+    except ValueError:
+        business_date = today_start[:10]
     business_day_start = f"{business_date}T00:00:00"
     business_day_end = f"{business_date}T23:59:59.999999"
     pickup_cutoff = (datetime.fromisoformat(today_start.replace("Z", "+00:00")) - timedelta(days=7)).isoformat()
@@ -341,21 +346,12 @@ async def _chain_property_metrics(sys_db, tenant: dict, today_start: str, tomorr
         {"_id": 0, "balance": 1, "currency": 1},
     ).to_list(10000)
     payments = await sys_db.payments.find(
-        {
-            "tenant_id": tenant_id,
-            "voided": {"$ne": True},
-            "status": {"$nin": ["voided", "refunded", "cancelled"]},
-            "$or": [
-                {"business_date": business_date},
-                {"date": business_date},
-                {"payment_date": business_date},
-                {"payment_date": {"$gte": business_day_start, "$lte": business_day_end}},
-                {"processed_at": {"$gte": business_day_start, "$lte": business_day_end}},
-                {"created_at": {"$gte": business_day_start, "$lte": business_day_end}},
-            ],
-        },
-        {"_id": 0, "amount": 1, "total": 1, "currency": 1},
-    ).to_list(10000)
+        {"tenant_id": tenant_id, **report_payment_day_match(business_date)},
+        {"_id": 0, "id": 1, "tenant_id": 1, "booking_id": 1, "folio_id": 1, "amount": 1, "total": 1,
+         "currency": 1, "method": 1, "payment_method": 1, "status": 1, "voided": 1, "payment_type": 1,
+         "provider": 1, "idempotency_key": 1, "provider_txn_ref": 1, "provider_transaction_id": 1,
+         "transaction_id": 1, "provider_ref": 1},
+    ).to_list(None)
     room_charges = await sys_db.folio_charges.find(
         {
             "tenant_id": tenant_id,
@@ -380,11 +376,13 @@ async def _chain_property_metrics(sys_db, tenant: dict, today_start: str, tomorr
         {"_id": 0, "amount": 1, "total": 1, "currency": 1},
     ).to_list(10000)
     settings = await sys_db.hotel_settings.find_one({"tenant_id": tenant_id}, {"_id": 0, "currency": 1})
-    property_currency = str((settings or {}).get("currency") or tenant.get("currency") or "TRY").upper()
+    property_currency = currency_code((settings or {}).get("currency") or tenant.get("currency"))
     revenue_by_currency: dict[str, Decimal] = {}
-    for payment in payments:
-        currency = str(payment.get("currency") or property_currency).upper()
-        revenue_by_currency[currency] = revenue_by_currency.get(currency, Decimal("0")) + _safe_decimal(payment.get("amount", payment.get("total", 0)))
+    for payment in deduplicate_report_payments(payments):
+        value = payment.get("amount")
+        signed_amount = effective_collection({**payment, "amount": _safe_decimal(payment.get("total") if value is None else value)})
+        if signed_amount:
+            add_amount(revenue_by_currency, currency_code(payment.get("currency"), property_currency), signed_amount)
     revenue = revenue_by_currency.get(property_currency, Decimal("0"))
     room_revenue_by_currency: dict[str, Decimal] = {}
     for charge in room_charges:
@@ -493,11 +491,10 @@ async def get_multi_property_dashboard(property_id: str | None = None, current_u
     properties = [await _chain_property_metrics(sys_db, member, today.isoformat(), tomorrow.isoformat()) for member in members]
     total_rooms = sum(p["total_rooms"] for p in properties)
     occupied_rooms = sum(p["occupied_rooms"] for p in properties)
-    total_revenue_by_currency: dict[str, float] = {}
+    chain_revenue: dict[str, Decimal] = {}
     for prop in properties:
         for currency, amount in prop["today_revenue_by_currency"].items():
-            total_revenue_by_currency[currency] = round(total_revenue_by_currency.get(currency, 0.0) + float(amount), 2)
-    total_revenue = round(sum(total_revenue_by_currency.values()), 2)
+            add_amount(chain_revenue, currency, amount)
     total_guests = sum(p["total_guests"] for p in properties)
     avg_occupancy = round((occupied_rooms / total_rooms * 100) if total_rooms else 0, 1)
     business_dates, business_dates_aligned = _business_date_alignment(properties)
@@ -506,8 +503,8 @@ async def get_multi_property_dashboard(property_id: str | None = None, current_u
         "total_rooms": total_rooms,
         "occupied_rooms": occupied_rooms,
         "avg_occupancy": avg_occupancy,
-        "total_revenue": total_revenue,
-        "total_revenue_by_currency": total_revenue_by_currency,
+        "total_revenue": single_amount(chain_revenue) if business_dates_aligned else None,
+        "total_revenue_by_currency": rounded_totals(chain_revenue),
         "total_guests": total_guests,
         "arrivals_today": sum(p["arrivals_today"] for p in properties),
         "departures_today": sum(p["departures_today"] for p in properties),

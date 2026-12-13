@@ -96,7 +96,7 @@ describe('MultiProperty workspace switching', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Tesislerin açık PMS iş günleri farklı');
     expect(screen.queryByText('Oda geliri / satılan oda')).not.toBeInTheDocument();
-    expect(screen.getAllByText('İş günleri eşitlenmeli')).toHaveLength(2);
+    expect(screen.getAllByText('İş günleri eşitlenmeli')).toHaveLength(3);
     expect(screen.queryByText('Tahsilat / dolu oda')).not.toBeInTheDocument();
     expect(screen.queryByText('Tahsilat / toplam oda')).not.toBeInTheDocument();
   });
