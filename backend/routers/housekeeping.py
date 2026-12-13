@@ -11,7 +11,7 @@ logger = logging.getLogger(__name__)
 import uuid
 from datetime import UTC, datetime, timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.security import HTTPBearer
 from pydantic import BaseModel, Field
 
@@ -24,11 +24,14 @@ from models.schemas import HousekeepingTask, User
 from modules.inventory.services.create_room_block_service import CreateRoomBlockService
 from modules.inventory.services.release_room_block_service import ReleaseRoomBlockService
 from modules.pms_core.housekeeping_work_plan import (
+    HOUSEKEEPING_ROLES,
     MANAGER_ROLES,
+    OPEN_TASKS,
     HandoffRequest,
     WorkPlanRequest,
     build_plan,
     offer_handoff,
+    owned_task_filter,
     save_plan,
     settle_handoff,
     transition_owned_task,
@@ -114,15 +117,49 @@ async def apply_hk_work_plan(body: WorkPlanRequest, current_user: User = Depends
 @router.post("/housekeeping/tasks/{task_id}/handoff")
 async def request_hk_task_handoff(task_id: str, body: HandoffRequest, current_user: User = Depends(get_current_user),
                                   _perm=Depends(require_module_role("housekeeping"))):
-    return await offer_handoff(db, current_user.tenant_id, task_id, current_user, body)
+    result = await offer_handoff(db, current_user.tenant_id, task_id, current_user, body)
+    _invalidate_hk_caches(current_user.tenant_id)
+    return result
 
 
 @router.post("/housekeeping/tasks/{task_id}/handoff/resolve")
 async def resolve_hk_task_handoff(task_id: str, accept: bool, current_user: User = Depends(get_current_user),
+                                  offer_id: str | None = Query(default=None, max_length=120),
                                   _perm=Depends(require_module_role("housekeeping"))):
-    result = await settle_handoff(db, current_user.tenant_id, task_id, current_user, accept)
+    result = await settle_handoff(db, current_user.tenant_id, task_id, current_user, accept, offer_id)
     _invalidate_hk_caches(current_user.tenant_id)
     return result
+
+
+@router.get("/housekeeping/mobile/work-inbox")
+async def get_hk_work_inbox(current_user: User = Depends(get_current_user),
+                            _perm=Depends(require_module_role("housekeeping"))):
+    tenant_id = current_user.tenant_id
+    scope = {"tenant_id": tenant_id}
+    owner = await owned_task_filter(db, tenant_id, current_user)
+    projection = {"_id": 0, "id": 1, "room_id": 1, "room_number": 1, "task_type": 1, "status": 1,
+                  "assigned_to_user_id": 1, "handoff": 1, "last_handoff": 1}
+    open_tasks = {"status": {"$in": OPEN_TASKS}}
+    mine = await db.housekeeping_tasks.find({**scope, **open_tasks, **owner}, projection).sort("created_at", 1).to_list(None)
+    incoming = await db.housekeeping_tasks.find({
+        **scope, **open_tasks, "handoff.to_user_id": current_user.id,
+    }, projection).sort("handoff.offered_at", 1).to_list(None)
+    receipts = await db.housekeeping_tasks.find({
+        **scope, "last_handoff.from_user_id": current_user.id,
+        "last_handoff.resolved_at": {"$gte": (datetime.now(UTC) - timedelta(hours=24)).isoformat()},
+    }, {"_id": 0, "id": 1, "room_id": 1, "room_number": 1, "last_handoff": 1}).sort("last_handoff.resolved_at", -1).to_list(50)
+    seen_rooms = {task["room_id"] for task in mine + incoming + receipts if task.get("room_id")}
+    rooms = {room["id"]: room.get("room_number") async for room in db.rooms.find(
+        {**scope, "id": {"$in": list(seen_rooms)}}, {"_id": 0, "id": 1, "room_number": 1},
+    )}
+    for task in mine + incoming + receipts:
+        task["room_number"] = rooms.get(task.get("room_id")) or task.get("room_number")
+    recipients = []
+    if mine:
+        recipients = await db.users.find({
+            **scope, "id": {"$ne": current_user.id}, "role": {"$in": HOUSEKEEPING_ROLES}, "is_active": {"$ne": False},
+        }, {"_id": 0, "id": 1, "name": 1, "username": 1}).sort("name", 1).to_list(None)
+    return {"mine": mine, "incoming": incoming, "receipts": receipts, "recipients": recipients}
 
 
 # ============= HOUSEKEEPING =============

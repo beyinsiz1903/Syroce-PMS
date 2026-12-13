@@ -445,6 +445,10 @@ const RoomCard: React.FC<{
   );
 };
 
+function isCleaningTask(task: RoomTask) {
+  return task.task_type === 'cleaning' || task.task_type === 'checkout_cleaning';
+}
+
 export default function RoomsScreen() {
   const c = useTheme();
   const qc = useQueryClient();
@@ -460,7 +464,8 @@ export default function RoomsScreen() {
     ? task.assigned_to_user_id === user?.id
     : !!userName && task.assigned_to === userName;
   const handoffMutation = useMutation({
-    mutationFn: (change: { id: string; accept: boolean }) => resolveTaskHandoff(change.id, change.accept),
+    mutationFn: (change: { id: string; accept: boolean; offerId?: string }) =>
+      resolveTaskHandoff(change.id, change.accept, change.offerId),
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: ['room-tasks'] });
       void qc.invalidateQueries({ queryKey: ['hub-my-tasks'] });
@@ -668,7 +673,7 @@ export default function RoomsScreen() {
   const markClean = async (r: Room): Promise<boolean> => {
     if (!canUpdate) return false;
     const presentation = roomPresentation(r, !!bookingByRoomNo[roomNumberKey(r.room_number)], tasksByRoom.get(r.id) || []);
-    const task = (tasksByRoom.get(r.id) || []).find((item) => item.task_type === 'cleaning' && item.status === 'in_progress' && ownsTask(item) && !item.handoff);
+    const task = (tasksByRoom.get(r.id) || []).find((item) => isCleaningTask(item) && item.status === 'in_progress' && ownsTask(item) && !item.handoff);
     if (!task || presentation.blockedStatus || !occupancyKnown || !online) return false;
     try {
       await completeTask(task.id);
@@ -774,6 +779,8 @@ export default function RoomsScreen() {
     switch ((t || '').toLowerCase()) {
       case 'cleaning':
         return tr.housekeeping.taskCleaning;
+      case 'checkout_cleaning':
+        return tr.housekeeping.taskDepartureCleaning;
       case 'inspection':
         return tr.housekeeping.taskInspection;
       case 'maintenance':
@@ -924,7 +931,7 @@ export default function RoomsScreen() {
               presentation={presentation}
               occupancyKnown={occupancyKnown && roomTasks.isSuccess}
               actionsDisabled={offline || !canUpdate}
-              canCompleteCleaning={occupancyKnown && roomTasks.isSuccess && !presentation.blockedStatus && tasks.some((task) => task.task_type === 'cleaning' && task.status === 'in_progress' && ownsTask(task) && !task.handoff)}
+              canCompleteCleaning={occupancyKnown && roomTasks.isSuccess && !presentation.blockedStatus && tasks.some((task) => isCleaningTask(task) && task.status === 'in_progress' && ownsTask(task) && !task.handoff)}
               assignee={assignee}
               openCount={(tasksByRoom.get(item.id) || []).length}
               durationMin={cleaningElapsedMinutes(item.housekeeping?.elapsed_minutes)}
@@ -1008,10 +1015,10 @@ export default function RoomsScreen() {
                 {incoming && <SegmentedActions>
                   <ActionButton label={tr.housekeeping.handoffAccept} icon="checkmark"
                     bg={c.success} fg="#ffffff" disabled={offline || handoffMutation.isPending}
-                    onPress={() => handoffMutation.mutate({ id: t.id, accept: true })} />
+                    onPress={() => handoffMutation.mutate({ id: t.id, accept: true, offerId: t.handoff?.id })} />
                   <ActionButton label={tr.housekeeping.handoffDecline} icon="close"
                     bg={c.primary} fg={c.primaryText} disabled={offline || handoffMutation.isPending}
-                    onPress={() => handoffMutation.mutate({ id: t.id, accept: false })} />
+                    onPress={() => handoffMutation.mutate({ id: t.id, accept: false, offerId: t.handoff?.id })} />
                 </SegmentedActions>}
                 {!owned && !incoming ? <Muted style={{ marginTop: spacing.sm }}>{tr.housekeeping.onlyOwnTasks}</Muted> : null}
                 <View style={{ marginTop: spacing.sm }}>
