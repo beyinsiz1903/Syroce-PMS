@@ -22,7 +22,7 @@ from core.security import (
     security,
 )
 from models.schemas import ReportIssueRequest, UploadPhotoRequest, User
-from modules.pms_core.housekeeping_work_plan import task_owner, transition_owned_task
+from modules.pms_core.housekeeping_work_plan import owned_task_filter, transition_owned_task
 from modules.pms_core.role_permission_service import (
     require_module_role,  # v99 DW
     require_op,  # v99 DW
@@ -232,8 +232,7 @@ async def get_my_housekeeping_tasks(
     _: None = Depends(require_module("mobile_housekeeping")),
 ):
     """Get tasks assigned to current user"""
-    names = [value for value in {current_user.name, current_user.username} if value]
-    query = {"tenant_id": current_user.tenant_id, **task_owner(current_user.id, names)}
+    query = {"tenant_id": current_user.tenant_id, **await owned_task_filter(db, current_user.tenant_id, current_user)}
     if status:
         query["status"] = status
 
@@ -278,11 +277,13 @@ async def complete_housekeeping_task(
 
 
 async def _publish_hk_task_status(tenant_id, result):
-    if not result["changed"] or not result["task"].get("room_id"):
+    if not result["changed"]:
         return
     from routers.housekeeping import _invalidate_hk_caches
 
     _invalidate_hk_caches(tenant_id)
+    if "room_status" not in result:
+        return
     try:
         from websocket_server import broadcast_room_status_update
 

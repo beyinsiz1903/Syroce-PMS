@@ -49,6 +49,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import PhotoUploadComponent from '@/components/PhotoUploadComponent';
+import HousekeepingTaskInbox from '@/components/HousekeepingTaskInbox';
 import { useTranslation } from 'react-i18next';
 import { cachedTenantCurrency, formatCurrency } from '@/lib/currency';
 import { canAccessPath, hasEffectivePermission, hasHousekeepingWorkRole } from '@/utils/moduleAccess';
@@ -100,8 +101,8 @@ const MobileHousekeeping = ({ user }) => {
     loadData();
   }, []);
 
-  const loadData = async () => {
-    setLoading(true);
+  const loadData = async (showLoading = true) => {
+    if (showLoading) setLoading(true);
     const [status, departures, checkins, performance, requests] = await Promise.allSettled([
       axios.get('/pms/housekeeping/rooms'),
       axios.get('/housekeeping/due-out'),
@@ -392,6 +393,8 @@ const MobileHousekeeping = ({ user }) => {
             </Button>
           </>}
         />
+
+        {user?.id && canUpdateRoom && <HousekeepingTaskInbox user={user} onRoomUpdated={() => loadData(false)} />}
 
         {!roomStatus && <p role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
           Oda durumları yüklenemedi. Yenileyip tekrar deneyin.
