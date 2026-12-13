@@ -2323,6 +2323,16 @@
       "run_denied": "Bu hesap bakım planlarını çalıştıramıyor."
     }
   },
+  "voucherEvidence": {
+    "postingDate": "Muhasebe tarihi",
+    "documentDate": "Belge tarihi",
+    "reference": "Belge numarası",
+    "reason": "Geç kayıt gerekçesi",
+    "help": "Yevmiye, muhasebe tarihinin açık dönemine işlenir. Kaynak belge varsa tarihini girin. Önceki aya ait belgelerde belge numarası ve gerekçe gerekir.",
+    "missingPostingDate": "Muhasebe tarihini girin.",
+    "documentAfterPosting": "Belge tarihi muhasebe tarihinden sonra olamaz.",
+    "missingPriorMonthEvidence": "Önceki aya ait belge için belge numarası ve en az 5 karakterlik kayıt gerekçesi girin."
+  },
   "finance": {
     "title": "Finans ve Faturalama",
     "subtitle": "Tam kapsamlı mali yönetim",
