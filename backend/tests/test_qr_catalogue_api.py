@@ -477,8 +477,9 @@ def test_api_configured_empty(mock_session, mock_db):
 
     url = f"/api/public/room-qr/{TEST_TENANT}/{TEST_ROOM}/catalogue"
     res = client.get(url, headers={"X-Guest-Session": "valid_token"})
-    assert res.status_code == 403
-    assert res.json()["detail"] == "Hizmet şu anda kullanılamıyor"
+    assert res.status_code == 200
+    assert res.json()["services"] == []
+    assert res.json()["departments"] == []
 
 
 def test_deterministic_sorting(mock_session, mock_db):
@@ -626,8 +627,8 @@ def test_time_injection_and_service_hours(mock_session, mock_db, monkeypatch):
     # exact end (normal) -> outside (half-open). Overnight starts at 20:00, so at 18:00 NO services are open.
     set_time(18, 0)
     res_end = client.get(url, headers={"X-Guest-Session": "valid_token"})
-    assert res_end.status_code == 403
-    assert res_end.json()["detail"] == "Hizmet şu anda kullanılamıyor"
+    assert res_end.status_code == 200
+    assert res_end.json()["services"] == []
 
     # exact start (overnight) -> inside
     set_time(20, 0)
@@ -638,14 +639,15 @@ def test_time_injection_and_service_hours(mock_session, mock_db, monkeypatch):
     # exact end (overnight) -> outside (half-open). Normal starts at 10:00, so at 04:00 NO services are open.
     set_time(4, 0)
     res_ov_end = client.get(url, headers={"X-Guest-Session": "valid_token"})
-    assert res_ov_end.status_code == 403
-    assert res_ov_end.json()["detail"] == "Hizmet şu anda kullanılamıyor"
+    assert res_ov_end.status_code == 200
+    assert res_ov_end.json()["services"] == []
 
-    # Missing / Unknown Timezone -> fails closed
+    # Invalid timezone keeps time-restricted services unavailable
     asyncio.run(modify_tz("Invalid/Timezone"))
     set_time(12, 0)
     res = client.get(url, headers={"X-Guest-Session": "valid_token"})
-    assert res.status_code == 403
+    assert res.status_code == 200
+    assert res.json()["services"] == []
 
     # Absent Timezone -> defaults to UTC, allows services according to UTC
     async def remove_tz():
@@ -662,11 +664,12 @@ def test_time_injection_and_service_hours(mock_session, mock_db, monkeypatch):
     assert "srv.normal" in codes_absent
     assert "srv.overnight" not in codes_absent
 
-    # No services open (e.g. 19:00 UTC) -> 403
+    # An empty catalogue leaves the rest of the guest portal available.
     set_time(19, 0)
     res_empty = client.get(url, headers={"X-Guest-Session": "valid_token"})
-    assert res_empty.status_code == 403
-    assert res_empty.json()["detail"] == "Hizmet şu anda kullanılamıyor"
+    assert res_empty.status_code == 200
+    assert res_empty.json()["services"] == []
+    assert res_empty.json()["departments"] == []
 
 def test_schema_validations():
     # QuantityConfig bounds

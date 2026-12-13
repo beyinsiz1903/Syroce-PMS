@@ -54,6 +54,7 @@ export default function GuestRequestsPanel({ onUnreadChange }) {
   const [messages, setMessages] = useState([]);
   const [loadingThread, setLoadingThread] = useState(false);
   const [reply, setReply] = useState('');
+  const [replyBookingId, setReplyBookingId] = useState(null);
   const [sending, setSending] = useState(false);
 
   const isMountedRef = useRef(true);
@@ -117,33 +118,38 @@ export default function GuestRequestsPanel({ onUnreadChange }) {
   }, [loadThreads, toast]);
 
   const openRoom = useCallback((th) => {
+    selectedRoomIdRef.current = th.room_id;
     setSelectedRoomId(th.room_id);
     setSelectedRoomNumber(th.room_number || '');
     setMessages([]);
     setReply('');
+    setReplyBookingId(null);
     shouldStickToBottomRef.current = true;
     loadThread(th.room_id, { markRead: true });
   }, [loadThread]);
 
   const backToList = useCallback(() => {
+    selectedRoomIdRef.current = null;
     setSelectedRoomId(null);
     setSelectedRoomNumber('');
     setMessages([]);
     setReply('');
+    setReplyBookingId(null);
     loadThreads(true);
   }, [loadThreads]);
 
   const sendReply = useCallback(async () => {
     const text = reply.trim();
-    if (!text || !selectedRoomId || sending) return;
+    if (!text || !selectedRoomId || sending || (!replyBookingId && !selectedRoomId.startsWith('wa_'))) return;
     setSending(true);
     try {
       await axios.post(
         `/messaging/guest-requests/threads/${encodeURIComponent(selectedRoomId)}/reply`,
-        { message: text },
+        { message: text, ...(replyBookingId ? { booking_id: replyBookingId } : {}) },
       );
-      if (!isMountedRef.current) return;
+      if (!isMountedRef.current || selectedRoomIdRef.current !== selectedRoomId) return;
       setReply('');
+      setReplyBookingId(null);
       loadThread(selectedRoomId, { silent: true });
       loadThreads(true);
       toast({ title: 'Yanıt misafire gönderildi' });
@@ -156,7 +162,7 @@ export default function GuestRequestsPanel({ onUnreadChange }) {
     } finally {
       if (isMountedRef.current) setSending(false);
     }
-  }, [reply, selectedRoomId, sending, loadThread, loadThreads, toast]);
+  }, [reply, replyBookingId, selectedRoomId, sending, loadThread, loadThreads, toast]);
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -195,6 +201,8 @@ export default function GuestRequestsPanel({ onUnreadChange }) {
   }, [messages]);
 
   if (selectedRoomId) {
+    const lastGuestBooking = messages.findLast(message => message.sender_type === 'guest')?.booking_id;
+    const canReply = selectedRoomId.startsWith('wa_') || Boolean(lastGuestBooking);
     return (
       <div className="flex flex-col h-full min-h-0" data-testid="guest-requests-panel">
         <div className="flex items-center gap-2 px-2.5 py-2 border-b shrink-0">
@@ -282,19 +290,24 @@ export default function GuestRequestsPanel({ onUnreadChange }) {
           <div className="flex items-end gap-2">
             <Textarea
               value={reply}
-              onChange={(e) => setReply(e.target.value)}
+              onChange={(e) => {
+                if (!reply.trim()) setReplyBookingId(lastGuestBooking || null);
+                setReply(e.target.value);
+              }}
               onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendReply(); }
+                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); sendReply(); }
               }}
               placeholder="Misafire yanıt yazın..."
               rows={2}
+              maxLength={2000}
+              disabled={!canReply || sending}
               className="resize-none"
               data-testid="input-gr-reply"
             />
             <Button
               type="button"
               onClick={sendReply}
-              disabled={!reply.trim() || sending}
+              disabled={!canReply || !reply.trim() || sending}
               size="icon"
               className="h-9 w-9 shrink-0"
               data-testid="button-gr-send"

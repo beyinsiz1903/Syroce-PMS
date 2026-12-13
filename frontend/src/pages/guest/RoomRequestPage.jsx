@@ -7,21 +7,19 @@ import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { alertDialog } from '@/lib/dialogs';
-import { Loader2, Hotel, AlertTriangle, CheckCircle2, Minus, Plus, MessageSquare, ChevronLeft, ChevronRight, ShieldCheck } from "lucide-react";
+import { Loader2, Hotel, AlertTriangle, CheckCircle2, Minus, Plus, MessageSquare, ChevronLeft, ChevronRight, ClipboardList, ConciergeBell } from "lucide-react";
 import { ICONS, LANGS, UI, LOCALE, DEPT_LABELS, DEPT_ICONS, DEPT_DESCRIPTIONS, EXPERIENCE_COPY, REQUEST_PROGRESS } from "./constants";
 import { useGuestCart } from "./hooks/useGuestCart";
+import { ROOM_EXPERIENCE } from "./roomExperienceCopy";
+import GuestStayActivity, { HotelContact } from "./GuestStayActivity";
+import { getLabel, getLocalizedText } from "./roomServiceLabels";
 
-function fmtGuestTime(iso, lang) {
-  if (!iso) return "";
-  try {
-    return new Date(iso).toLocaleString(LOCALE[lang] || "tr-TR", {
-      day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit",
-    });
-  } catch {
-    return "";
-  }
-}
+const QUICK_SERVICES = [
+  "housekeeping.extra_bath_towel",
+  "housekeeping.room_cleaning",
+  "technical.wifi_problem",
+  "reception.late_checkout",
+];
 
 function getLocalDateString(offsetDays = 0) {
   const d = new Date();
@@ -30,186 +28,12 @@ function getLocalDateString(offsetDays = 0) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
-function getLabel(item, lang, fallbackCode) {
-  if (!item) return fallbackCode || "";
-  if (typeof item.label === "string" && item.label.trim()) return item.label.trim();
-  const labels = item.labels;
-  if (!labels || typeof labels !== "object") return fallbackCode || "";
-  if (labels[lang]) return labels[lang];
-  if (labels.en) return labels.en;
-  for (const key of Object.keys(labels)) {
-    if (labels[key]) return labels[key];
-  }
-  return fallbackCode || "";
-}
-
-function getLocalizedText(value, lang, fallback = "") {
-  if (typeof value === "string") return value;
-  if (value && typeof value === "object") return getLabel({ labels: value }, lang, fallback);
-  return fallback;
-}
-
 function formatRoomCharge(minor, currency, lang) {
   try {
     return new Intl.NumberFormat(LOCALE[lang] || "tr-TR", { style: "currency", currency }).format((Number(minor) || 0) / 100);
   } catch {
     return `${((Number(minor) || 0) / 100).toFixed(2)} ${currency}`;
   }
-}
-
-function GuestThread({ tenantId, roomId, token, t, lang, rtl, accent, alwaysShow }) {
-  const [messages, setMessages] = useState([]);
-  const [requests, setRequests] = useState([]);
-  const [loaded, setLoaded] = useState(false);
-  const [reply, setReply] = useState("");
-  const [sending, setSending] = useState(false);
-  const mountedRef = useRef(true);
-  const scrollRef = useRef(null);
-  const progress = REQUEST_PROGRESS[lang] || REQUEST_PROGRESS.tr;
-
-  const load = useCallback(async () => {
-    try {
-      const r = await axios.get(
-        `/public/room-qr/${tenantId}/${roomId}/thread`,
-        { headers: { "X-Guest-Session": token } },
-      );
-      if (!mountedRef.current) return;
-      setMessages(r.data?.messages || []);
-      setRequests(Array.isArray(r.data?.requests) ? r.data.requests : []);
-    } catch (error) {
-      if (mountedRef.current && [401, 403, 410].includes(error.response?.status)) {
-        setMessages([]);
-        setRequests([]);
-      }
-    } finally {
-      if (mountedRef.current) setLoaded(true);
-    }
-  }, [tenantId, roomId, token]);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    load();
-    let timer = null;
-    const start = () => {
-      if (timer === null && !document.hidden) timer = setInterval(load, 15000);
-    };
-    const stop = () => {
-      if (timer !== null) { clearInterval(timer); timer = null; }
-    };
-    const onVis = () => {
-      if (document.hidden) { stop(); } else { load(); start(); }
-    };
-    start();
-    document.addEventListener("visibilitychange", onVis);
-    return () => {
-      mountedRef.current = false;
-      stop();
-      document.removeEventListener("visibilitychange", onVis);
-    };
-  }, [load]);
-
-  useEffect(() => {
-    if (!scrollRef.current) return;
-    const n = scrollRef.current;
-    requestAnimationFrame(() => { n.scrollTop = n.scrollHeight; });
-  }, [messages]);
-
-  const send = async () => {
-    const text = reply.trim();
-    if (!text || sending) return;
-    setSending(true);
-    try {
-      await axios.post(
-        `/public/room-qr/${tenantId}/${roomId}/thread/message`,
-        { body: text },
-        { headers: { "X-Guest-Session": token } },
-      );
-      if (!mountedRef.current) return;
-      setReply("");
-      load();
-    } catch (e) {
-      alertDialog({ message: e.response?.data?.detail || t.sendError });
-    } finally {
-      if (mountedRef.current) setSending(false);
-    }
-  };
-
-  const history = requests.length > 0 && (
-    <Card className="mt-4 rounded-[1.5rem]" aria-label={progress.title}>
-      <CardHeader><CardTitle className="text-lg">{progress.title}</CardTitle></CardHeader>
-      <CardContent>
-        <ul className="divide-y" aria-live="polite">
-          {requests.map(request => (
-            <li key={request.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2 text-sm">
-              <span className="min-w-0 break-words">
-                {getLocalizedText(request.labels, lang, progress.fallback)}
-                <span className="block text-xs text-slate-500">{fmtGuestTime(request.created_at, lang)}</span>
-              </span>
-              <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700">
-                {Object.hasOwn(progress, request.status) ? progress[request.status] : progress.unknown}
-              </span>
-            </li>
-          ))}
-        </ul>
-      </CardContent>
-    </Card>
-  );
-
-  if (!alwaysShow && (!loaded || messages.length === 0)) return loaded ? history : null;
-
-  return (
-    <>
-      {history}
-    <Card className="mt-4 rounded-[1.5rem] border-slate-200/80 shadow-[0_18px_45px_-32px_rgba(15,23,42,0.6)]" data-testid="guest-thread-card">
-      <CardHeader>
-        <CardTitle className="text-lg">{t.conversation}</CardTitle>
-      </CardHeader>
-      <CardContent>
-        <div ref={scrollRef} className="max-h-72 overflow-y-auto space-y-2 mb-3" data-testid="guest-thread-messages">
-          {messages.length === 0 ? (
-            <div className="text-center text-sm text-gray-500 py-6">{t.noMessages}</div>
-          ) : (
-            messages.map((m) => {
-              const isGuest = m.sender_type === "guest";
-              const alignEnd = rtl ? !isGuest : isGuest;
-              return (
-                <div key={m.id} className={`flex ${alignEnd ? "justify-end" : "justify-start"}`}>
-                  <div className={`max-w-[80%] rounded-2xl px-3 py-2 text-sm ${isGuest ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-900"}`}>
-                    <div className="text-[11px] font-medium opacity-80 mb-0.5">
-                      {isGuest ? t.you : t.team}
-                    </div>
-                    <div className="whitespace-pre-wrap break-words">{m.body}</div>
-                    <div className="text-[10px] opacity-60 mt-0.5">{fmtGuestTime(m.created_at, lang)}</div>
-                  </div>
-                </div>
-              );
-            })
-          )}
-        </div>
-        <div className="flex items-end gap-2">
-          <Textarea
-            value={reply}
-            onChange={(e) => setReply(e.target.value)}
-            onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }}
-            placeholder={t.replyPlaceholder}
-            rows={2}
-            className="resize-none"
-            data-testid="input-guest-reply"
-          />
-          <Button
-            onClick={send}
-            disabled={!reply.trim() || sending}
-            className="text-white shrink-0"
-            style={{ background: accent }}
-            data-testid="button-guest-send"
-          >
-            {sending ? <Loader2 className="w-4 h-4 animate-spin" /> : t.send}
-          </Button>
-        </div>
-      </CardContent>
-    </Card>
-    </>
-  );
 }
 
 // ----------------------------------------------------------------------
@@ -225,8 +49,11 @@ function ServiceInput({ service, cartItem, onChange, t, accent, lang, experience
       <Button 
         variant={isSelected ? "default" : "outline"}
         onClick={() => isSelected ? onChange(null) : onChange({ value: {} })}
-        className="mt-3 min-h-[44px] w-auto self-end rounded-xl px-5 font-semibold"
-        style={isSelected ? { background: accent } : { color: accent, borderColor: `${accent}66`, background: `${accent}08` }}
+        className={
+          "mt-3 min-h-11 w-auto self-end rounded-xl px-5 font-semibold " +
+          (isSelected ? "bg-teal-900 text-white hover:bg-teal-800" : "border-teal-200 text-teal-900 hover:bg-teal-50")
+        }
+        aria-pressed={isSelected}
       >
         {isSelected ? experience.serviceAdded : experience.serviceAdd}
       </Button>
@@ -234,6 +61,7 @@ function ServiceInput({ service, cartItem, onChange, t, accent, lang, experience
   }
 
   if (type === "quantity") {
+    const copy = ROOM_EXPERIENCE[lang] || ROOM_EXPERIENCE.en;
     const qty = cartItem?.value?.quantity;
     const min = config.min ?? 1;
     const max = config.max ?? 99;
@@ -253,6 +81,7 @@ function ServiceInput({ service, cartItem, onChange, t, accent, lang, experience
               }
             }}
             disabled={currentQty <= min}
+            aria-label={copy.decrease}
             className="h-8 w-8 min-w-[44px] min-h-[44px]"
           >
             <Minus className="w-4 h-4" />
@@ -269,6 +98,7 @@ function ServiceInput({ service, cartItem, onChange, t, accent, lang, experience
                }
             }}
             disabled={currentQty >= max && currentQty > 0}
+            aria-label={copy.increase}
             className="h-8 w-8 min-w-[44px] min-h-[44px]"
             style={{ color: accent }}
           >
@@ -290,7 +120,7 @@ function ServiceInput({ service, cartItem, onChange, t, accent, lang, experience
     return (
       <div className="mt-2 flex flex-col gap-2">
         <Select value={selected} onValueChange={(val) => onChange({ value: { selected_options: [val] } })}>
-          <SelectTrigger className="w-full min-h-[44px]"><SelectValue placeholder={t.selectOption} /></SelectTrigger>
+          <SelectTrigger aria-label={t.selectOption} className="w-full min-h-[44px]"><SelectValue placeholder={t.selectOption} /></SelectTrigger>
           <SelectContent>
             {opts.map(o => (
               <SelectItem key={o.code} value={o.code}>{getLabel(o, lang, o.code)}</SelectItem>
@@ -448,17 +278,25 @@ export default function RoomRequestPage() {
   });
   const t = UI[lang] || UI.tr;
   const experience = EXPERIENCE_COPY[lang] || EXPERIENCE_COPY.en;
+  const copy = ROOM_EXPERIENCE[lang] || ROOM_EXPERIENCE.en;
+  const progress = REQUEST_PROGRESS[lang] || REQUEST_PROGRESS.en;
   const rtl = lang === "ar";
+  const apiPath = `/public/room-qr/${tenantId}/${roomId}`;
 
   // Core mode & views
   const [mode, setMode] = useState("loading"); // loading, catalogue, legacy, unavailable, error
   const [view, setView] = useState("departments"); // departments, services, review, success
+  const [area, setArea] = useState("services");
   
   // Data
   const [meta, setMeta] = useState(null);
+  const [hotelPhone, setHotelPhone] = useState(null);
   const [guestSession, setGuestSession] = useState(null);
   const [catalogueData, setCatalogueData] = useState({ departments: [], services: [] });
   const [selectedDeptCode, setSelectedDeptCode] = useState(null);
+  const [featuredService, setFeaturedService] = useState(null);
+  const accessRef = useRef(null);
+  const loadSequence = useRef(0);
 
   // Cart
   const cartState = useGuestCart();
@@ -476,24 +314,55 @@ export default function RoomRequestPage() {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const [submittedItems, setSubmittedItems] = useState([]);
+  const [refreshHistory, setRefreshHistory] = useState(0);
   const [roomChargeConsent, setRoomChargeConsent] = useState(false);
   const submitGuard = useRef(false);
 
-  const loadData = useCallback(async () => {
-    setMode("loading");
-    try {
-      const metaRes = await axios.get(`/public/room-qr/${tenantId}/${roomId}`, { params: { t: token } });
-      setMeta(metaRes.data);
+  const onExpired = useCallback(() => {
+    accessRef.current = null;
+    loadSequence.current += 1;
+    setGuestSession(null);
+    setMode("unavailable");
+  }, []);
 
-      let sessionStr = null;
+  const loadData = useCallback(async () => {
+    const sequence = ++loadSequence.current;
+    const isCurrent = () => sequence === loadSequence.current;
+    const accessKey = apiPath + "?" + token;
+    const cached = accessRef.current?.key === accessKey ? accessRef.current : null;
+    if (!token) {
+      onExpired();
+      return;
+    }
+    if (!cached) {
+      setGuestSession(null);
+      setHotelPhone(null);
+      setMeta(null);
+      setMode("loading");
+    }
+    try {
+      if (!cached) {
+        const metaRes = await axios.get(apiPath, { params: { t: token } });
+        if (!isCurrent()) return;
+        setMeta(metaRes.data);
+      }
+
+      let sessionStr = cached?.session;
       try {
-        const sessionRes = await axios.post(`/public/room-qr/${tenantId}/${roomId}/session`, null, { params: { t: token } });
-        sessionStr = sessionRes.data.session_token;
-        setGuestSession(sessionStr);
+        if (!sessionStr) {
+          const sessionRes = await axios.post(apiPath + "/session", null, { params: { t: token } });
+          if (!isCurrent()) return;
+          sessionStr = sessionRes.data.session_token;
+          const phone = sessionRes.data.contact_phone;
+          setHotelPhone(/^\+?\d{7,15}$/.test(phone) ? phone : null);
+          accessRef.current = { key: accessKey, session: sessionStr };
+          setGuestSession(sessionStr);
+        }
       } catch (sessionErr) {
+        if (!isCurrent()) return;
         const status = sessionErr.response?.status;
         if (status === 401 || status === 403 || status === 410) {
-          setMode("unavailable");
+          onExpired();
           return;
         } else if (status === 429) {
           setSubmitError(t.rateLimit);
@@ -505,10 +374,11 @@ export default function RoomRequestPage() {
 
       // Fetch catalogue
       try {
-        const catRes = await axios.get(`/public/room-qr/${tenantId}/${roomId}/catalogue`, {
+        const catRes = await axios.get(apiPath + "/catalogue", {
           params: { lang },
           headers: { "X-Guest-Session": sessionStr }
         });
+        if (!isCurrent()) return;
         
         if (catRes.status === 200) {
           if (!catRes.data || !Array.isArray(catRes.data.departments) || !Array.isArray(catRes.data.services)) {
@@ -545,11 +415,12 @@ export default function RoomRequestPage() {
           setMode("catalogue");
         }
       } catch (catErr) {
+        if (!isCurrent()) return;
         const status = catErr.response?.status;
         if (status === 404) {
           setMode("legacy");
-        } else if (status === 401 || status === 403) {
-          setMode("unavailable");
+        } else if (status === 401 || status === 403 || status === 410) {
+          onExpired();
         } else if (status === 429) {
           setSubmitError(t.rateLimit);
           setMode("error");
@@ -562,9 +433,10 @@ export default function RoomRequestPage() {
         }
       }
     } catch (e) {
+       if (!isCurrent()) return;
        const status = e.response?.status;
        if (status === 401 || status === 403 || status === 410) {
-         setMode("unavailable");
+         onExpired();
        } else if (status === 429) {
          setSubmitError(t.rateLimit);
          setMode("error");
@@ -573,10 +445,11 @@ export default function RoomRequestPage() {
          setMode("error");
        }
     }
-  }, [tenantId, roomId, token, lang, t]);
+  }, [apiPath, token, lang, t, onExpired]);
 
   useEffect(() => {
     loadData();
+    return () => { loadSequence.current += 1; };
   }, [loadData]);
 
   const submitLegacy = async () => {
@@ -596,6 +469,7 @@ export default function RoomRequestPage() {
         guest_phone: phone.trim() || undefined,
       }, { headers: { "X-Guest-Session": guestSession } });
       setSubmittedItems([catLabel]);
+      setRefreshHistory(previous => previous + 1);
       setView("success");
     } catch (e) {
       handleSubmitError(e);
@@ -615,7 +489,7 @@ export default function RoomRequestPage() {
       if (item.input_type === "multi_choice" && config.min_selections > 0) {
         const len = item.value?.selected_options?.length || 0;
         if (len < config.min_selections) {
-          alertDialog({ message: `Lütfen ${getLabel(item.catalogueItem, lang, item.service_code)} için en az ${config.min_selections} seçim yapın.` });
+          setSubmitError(getLabel(item.catalogueItem, lang, item.service_code) + " · " + copy.invalidRequest);
           return;
         }
       }
@@ -655,6 +529,7 @@ export default function RoomRequestPage() {
       cartState.clearCart();
       setRoomChargeConsent(false);
       setSubmittedItems(readableItems);
+      setRefreshHistory(previous => previous + 1);
       setView("success");
     } catch (e) {
       handleSubmitError(e);
@@ -667,25 +542,21 @@ export default function RoomRequestPage() {
   const handleSubmitError = (e) => {
     const status = e.response?.status;
     if (status === 401 || status === 403 || status === 410) {
-      setMode("unavailable");
-      setGuestSession(null);
+      onExpired();
     } else if (status === 409) {
-      // 409 -> do not retry automatically, keep snapshot? Wait, cart edit clears it.
-      setSubmitError(t.conflictError);
-      alertDialog({ message: t.conflictError });
+      setSubmitError(copy.sameTimeConflict);
     } else if (status === 429) {
       setSubmitError(t.rateLimit);
-      alertDialog({ message: t.rateLimit });
     } else {
-      const detail = e.response?.data?.detail || t.sendError;
-      setSubmitError(detail);
-      alertDialog({ message: detail });
+      setSubmitError([400, 422].includes(status) ? copy.invalidRequest : copy.sendFailed);
     }
   };
 
   const resetFlow = () => {
     setView("departments");
+    setArea("services");
     setSelectedDeptCode(null);
+    setFeaturedService(null);
     setLegacyCategory(null);
     setLegacyDescription("");
     setLegacyPriority("normal");
@@ -695,33 +566,36 @@ export default function RoomRequestPage() {
     if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  const accent = meta?.primary_color || "#0ea5e9";
+  const accent = /^#[0-9a-f]{6}$/i.test(meta?.primary_color) ? meta.primary_color : "#087e80";
 
   if (mode === "loading") {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50">
-        <Loader2 className="w-10 h-10 animate-spin text-slate-400" />
+      <div lang={lang} dir={rtl ? "rtl" : "ltr"} role="status" className="flex min-h-screen flex-col items-center justify-center gap-3 bg-slate-50 text-sm text-slate-700">
+        <Loader2 className="h-8 w-8 animate-spin text-teal-800" aria-hidden="true" />
+        {copy.loading}
       </div>
     );
   }
 
   if (mode === "unavailable") {
     return (
-      <div className="min-h-screen flex items-center justify-center p-6 bg-slate-50">
+      <div lang={lang} dir={rtl ? "rtl" : "ltr"} className="min-h-screen flex items-center justify-center p-6 bg-slate-50">
         <Card className="max-w-md w-full shadow-xl">
           <CardContent className="p-8 text-center">
             <div className="flex justify-center mb-4"><AlertTriangle className="w-14 h-14 text-slate-400" /></div>
             <h2 className="text-xl font-semibold mb-2">{t.unavailableTitle}</h2>
-            <p className="text-gray-600 text-sm">{t.unavailableDesc}</p>
+            <p className="mb-4 text-sm leading-6 text-slate-600">{copy.noSession}</p>
+            <Button type="button" variant="outline" className="mb-4 min-h-11 w-full" onClick={loadData}>{t.tryAgain}</Button>
+            {hotelPhone && <HotelContact phone={hotelPhone} copy={copy} />}
           </CardContent>
         </Card>
       </div>
     );
   }
 
-  if (mode === "error") {
+  if (mode === "error" && !guestSession) {
     return (
-      <div className="min-h-screen flex items-center justify-center p-6 bg-slate-50">
+      <div lang={lang} dir={rtl ? "rtl" : "ltr"} className="min-h-screen flex items-center justify-center p-6 bg-slate-50">
         <Card className="max-w-md w-full shadow-xl">
           <CardContent className="p-8 text-center space-y-4">
             <div className="flex justify-center mb-4"><AlertTriangle className="w-14 h-14 text-red-600" /></div>
@@ -735,64 +609,75 @@ export default function RoomRequestPage() {
   }
 
   const renderHeader = () => (
-    <header
-      className="relative overflow-hidden rounded-b-[2rem] text-white shadow-[0_18px_45px_-28px_rgba(15,23,42,0.85)]"
-      style={{ background: `linear-gradient(135deg, ${accent} 0%, #172033 112%)` }}
-    >
-      <div className="pointer-events-none absolute -right-16 -top-20 h-52 w-52 rounded-full bg-white/10" />
-      <div className="pointer-events-none absolute -bottom-24 -left-16 h-48 w-48 rounded-full bg-slate-950/10" />
-      <div className="relative mx-auto max-w-xl px-4 pb-16 pt-[max(1.25rem,env(safe-area-inset-top))] sm:px-6">
-        <div className="mb-8 flex items-start justify-between gap-3">
+    <header className="relative overflow-hidden bg-[#102b35] text-white">
+      <div className="pointer-events-none absolute inset-0 opacity-30" style={{ background: "radial-gradient(ellipse at top right, " + accent + ", transparent 60%)" }} />
+      <div className="relative mx-auto max-w-4xl px-4 pb-14 pt-[max(1.25rem,env(safe-area-inset-top))] sm:px-8 sm:pb-16">
+        <div className="flex items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
             {meta.hotel_logo ? (
-              <img src={meta.hotel_logo} alt={meta.hotel_name} className="h-11 w-11 shrink-0 rounded-xl bg-white object-contain p-1.5 shadow-sm" />
+              <img src={meta.hotel_logo} alt="" referrerPolicy="no-referrer" className="h-11 w-11 shrink-0 rounded-xl bg-white object-contain p-1.5" />
             ) : (
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-white/20 bg-white/15 backdrop-blur-sm">
-                <Hotel className="h-6 w-6" />
+              <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-white/20 bg-white/10">
+                <Hotel className="h-5 w-5" aria-hidden="true" />
               </div>
             )}
-            <div className="min-w-0">
-              <div className="text-[11px] font-semibold uppercase tracking-[0.16em] text-white/70">{experience.guestServices}</div>
-              <div className="truncate text-base font-semibold sm:text-lg">{meta.hotel_name}</div>
-            </div>
+            <span className="min-w-0 break-words text-sm font-semibold sm:text-base">{meta.hotel_name}</span>
           </div>
           <Select value={lang} onValueChange={setLang}>
-            <SelectTrigger aria-label={t.language} className="h-10 min-h-10 w-[110px] shrink-0 border-white/20 bg-white text-slate-700 shadow-sm">
+            <SelectTrigger aria-label={t.language} className="h-11 w-[105px] shrink-0 rounded-xl border-white/20 bg-white/10 px-2.5 text-white shadow-none sm:w-32">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {LANGS.map((l) => <SelectItem key={l.code} value={l.code}>{l.label}</SelectItem>)}
+              {LANGS.map(language => <SelectItem key={language.code} value={language.code} lang={language.code}>{language.label}</SelectItem>)}
             </SelectContent>
           </Select>
         </div>
-        <div>
-          <div className="mb-2 text-sm font-medium text-white/75">{t.welcome}</div>
-          <div className="max-w-sm text-2xl font-semibold leading-tight tracking-tight sm:text-3xl">{experience.heroSubtitle}</div>
-        </div>
-        <div className="mt-5 inline-flex max-w-full items-center gap-2 rounded-full border border-white/20 bg-white/15 px-3.5 py-2 text-sm font-medium backdrop-blur-sm">
-          <span className="text-white/70">{t.room}</span>
-          <strong className="text-base">{meta.room_number}</strong>
-          {meta.room_type && <><span className="h-1 w-1 rounded-full bg-white/50" /><span className="truncate text-white/80">{meta.room_type}</span></>}
+        <div className="mt-8 flex flex-wrap items-end justify-between gap-x-6 gap-y-4 sm:mt-10">
+          <div className="min-w-0">
+            <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{experience.guestServices}</h1>
+            <p className="mt-2 text-sm leading-6 text-slate-200 sm:text-base">{experience.heroSubtitle}</p>
+          </div>
+          <div className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-sm">
+            <span>{t.room}</span><bdi className="font-semibold">{meta.room_number}</bdi>
+          </div>
         </div>
       </div>
     </header>
   );
 
-  if (view === "success") {
-    return (
-      <div dir={rtl ? "rtl" : "ltr"} className="min-h-screen bg-slate-50 pb-24">
-        {renderHeader()}
-        <div className="mx-auto -mt-8 max-w-xl px-4">
+  const changeArea = next => {
+    setArea(next);
+    window.scrollTo({ top: 0, behavior: "auto" });
+  };
+
+  const openDepartment = (code, feature = null) => {
+    setSelectedDeptCode(code);
+    setFeaturedService(feature);
+    setView("services");
+  };
+
+  const quickServices = QUICK_SERVICES
+    .map(code => catalogueData.services.find(service => service.service_code === code))
+    .filter(Boolean);
+
+  const selectedServices = catalogueData.services.filter(service => service.department_code === selectedDeptCode);
+  const featured = selectedServices.find(service => service.service_code === featuredService);
+  const displayedServices = featured ? [featured, ...selectedServices.filter(service => service !== featured)] : selectedServices;
+  const submitFeedback = submitError && (
+    <p role="alert" className="rounded-xl bg-red-50 px-3 py-2.5 text-sm text-red-900">{submitError}</p>
+  );
+
+  const renderSuccess = () => (
           <Card className="rounded-[1.75rem] border-0 shadow-[0_18px_50px_-30px_rgba(15,23,42,0.5)]">
-            <CardContent className="p-10 text-center">
-              <div className="w-20 h-20 mx-auto rounded-full bg-emerald-100 flex items-center justify-center mb-4">
-                <CheckCircle2 className="w-12 h-12 text-emerald-600" />
+            <CardContent className="p-5 text-center sm:p-8">
+              <div className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-2xl bg-emerald-50">
+                <CheckCircle2 className="h-8 w-8 text-emerald-700" />
               </div>
               <h2 className="text-2xl font-bold mb-2">{t.sent}</h2>
-              <p className="text-gray-600 mb-6">{mode === "catalogue" ? t.structuredSentDesc : t.sentDesc}</p>
+              <p className="text-gray-600 mb-6">{copy.seeUpdates}</p>
               
               {submittedItems.length > 0 && (
-                <div className="mb-6 rounded-2xl border border-emerald-100 bg-emerald-50/80 p-4 text-left" data-testid="success-summary">
+                <div className="mb-6 rounded-2xl border border-emerald-100 bg-emerald-50/80 p-4 text-start" data-testid="success-summary">
                   <div className="mb-2 text-xs font-semibold uppercase tracking-[0.12em] text-emerald-600/70">
                     {t.requestSummary}
                   </div>
@@ -807,26 +692,19 @@ export default function RoomRequestPage() {
                 </div>
               )}
 
-              <div className="space-y-3">
-                <Button onClick={resetFlow} className="w-full text-white min-h-[44px]" style={{ background: accent }}>{t.newReq}</Button>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <Button onClick={() => { setView("departments"); setSelectedDeptCode(null); changeArea("requests"); }} className="min-h-11 bg-teal-900 text-white hover:bg-teal-800">{copy.followRequest}</Button>
+                <Button onClick={resetFlow} variant="outline" className="min-h-11">{t.newReq}</Button>
               </div>
             </CardContent>
           </Card>
-          <GuestThread key={guestSession} tenantId={tenantId} roomId={roomId} token={guestSession} t={t} lang={lang} rtl={rtl} accent={accent} alwaysShow={true} />
-        </div>
-      </div>
-    );
-  }
+  );
 
-  if (mode === "legacy") {
-    return (
-      <div dir={rtl ? "rtl" : "ltr"} className="min-h-screen bg-slate-50 pb-24">
-        {renderHeader()}
-        <div className="mx-auto -mt-8 max-w-xl px-4">
-          {!selectedDeptCode ? (
+  const renderLegacy = () => (
+!selectedDeptCode ? (
              <Card className="rounded-[1.75rem] border-0 shadow-[0_18px_50px_-30px_rgba(15,23,42,0.5)]">
                <CardHeader><CardTitle>{t.pick}</CardTitle></CardHeader>
-               <CardContent className="grid grid-cols-2 md:grid-cols-3 gap-3">
+               <CardContent className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                  {[...new Set(meta.categories.map(c => c.department))].map(dept => {
                    const Icon = DEPT_ICONS[dept] || MessageSquare;
                    const label = (DEPT_LABELS[lang] || DEPT_LABELS.tr)[dept] || dept;
@@ -842,7 +720,7 @@ export default function RoomRequestPage() {
                </CardContent>
              </Card>
           ) : !legacyCategory ? (
-             <Card className="shadow-xl">
+             <Card className="rounded-3xl border-slate-200 shadow-sm">
                <CardHeader className="flex flex-row items-center justify-between pb-2 border-b">
                  <CardTitle className="text-lg">{(DEPT_LABELS[lang] || DEPT_LABELS.tr)[selectedDeptCode] || selectedDeptCode}</CardTitle>
                  <Button variant="ghost" size="sm" onClick={() => setSelectedDeptCode(null)} className="min-h-[44px]">{t.back}</Button>
@@ -850,7 +728,7 @@ export default function RoomRequestPage() {
                <CardContent className="grid grid-cols-2 gap-3 pt-4">
                  {meta.categories.filter(c => c.department === selectedDeptCode).map(c => {
                    const Icon = ICONS[c.icon] || MessageSquare;
-                   const label = c.labels[lang] || c.labels.en || c.id;
+                   const label = getLabel(c, lang, c.id);
                    return (
                      <button key={c.id} onClick={() => { setLegacyCategory(c.id); setLegacyPriority(c.default_priority || "normal"); }} className="flex flex-col items-center gap-2 p-3 rounded-xl border-2 border-slate-100 min-h-[44px]">
                        <div className="w-10 h-10 rounded-full flex items-center justify-center bg-slate-100"><Icon className="w-5 h-5 text-slate-600"/></div>
@@ -861,20 +739,20 @@ export default function RoomRequestPage() {
                </CardContent>
              </Card>
           ) : (
-             <Card className="shadow-xl">
+             <Card className="rounded-3xl border-slate-200 shadow-sm">
                <CardHeader className="flex flex-row items-center justify-between">
-                 <CardTitle className="text-lg">{meta.categories.find(c => c.id === legacyCategory)?.labels[lang] || legacyCategory}</CardTitle>
+                 <CardTitle className="text-lg">{getLabel(meta.categories.find(c => c.id === legacyCategory), lang, legacyCategory)}</CardTitle>
                  <Button variant="ghost" size="sm" onClick={() => setLegacyCategory(null)} className="min-h-[44px]">{t.back}</Button>
                </CardHeader>
                <CardContent className="space-y-4">
                  <div>
-                   <Label>{t.describe}</Label>
-                   <Textarea value={legacyDescription} onChange={e => setLegacyDescription(e.target.value)} placeholder={t.placeholder} className="mt-1" />
+                   <Label htmlFor="legacy-request-details">{t.describe}</Label>
+                   <Textarea id="legacy-request-details" maxLength={2000} value={legacyDescription} onChange={e => setLegacyDescription(e.target.value)} placeholder={t.placeholder} className="mt-1" />
                  </div>
                  <div>
                    <Label>{t.priority}</Label>
                    <Select value={legacyPriority} onValueChange={setLegacyPriority}>
-                     <SelectTrigger className="mt-1 min-h-[44px]"><SelectValue /></SelectTrigger>
+                     <SelectTrigger aria-label={t.priority} className="mt-1 min-h-11"><SelectValue /></SelectTrigger>
                      <SelectContent>
                        <SelectItem value="low">{t.low}</SelectItem>
                        <SelectItem value="normal">{t.normal}</SelectItem>
@@ -884,32 +762,49 @@ export default function RoomRequestPage() {
                    </Select>
                  </div>
                  <div className="grid grid-cols-2 gap-3">
-                   <div><Label>{t.name}</Label><Input value={name} onChange={e => setName(e.target.value)} className="min-h-[44px] mt-1" /></div>
-                   <div><Label>{t.phone}</Label><Input value={phone} onChange={e => setPhone(e.target.value)} className="min-h-[44px] mt-1" /></div>
+                   <div><Label htmlFor="legacy-guest-name">{t.name}</Label><Input id="legacy-guest-name" autoComplete="name" value={name} onChange={e => setName(e.target.value)} className="min-h-[44px] mt-1" /></div>
+                   <div><Label htmlFor="legacy-guest-phone">{t.phone}</Label><Input id="legacy-guest-phone" type="tel" autoComplete="tel" value={phone} onChange={e => setPhone(e.target.value)} className="min-h-[44px] mt-1" /></div>
                  </div>
-                 <Button onClick={submitLegacy} disabled={submitting} className="w-full text-white min-h-[44px]" style={{ background: accent }}>
+                 {submitFeedback}
+                 <Button onClick={submitLegacy} disabled={submitting} className="min-h-11 w-full bg-teal-900 text-white hover:bg-teal-800">
                    {submitting && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}{submitting ? t.sending : t.submit}
                  </Button>
                </CardContent>
              </Card>
-          )}
-          <GuestThread key={guestSession} tenantId={tenantId} roomId={roomId} token={guestSession} t={t} lang={lang} rtl={rtl} accent={accent} alwaysShow={false} />
-        </div>
-      </div>
-    );
-  }
+          )
+  );
 
-  return (
-    <div dir={rtl ? "rtl" : "ltr"} className="min-h-screen bg-[#f4f6fa] pb-32 text-slate-900">
-      {renderHeader()}
-      <main className="relative mx-auto -mt-8 max-w-xl px-4">
+  const renderCatalogue = () => (
+    <>
+        {view === "departments" && quickServices.length > 0 && (
+          <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:px-6" aria-label={copy.quick}>
+            <h2 className="mb-2 text-sm font-semibold text-slate-800">{copy.quick}</h2>
+            <div className="flex flex-wrap gap-2">
+              {quickServices.map(service => {
+                const Icon = ICONS[service.icon] || ConciergeBell;
+                return (
+                  <button key={service.service_code} type="button" onClick={() => openDepartment(service.department_code, service.service_code)} className="inline-flex min-h-11 items-center gap-2 rounded-full border border-teal-100 bg-teal-50 px-3 text-sm font-semibold text-teal-900 hover:border-teal-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700">
+                    <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    {getLabel(service, lang, service.service_code)}
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        )}
         {view === "departments" && (
-          <Card className="overflow-hidden rounded-[1.75rem] border-0 bg-white/95 shadow-[0_22px_60px_-34px_rgba(15,23,42,0.55)] backdrop-blur">
+          <Card className="overflow-hidden rounded-[1.75rem] border-slate-200 bg-white shadow-sm">
             <CardHeader className="px-5 pb-3 pt-6 sm:px-6">
               <CardTitle className="text-[1.35rem] font-semibold leading-tight tracking-tight">{experience.pickTitle}</CardTitle>
               <p className="pt-1 text-sm leading-6 text-slate-500">{experience.pickHint}</p>
             </CardHeader>
-            <CardContent className="grid grid-cols-1 gap-3 px-4 pb-5 min-[420px]:grid-cols-2 sm:grid-cols-3 sm:px-6">
+            <CardContent className="grid grid-cols-1 gap-3 px-4 pb-5 sm:grid-cols-2 sm:px-6">
+              {!catalogueData.departments.length && (
+                <div className="space-y-2 rounded-xl bg-slate-50 p-4 text-sm text-slate-700 sm:col-span-2">
+                  <p>{copy.noServices}</p>
+                  <Button type="button" variant="outline" className="min-h-11" onClick={() => changeArea("contact")}>{copy.contact}</Button>
+                </div>
+              )}
               {catalogueData.departments.map(dept => {
                 const Icon = ICONS[dept.icon] || MessageSquare;
                 const deptDescriptions = DEPT_DESCRIPTIONS[lang] || DEPT_DESCRIPTIONS.en;
@@ -917,34 +812,30 @@ export default function RoomRequestPage() {
                 return (
                   <button
                     key={dept.department_code}
-                    onClick={() => { setSelectedDeptCode(dept.department_code); setView("services"); }}
-                    className="group flex min-h-[76px] w-full items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 text-left shadow-[0_8px_24px_-22px_rgba(15,23,42,0.8)] transition hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md active:translate-y-0 min-[420px]:min-h-[132px] min-[420px]:flex-col min-[420px]:justify-center min-[420px]:text-center sm:min-h-[148px]"
+                    onClick={() => openDepartment(dept.department_code)}
+                    className="group flex min-h-[76px] w-full items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 text-start transition-colors hover:border-teal-300 hover:bg-teal-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700"
                     data-testid={`dept-${dept.department_code}`}
                   >
                     <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl transition-transform group-hover:scale-105 sm:h-14 sm:w-14" style={{ background: `${accent}12`, color: accent }}>
                       <Icon className="h-6 w-6 sm:h-7 sm:w-7" />
                     </div>
-                    <span className="min-w-0 flex-1 min-[420px]:flex-none">
+                    <span className="min-w-0 flex-1">
                       <span className="block text-[15px] font-semibold text-slate-900">{getLabel(dept, lang, dept.department_code)}</span>
-                      <span className="mt-0.5 block text-xs leading-5 text-slate-500 min-[420px]:line-clamp-2">{description}</span>
+                      <span className="mt-0.5 block text-xs leading-5 text-slate-500 break-words">{description}</span>
                     </span>
-                    <ChevronRight className={`h-5 w-5 shrink-0 text-slate-300 min-[420px]:hidden ${rtl ? "rotate-180" : ""}`} />
+                    <ChevronRight className={`h-5 w-5 shrink-0 text-slate-300 ${rtl ? "rotate-180" : ""}`} />
                   </button>
                 );
               })}
             </CardContent>
-            <div className="flex items-center justify-center gap-2 border-t border-slate-100 px-5 py-3.5 text-xs text-slate-500">
-              <ShieldCheck className="h-4 w-4" style={{ color: accent }} />
-              <span>{experience.secureNote}</span>
-            </div>
           </Card>
         )}
 
         {view === "services" && (
-          <Card className="overflow-hidden rounded-[1.75rem] border-0 shadow-[0_22px_60px_-34px_rgba(15,23,42,0.55)]">
+          <Card className="overflow-hidden rounded-[1.75rem] border-slate-200 bg-white shadow-sm">
             <CardHeader className="border-b border-slate-100 px-5 pb-4 pt-5">
               <div className="flex items-center gap-3">
-                <Button variant="ghost" size="icon" onClick={() => setView("departments")} className="h-10 w-10 shrink-0 rounded-full" aria-label={t.back}>
+                <Button variant="ghost" size="icon" onClick={() => setView("departments")} className="h-11 w-11 shrink-0 rounded-full" aria-label={t.back}>
                   <ChevronLeft className={`h-5 w-5 ${rtl ? "rotate-180" : ""}`} />
                   <span className="sr-only">{t.back}</span>
                 </Button>
@@ -957,7 +848,7 @@ export default function RoomRequestPage() {
               </div>
             </CardHeader>
             <CardContent className="space-y-3 bg-slate-50/70 px-4 py-4 sm:px-5">
-              {catalogueData.services.filter(s => s.department_code === selectedDeptCode).map(service => {
+              {displayedServices.map(service => {
                 const Icon = ICONS[service.icon] || MessageSquare;
                 const cartItem = cartState.cart.find(c => c.service_code === service.service_code);
                 const description = getLocalizedText(service.description, lang);
@@ -970,7 +861,7 @@ export default function RoomRequestPage() {
                         <Icon className="h-5 w-5" />
                       </div>
                       <div className="min-w-0 flex-1 pt-0.5">
-                        <h4 className="font-semibold leading-5 text-slate-900">{getLabel(service, lang, service.service_code)}</h4>
+                        <h3 className="break-words font-semibold leading-5 text-slate-900">{getLabel(service, lang, service.service_code)}</h3>
                         {description && <p className="mt-1 text-xs leading-5 text-slate-500">{description}</p>}
                         {service.is_chargeable && (
                            <p className="mt-2 inline-block rounded-full bg-amber-50 px-2 py-1 text-[11px] font-medium text-amber-700">
@@ -1012,10 +903,10 @@ export default function RoomRequestPage() {
         )}
 
         {view === "review" && (
-          <Card className="overflow-hidden rounded-[1.75rem] border-0 shadow-[0_22px_60px_-34px_rgba(15,23,42,0.55)]">
+          <Card className="overflow-hidden rounded-[1.75rem] border-slate-200 bg-white shadow-sm">
             <CardHeader className="border-b border-slate-100 px-5 pb-4 pt-5">
               <div className="flex items-center gap-3">
-                <Button variant="ghost" size="icon" onClick={() => setView(selectedDeptCode ? "services" : "departments")} className="h-10 w-10 shrink-0 rounded-full" aria-label={t.back}>
+                <Button variant="ghost" size="icon" onClick={() => setView(selectedDeptCode ? "services" : "departments")} className="h-11 w-11 shrink-0 rounded-full" aria-label={t.back}>
                   <ChevronLeft className={`h-5 w-5 ${rtl ? "rotate-180" : ""}`} />
                   <span className="sr-only">{t.back}</span>
                 </Button>
@@ -1051,6 +942,8 @@ export default function RoomRequestPage() {
                            value={c.note || ""} 
                            onChange={(e) => cartState.updateItem(c.service_code, { note: e.target.value })}
                            placeholder={t.addNote}
+                           aria-label={t.addNote + " · " + getLabel(service, lang, c.service_code)}
+                           maxLength={1000}
                            className="mt-2 text-sm min-h-[44px]"
                            data-testid={`note-${c.service_code}`}
                          />
@@ -1085,7 +978,8 @@ export default function RoomRequestPage() {
                     </div>
                   )}
 
-                  <Button onClick={submitStructured} disabled={submitting || cartState.cart.length === 0 || (cartState.hasRoomCharge && !roomChargeConsent)} className="mt-4 min-h-[48px] w-full rounded-xl font-semibold text-white" style={{ background: accent }} data-testid="button-structured-submit">
+                  {submitFeedback}
+                  <Button onClick={submitStructured} disabled={submitting || cartState.cart.length === 0 || (cartState.hasRoomCharge && !roomChargeConsent)} className="mt-4 min-h-12 w-full rounded-xl bg-teal-900 font-semibold text-white hover:bg-teal-800" data-testid="button-structured-submit">
                     {submitting && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}{submitting ? t.sending : t.submit}
                   </Button>
                 </div>
@@ -1094,18 +988,52 @@ export default function RoomRequestPage() {
           </Card>
         )}
 
-        <GuestThread key={guestSession} tenantId={tenantId} roomId={roomId} token={guestSession} t={t} lang={lang} rtl={rtl} accent={accent} alwaysShow={false} />
+    </>
+  );
+
+  const showCart = area === "services" && mode === "catalogue" && cartState.totalItems > 0 && view !== "review";
+  return (
+    <div lang={lang} dir={rtl ? "rtl" : "ltr"} className={"min-h-screen bg-[#f2f6f6] text-slate-900 dark:bg-background " + (showCart ? "pb-32" : "pb-[max(2rem,env(safe-area-inset-bottom))]")}>
+      {renderHeader()}
+      <main className="relative mx-auto -mt-7 max-w-4xl px-4 sm:px-8">
+        <nav aria-label={copy.navigation} className="mb-4 grid grid-cols-3 gap-1 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-sm sm:gap-2 sm:p-2">
+          {[
+            ["services", copy.services, ConciergeBell],
+            ["requests", progress.title, ClipboardList],
+            ["contact", copy.contact, MessageSquare],
+          ].map(([key, label, Icon]) => (
+            <button key={key} type="button" aria-current={area === key ? "page" : undefined} onClick={() => changeArea(key)} className={"flex min-h-[52px] min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 py-2 text-center text-xs font-semibold leading-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 sm:flex-row sm:gap-2 sm:text-sm " + (area === key ? "bg-teal-900 text-white" : "text-slate-700 hover:bg-slate-100")}>
+              <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span className="min-w-0 break-words">{label}</span>
+            </button>
+          ))}
+        </nav>
+        {area === "services" && (
+          <div className="space-y-4">
+            {view === "success" ? renderSuccess() : mode === "legacy" ? renderLegacy() : mode === "catalogue" ? renderCatalogue() : (
+              <Card className="rounded-3xl border-slate-200 bg-white shadow-sm">
+                <CardContent className="space-y-3 p-5">
+                  <h2 className="text-lg font-semibold">{t.errorTitle}</h2>
+                  <p role="status" className="text-sm text-slate-600">{submitError || t.loadError}</p>
+                  <Button type="button" variant="outline" className="min-h-11" onClick={loadData}>{t.tryAgain}</Button>
+                </CardContent>
+              </Card>
+            )}
+          </div>
+        )}
+        <GuestStayActivity key={guestSession} apiPath={apiPath} token={guestSession} t={t} lang={lang} copy={copy} area={area}
+          phone={hotelPhone} onBrowse={() => changeArea("services")} onExpired={onExpired} refreshKey={refreshHistory} />
       </main>
 
-      {cartState.totalItems > 0 && view !== "review" && (
+      {showCart && (
         <div className="fixed bottom-0 left-0 right-0 z-50 border-t border-slate-200/80 bg-white/95 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-[0_-12px_35px_-28px_rgba(15,23,42,0.7)] backdrop-blur" data-testid="sticky-cart">
-          <div className="mx-auto flex max-w-xl items-center justify-between gap-4">
+          <div className="mx-auto flex max-w-4xl items-center justify-between gap-3 sm:px-4">
              <div className="flex flex-col">
                <span className="font-semibold text-slate-800">{cartState.totalItems} {t.items}</span>
-               {cartState.hasChargeable && <span className="text-xs text-amber-600 flex items-center gap-1"><AlertTriangle className="w-3 h-3"/> Ücretli</span>}
+               {cartState.hasChargeable && <span className="text-xs text-amber-600 flex items-center gap-1"><AlertTriangle className="w-3 h-3"/> {t.chargeWarning}</span>}
                {cartState.hasRoomCharge && <span className="text-xs font-medium text-emerald-700">{Object.entries(cartState.roomChargeTotals).map(([currency, total]) => formatRoomCharge(total, currency, lang)).join(" · ")}</span>}
              </div>
-             <Button onClick={() => setView("review")} className="min-h-[48px] flex-1 rounded-xl font-semibold text-white" style={{ background: accent }}>
+             <Button onClick={() => setView("review")} className="min-h-12 shrink-0 rounded-xl bg-teal-900 px-4 font-semibold text-white hover:bg-teal-800">
                {t.reviewReq}
              </Button>
           </div>
