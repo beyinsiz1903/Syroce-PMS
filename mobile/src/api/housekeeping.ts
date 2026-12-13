@@ -48,9 +48,9 @@ export async function reportIssue(input: ReportIssueInput): Promise<unknown> {
   });
 }
 
-export async function resolveTaskHandoff(taskId: string, accept: boolean): Promise<unknown> {
+export async function resolveTaskHandoff(taskId: string, accept: boolean, offerId?: string): Promise<unknown> {
   return apiRequest(`/api/housekeeping/tasks/${encodeURIComponent(taskId)}/handoff/resolve`, {
     method: 'POST',
-    query: { accept: accept ? 'true' : 'false' },
+    query: { accept: accept ? 'true' : 'false', ...(offerId ? { offer_id: offerId } : {}) },
   });
 }

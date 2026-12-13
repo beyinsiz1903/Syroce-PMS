@@ -61,6 +61,7 @@ export const housekeeping = {
   selectStaff: 'Personel seç',
   taskType: 'Görev türü',
   taskCleaning: 'Temizlik',
+  taskDepartureCleaning: 'Çıkış temizliği',
   taskInspection: 'İnceleme',
   taskMaintenance: 'Bakım',
   priority: 'Öncelik',
