@@ -50,7 +50,7 @@ async def test_project_request_upserts_one_shared_task(monkeypatch):
     staff_tasks.update_one.assert_awaited_once()
     query, update = staff_tasks.update_one.await_args.args
     assert query == {"tenant_id": "tenant-1", "id": "guest-qr:request-1"}
-    assert update["$set"]["source_request_id"] == "request-1"
+    assert update[0]["$replaceWith"]["$cond"][1]["$mergeObjects"][-1]["$literal"]["source_request_id"] == "request-1"
     assert staff_tasks.update_one.await_args.kwargs == {"upsert": True}
 
 

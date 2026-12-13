@@ -48,7 +48,7 @@ export function HotelContact({ phone, copy }) {
   );
 }
 
-export default function GuestThread({ apiPath, token, t, lang, copy, area, phone, onBrowse, onExpired, refreshKey }) {
+export default function GuestThread({ apiPath, token, t, lang, copy, stayCopy, area, phone, onBrowse, onExpired, onUnread, refreshKey }) {
   const [messages, setMessages] = useState([]);
   const [requests, setRequests] = useState([]);
   const [loaded, setLoaded] = useState(false);
@@ -56,11 +56,21 @@ export default function GuestThread({ apiPath, token, t, lang, copy, area, phone
   const [reply, setReply] = useState("");
   const [sending, setSending] = useState(false);
   const [sendStatus, setSendStatus] = useState("");
+  const [requestAction, setRequestAction] = useState(null);
+  const [requestDraft, setRequestDraft] = useState("");
+  const [requestFeedback, setRequestFeedback] = useState(null);
+  const [requestBusy, setRequestBusy] = useState(false);
   const mountedRef = useRef(false);
   const latestLoad = useRef(0);
   const sendGuard = useRef(false);
   const scrollRef = useRef(null);
   const stickToLatest = useRef(true);
+  const requestGuard = useRef(false);
+  const seenKey = "room-qr-seen:" + token;
+  const [seen] = useState(() => {
+    try { return new Set(JSON.parse(window.sessionStorage.getItem(seenKey) || "[]")); }
+    catch { return new Set(); }
+  });
   const progress = REQUEST_PROGRESS[lang] || REQUEST_PROGRESS.tr;
 
   const load = useCallback(async () => {
@@ -95,6 +105,24 @@ export default function GuestThread({ apiPath, token, t, lang, copy, area, phone
   }, [load]);
 
   useEffect(() => { load(); }, [load, refreshKey]);
+  useEffect(() => {
+    const requestIds = new Set(requests.map(request => request.id));
+    const counts = { requests: 0, contact: 0 };
+    let changed = false;
+    for (const message of messages) {
+      if (message.sender_type !== "staff" || !message.id || seen.has(message.id)) continue;
+      const group = requestIds.has(message.request_id) ? "requests" : "contact";
+      if (area === group && !document.hidden) {
+        seen.add(message.id);
+        changed = true;
+      } else counts[group]++;
+    }
+    if (changed) {
+      try { window.sessionStorage.setItem(seenKey, JSON.stringify([...seen].slice(-300))); }
+      catch { /* Keep the read markers in memory. */ }
+    }
+    onUnread(previous => previous.requests === counts.requests && previous.contact === counts.contact ? previous : counts);
+  }, [area, messages, onUnread, requests, seen, seenKey]);
   const lastMessageId = messages.at(-1)?.id;
   useEffect(() => {
     const thread = scrollRef.current;
@@ -133,7 +161,51 @@ export default function GuestThread({ apiPath, token, t, lang, copy, area, phone
     }
   };
 
-  if (area === "services") return null;
+  const chooseRequestAction = (id, type) => {
+    setRequestAction({ id, type });
+    setRequestDraft("");
+    setRequestFeedback(null);
+  };
+
+  const sendRequestAction = async event => {
+    event.preventDefault();
+    if (requestGuard.current || !requestAction) return;
+    const { id, type } = requestAction;
+    const text = requestDraft.trim();
+    if (type !== "cancel" && !text) return;
+    requestGuard.current = true;
+    setRequestBusy(true);
+    setRequestFeedback(null);
+    const headers = { "X-Guest-Session": token };
+    try {
+      if (type === "cancel") {
+        await axios.post(apiPath + "/requests/" + encodeURIComponent(id) + "/cancel", null, { headers });
+        setRequests(previous => previous.map(item => item.id === id ? { ...item, status: "cancelled", can_cancel: false } : item));
+      } else {
+        const { data } = await axios.post(apiPath + "/thread/message", { body: text, request_id: id, reopen: type === "reopen" }, { headers });
+        if (data?.message?.id) setMessages(previous => previous.some(message => message.id === data.message.id) ? previous : [...previous, data.message]);
+        if (type === "reopen") setRequests(previous => previous.map(item => item.id === id ? { ...item, status: "new" } : item));
+      }
+      if (!mountedRef.current) return;
+      setRequestFeedback({ id, text: type === "cancel" ? stayCopy.cancelDone : type === "reopen" ? stayCopy.reopened : stayCopy.followSent });
+      setRequestDraft("");
+      setRequestAction(null);
+      load();
+    } catch (error) {
+      if (!mountedRef.current) return;
+      const status = error.response?.status;
+      if ([401, 403, 410].includes(status)) onExpired();
+      else {
+        setRequestFeedback({ id, error: true, text: status === 429 ? t.rateLimit : stayCopy.actionFailed });
+        if (status === 409) load();
+      }
+    } finally {
+      requestGuard.current = false;
+      if (mountedRef.current) setRequestBusy(false);
+    }
+  };
+
+  if (area !== "requests" && area !== "contact") return null;
 
   const showRequests = area === "requests";
   const byRequest = new Map(requests.map(request => [request.id, request]));
@@ -169,7 +241,9 @@ export default function GuestThread({ apiPath, token, t, lang, copy, area, phone
             <ul className="space-y-3">
               {requests.map(request => {
                 const status = Object.hasOwn(REQUEST_STATUS_STYLE, request.status) ? request.status : "unknown";
-                const replies = messages.filter(message => message.sender_type === "staff" && message.request_id === request.id);
+                const replies = messages.filter(message => message.request_id === request.id && (message.sender_type === "staff" || !message.category));
+                const activeAction = requestAction?.id === request.id ? requestAction.type : null;
+                const canAddDetail = ["new", "assigned", "in_progress"].includes(status);
                 return (
                   <li key={request.id} className="rounded-2xl border border-slate-200 bg-white p-4">
                     <div className="flex flex-wrap items-start justify-between gap-2">
@@ -181,11 +255,43 @@ export default function GuestThread({ apiPath, token, t, lang, copy, area, phone
                     {replies.map(message => (
                       <div key={message.id} className="mt-3 rounded-xl bg-teal-50 p-3">
                         <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm font-semibold text-teal-900">
-                          <span>{copy.requestReply}</span><GuestTime value={message.created_at} lang={lang} />
+                          <span>{message.sender_type === "staff" ? copy.requestReply : t.you}</span><GuestTime value={message.created_at} lang={lang} />
                         </div>
                         <p className="mt-1 whitespace-pre-wrap break-words text-sm text-slate-800" dir="auto">{message.body}</p>
                       </div>
                     ))}
+                    {requestFeedback?.id === request.id && <p role="status" className={requestFeedback.error ? "mt-3 text-sm text-red-800" : "mt-3 text-sm text-teal-900"}>{requestFeedback.text}</p>}
+                    {activeAction ? (
+                      <form onSubmit={sendRequestAction} className="mt-3 space-y-2">
+                        {activeAction === "cancel" ? <p className="text-sm text-slate-700">{stayCopy.cancelPrompt}</p> : (
+                          <>
+                            <Label htmlFor={"request-note-" + request.id}>{activeAction === "reopen" ? stayCopy.help : stayCopy.detail}</Label>
+                            <Textarea id={"request-note-" + request.id} rows={3} maxLength={2000} dir="auto"
+                              value={requestDraft} onChange={event => setRequestDraft(event.target.value)}
+                              disabled={requestBusy} className="text-base" />
+                          </>
+                        )}
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Button type="submit" variant={activeAction === "cancel" ? "destructive" : "default"}
+                            className="min-h-11 whitespace-normal" disabled={requestBusy || (activeAction !== "cancel" && !requestDraft.trim())}>
+                            {requestBusy ? t.sending : activeAction === "cancel" ? stayCopy.cancel : t.send}
+                          </Button>
+                          <Button type="button" variant="outline" className="min-h-11" disabled={requestBusy}
+                            onClick={() => { setRequestAction(null); setRequestFeedback(null); }}>
+                            {activeAction === "cancel" ? stayCopy.keep : t.back}
+                          </Button>
+                        </div>
+                      </form>
+                    ) : (
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        {(canAddDetail || status === "completed") && <Button type="button" variant="outline" className="min-h-11 whitespace-normal" disabled={requestBusy}
+                          onClick={() => chooseRequestAction(request.id, status === "completed" ? "reopen" : "detail")}>
+                          {status === "completed" ? stayCopy.help : stayCopy.detail}
+                        </Button>}
+                        {request.can_cancel && status === "new" && <Button type="button" variant="ghost" className="min-h-11 text-red-800"
+                          disabled={requestBusy} onClick={() => chooseRequestAction(request.id, "cancel")}>{stayCopy.cancel}</Button>}
+                      </div>
+                    )}
                   </li>
                 );
               })}

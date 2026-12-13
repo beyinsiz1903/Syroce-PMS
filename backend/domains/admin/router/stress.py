@@ -813,6 +813,7 @@ def _build_factory_docs(rc: int, stress_tid: str, prefix: str, now: datetime):
                 "email": f"{prefix.lower()}g{i + 1}@e2e-stress.example.com",
                 "phone": f"+90555{i + 1:07d}",
                 "id_number": f"E2E{i + 1:08d}",
+                "birth_date": "1988-06-15",
                 "vip_status": is_vip,
                 "loyalty_points": 100 if is_vip else 0,
                 "total_stays": (i % 5),
