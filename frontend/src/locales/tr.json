@@ -2082,8 +2082,39 @@
     "overbooking": "Fazla Rezervasyon",
     "autoSync": "Otomatik Senkronizasyon"
   },
+  "workOrderCosts": {
+    "title": "İş emri maliyetleri",
+    "description": "Kullanılan parçanın stok çıkışı ve işçilik tutarı bu iş emrine kaydedilir.",
+    "loading": "Maliyetler yükleniyor…",
+    "load_error": "İş emri maliyetleri yüklenemedi.",
+    "refresh": "Yenile",
+    "total": "Toplam {{amount}}",
+    "labor_minutes": "{{count}} dk işçilik",
+    "retry_waiting": "Önceki kayıt doğrulanamadı. Aynı işlemi yeniden deneyin.",
+    "part": "Kullanılan parça",
+    "without_part": "Parça kullanılmadı",
+    "quantity": "Kullanılan miktar",
+    "unit_cost": "Birim maliyet {{amount}}",
+    "minutes": "İşçilik süresi (dakika)",
+    "rate": "Saatlik maliyet ({{currency}})",
+    "reason": "İşlem gerekçesi",
+    "close": "Kapat",
+    "retry": "Aynı kaydı yeniden dene",
+    "save": "Maliyeti kaydet",
+    "save_error": "Maliyet kaydedilemedi. Bilgileri kontrol edip yeniden deneyin.",
+    "errors": {
+      "part_price": "Parça fiyatı doğrulanamadı.",
+      "missing_order": "İş emri bulunamadı.",
+      "currency": "Tesisin para birimi doğrulanamadı.",
+      "request_conflict": "Önceki işlem anahtarı farklı bir kayıt için kullanılmış.",
+      "order_status": "İş emri bu durumda maliyet kaydına açık değil.",
+      "part_stock": "Seçilen parça için stok miktarı yetersiz.",
+      "part_changed": "Parçanın fiyatı veya para birimi değişti. Güncel tutarı kontrol edin."
+    }
+  },
   "maintenance": {
     "workOrderPage": {
+      "costs": "Maliyetler",
       "title": "Teknik Servis İş Emirleri",
       "subtitle": "Arıza bildirimlerini, bakım durumunu ve iş emrine eklenen fotoğraf ve videoları takip edin.",
       "refresh": "Yenile",

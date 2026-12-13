@@ -2034,8 +2034,39 @@
     "overbooking": "Overbooking",
     "autoSync": "Auto Sync"
   },
+  "workOrderCosts": {
+    "title": "Work order costs",
+    "description": "Issued parts and labour costs are recorded against this work order.",
+    "loading": "Loading costs…",
+    "load_error": "Work order costs could not be loaded.",
+    "refresh": "Refresh",
+    "total": "Total {{amount}}",
+    "labor_minutes": "{{count}} min labour",
+    "retry_waiting": "The previous entry could not be confirmed. Retry the same operation.",
+    "part": "Part used",
+    "without_part": "No part used",
+    "quantity": "Quantity used",
+    "unit_cost": "Unit cost {{amount}}",
+    "minutes": "Labour duration (minutes)",
+    "rate": "Hourly cost ({{currency}})",
+    "reason": "Reason",
+    "close": "Close",
+    "retry": "Retry the same entry",
+    "save": "Record cost",
+    "save_error": "Could not record the cost. Check the values and try again.",
+    "errors": {
+      "part_price": "The part price could not be verified.",
+      "missing_order": "The work order was not found.",
+      "currency": "The property currency could not be verified.",
+      "request_conflict": "The previous request was already used for another entry.",
+      "order_status": "The work order does not accept cost entries in its current status.",
+      "part_stock": "There is insufficient stock for the selected part.",
+      "part_changed": "The part price or currency changed. Review the updated cost."
+    }
+  },
   "maintenance": {
     "workOrderPage": {
+      "costs": "Costs",
       "title": "Maintenance Work Orders",
       "subtitle": "Track reported faults, maintenance progress, and photos and videos attached to each work order.",
       "refresh": "Refresh",
