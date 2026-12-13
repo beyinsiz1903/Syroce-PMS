@@ -323,6 +323,7 @@ def test_guest_and_staff_reply_visible(client, mock_db, mock_dependencies):
     # The actual behavior of public_get_guest_thread is executed since we patched raw_db only
     r = client.get("/api/public/room-qr/t1/r1/thread", headers={"X-Guest-Session": "secret"})
     assert r.status_code == 200
+    assert r.headers["Cache-Control"] == "private, no-store"
     msgs = r.json()["messages"]
 
     # We should see exactly 2 messages: "msg_b1_guest" and "msg_b1_staff"
@@ -545,6 +546,7 @@ def test_integrated_guest_and_staff_reply(client, mock_db, mock_dependencies):
         from domains.guest.messaging.guest_requests_router import reply_guest_request_thread
         class FakeBody:
             message = "Hello Guest"
+            booking_id = "b1"
 
         asyncio.run(reply_guest_request_thread(
             room_id="r1",
@@ -587,3 +589,52 @@ def test_staff_reply_missing_property_fail_closed(client, mock_db, mock_dependen
 
     assert excinfo.value.status_code == 403
     assert excinfo.value.detail == "Hizmet şu anda kullanılamıyor"
+
+
+@pytest.mark.asyncio
+async def test_staff_draft_for_previous_stay_is_not_sent(mock_db, mock_dependencies):
+    from types import SimpleNamespace
+
+    from domains.guest.messaging.guest_requests_router import ReplyBody, reply_guest_request_thread
+
+    mock_db["guest_room_messages"].find_one = AsyncMock(
+        return_value={"booking_id": "b1", "room_number": "101", "property_id": "p1"},
+    )
+    with pytest.raises(HTTPException) as excinfo:
+        await reply_guest_request_thread(
+            "r1", ReplyBody(message="Yanıt metni", booking_id="previous-stay"),
+            SimpleNamespace(tenant_id="t1", id="u1", name="Reception"),
+        )
+    assert excinfo.value.status_code == 409
+    mock_db["guest_room_messages"].insert_one.assert_not_called()
+
+
+def test_session_returns_only_valid_hotel_contact(client, mock_db, mock_dependencies):
+    property_data = {
+        "id": "p1", "tenant_id": "t1", "timezone": "Europe/Istanbul",
+        "contact_phone": "+90 (212) 555 01 10",
+    }
+    mock_db["properties"].find_one = AsyncMock(return_value=property_data)
+    result = client.post("/api/public/room-qr/t1/r1/session?t=valid")
+    assert result.status_code == 200
+    assert result.json()["contact_phone"] == "+902125550110"
+    assert result.headers["Cache-Control"] == "private, no-store"
+
+    property_data["contact_phone"] = "internal-105"
+    result = client.post("/api/public/room-qr/t1/r1/session?t=valid")
+    assert result.status_code == 200
+    assert result.json()["contact_phone"] is None
+
+
+def test_saved_builtin_requests_gain_missing_translations():
+    from routers.room_qr_requests import _request_labels
+
+    saved = {
+        "service_code": "housekeeping.extra_bath_towel",
+        "catalogue_mode": "default",
+        "labels": {"en": "Extra bath towel", "tr": "Eski kayıt etiketi"},
+    }
+    labels = _request_labels({"catalogue_snapshot": saved})
+    assert set(labels) == {"ar", "de", "en", "ru", "tr"}
+    assert labels["tr"] == "Eski kayıt etiketi"
+    assert _request_labels({"catalogue_snapshot": {**saved, "catalogue_mode": "configured"}}) == saved["labels"]

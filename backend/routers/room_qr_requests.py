@@ -26,13 +26,14 @@ import unicodedata
 import uuid
 from datetime import UTC, datetime, timedelta
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field, ValidationError
 
 from cache_manager import cache as _cache
 from core.database import _raw_db as raw_db
 from core.guest_property import guest_property_context, room_property_id
 from core.security import JWT_SECRET, generate_qr_code, get_current_user
+from domains.guest.qr_catalogue_defaults import DEFAULT_SERVICE_LABELS
 
 logger = logging.getLogger("room_qr_requests")
 
@@ -390,6 +391,13 @@ def _resolve_property_id(tenant_id: str, room: dict, booking: dict) -> str | Non
     return room_property_id(tenant_id, room, booking)
 
 
+def _public_contact_phone(value) -> str | None:
+    if not isinstance(value, str) or not re.fullmatch(r"[+0-9(). \-]{7,32}", value.strip()):
+        return None
+    phone = re.sub(r"[(). \-]", "", value.strip())
+    return phone if re.fullmatch(r"\+?[0-9]{7,15}", phone) else None
+
+
 # ═══════════════════════════════════════════════════════════════
 # GUEST SESSION MANAGEMENT (Phase 1 Security Hardening)
 # ═══════════════════════════════════════════════════════════════
@@ -448,7 +456,7 @@ async def _verify_guest_session(tenant_id: str, room_id: str, session_token: str
 
 
 @router.post("/api/public/room-qr/{tenant_id}/{room_id}/session")
-async def public_create_guest_session(tenant_id: str, room_id: str, request: Request, t: str = Query(...)):
+async def public_create_guest_session(tenant_id: str, room_id: str, request: Request, response: Response, t: str = Query(...)):
     """Static QR okutulduktan sonra aktif rezervasyona bağlı kısa ömürlü session üretir."""
     client_ip = _client_ip(request)
     if not _rl_check(f"{tenant_id}:{room_id}:{client_ip}:session"):
@@ -475,6 +483,7 @@ async def public_create_guest_session(tenant_id: str, room_id: str, request: Req
     token_hash = hashlib.sha256(raw_token.encode()).hexdigest()
     now = datetime.now(UTC)
 
+    prop = await guest_property_context(raw_db, tenant_id, property_id) or {}
     expires_at = now + timedelta(hours=24)
     departure_date = booking.get("departure_date") or booking.get("check_out")
     if departure_date:
@@ -494,7 +503,6 @@ async def public_create_guest_session(tenant_id: str, room_id: str, request: Req
                     y, m, d = map(int, departure_date_str.split("-"))
                     dep_date = date(y, m, d)
 
-                    prop = await guest_property_context(raw_db, tenant_id, property_id) or {}
                     checkout_time_str = prop.get("checkout_time", "12:00")
                     prop_tz_str = prop.get("timezone", "UTC")
                     try:
@@ -538,7 +546,12 @@ async def public_create_guest_session(tenant_id: str, room_id: str, request: Req
     }
     await raw_db["room_guest_sessions"].insert_one(doc)
 
-    return {"session_token": raw_token, "expires_at": expires_at.isoformat()}
+    response.headers["Cache-Control"] = "private, no-store"
+    return {
+        "session_token": raw_token,
+        "expires_at": expires_at.isoformat(),
+        "contact_phone": _public_contact_phone(prop.get("contact_phone") or prop.get("phone")),
+    }
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -905,7 +918,7 @@ def _utc_now():
 
 
 @router.get("/api/public/room-qr/{tenant_id}/{room_id}/catalogue")
-async def public_get_catalogue(tenant_id: str, room_id: str, lang: str = Query("en"), x_guest_session: str = Header(None)):
+async def public_get_catalogue(tenant_id: str, room_id: str, response: Response, lang: str = Query("en"), x_guest_session: str = Header(None)):
     """Misafir için dinamik QR hizmet kataloğunu döndürür."""
 
     try:
@@ -931,9 +944,6 @@ async def public_get_catalogue(tenant_id: str, room_id: str, lang: str = Query("
     prop_lang = prop.get("default_language", "en")
 
     depts_out, services_out = await fetch_catalogue_data(tenant_id, property_id, mode)
-
-    if not depts_out and not services_out:
-        raise HTTPException(status_code=403, detail="Hizmet şu anda kullanılamıyor")
 
     def local_process_lang(labels: dict | None) -> str:
         return process_lang(labels, lang, prop_lang)
@@ -1005,9 +1015,7 @@ async def public_get_catalogue(tenant_id: str, room_id: str, lang: str = Query("
             d.pop("display_order", None)
             formatted_depts.append(d)
 
-    if not formatted_depts and not formatted_services:
-        raise HTTPException(status_code=403, detail="Hizmet şu anda kullanılamıyor")
-
+    response.headers["Cache-Control"] = "private, no-store"
     return {"catalogue_version": 1, "departments": formatted_depts, "services": formatted_services, "server_timestamp": _utc_now().isoformat()}
 
 
@@ -1036,6 +1044,23 @@ def _guest_facing_messages(messages: list[dict]) -> list[dict]:
     return out
 
 
+def _request_timestamp(value):
+    if isinstance(value, datetime) and value.tzinfo is None:
+        return value.replace(tzinfo=UTC)
+    return value
+
+
+def _request_labels(row: dict) -> dict:
+    snapshot = row.get("catalogue_snapshot") or {}
+    labels = snapshot.get("labels") or CATEGORY_LABELS.get(row.get("category"), {})
+    if snapshot.get("catalogue_mode") == "default":
+        # Older stays captured the built-in services with Turkish and English
+        # only. Supplement the missing languages without changing saved names.
+        builtin = DEFAULT_SERVICE_LABELS.get(snapshot.get("service_code"), {})
+        return {**builtin, **labels}
+    return labels
+
+
 async def _guest_request_progress(tenant_id: str, property_id: str, room_id: str, booking_id: str) -> list[dict]:
     scope = {"tenant_id": tenant_id, "property_id": property_id, "room_id": room_id, "booking_id": booking_id}
     # Structured requests can exist before their submission (including any
@@ -1045,7 +1070,10 @@ async def _guest_request_progress(tenant_id: str, property_id: str, room_id: str
         {"_id": 0, "submission_group_id": 1},
     ).sort("completed_at", -1).limit(20).to_list(20)
     group_ids = [row["submission_group_id"] for row in submissions if row.get("submission_group_id")]
-    projection = {"_id": 1, "category": 1, "status": 1, "created_at": 1, "catalogue_snapshot.labels": 1}
+    projection = {
+        "_id": 1, "category": 1, "status": 1, "created_at": 1, "updated_at": 1,
+        "catalogue_snapshot.labels": 1, "catalogue_snapshot.catalogue_mode": 1, "catalogue_snapshot.service_code": 1,
+    }
     legacy = await raw_db[COLL].find({**scope, "source": "qr"}, projection).sort("created_at", -1).limit(20).to_list(20)
     structured = await raw_db["qr_requests"].find(
         {**scope, "source": "qr", "submission_group_id": {"$in": group_ids}}, projection,
@@ -1053,14 +1081,15 @@ async def _guest_request_progress(tenant_id: str, property_id: str, room_id: str
     latest = sorted([*legacy, *structured], key=lambda row: str(row.get("created_at") or ""), reverse=True)
     return [{
         "id": str(row["_id"]),
-        "labels": (row.get("catalogue_snapshot") or {}).get("labels") or CATEGORY_LABELS.get(row.get("category"), {}),
+        "labels": _request_labels(row),
         "status": row["status"] if row.get("status") in VALID_STATUSES else "unknown",
-        "created_at": row.get("created_at"),
+        "created_at": _request_timestamp(row.get("created_at")),
+        "updated_at": _request_timestamp(row.get("updated_at")),
     } for row in latest[:20]]
 
 
 @router.get("/api/public/room-qr/{tenant_id}/{room_id}/thread")
-async def public_get_thread(tenant_id: str, room_id: str, x_guest_session: str = Header(None)):
+async def public_get_thread(tenant_id: str, room_id: str, response: Response, x_guest_session: str = Header(None)):
     """Misafir kendi mesaj thread'ini görür."""
     booking, guest_session = await _verify_guest_session(tenant_id, room_id, x_guest_session)
 
@@ -1069,6 +1098,7 @@ async def public_get_thread(tenant_id: str, room_id: str, x_guest_session: str =
     # Strict property and booking scoped query for guest isolation
     messages = await _gr.public_get_guest_thread(tenant_id=tenant_id, property_id=booking["property_id"], room_id=room_id, booking_id=booking["id"])
     requests = await _guest_request_progress(tenant_id, booking["property_id"], room_id, booking["id"])
+    response.headers["Cache-Control"] = "private, no-store"
     return {"messages": _guest_facing_messages(messages), "requests": requests}
 
 
@@ -1404,6 +1434,7 @@ async def update_request(
                 body=payload.note,
                 booking_id=doc.get("booking_id"),
                 sender_name=staff_name,
+                request_id=request_id,
             )
             await _gr.emit_guest_requests_ping(tenant_id, doc["room_id"])
         except Exception as e:
