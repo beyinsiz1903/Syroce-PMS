@@ -201,8 +201,8 @@ export default function GuestThread({ apiPath, token, t, lang, copy, area, phone
             <HotelContact phone={phone} copy={copy} />
             {loaded && (
               <div
-                ref={scrollRef} role="log" aria-label={t.conversation}
-                className="max-h-[25rem] space-y-3 overflow-y-auto rounded-xl bg-slate-50 p-3"
+                ref={scrollRef} role="log" aria-label={t.conversation} tabIndex={0}
+                className="max-h-[25rem] space-y-3 overflow-y-auto rounded-xl bg-slate-50 p-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700"
                 onScroll={event => {
                   const node = event.currentTarget;
                   stickToLatest.current = node.scrollHeight - node.scrollTop - node.clientHeight < 32;
