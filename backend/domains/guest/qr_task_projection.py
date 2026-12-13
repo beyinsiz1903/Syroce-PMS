@@ -50,6 +50,7 @@ def task_document(request_doc: dict[str, Any], source_collection: str) -> dict[s
         "department": QR_TO_TASK_DEPARTMENT.get(request_doc.get("department"), "frontdesk"),
         "title": request_doc.get("title") or f"Misafir talebi — Oda {request_doc.get('room_number') or '?'}",
         "room_id": request_doc.get("room_id"),
+        "property_id": request_doc.get("property_id"),
         "room_number": request_doc.get("room_number"),
         "priority": request_doc.get("priority") or "normal",
         "description": request_doc.get("description") or None,
@@ -64,10 +65,15 @@ def task_document(request_doc: dict[str, Any], source_collection: str) -> dict[s
         "created_at": request_doc.get("created_at") or datetime.now(UTC),
         "updated_at": request_doc.get("updated_at") or datetime.now(UTC),
         "completed_at": request_doc.get("completed_at"),
+        "resolution_note": request_doc.get("resolution_note"),
+        "guest_follow_up": request_doc.get("guest_follow_up"),
+        "guest_follow_up_at": request_doc.get("guest_follow_up_at"),
+        "guest_response_at": request_doc.get("guest_response_at"),
+        "qr_revision": request_doc.get("qr_revision", 0),
     }
 
 
-async def project_request(request_doc: dict[str, Any], source_collection: str) -> dict[str, Any]:
+async def project_request(request_doc: dict[str, Any], source_collection: str, *, session=None) -> dict[str, Any]:
     """Create/update exactly one staff task for a QR request."""
     if source_collection not in SOURCE_COLLECTIONS:
         raise ValueError("unsupported QR request collection")
@@ -77,11 +83,13 @@ async def project_request(request_doc: dict[str, Any], source_collection: str) -
     tenant_db = get_db_for_tenant(task["tenant_id"])
     await tenant_db["staff_tasks"].update_one(
         {"tenant_id": task["tenant_id"], "id": task["id"]},
-        {
-            "$set": task,
-            "$setOnInsert": {"created_by": "guest_qr"},
-        },
+        [{"$replaceWith": {"$cond": [
+            {"$lte": [{"$ifNull": ["$qr_revision", -1]}, task["qr_revision"]]},
+            {"$mergeObjects": [{"created_by": "guest_qr"}, "$$ROOT", {"$literal": task}]},
+            "$$ROOT",
+        ]}}],
         upsert=True,
+        **({"session": session} if session is not None else {}),
     )
     return task
 
@@ -162,6 +170,7 @@ async def update_qr_task(
     *,
     actor_id: str,
     actor_name: str,
+    session=None,
 ) -> dict[str, Any]:
     """Apply a task update to its QR source and optionally reply to the guest."""
     tenant_id = task["tenant_id"]
@@ -171,9 +180,14 @@ async def update_qr_task(
         raise ValueError("task is not linked to a QR request")
 
     tenant_db = get_db_for_tenant(tenant_id)
-    source = await tenant_db[source_collection].find_one({"tenant_id": tenant_id, "_id": request_id})
+    session_options = {"session": session} if session is not None else {}
+    source = await tenant_db[source_collection].find_one({"tenant_id": tenant_id, "_id": request_id}, **session_options)
     if not source:
         raise LookupError("QR request source not found")
+    if source.get("status") == "cancelled" and source.get("guest_cancelled"):
+        raise LookupError("Misafir bu talebi iptal etti")
+    if updates.get("guest_reply") and source.get("status") not in {"new", "assigned", "in_progress"}:
+        raise LookupError("Misafir talebi artık açık değil")
 
     now = datetime.now(UTC)
     source_set: dict[str, Any] = {"updated_at": now}
@@ -200,17 +214,24 @@ async def update_qr_task(
             source_set["completed_at"] = None
 
     resolution = str(updates.get("resolution_note") or "").strip()
+    reply = str(updates.get("guest_reply") or "").strip() or resolution
     if resolution:
         history["note"] = resolution
         source_set["resolution_note"] = resolution
         source_set["resolved_by"] = actor_name
+    if reply:
+        history["note"] = reply
+        source_set["guest_response_at"] = now
 
-    await tenant_db[source_collection].update_one(
-        {"tenant_id": tenant_id, "_id": request_id},
-        {"$set": source_set, "$push": {"status_history": history}},
+    result = await tenant_db[source_collection].update_one(
+        {"tenant_id": tenant_id, "_id": request_id, "qr_revision": source.get("qr_revision")},
+        {"$set": source_set, "$push": {"status_history": history}, "$inc": {"qr_revision": 1}},
+        **session_options,
     )
+    if not result.matched_count:
+        raise LookupError("Misafir talebi değişti. Görev listesini yenileyin.")
 
-    if resolution:
+    if reply:
         from domains.guest.messaging import guest_requests as guest_messages
 
         property_id = source.get("property_id")
@@ -218,6 +239,7 @@ async def update_qr_task(
             room = await tenant_db["rooms"].find_one(
                 {"tenant_id": tenant_id, "id": source["room_id"]},
                 {"property_id": 1},
+                **session_options,
             )
             property_id = (room or {}).get("property_id")
         await guest_messages.add_guest_message(
@@ -226,32 +248,41 @@ async def update_qr_task(
             room_id=source.get("room_id"),
             room_number=source.get("room_number"),
             sender_type="staff",
-            body=resolution,
+            body=reply,
             booking_id=source.get("booking_id"),
             sender_user_id=actor_id,
             sender_name=actor_name,
             request_id=request_id,
+            **session_options,
         )
-        await guest_messages.emit_guest_requests_ping(tenant_id, source.get("room_id"))
 
+    updated_source = {**source, **source_set, "qr_revision": source.get("qr_revision", 0) + 1}
+    projected = await project_request(updated_source, source_collection, session=session)
+    if session is None:
+        await notify_qr_task_update(projected, updates, actor_id)
+    return projected
+
+
+async def notify_qr_task_update(task: dict, updates: dict, actor_id: str) -> None:
+    from domains.guest.messaging import guest_requests as guest_messages
+
+    if updates.get("guest_reply") or updates.get("resolution_note"):
+        await guest_messages.emit_guest_requests_ping(task["tenant_id"], task.get("room_id"))
     if updates.get("status") == "completed":
         try:
             from modules.event_system.event_bus import EventBus
 
             await EventBus().publish(
-                tenant_id,
+                task["tenant_id"],
                 "guest_request_completed",
                 {
                     "task_id": task["id"],
-                    "request_id": request_id,
-                    "room_number": source.get("room_number"),
+                    "request_id": task["source_request_id"],
+                    "room_number": task.get("room_number"),
                     "department": task.get("department"),
                 },
                 user_id=actor_id,
-                property_id=source.get("property_id"),
+                property_id=task.get("property_id"),
             )
         except Exception:
             pass
-
-    updated_source = {**source, **source_set}
-    return await project_request(updated_source, source_collection)

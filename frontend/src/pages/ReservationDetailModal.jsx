@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import RoomStayCodeAction from '@/components/RoomStayCodeAction';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import {
   X, Calendar, DollarSign, FileText, Users, Receipt,
@@ -903,6 +904,9 @@ export default function ReservationDetailModal({ bookingId, onClose, allBookings
                   >
                     <Clock className="w-3 h-3 mr-2" /> Akşam hazırlığı planla
                   </Button>
+                )}
+                {!readOnly && ['checked_in', 'in_house'].includes(bookingStatus) && booking?.room_id && (
+                  <RoomStayCodeAction key={booking.room_id} roomId={booking.room_id} bookingId={bookingId} />
                 )}
                 {canChangeRoom && (
                   <Button size="sm" variant="outline" onClick={() => setActiveTab('room_change')} className="w-full h-8 text-xs justify-start bg-white border-slate-300 hover:bg-slate-50" data-testid="btn-room-change">

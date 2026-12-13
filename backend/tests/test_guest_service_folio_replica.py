@@ -87,7 +87,7 @@ async def test_guest_progress_lists_only_committed_requests_and_public_fields(gu
     assert {item["id"]: item["status"] for item in history} == {"visible": "completed", "legacy": "new"}
     structured = next(item for item in history if item["id"] == "visible")
     assert structured["labels"] == {"en": "Tea", "tr": "Çay"}
-    assert set(structured) == {"id", "labels", "status", "created_at", "updated_at"}
+    assert set(structured) == {"id", "labels", "status", "created_at", "updated_at", "can_cancel"}
     assert structured["created_at"].utcoffset().total_seconds() == 0
 
 

@@ -57,6 +57,28 @@ describe('RoomRequestPage', () => {
   });
 
   // Basic rendering
+  it('shows the property guide before asking for the required stay code', async () => {
+    axios.get.mockImplementation(async url => {
+      if (url.endsWith('/catalogue')) return { status: 200, data: mockCatalogue };
+      if (url.endsWith('/thread')) return { data: { messages: [], requests: [] } };
+      return { data: { ...mockMeta, requires_stay_code: true, guide: { wifi: { en: 'Connect to Hotel Guest' } } } };
+    });
+    axios.post.mockRejectedValueOnce({ response: { status: 401 } });
+    axios.post.mockResolvedValueOnce({ data: { session_token: 'verified-stay' } });
+    renderComponent();
+    expect(await screen.findByRole('heading', { name: 'Verify your stay' })).toBeInTheDocument();
+    expect(screen.getByText('Connect to Hotel Guest')).toBeInTheDocument();
+    expect(axios.post).not.toHaveBeenCalled();
+    const field = screen.getByLabelText('Stay code');
+    fireEvent.change(field, { target: { value: '11111111' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Verify code' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Check it or ask the front desk for help.');
+    fireEvent.change(field, { target: { value: '22222222' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Verify code' }));
+    expect(await screen.findByTestId('dept-rooms')).toBeInTheDocument();
+    expect(axios.post).toHaveBeenLastCalledWith(expect.stringContaining('/session'), { code: '22222222' }, expect.any(Object));
+  });
+
   it('renders loading initially', () => {
     axios.get.mockImplementation(() => new Promise(() => {}));
     axios.post.mockImplementation(() => new Promise(() => {}));
