@@ -54,7 +54,11 @@ export default function HousekeepingWorkPlan() {
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {plan.staff.map(person => <label key={person.id} className="space-y-1 rounded-md border p-3 text-sm">
               <span className="block font-medium">{person.name}</span>
-              <span>{tr('minutes', { used: person.work_minutes, free: person.remaining_minutes })}</span>
+              <span className="block">{tr('minutes', { used: person.work_minutes, free: person.remaining_minutes })}</span>
+              {person.handoff_minutes > 0 && <span className="block">{tr('handoffCapacity', { minutes: person.handoff_minutes })}</span>}
+              {person.overbooked_minutes > 0 && <span className="block text-destructive">
+                {tr('overbooked', { minutes: person.overbooked_minutes })}
+              </span>}
               <Input aria-label={tr('capacity', { name: person.name })} type="number" min="0" max="960"
                 value={capacity[person.id] ?? person.available_minutes} disabled={pending}
                 onChange={e => { setCapacity(prev => ({ ...prev, [person.id]: Number(e.target.value) })); setDirty(true); }} />
@@ -62,9 +66,14 @@ export default function HousekeepingWorkPlan() {
           </div>
           {!plan.staff.length && <p role="status">{tr('noStaff')}</p>}
           <p className="text-sm font-medium">{tr('uncovered', { count: plan.uncovered_minutes })}</p>
+          {plan.uncovered_minutes > 0 && <p className="text-sm text-muted-foreground">
+            {tr('uncoveredBreakdown', { ready: plan.uncovered_ready_minutes, forecast: plan.uncovered_forecast_minutes })}
+          </p>}
           {plan.items.length > 0 && <ul className="divide-y rounded-md border">
-            {plan.items.map(row => <li key={row.id} className="flex flex-wrap justify-between gap-x-3 p-2 text-sm">
-              <span>{tr('room', { number: row.room_number, minutes: row.minutes })}</span>
+            {plan.items.map(row => <li key={`${row.forecast}-${row.id}`} className="flex flex-wrap justify-between gap-x-3 p-2 text-sm">
+              <span>{tr('room', { number: row.room_number, minutes: row.minutes })}
+                {row.same_day_arrival && <span className="ml-2 rounded border px-1.5 py-0.5 text-xs font-medium">{tr('sameDayArrival')}</span>}
+              </span>
               <span>{row.staff_name || tr('unassigned')}{row.forecast && ` · ${tr('forecast')}`}</span>
             </li>)}
           </ul>}

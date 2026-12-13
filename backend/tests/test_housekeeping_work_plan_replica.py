@@ -88,3 +88,60 @@ async def test_handoff_preserves_started_task_and_blocks_old_offline_command(db)
     assert (task["assigned_to_user_id"], task["status"], task["started_at"]) == ("b", "completed", saved_start)
     assert task["last_handoff"]["from_user_id"] == "a"
     assert (await db.rooms.find_one({"id": "r0"}))["housekeeping_status"] == "clean"
+
+
+@pytest.mark.asyncio
+async def test_turnover_priority_and_capacity_union_across_midnight(db):  # noqa: F811
+    await room_tasks(db, 5)
+    await db.housekeeping_tasks.update_one({"id": "k0"}, {"$set": {
+        "assigned_to_user_id": "a", "assigned_to": "Aynı Ad", "estimated_minutes": 80,
+        "handoff": {"to_user_id": "b"},
+    }})
+    await db.housekeeping_tasks.update_one({"id": "k4"}, {"$set": {
+        "booking_id": "already-cleaned", "status": "completed",
+    }})
+    shifts = [
+        ("a", "2026-10-17", "23:00", "00:30", True),
+        ("a", DAY, "00:00", "01:00", False),
+        ("a", DAY, "23:30", "02:00", True),
+        ("b", DAY, "10:00", "11:00", False),
+    ]
+    await db.shift_schedules.insert_many([
+        {"tenant_id": "t", "staff_id": key, "shift_date": day, "status": "scheduled",
+         "start_time": start, "end_time": end, "crosses_midnight": overnight}
+        for key, day, start, end, overnight in shifts
+    ])
+    await db.bookings.insert_many([
+        {"tenant_id": "t", "id": "already-cleaned", "status": "in_house", "check_out": DAY, "room_id": "r4"},
+        {"tenant_id": "t", "id": "next-guest", "status": "confirmed", "check_in": DAY, "room_id": "r3"},
+        {"tenant_id": "t", "id": "forecast", "status": "in_house", "check_out": DAY, "room_id": "r0"},
+    ])
+
+    plan = await build_plan(db, "t", WorkPlanRequest(business_date=date.fromisoformat(DAY)), DAY)
+    first, second = plan["staff"]
+    assert (first["available_minutes"], first["work_minutes"], first["remaining_minutes"]) == (90, 80, 10)
+    assert (second["available_minutes"], second["handoff_minutes"], second["overbooked_minutes"]) == (60, 80, 20)
+    assert [item["id"] for item in plan["items"]] == ["k3", "k1", "k2", "forecast"]
+    assert plan["items"][0]["same_day_arrival"]
+    assert (plan["uncovered_ready_minutes"], plan["uncovered_forecast_minutes"]) == (105, 35)
+
+
+@pytest.mark.asyncio
+async def test_handoff_decision_binds_to_the_offer_seen_by_the_receiver(db):  # noqa: F811
+    await room_tasks(db, 2)
+    sender, receiver = actor("a", "Aynı Ad"), actor("b", "Aynı Ad")
+    await db.housekeeping_tasks.update_one({"id": "k0"}, {"$set": {
+        "assigned_to_user_id": sender.id, "assigned_to": sender.name,
+    }})
+    await db.housekeeping_tasks.update_one({"id": "k1"}, {"$set": {"assigned_to": sender.name}})
+    with pytest.raises(HTTPException) as ambiguous:
+        await transition_owned_task(db, db.client, "t", "k1", receiver, "in_progress")
+    assert ambiguous.value.status_code == 404
+
+    first = await offer_handoff(db, "t", "k0", sender, HandoffRequest(target_user_id=receiver.id, reason="İlk teklif"))
+    assert (await settle_handoff(db, "t", "k0", sender, False, first["id"]))["status"] == "cancelled"
+    second = await offer_handoff(db, "t", "k0", sender, HandoffRequest(target_user_id=receiver.id, reason="Yeni teklif"))
+    with pytest.raises(HTTPException) as stale:
+        await settle_handoff(db, "t", "k0", receiver, True, first["id"])
+    assert stale.value.status_code == 409
+    assert (await settle_handoff(db, "t", "k0", receiver, True, second["id"]))["status"] == "accepted"
