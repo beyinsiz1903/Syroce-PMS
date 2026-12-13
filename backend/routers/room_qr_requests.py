@@ -33,6 +33,7 @@ from cache_manager import cache as _cache
 from core.database import _raw_db as raw_db
 from core.guest_property import guest_property_context, room_property_id
 from core.security import JWT_SECRET, generate_qr_code, get_current_user
+from domains.guest.qr_catalogue_defaults import DEFAULT_SERVICE_LABELS
 
 logger = logging.getLogger("room_qr_requests")
 
@@ -1049,6 +1050,17 @@ def _request_timestamp(value):
     return value
 
 
+def _request_labels(row: dict) -> dict:
+    snapshot = row.get("catalogue_snapshot") or {}
+    labels = snapshot.get("labels") or CATEGORY_LABELS.get(row.get("category"), {})
+    if snapshot.get("catalogue_mode") == "default":
+        # Older stays captured the built-in services with Turkish and English
+        # only. Supplement the missing languages without changing saved names.
+        builtin = DEFAULT_SERVICE_LABELS.get(snapshot.get("service_code"), {})
+        return {**builtin, **labels}
+    return labels
+
+
 async def _guest_request_progress(tenant_id: str, property_id: str, room_id: str, booking_id: str) -> list[dict]:
     scope = {"tenant_id": tenant_id, "property_id": property_id, "room_id": room_id, "booking_id": booking_id}
     # Structured requests can exist before their submission (including any
@@ -1060,7 +1072,7 @@ async def _guest_request_progress(tenant_id: str, property_id: str, room_id: str
     group_ids = [row["submission_group_id"] for row in submissions if row.get("submission_group_id")]
     projection = {
         "_id": 1, "category": 1, "status": 1, "created_at": 1, "updated_at": 1,
-        "catalogue_snapshot.labels": 1,
+        "catalogue_snapshot.labels": 1, "catalogue_snapshot.catalogue_mode": 1, "catalogue_snapshot.service_code": 1,
     }
     legacy = await raw_db[COLL].find({**scope, "source": "qr"}, projection).sort("created_at", -1).limit(20).to_list(20)
     structured = await raw_db["qr_requests"].find(
@@ -1069,7 +1081,7 @@ async def _guest_request_progress(tenant_id: str, property_id: str, room_id: str
     latest = sorted([*legacy, *structured], key=lambda row: str(row.get("created_at") or ""), reverse=True)
     return [{
         "id": str(row["_id"]),
-        "labels": (row.get("catalogue_snapshot") or {}).get("labels") or CATEGORY_LABELS.get(row.get("category"), {}),
+        "labels": _request_labels(row),
         "status": row["status"] if row.get("status") in VALID_STATUSES else "unknown",
         "created_at": _request_timestamp(row.get("created_at")),
         "updated_at": _request_timestamp(row.get("updated_at")),
