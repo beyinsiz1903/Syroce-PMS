@@ -447,6 +447,80 @@ async def test_bulk_qr_exposes_exact_scope_not_first_room(services, monkeypatch,
     assert [row["property_id"] for row in response["items"]] == [p or "t" for p in properties]
 
 
+async def test_seed_room_group_shares_the_existing_hotel_guide(services, monkeypatch):
+    from datetime import UTC, datetime
+
+    from starlette.requests import Request, Response
+
+    from domains.guest.room_qr_guide import GuestGuide, add_qr_response_deadlines
+    from routers import room_qr_requests as qr
+
+    monkeypatch.setattr(qr, "raw_db", services)
+    monkeypatch.setattr(qr, "_get_qr_salt", AsyncMock(return_value=None))
+    monkeypatch.setattr(qr, "_hotel_slug", AsyncMock(return_value=None))
+    monkeypatch.setattr(qr, "_guest_url_with_salt", lambda *_args: "https://example.invalid/qa-room")
+    await services.tenants.insert_one({"id": "t", "property_name": "QA Hotel", "contact_phone": "+902125550110"})
+    await services.rooms.update_one({"id": "r"}, {"$set": {"property_id": "prop-001"}})
+    await services.rooms.insert_many([
+        {"tenant_id": "t", "id": f"r{number}", "room_number": str(number), "property_id": "prop-001"}
+        for number in range(102, 131)
+    ] + [
+        {"tenant_id": "t", "id": f"r{number}", "room_number": number}
+        for number in ("131", "V-B3C", "V-DLX", "V-FAM", "V-JST", "V-STD", "V-STE", "V-SUP")
+    ])
+
+    bulk = await qr.all_room_qr_codes(Request({"type": "http", "headers": []}), actor())
+    assert bulk["count"] == 38
+    assert bulk["guide_property_id"] == "t"
+    assert {item["property_id"] for item in bulk["items"]} == {"prop-001", "t"}
+    defaults = await qr.staff_get_room_guide("prop-001", actor())
+    assert defaults["default_phone"] == "+902125550110"
+    assert defaults["default_checkout_time"] == "12:00"
+    await qr.staff_save_room_guide("prop-001", GuestGuide(wifi={"tr": "QA Guest Wi-Fi"}, checkout_time="12:30", response_minutes=20), actor())
+    for key in ("prop-001", "t"):
+        assert (await qr.staff_get_room_guide(key, actor()))["checkout_time"] == "12:30"
+    assert await services.room_qr_guest_settings.count_documents({"tenant_id": "t", "property_id": "t"}) == 1
+    assert await services.room_qr_guest_settings.count_documents({"property_id": "prop-001"}) == 0
+
+    for item in bulk["items"]:
+        room_info = await qr.public_room_info("t", item["room_id"], Response(), qr._token_for("t", item["room_id"]))
+        assert room_info["hotel_name"] == "QA Hotel"
+        assert room_info["guide"]["wifi"] == {"tr": "QA Guest Wi-Fi"}
+        assert room_info["guide"]["checkout_time"] == "12:30"
+        assert room_info["requires_guest_identity"] is True
+        assert "response_minutes" not in room_info["guide"]
+
+    tasks = [
+        {"source": "guest_qr", "status": "pending", "room_id": room, "created_at": datetime(2026, 1, 1, tzinfo=UTC)}
+        for room in ("r130", "r131")
+    ]
+    tasks[0]["property_id"] = "prop-001"
+    await add_qr_response_deadlines(services, "t", tasks)
+    assert {task["qr_response_due_at"] for task in tasks} == {"2026-01-01T00:20:00+00:00"}
+
+
+async def test_seed_property_guide_alias_preserves_real_property_boundaries(services, monkeypatch):
+    from domains.guest.room_qr_guide import GuestGuide
+    from routers import room_qr_requests as qr
+
+    monkeypatch.setattr(qr, "raw_db", services)
+    await services.tenants.insert_one({"id": "t"})
+    await services.rooms.update_one({"id": "r"}, {"$set": {"property_id": "prop-001"}})
+    await services.properties.insert_one({"id": "separate", "tenant_id": "t"})
+    with pytest.raises(HTTPException) as missing:
+        await qr.staff_save_room_guide("prop-001", GuestGuide(checkout_time="13:30"), actor())
+    assert missing.value.status_code == 404
+    assert await services.room_qr_guest_settings.count_documents({}) == 0
+
+    await services.properties.insert_one({"id": "prop-001", "tenant_id": "t"})
+    await qr.staff_save_room_guide("prop-001", GuestGuide(checkout_time="13:30"), actor())
+    assert (await qr.staff_get_room_guide("prop-001", actor()))["checkout_time"] == "13:30"
+    assert (await qr.staff_get_room_guide("t", actor()))["checkout_time"] is None
+    with pytest.raises(HTTPException) as foreign:
+        await qr.staff_get_room_guide("prop-001", type("Foreign", (), {"tenant_id": "other", "role": "admin"})())
+    assert foreign.value.status_code == 404
+
+
 @pytest.mark.asyncio
 async def test_reception_package_posts_once_through_treatment_completion(wired, monkeypatch):  # noqa: F811
     from domains.spa import router as spa
