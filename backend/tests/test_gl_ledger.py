@@ -1896,3 +1896,45 @@ async def test_period_close_fails_when_journal_integrity_is_broken(_patch):
         )
     assert exc.value.status_code == 409
     assert "bütünlük" in exc.value.detail
+
+
+async def test_late_source_document_keeps_closed_date_and_posts_only_to_open_period(_patch):
+    await _seed_basic_coa()
+    finance = _user("finance", user_id="finance-late-entry")
+    await gl.initialize_periods(gl.FiscalYearIn(fiscal_year=2026), current_user=finance)
+    await gl.close_period("tenant-A:2026:01", gl.PeriodActionIn(reason="Ocak kapanışı"), current_user=finance)
+
+    source = {"document_date": "2026-01-28", "document_reference": "BELGE-001", "late_entry_reason": "Belge sonradan teslim edildi"}
+    draft = gl.VoucherCreateIn(**_voucher_payload(date="2026-02-03").model_dump(exclude_unset=True), **source)
+    voucher = (await gl.create_voucher(draft, current_user=finance))["voucher"]
+    revision = gl.VoucherUpdateIn(**_voucher_payload(date="2026-02-05").model_dump(exclude_unset=True), version=voucher["version"])
+    adjusted = (await gl.update_voucher(voucher["id"], revision, current_user=finance))["voucher"]
+    assert adjusted["revisions"][0]["date"] == "2026-02-03"
+    assert {field: adjusted[field] for field in source} == source
+
+    authority = gl.VoucherActionIn(reason="Açık dönemde kayıt onaylandı")
+    posted = await gl.finalize_voucher(voucher["id"], authority, current_user=finance)
+    assert posted["entry"]["date"] == "2026-02-05"
+    assert posted["entry"]["period_id"] == "tenant-A:2026:02"
+    assert posted["entry"]["source_manifest"] == source
+    assert gl_posting.verify_journal_entry_hash(posted["entry"])
+    assert not gl_posting.verify_journal_entry_hash({**posted["entry"], "source_manifest": {**source, "document_date": "2026-02-01"}})
+    assert (await gl.finalize_voucher(voucher["id"], authority, current_user=finance))["already_posted"]
+    assert len(_patch.gl_journal_entries.docs) == 1
+
+
+@pytest.mark.parametrize("source", [
+    {"document_date": "2026-01-28"},
+    {"document_date": "2026-01-28", "document_reference": "BELGE-001", "late_entry_reason": "   "},
+    {"document_date": "2026-02-31", "document_reference": "BELGE-001"},
+    {"document_date": "2026-03-01", "document_reference": "BELGE-001"},
+])
+async def test_missing_or_invalid_late_document_evidence_blocks_saving(_patch, source):
+    await _seed_basic_coa()
+    finance = _user("finance")
+    draft = gl.VoucherCreateIn(**_voucher_payload(date="2026-02-03").model_dump(exclude_unset=True), **source)
+    with pytest.raises(HTTPException) as blocked:
+        await gl.create_voucher(draft, current_user=finance)
+    assert blocked.value.status_code == 422
+    assert not _patch.gl_vouchers.docs
+    assert not _patch.gl_journal_entries.docs
