@@ -1,254 +1,241 @@
-import React, { useState, useEffect } from 'react';
-import { RefreshCw, Landmark, FileText, CheckCircle, AlertCircle } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Landmark, RefreshCw } from 'lucide-react';
 import axios from 'axios';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { PageHeader } from '@/components/ui/page-header';
 import { formatCurrency } from '@/lib/currency';
+import apiErrorText from '@/utils/apiErrorText';
+import { hasEffectivePermission } from '@/utils/moduleAccess';
 
-const money = (row) => formatCurrency(row?.amount || 0, row?.currency || 'TRY');
+const money = row => formatCurrency(row.amount, row.currency);
+const cents = row => Math.round(Number(row?.amount) * 100);
+const template = 'data:text/csv;charset=utf-8,%EF%BB%BFreferans%3Btarih%3Btutar%3Bpara_birimi%3Baciklama%0A';
 
-export default function BankReconciliationModule() {
-  const [transactions, setTransactions] = useState([]);
-  const [invoices, setInvoices] = useState([]);
-  const [loading, setLoading] = useState(true);
-  
-  const [selectedTxn, setSelectedTxn] = useState(null);
-  const [selectedInvoice, setSelectedInvoice] = useState(null);
-  
-  const [confirmDialog, setConfirmDialog] = useState(false);
-  const [reconciling, setReconciling] = useState(false);
-  const [alertMsg, setAlertMsg] = useState(null);
+function StatementImport({ onImported }) {
+  const { t } = useTranslation();
+  const [accounts, setAccounts] = useState(null);
+  const [accountId, setAccountId] = useState('');
+  const [file, setFile] = useState(null);
+  const [preview, setPreview] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState(null);
 
   useEffect(() => {
-    fetchData();
-  }, []);
+    const request = new AbortController();
+    axios.get('/banking/statement-accounts', { signal: request.signal }).then(({ data }) => {
+      setAccounts(data);
+      if (data.length === 1 && data[0].currency) setAccountId(data[0].id);
+    }).catch(error => {
+      if (request.signal.aborted) return;
+      setMessage({ error: true, text: apiErrorText(error, t('bankStatement.accountsError')) });
+      setAccounts([]);
+    });
+    return () => request.abort();
+  }, [t]);
 
-  const fetchData = async () => {
+  function resetPreview() {
+    setPreview(null);
+    setMessage(null);
+  }
+
+  async function submit(event, importing = false) {
+    event.preventDefault();
+    if (!accountId || !file || busy) return;
+    const form = new FormData();
+    form.append('account_id', accountId);
+    form.append('file', file);
+    if (importing) form.append('preview_token', preview.preview_token);
+    setBusy(true);
+    setMessage(null);
     try {
-      setLoading(true);
-      const [transactionsRes, invoicesRes] = await Promise.all([
-        axios.get('/banking/transactions'),
-        axios.get('/banking/open-invoices'),
-      ]);
-      setTransactions(transactionsRes.data || []);
-      setInvoices(invoicesRes.data || []);
-    } catch (err) {
-      setAlertMsg({ type: 'error', text: err.response?.data?.detail || 'Mutabakat verileri alınamadı.' });
+      const { data } = await axios.post(importing ? '/banking/statements/import' : '/banking/statements/preview', form);
+      if (importing) {
+        setPreview(null);
+        setMessage({ text: t('bankStatement.imported', { added: data.imported_count, duplicate: data.duplicate_count }) });
+        onImported();
+      } else {
+        setPreview(data);
+      }
+    } catch (error) {
+      setPreview(null);
+      setMessage({ error: true, text: apiErrorText(error, t('bankStatement.importError')) });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <Card>
+    <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0">
+      <CardTitle className="text-lg">{t('bankStatement.importTitle')}</CardTitle>
+      <Button variant="outline" size="sm" asChild>
+        <a href={template} download="banka-ekstresi.csv">{t('bankStatement.downloadTemplate')}</a>
+      </Button>
+    </CardHeader>
+    <CardContent className="space-y-3">
+      <p className="text-sm text-muted-foreground">{t('bankStatement.instructions')}</p>
+      {accounts && !accounts.length && <p className="text-sm">{t('bankStatement.noAccounts')}</p>}
+      {message && <p role={message.error ? 'alert' : 'status'} className={message.error ? 'text-sm text-destructive' : 'text-sm'}>{message.text}</p>}
+      <form className="grid items-end gap-3 sm:grid-cols-[1fr_1fr_auto]" onSubmit={submit}>
+        <label className="min-w-0 space-y-1 text-sm">
+          {t('bankStatement.account')}
+          <select className="block h-10 w-full rounded-md border bg-background px-2 text-sm"
+            value={accountId} disabled={busy || !accounts?.length} onChange={event => { setAccountId(event.target.value); resetPreview(); }}>
+            <option value="">{t('bankStatement.chooseAccount')}</option>
+            {accounts?.map(account => <option key={account.id} value={account.id} disabled={!account.currency}>
+              {[account.name, account.account_masked, account.currency].filter(Boolean).join(' · ')}
+            </option>)}
+          </select>
+        </label>
+        <label className="min-w-0 space-y-1 text-sm">
+          {t('bankStatement.file')}
+          <Input type="file" accept=".csv,text/csv" disabled={busy || !accountId}
+            onChange={event => { setFile(event.target.files?.[0] || null); resetPreview(); }} />
+        </label>
+        <Button type="submit" variant="outline" disabled={busy || !accountId || !file}>{t('bankStatement.preview')}</Button>
+      </form>
+      {preview && <div className="space-y-3 rounded-md border p-3">
+        <div className="flex flex-wrap gap-x-6 gap-y-1 text-sm" role="status">
+          <span>{t('bankStatement.previewCount', { added: preview.new_count, duplicate: preview.duplicate_count })}</span>
+          <span>{t('bankStatement.credit', { amount: formatCurrency(preview.credit_minor / 100, preview.currency) })}</span>
+          <span>{t('bankStatement.debit', { amount: formatCurrency(preview.debit_minor / 100, preview.currency) })}</span>
+        </div>
+        {preview.rows.length > 0 && <ul className="max-h-48 divide-y overflow-y-auto text-sm">
+          {preview.rows.map(row => <li key={row.id} className="flex flex-wrap justify-between gap-2 py-1.5">
+            <span className="break-all">{row.date} · {row.reference} {row.description && `· ${row.description}`}</span>
+            <span>{money(row)}</span>
+          </li>)}
+        </ul>}
+        {preview.new_count > preview.rows.length && <p className="text-xs text-muted-foreground">{t('bankStatement.previewLimit', { count: preview.rows.length })}</p>}
+        <Button disabled={busy || !preview.new_count} onClick={event => submit(event, true)}>{t('bankStatement.import')}</Button>
+      </div>}
+    </CardContent>
+  </Card>;
+}
+
+export default function BankReconciliationModule({ user }) {
+  const { t } = useTranslation();
+  const tr = (key, options) => t(`bankStatement.${key}`, options);
+  const canWrite = hasEffectivePermission(user, 'post_payment');
+  const [transactions, setTransactions] = useState(null);
+  const [invoices, setInvoices] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [selectedTxnId, setSelectedTxnId] = useState('');
+  const [selectedInvoiceId, setSelectedInvoiceId] = useState('');
+  const [confirmDialog, setConfirmDialog] = useState(false);
+  const [reconciling, setReconciling] = useState(false);
+  const [alert, setAlert] = useState(null);
+
+  const selectedTxn = transactions?.find(row => row.id === selectedTxnId);
+  const selectedInvoice = invoices?.find(row => row.id === selectedInvoiceId);
+  const remaining = cents(selectedInvoice) - cents(selectedTxn);
+  const mismatch = selectedTxn && selectedInvoice && selectedTxn.currency !== selectedInvoice.currency;
+  const foreign = selectedTxn && selectedInvoice && !mismatch && selectedInvoice.currency !== 'TRY';
+  const blocked = mismatch || foreign || remaining < 0;
+
+  async function fetchData() {
+    setLoading(true);
+    try {
+      const [bank, open] = await Promise.all([axios.get('/banking/transactions'), axios.get('/banking/open-invoices')]);
+      setTransactions(bank.data);
+      setInvoices(open.data);
+    } catch (error) {
+      setAlert({ error: true, text: apiErrorText(error, tr('loadError')) });
     } finally {
       setLoading(false);
     }
-  };
+  }
 
-  const handleReconcile = async () => {
-    if (!selectedTxn || !selectedInvoice) return;
-    
+  useEffect(() => { fetchData(); }, []);
+
+  async function reconcile() {
+    if (!selectedTxn || !selectedInvoice || blocked || reconciling || !canWrite) return;
+    setReconciling(true);
+    setAlert(null);
     try {
-      setReconciling(true);
       await axios.post('/banking/reconcile', {
-        transaction_id: selectedTxn.id,
-        invoice_id: selectedInvoice.id,
+        transaction_id: selectedTxn.id, invoice_id: selectedInvoice.id, expected_outstanding_minor: cents(selectedInvoice),
       });
-      
-      setAlertMsg({ type: 'success', text: `Mutabakat başarılı! ${selectedInvoice.number} işlendi ve yevmiye fişi kesildi.` });
-      await fetchData();
-      
-      setSelectedTxn(null);
-      setSelectedInvoice(null);
+      setAlert({ text: tr('matched', { number: selectedInvoice.number }) });
+      setSelectedTxnId('');
+      setSelectedInvoiceId('');
       setConfirmDialog(false);
-    } catch (err) {
-      setAlertMsg({ type: 'error', text: err.response?.data?.detail || 'Mutabakat işlemi başarısız oldu.' });
+      await fetchData();
+    } catch (error) {
+      setAlert({ error: true, text: apiErrorText(error, tr('matchError')) });
+      setConfirmDialog(false);
+      await fetchData();
     } finally {
       setReconciling(false);
     }
-  };
+  }
 
-  return (
-    <div className="p-6 max-w-7xl mx-auto">
-      <div className="flex justify-between items-center mb-6">
-        <h1 className="text-2xl font-bold text-gray-900">Açık Bankacılık & Mutabakat</h1>
-        <button 
-          onClick={fetchData}
-          disabled={loading}
-          className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 disabled:opacity-50"
-        >
-          <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-          Yenile
-        </button>
-      </div>
-
-      {alertMsg && (
-        <div className={`p-4 mb-6 rounded-md flex items-center justify-between ${alertMsg.type === 'success' ? 'bg-green-50 text-green-800 border border-green-200' : 'bg-red-50 text-red-800 border border-red-200'}`}>
-          <div className="flex items-center gap-2">
-            {alertMsg.type === 'error' ? <AlertCircle className="w-5 h-5" /> : <CheckCircle className="w-5 h-5" />}
-            <span>{alertMsg.text}</span>
-          </div>
-          <button onClick={() => setAlertMsg(null)} className="text-gray-500 hover:text-gray-700">✕</button>
-        </div>
-      )}
-
-      {/* Reconcile Action Bar */}
-      {(selectedTxn || selectedInvoice) && (
-        <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="flex flex-col md:flex-row md:items-center gap-4 text-sm">
-            <div>
-              <strong className="text-gray-700">Seçili Banka İşlemi:</strong><br />
-              {selectedTxn ? `${money(selectedTxn)} (${selectedTxn.sender_name})` : <span className="text-gray-500">Bekleniyor...</span>}
-            </div>
-            <div className="hidden md:block text-2xl text-blue-300">↔</div>
-            <div>
-              <strong className="text-gray-700">Seçili Fatura/Cari:</strong><br />
-              {selectedInvoice ? `${selectedInvoice.number} - ${money(selectedInvoice)}` : <span className="text-gray-500">Bekleniyor...</span>}
-            </div>
-          </div>
-          
-          <button 
-            onClick={() => setConfirmDialog(true)}
-            disabled={!selectedTxn || !selectedInvoice || selectedTxn.currency !== selectedInvoice.currency}
-            className="flex items-center gap-2 px-4 py-2 bg-green-600 text-white rounded-md hover:bg-green-700 disabled:opacity-50 whitespace-nowrap"
-          >
-            <CheckCircle className="w-4 h-4" />
-            Eşleştir (Reconcile)
-          </button>
-        </div>
-      )}
-
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        {/* Sol Taraf: Banka Hareketleri */}
-        <div className="bg-white border rounded-lg shadow-sm flex flex-col">
-          <div className="p-4 border-b flex items-center gap-2 bg-gray-50 rounded-t-lg">
-            <Landmark className="w-5 h-5 text-blue-600" />
-            <h2 className="text-lg font-bold text-gray-800">Banka Hesap Hareketleri</h2>
-          </div>
-          <div className="flex-1 overflow-auto p-0">
-            {loading ? (
-              <div className="p-8 flex justify-center">
-                <RefreshCw className="w-8 h-8 text-blue-500 animate-spin" />
-              </div>
-            ) : (
-              <ul className="divide-y">
-                {transactions.map((txn) => {
-                  const isMatched = txn.status === 'matched';
-                  const isSelected = selectedTxn?.id === txn.id;
-                  return (
-                    <li 
-                      key={txn.id}
-                      onClick={() => !isMatched && setSelectedTxn(txn)}
-                      className={`p-4 cursor-pointer transition-colors ${
-                        isMatched ? 'opacity-60 bg-gray-50 cursor-not-allowed' : 
-                        isSelected ? 'bg-blue-50 border-l-4 border-blue-500' : 'hover:bg-gray-50 border-l-4 border-transparent'
-                      }`}
-                    >
-                      <div className="flex justify-between items-start mb-1">
-                        <span className="font-bold text-gray-900">{txn.sender_name}</span>
-                        <span className="font-bold text-green-600">+{money(txn)}</span>
-                      </div>
-                      <div className="text-sm text-gray-600 mb-2">{txn.description}</div>
-                      <div className="flex justify-between items-center text-xs">
-                        <span className="text-gray-400">{txn.date}{txn.sender_account_masked ? ` | Hesap: ${txn.sender_account_masked}` : ''}</span>
-                        {isMatched ? (
-                          <span className="px-2 py-1 bg-green-100 text-green-800 rounded text-[10px] font-medium border border-green-200">
-                            Eşleşti: {txn.matched_with}
-                          </span>
-                        ) : (
-                          <span className="px-2 py-1 bg-amber-100 text-amber-800 rounded text-[10px] font-medium">
-                            Eşleşme Bekliyor
-                          </span>
-                        )}
-                      </div>
-                    </li>
-                  );
-                })}
-                {transactions.length === 0 && (
-                  <div className="p-8 text-center text-gray-500">Banka hareketi bulunmuyor.</div>
-                )}
-              </ul>
-            )}
-          </div>
-        </div>
-
-        {/* Sağ Taraf: PMS Faturalar / Cari */}
-        <div className="bg-white border rounded-lg shadow-sm flex flex-col">
-          <div className="p-4 border-b flex items-center gap-2 bg-gray-50 rounded-t-lg">
-            <FileText className="w-5 h-5 text-indigo-600" />
-            <h2 className="text-lg font-bold text-gray-800">Açık Faturalar & Cari (PMS)</h2>
-          </div>
-          <div className="flex-1 overflow-auto p-0">
-            <ul className="divide-y">
-              {invoices.map((inv) => {
-                const isSelected = selectedInvoice?.id === inv.id;
-                return (
-                  <li 
-                    key={inv.id}
-                    onClick={() => setSelectedInvoice(inv)}
-                    className={`p-4 cursor-pointer transition-colors ${
-                      isSelected ? 'bg-indigo-50 border-l-4 border-indigo-500' : 'hover:bg-gray-50 border-l-4 border-transparent'
-                    }`}
-                  >
-                    <div className="flex justify-between items-start mb-1">
-                      <span className="font-bold text-gray-900">{inv.client_name}</span>
-                      <span className="font-bold text-red-600">{money(inv)}</span>
-                    </div>
-                    <div className="flex justify-between items-center text-xs mt-2">
-                      <span className="text-gray-600">Belge No: {inv.number}</span>
-                      <span className="px-2 py-1 bg-red-50 text-red-700 rounded text-[10px] font-medium border border-red-200">
-                        Açık Cari
-                      </span>
-                    </div>
-                  </li>
-                );
-              })}
-              {invoices.length === 0 && (
-                <div className="p-8 text-center text-gray-500">Açık fatura kalmadı.</div>
-              )}
-            </ul>
-          </div>
-        </div>
-      </div>
-
-      {/* Confirmation Dialog */}
-      {confirmDialog && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50">
-          <div className="bg-white rounded-lg shadow-lg w-full max-w-lg overflow-hidden">
-            <div className="p-4 border-b">
-              <h3 className="text-lg font-bold">Mutabakat Onayı</h3>
-            </div>
-            <div className="p-4">
-              <p className="mb-4 text-sm text-gray-700">
-                Aşağıdaki eşleştirmeyi onaylıyor musunuz? Onayladıktan sonra sistem otomatik olarak tahsilat yevmiye fişini (102 / 120) kesecektir.
-              </p>
-              <div className="bg-gray-50 p-3 rounded-md mb-4 text-sm">
-                <div className="mb-1"><strong>Gelen Para:</strong> {money(selectedTxn)} ({selectedTxn?.sender_name})</div>
-                <div><strong>Fatura Borcu:</strong> {money(selectedInvoice)} ({selectedInvoice?.number})</div>
-              </div>
-              {selectedTxn?.currency !== selectedInvoice?.currency && (
-                <div className="bg-red-50 border border-red-200 text-red-800 p-3 rounded text-sm mb-3">
-                  Para birimleri farklı. Kur bilgisi olmadan bu kayıtlar eşleştirilemez.
-                </div>
-              )}
-              {selectedTxn?.amount !== selectedInvoice?.amount && (
-                <div className="bg-amber-50 border border-amber-200 text-amber-800 p-3 rounded text-sm flex gap-2">
-                  <AlertCircle className="w-5 h-5 shrink-0" />
-                  <p>Dikkat: Gelen tutar ile fatura tutarı eşleşmiyor! Kalan bakiye cari hesaba işlenecektir (Kısmi tahsilat).</p>
-                </div>
-              )}
-            </div>
-            <div className="p-4 border-t flex justify-end gap-2 bg-gray-50">
-              <button 
-                onClick={() => setConfirmDialog(false)} 
-                disabled={reconciling}
-                className="px-4 py-2 bg-white border rounded hover:bg-gray-100 disabled:opacity-50"
-              >
-                İptal
+  return <main className="mx-auto max-w-7xl space-y-4 p-4 sm:p-6">
+    <PageHeader icon={Landmark} title={tr('title')} actions={
+      <Button variant="outline" disabled={loading || reconciling} onClick={fetchData}>
+        <RefreshCw aria-hidden="true" className="mr-2 size-4" />{tr('refresh')}
+      </Button>
+    } />
+    {canWrite && <StatementImport onImported={fetchData} />}
+    {alert && <p role={alert.error ? 'alert' : 'status'} className={alert.error ? 'text-sm text-destructive' : 'text-sm'}>{alert.text}</p>}
+    {loading && <p role="status" className="text-sm text-muted-foreground">{tr('loading')}</p>}
+    {transactions && invoices && <div className="grid gap-4 lg:grid-cols-2">
+      <Card><CardHeader><CardTitle className="text-lg">{tr('transactions')}</CardTitle></CardHeader>
+        <CardContent className="space-y-2">
+          {!transactions.length && <p className="text-sm">{tr('noTransactions')}</p>}
+          <ul className="max-h-[34rem] divide-y overflow-auto">
+            {transactions.map(row => <li key={row.id}>
+              <button type="button" aria-pressed={selectedTxnId === row.id}
+                disabled={!canWrite || loading || row.status !== 'unmatched' || cents(row) <= 0}
+                onClick={() => setSelectedTxnId(row.id)}
+                className="flex w-full flex-wrap justify-between gap-2 rounded-md p-3 text-left text-sm hover:bg-accent aria-pressed:bg-accent disabled:cursor-default">
+                <span className="min-w-0 break-words"><strong>{row.sender_name || row.reference || row.date}</strong>
+                  <span className="block text-muted-foreground">{[row.date, row.description, row.sender_account_masked].filter(Boolean).join(' · ')}</span>
+                </span>
+                <span className="text-right"><strong>{money(row)}</strong><span className="block text-xs">
+                  {row.status === 'matched' ? tr('matchedStatus', { number: row.matched_with }) : cents(row) < 0 ? tr('debitStatus') : tr('unmatched')}
+                </span></span>
               </button>
-              <button 
-                onClick={handleReconcile} 
-                disabled={reconciling}
-                className="px-4 py-2 bg-green-600 text-white rounded hover:bg-green-700 disabled:opacity-50 flex items-center gap-2"
-              >
-                {reconciling ? <RefreshCw className="w-4 h-4 animate-spin" /> : 'Onayla ve Fiş Kes'}
+            </li>)}
+          </ul>
+        </CardContent></Card>
+      <Card><CardHeader><CardTitle className="text-lg">{tr('invoices')}</CardTitle></CardHeader>
+        <CardContent className="space-y-2">
+          {!invoices.length && <p className="text-sm">{tr('noInvoices')}</p>}
+          <ul className="max-h-[34rem] divide-y overflow-auto">
+            {invoices.filter(row => cents(row) > 0).map(row => <li key={row.id}>
+              <button type="button" aria-pressed={selectedInvoiceId === row.id}
+                disabled={!canWrite || loading} onClick={() => setSelectedInvoiceId(row.id)}
+                className="flex w-full flex-wrap justify-between gap-2 rounded-md p-3 text-left text-sm hover:bg-accent aria-pressed:bg-accent disabled:cursor-default">
+                <span><strong>{row.client_name}</strong><span className="block text-muted-foreground">{row.number}</span></span>
+                <strong>{money(row)}</strong>
               </button>
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
-  );
+            </li>)}
+          </ul>
+        </CardContent></Card>
+    </div>}
+    {canWrite && <Button disabled={loading || !selectedTxn || !selectedInvoice || reconciling}
+      onClick={() => setConfirmDialog(true)}>{tr('reviewMatch')}</Button>}
+    <Dialog open={confirmDialog} onOpenChange={open => { if (!reconciling) setConfirmDialog(open); }}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{tr('reviewMatch')}</DialogTitle>
+          <DialogDescription>{tr('matchDescription')}</DialogDescription>
+        </DialogHeader>
+        {selectedTxn && selectedInvoice && <dl className="grid grid-cols-2 gap-2 text-sm">
+          <dt>{tr('receiptAmount')}</dt><dd>{money(selectedTxn)}</dd>
+          <dt>{tr('outstanding')}</dt><dd>{selectedInvoice.number} · {money(selectedInvoice)}</dd>
+          {!blocked && <><dt>{tr('remaining')}</dt><dd>{formatCurrency(remaining / 100, selectedInvoice.currency)}</dd></>}
+        </dl>}
+        {blocked && <p role="alert" className="text-sm text-destructive">{tr(mismatch ? 'currencyMismatch' : foreign ? 'rateNeeded' : 'overpayment')}</p>}
+        <DialogFooter>
+          <Button variant="outline" disabled={reconciling} onClick={() => setConfirmDialog(false)}>{tr('cancel')}</Button>
+          <Button disabled={blocked || reconciling} onClick={reconcile}>{tr('confirm')}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  </main>;
 }

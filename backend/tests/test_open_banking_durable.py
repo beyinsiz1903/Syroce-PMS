@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 from fastapi import HTTPException
@@ -65,6 +66,9 @@ class _Collection:
                 return deepcopy(document)
         return None
 
+    async def count_documents(self, query):
+        return sum(_matches(row, query) for row in self.documents)
+
     async def update_one(self, query, update):
         for document in self.documents:
             if not _matches(document, query):
@@ -85,6 +89,7 @@ class _Collection:
 
 class _Database:
     def __init__(self):
+        self.gl_journal_entries = _Collection()
         self.bank_transactions = _Collection(
             [
                 {
@@ -130,6 +135,12 @@ def _user(tenant="tenant-a"):
 def database(monkeypatch):
     fake = _Database()
     monkeypatch.setattr(open_banking, "db", fake)
+
+    async def run_atomic(database, _client, _tenant, _resource, callback):
+        return await callback(database)
+
+    monkeypatch.setattr(open_banking, "run_atomic", run_atomic)
+    monkeypatch.setattr(open_banking, "ensure_gl_idem_index", AsyncMock())
     return fake
 
 
