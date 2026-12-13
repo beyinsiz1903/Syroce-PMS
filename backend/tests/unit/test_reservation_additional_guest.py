@@ -2,6 +2,43 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+
+@pytest.mark.parametrize("prefix", ["/api/pms/reservations", "/api/pms"])
+def test_front_desk_can_checkout_a_linked_guest(monkeypatch, prefix):
+    from core import kbs_auto_enqueue
+    from models.schemas import UserRole
+    from routers import reservation_detail
+
+    bookings = SimpleNamespace(
+        find_one=AsyncMock(return_value={"guest_id": "primary-guest", "status": "checked_in"}),
+    )
+    links = SimpleNamespace(find_one=AsyncMock(return_value={"id": "link-1"}), update_one=AsyncMock())
+    enqueue = AsyncMock()
+    monkeypatch.setattr(reservation_detail, "db", SimpleNamespace(bookings=bookings, booking_guests=links))
+    monkeypatch.setattr(kbs_auto_enqueue, "auto_enqueue_kbs", enqueue)
+
+    app = FastAPI()
+    app.include_router(reservation_detail.router)
+    app.dependency_overrides[reservation_detail.get_current_user] = lambda: SimpleNamespace(
+        tenant_id="tenant-1", role=UserRole.FRONT_DESK,
+    )
+
+    with TestClient(app) as client:
+        response = client.post(f"{prefix}/booking-1/guests/companion-guest/checkout")
+
+    assert response.status_code == 200, response.text
+    assert response.json()["status"] == "ok"
+    links.update_one.assert_awaited_once_with(
+        {"tenant_id": "tenant-1", "booking_id": "booking-1", "guest_id": "companion-guest"},
+        {"$set": {"checkout_date": response.json()["checkout_date"]}},
+    )
+    enqueue.assert_awaited_once_with(
+        "tenant-1", "booking-1", action="checkout", actor="user:manual_guest_checkout",
+        target_guest_id="companion-guest",
+    )
 
 
 @pytest.mark.asyncio
