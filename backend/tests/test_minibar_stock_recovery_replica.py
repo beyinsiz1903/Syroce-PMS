@@ -351,3 +351,94 @@ async def test_combined_role_property_currency_comp_folio_and_stock_matrix(wired
     assert replay['idempotent']
     assert await wired.minibar_consumptions.count_documents({}) == 1
     assert await wired.stock_movements.count_documents({}) == int(bool(available))
+
+
+def reversal(amount=60):
+    return router.ReverseConsumptionIn(currency='TRY', expected_total=amount, reason='Hatalı tüketim kaydı')
+
+
+async def test_linked_reversal_returns_stock_and_folio_once_in_current_business_day(wired):
+    await link(wired)
+    receipt = await router.consume(water(), user())
+    consumption_id = receipt['consumption']['id']
+    await wired.tenant_settings.update_one({'tenant_id': 't'}, {'$set': {'business_date': '2026-10-26'}})
+    calls = await asyncio.gather(*(router.reverse_consumption(consumption_id, reversal(), user()) for _ in range(2)))
+    assert {result['replayed'] for result in calls} == {True, False}
+    assert calls[0]['credit_charge_ids'] == calls[1]['credit_charge_ids']
+    original = await wired.folio_charges.find_one({'source_minibar_log_id': consumption_id})
+    credit = await wired.folio_charges.find_one({'source_minibar_reversal_id': consumption_id})
+    assert original['total'] == 60 and original['business_date'] == '2026-10-25' and not original['voided']
+    assert original['minibar_credit_charge_id'] == credit['id']
+    assert credit['folio_id'] == original['folio_id'] and credit['reverses_charge_id'] == original['id']
+    assert (credit['total'], credit['vat_amount'], credit['amount'], credit['business_date']) == (-60, -10, -50, '2026-10-26')
+    assert (await wired.folios.find_one({'id': 'f'}))['balance'] == 0
+    assert (await wired.bookings.find_one({'id': 'b'}))['balance'] == 0
+    assert not await wired.payments.count_documents({})
+    assert (await wired.inventory_items.find_one({'id': 'warehouse-water'}))['quantity'] == 20
+    returned = await wired.stock_movements.find_one({'source_minibar_reversal_id': consumption_id})
+    assert returned['original_movement_id'] == receipt['stock'][0]['movement_id']
+    assert returned['quantity'] == 1 and returned['total_cost'] == 20 and returned['movement_type'] == 'in'
+    audit = await wired.audit_logs.find_one({'action': 'minibar_reversed'})
+    assert audit['record_hash'] and audit['metadata']['stock_return_ids'] == [returned['id']]
+    replay = await router.consume(water(), user())
+    assert replay['folio_status'] == 'reversed' and replay['stock'][0]['status'] == 'returned'
+    assert await wired.folio_charges.count_documents({}) == await wired.stock_movements.count_documents({}) == 2
+    assert await wired.audit_logs.count_documents({'action': 'minibar_reversed'}) == 1
+
+
+@pytest.mark.parametrize('failure', ['stale', 'closed', 'invoiced', 'stock_evidence', 'audit'])
+async def test_unsafe_reversal_leaves_original_charge_and_inventory_untouched(wired, monkeypatch, failure):
+    from domains.pms import minibar_reversal
+
+    await link(wired)
+    receipt = await router.consume(water(), user())
+    consumption_id = receipt['consumption']['id']
+    data = reversal(61 if failure == 'stale' else 60)
+    if failure == 'closed':
+        await wired.folios.update_one({'id': 'f'}, {'$set': {'status': 'closed'}})
+    if failure == 'invoiced':
+        await wired.invoices.insert_one({'tenant_id': 't', 'booking_id': 'b', 'status': 'issued'})
+    if failure == 'stock_evidence':
+        await wired.stock_movements.update_one({'tenant_id': 't'}, {'$set': {'movement_type': 'adjustment'}})
+    if failure == 'audit':
+        monkeypatch.setattr(minibar_reversal, 'audit_log', AsyncMock(side_effect=RuntimeError('audit unavailable')))
+    with pytest.raises(RuntimeError if failure == 'audit' else HTTPException) as blocked:
+        await router.reverse_consumption(consumption_id, data, user())
+    if failure != 'audit':
+        assert blocked.value.status_code == 409
+    assert await wired.folio_charges.count_documents({}) == await wired.stock_movements.count_documents({}) == 1
+    assert (await wired.inventory_items.find_one({'id': 'warehouse-water'}))['quantity'] == 19
+    assert (await wired.folios.find_one({'id': 'f'}))['balance'] == 60
+    assert (await wired.minibar_consumptions.find_one({'id': consumption_id}))['status'] == 'posted'
+    assert not await wired.audit_logs.count_documents({'action': 'minibar_reversed'})
+
+
+async def test_late_charge_can_be_cancelled_without_creating_a_payment_or_folio_charge(wired):
+    await link(wired, quantity=0)
+    await wired.folios.update_one({'id': 'f'}, {'$set': {'status': 'closed'}})
+    receipt = await router.consume(water(), user())
+    assert receipt['stock'][0]['status'] == 'insufficient_stock'
+    consumption_id = receipt['consumption']['id']
+    done = await router.reverse_consumption(consumption_id, reversal(), user())
+    assert not done['credit_charge_ids'] and not done['stock_return_ids']
+    assert (await wired.minibar_late_charges.find_one({}))['status'] == 'cancelled'
+    await wired.inventory_items.update_one({'tenant_id': 't'}, {'$set': {'quantity': 1}})
+    retried = await router.retry_stock(consumption_id, router.StockRetryIn(reason='Yeniden deneme'), user())
+    assert retried['stock'][0]['status'] == 'cancelled'
+    assert (await wired.inventory_items.find_one({'id': 'warehouse-water'}))['quantity'] == 1
+    assert not await wired.folio_charges.count_documents({})
+    assert not await wired.stock_movements.count_documents({})
+
+
+async def test_minibar_reversal_rejects_read_only_and_other_tenant(wired):
+    receipt = await router.consume(water(), user())
+    consumption_id = receipt['consumption']['id']
+    staff = SimpleNamespace(tenant_id='t', id='staff', role='housekeeping')
+    with pytest.raises(HTTPException) as no_permission:
+        await router.reverse_consumption(consumption_id, reversal(), staff)
+    assert no_permission.value.status_code == 403
+    other_tenant = SimpleNamespace(tenant_id='other', id='manager', role='admin')
+    with pytest.raises(HTTPException) as other:
+        await router.reverse_consumption(consumption_id, reversal(), other_tenant)
+    assert other.value.status_code == 404
+    assert await wired.folio_charges.count_documents({}) == 1

@@ -69,7 +69,9 @@ async def consume_to_folio(database, payload, current_user, *, replay_only=False
                 # Replay repairs pre-upgrade derived fields without replaying
                 # stock, revenue, audit consumption or the original charges.
                 await refresh_booking_payment_state(database, tid, prior['booking_id'], session=session, strict=True)
-            return {'consumption': prior, 'idempotent': True, 'posted_to_folio': prior.get('status') == 'posted', 'stock': []}
+            return {'consumption': prior, 'idempotent': True, 'posted_to_folio': prior.get('status') == 'posted',
+                'folio_status': 'reversed' if prior.get('status') == 'reversed' else 'open' if prior.get('status') == 'posted' else 'late_charge',
+                'stock': []}
         if replay_only:
             raise HTTPException(409, {
                 'code': 'MINIBAR_TARGET_CHANGED',
@@ -185,6 +187,8 @@ async def consume_to_folio(database, payload, current_user, *, replay_only=False
             resources=[('room', payload.room_id), ('consumption', log_id)], callback=commit)
     except DuplicateKeyError as exc:
         raise HTTPException(409, 'Minibar tekillik çakışması; hiçbir yeni ücret kaydedilmedi. Kaynak kayıtları kontrol edin.') from exc
+    if result['consumption'].get('status') == 'reversed':
+        return {**result, 'stock': stock_view(result['consumption']), 'stock_complete': False}
     if not result.get('idempotent'):
         invalidate_financial_report_caches(tid)
     try:

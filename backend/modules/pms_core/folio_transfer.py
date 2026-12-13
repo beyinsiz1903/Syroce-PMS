@@ -15,6 +15,7 @@ from core.booking_atomicity import with_resource_locks
 from modules.pms_core.receivable_reporting import folio_snapshots
 from modules.pms_core.report_money import currency_code, money, rounded
 from modules.pms_core.reporting_financials import effective_folio_payment
+from shared_kernel.minibar import MINIBAR_TRANSFER_NOTICE
 
 
 async def transfer_posted_charges(database, client, tenant_id, actor_id, body):
@@ -78,6 +79,8 @@ async def transfer_posted_charges(database, client, tenant_id, actor_id, body):
         selected = [row for row in snapshots[source["id"]]["charges"] if row.get("id") in ids]
         if {row["id"] for row in selected} != set(ids):
             raise HTTPException(409, "Seçilen kalemler kaynakta yok veya iptal edilmiş; yenileyin")
+        if any(row.get("minibar_credit_charge_id") or row.get("source_minibar_reversal_id") for row in selected):
+            raise HTTPException(409, MINIBAR_TRANSFER_NOTICE)
         if any(row.get("invoice_id") or row.get("charge_category") == "split_adjustment" or
                currency_code(row.get("currency"), code) != code or money(row["total"]) <= 0 or
                money(row["total"]) != money(rounded(row["total"])) for row in selected):

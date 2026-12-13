@@ -210,6 +210,11 @@ class FolioHardeningService:
         charge = await db.folio_charges.find_one({"id": charge_id, "tenant_id": tenant_id}, {"_id": 0})
         if not charge:
             return {"success": False, "error": "Charge not found"}
+        if charge.get("source_minibar_log_id") or charge.get("source_minibar_reversal_id"):
+            from shared_kernel.minibar import MINIBAR_VOID_NOTICE
+
+            return {"success": False, "error": MINIBAR_VOID_NOTICE}
+
         if charge.get("voided"):
             return {"success": False, "error": "Charge already voided"}
 
@@ -340,6 +345,11 @@ class FolioHardeningService:
 
         # Verify charges belong to source folio
         charges = await db.folio_charges.find({"id": {"$in": charge_ids}, "folio_id": source_folio_id, "tenant_id": tenant_id, "voided": False}, {"_id": 0}).to_list(100)
+
+        if any(row.get("minibar_credit_charge_id") or row.get("source_minibar_reversal_id") for row in charges):
+            from shared_kernel.minibar import MINIBAR_TRANSFER_NOTICE
+
+            return {"success": False, "error": MINIBAR_TRANSFER_NOTICE}
 
         # Ekstra masraflar booking kapsamlıdır (folio_id taşımaz); kaynak folionun
         # booking'ine ait olan seçili ekstra masrafları da bölünebilir kalem say.

@@ -1241,6 +1241,11 @@ async def void_charge(folio_id: str, charge_id: str, void_reason: str, current_u
     if not charge:
         raise HTTPException(status_code=404, detail="Charge not found or already voided")
 
+    if charge.get("source_minibar_log_id") or charge.get("source_minibar_reversal_id"):
+        from shared_kernel.minibar import MINIBAR_VOID_NOTICE
+
+        raise HTTPException(409, MINIBAR_VOID_NOTICE)
+
     await db.folio_charges.update_one({"id": charge_id}, {"$set": {"voided": True, "void_reason": void_reason, "voided_by": current_user.id, "voided_at": datetime.now(UTC).isoformat()}})
 
     # Update folio balance
