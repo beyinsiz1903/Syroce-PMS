@@ -1425,6 +1425,15 @@
       "totalEquity": "Toplam Özkaynak"
     }
   },
+  "chainCollections": {
+    "dailyCollection": "Açık iş günü tahsilatı",
+    "location": "Konum",
+    "rooms": "Oda sayısı",
+    "businessDate": "PMS iş günü",
+    "noAccess": "Zincir görünümü merkez tesis yetkililerine açıktır.",
+    "unavailable": "Çoklu tesis verileri yüklenemedi.",
+    "mixedDates": "Tesislerin açık iş günleri farklı. Tahsilat tesis bazında gösteriliyor."
+  },
   "dashboard": {
     "monthlyIncome": "Aylık Gelir",
     "monthlyExpenses": "Aylık Giderler",
@@ -11153,15 +11162,6 @@
     "confirm": "Eşleştir ve fiş oluştur",
     "matched": "{{number}} numaralı fatura için mutabakat kaydedildi.",
     "matchError": "Mutabakat tamamlanamadı."
-  },
-  "chainCollections": {
-    "dailyCollection": "Açık iş günü tahsilatı",
-    "location": "Konum",
-    "rooms": "Oda sayısı",
-    "businessDate": "PMS iş günü",
-    "noAccess": "Zincir görünümü merkez tesis yetkililerine açıktır.",
-    "unavailable": "Çoklu tesis verileri yüklenemedi.",
-    "mixedDates": "Tesislerin açık iş günleri farklı. Tahsilat tesis bazında gösteriliyor."
   },
   "hkTaskInbox": {
     "title": "Görevler ve devirler",
