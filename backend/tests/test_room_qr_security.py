@@ -624,3 +624,17 @@ def test_session_returns_only_valid_hotel_contact(client, mock_db, mock_dependen
     result = client.post("/api/public/room-qr/t1/r1/session?t=valid")
     assert result.status_code == 200
     assert result.json()["contact_phone"] is None
+
+
+def test_saved_builtin_requests_gain_missing_translations():
+    from routers.room_qr_requests import _request_labels
+
+    saved = {
+        "service_code": "housekeeping.extra_bath_towel",
+        "catalogue_mode": "default",
+        "labels": {"en": "Extra bath towel", "tr": "Eski kayıt etiketi"},
+    }
+    labels = _request_labels({"catalogue_snapshot": saved})
+    assert set(labels) == {"ar", "de", "en", "ru", "tr"}
+    assert labels["tr"] == "Eski kayıt etiketi"
+    assert _request_labels({"catalogue_snapshot": {**saved, "catalogue_mode": "configured"}}) == saved["labels"]

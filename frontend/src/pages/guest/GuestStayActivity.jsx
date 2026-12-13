@@ -150,7 +150,7 @@ export default function GuestThread({ apiPath, token, t, lang, copy, area, phone
             </div>
             <CardTitle className="text-xl font-semibold">{title}</CardTitle>
           </div>
-          <Button type="button" variant="outline" size="icon" className="h-11 w-11 shrink-0 rounded-xl" onClick={load} title={copy.refresh} aria-label={copy.refresh}>
+          <Button type="button" variant="outline" size="icon" className="h-11 w-11 shrink-0 rounded-xl text-slate-700" onClick={load} title={copy.refresh} aria-label={copy.refresh}>
             <RefreshCw className="h-4 w-4" aria-hidden="true" />
           </Button>
         </div>
