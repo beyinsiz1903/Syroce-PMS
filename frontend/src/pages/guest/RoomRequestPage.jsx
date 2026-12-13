@@ -303,7 +303,8 @@ function RoomRequestExperience({ tenantId, roomId, token }) {
   const [catalogueData, setCatalogueData] = useState({ departments: [], services: [] });
   const [selectedDeptCode, setSelectedDeptCode] = useState(null);
   const [featuredService, setFeaturedService] = useState(null);
-  const [stayCode, setStayCode] = useState("");
+  const [birthDate, setBirthDate] = useState("");
+  const [documentSuffix, setDocumentSuffix] = useState("");
   const [accessError, setAccessError] = useState("");
   const [verifying, setVerifying] = useState(false);
   const [unread, setUnread] = useState({ requests: 0, contact: 0 });
@@ -320,10 +321,6 @@ function RoomRequestExperience({ tenantId, roomId, token }) {
   const [legacyDescription, setLegacyDescription] = useState("");
   const [legacyPriority, setLegacyPriority] = useState("normal");
 
-  // Shared form
-  const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
-  
   // Submit state
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
@@ -337,21 +334,22 @@ function RoomRequestExperience({ tenantId, roomId, token }) {
     loadSequence.current += 1;
     try { window.sessionStorage.removeItem(storageKey); } catch { /* Storage is optional. */ }
     setGuestSession(null);
-    setStayCode("");
+    setBirthDate("");
+    setDocumentSuffix("");
     setArea("services");
     setView("departments");
     setSelectedDeptCode(null);
     setLegacyCategory(null);
     setLegacyDescription("");
-    setName("");
-    setPhone("");
+    setAccessError("");
+    setSubmittedItems([]);
     setUnread({ requests: 0, contact: 0 });
     setRoomChargeConsent(false);
     clearCart();
-    setMode(publicMetaRef.current?.requires_stay_code ? "locked" : "unavailable");
+    setMode(publicMetaRef.current?.requires_guest_identity ? "locked" : "unavailable");
   }, [storageKey, clearCart]);
 
-  const loadData = useCallback(async (suppliedCode = "") => {
+  const loadData = useCallback(async (identity = null) => {
     const sequence = ++loadSequence.current;
     const isCurrent = () => sequence === loadSequence.current;
     if (!token) {
@@ -366,9 +364,9 @@ function RoomRequestExperience({ tenantId, roomId, token }) {
         setMeta(metaRes.data);
       }
 
-      const requiresCode = publicMetaRef.current?.requires_stay_code;
+      const requiresIdentity = publicMetaRef.current?.requires_guest_identity;
       let current = accessRef.current;
-      if (!current && requiresCode && !suppliedCode) {
+      if (!current && requiresIdentity && !identity) {
         try {
           const saved = JSON.parse(window.sessionStorage.getItem(storageKey) || "null");
           if (typeof saved?.session === "string" && Date.parse(saved.expires) > Date.now()) current = saved;
@@ -381,22 +379,23 @@ function RoomRequestExperience({ tenantId, roomId, token }) {
       let sessionStr = current?.session;
       try {
         if (!sessionStr) {
-          const sessionRes = await axios.post(apiPath + "/session", requiresCode ? { code: suppliedCode } : null, { params: { t: token } });
+          const sessionRes = await axios.post(apiPath + "/session", requiresIdentity ? identity : null, { params: { t: token } });
           if (!isCurrent()) return;
           sessionStr = sessionRes.data.session_token;
           current = { session: sessionStr, expires: sessionRes.data.expires_at, phone: sessionRes.data.contact_phone };
-          if (requiresCode) {
+          if (requiresIdentity) {
             try { window.sessionStorage.setItem(storageKey, JSON.stringify(current)); } catch { /* Storage is optional. */ }
           }
         }
         accessRef.current = current;
         setHotelPhone(/^\+?\d{7,15}$/.test(current.phone) ? current.phone : null);
         setGuestSession(sessionStr);
-        setStayCode("");
+        setBirthDate("");
+        setDocumentSuffix("");
       } catch (sessionErr) {
         if (!isCurrent()) return;
         const status = sessionErr.response?.status;
-        if (requiresCode) {
+        if (requiresIdentity) {
           const reason = status === 429 ? "limit" : [401, 403, 410].includes(status) ? "invalid" : "network";
           setAccessError(reason);
           setMode("locked");
@@ -495,10 +494,10 @@ function RoomRequestExperience({ tenantId, roomId, token }) {
 
   const verifyStay = async event => {
     event.preventDefault();
-    if (verifying || !/^[0-9]{8}$/.test(stayCode)) return;
+    if (verifying || !birthDate || !/^[0-9A-Z]{4}$/.test(documentSuffix)) return;
     setVerifying(true);
     setAccessError("");
-    try { await loadData(stayCode); }
+    try { await loadData({ birth_date: birthDate, document_suffix: documentSuffix }); }
     finally { setVerifying(false); }
   };
 
@@ -515,8 +514,6 @@ function RoomRequestExperience({ tenantId, roomId, token }) {
 
       await axios.post(`/public/room-qr/${tenantId}/${roomId}/submit`, {
         category: legacyCategory, description: finalDesc, priority: legacyPriority, language: lang,
-        guest_name: name.trim() || undefined,
-        guest_phone: phone.trim() || undefined,
       }, { headers: { "X-Guest-Session": guestSession } });
       setSubmittedItems([catLabel]);
       setRefreshHistory(previous => previous + 1);
@@ -811,10 +808,6 @@ function RoomRequestExperience({ tenantId, roomId, token }) {
                      </SelectContent>
                    </Select>
                  </div>
-                 <div className="grid grid-cols-2 gap-3">
-                   <div><Label htmlFor="legacy-guest-name">{t.name}</Label><Input id="legacy-guest-name" autoComplete="name" value={name} onChange={e => setName(e.target.value)} className="min-h-[44px] mt-1" /></div>
-                   <div><Label htmlFor="legacy-guest-phone">{t.phone}</Label><Input id="legacy-guest-phone" type="tel" autoComplete="tel" value={phone} onChange={e => setPhone(e.target.value)} className="min-h-[44px] mt-1" /></div>
-                 </div>
                  {submitFeedback}
                  <Button onClick={submitLegacy} disabled={submitting} className="min-h-11 w-full bg-teal-900 text-white hover:bg-teal-800">
                    {submitting && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}{submitting ? t.sending : t.submit}
@@ -1055,19 +1048,29 @@ function RoomRequestExperience({ tenantId, roomId, token }) {
           </CardHeader>
           <CardContent className="px-4 sm:px-6">
             <form onSubmit={verifyStay} className="space-y-3">
-              <div className="flex flex-wrap items-end gap-3">
-                <div className="min-w-0 flex-1 basis-44">
-                  <Label htmlFor="room-stay-code">{stayCopy.code}</Label>
-                  <Input id="room-stay-code" autoComplete="one-time-code" inputMode="numeric" dir="ltr"
-                    value={stayCode} onChange={event => { setStayCode(event.target.value.replace(/[^0-9]/g, "").slice(0, 8)); setAccessError(""); }}
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="min-w-0">
+                  <Label htmlFor="room-guest-birth-date">{stayCopy.birthDate}</Label>
+                  <Input id="room-guest-birth-date" type="date" autoComplete="bday" required
+                    value={birthDate} onChange={event => { setBirthDate(event.target.value); setAccessError(""); }}
                     className="mt-1 h-11 text-base" />
                 </div>
-                <Button type="submit" className="min-h-11 bg-teal-900 text-white hover:bg-teal-800" disabled={verifying || stayCode.length !== 8}>
-                  {verifying ? t.sending : stayCopy.verify}
-                </Button>
+                <div className="min-w-0">
+                  <Label htmlFor="room-guest-document">{stayCopy.documentSuffix}</Label>
+                  <Input id="room-guest-document" autoComplete="off" autoCapitalize="characters" spellCheck={false} dir="ltr" required
+                    value={documentSuffix} onChange={event => {
+                      setDocumentSuffix(event.target.value.toUpperCase().replace(/[^0-9A-Z]/g, "").slice(0, 4));
+                      setAccessError("");
+                    }}
+                    className="mt-1 h-11 text-base" />
+                </div>
               </div>
+              <Button type="submit" className="min-h-11 w-full bg-teal-900 text-white hover:bg-teal-800 sm:w-auto"
+                disabled={verifying || !birthDate || documentSuffix.length !== 4}>
+                {verifying ? t.sending : stayCopy.verify}
+              </Button>
               {accessError && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-900">
-                {accessError === "limit" ? t.rateLimit : accessError === "network" ? t.networkError : stayCopy.invalidCode}
+                {accessError === "limit" ? t.rateLimit : accessError === "network" ? t.networkError : stayCopy.invalidIdentity}
               </p>}
             </form>
           </CardContent>
@@ -1114,6 +1117,11 @@ function RoomRequestExperience({ tenantId, roomId, token }) {
         {area === "guide" && <GuestGuide guide={meta.guide} lang={lang} copy={stayCopy} />}
         {guestSession && <GuestStayActivity key={guestSession} apiPath={apiPath} token={guestSession} t={t} lang={lang} copy={copy} stayCopy={stayCopy} area={area}
           phone={hotelPhone} onBrowse={() => changeArea("services")} onExpired={onExpired} onUnread={setUnread} refreshKey={refreshHistory} />}
+        {guestSession && meta.requires_guest_identity && (
+          <div className="mt-5 flex justify-end">
+            <Button variant="ghost" size="sm" onClick={onExpired} disabled={submitting}>{stayCopy.signOut}</Button>
+          </div>
+        )}
       </main>
 
       {showCart && (

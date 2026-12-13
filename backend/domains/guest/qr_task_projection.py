@@ -250,6 +250,7 @@ async def update_qr_task(
             sender_type="staff",
             body=reply,
             booking_id=source.get("booking_id"),
+            qr_guest_id=source.get("qr_guest_id"),
             sender_user_id=actor_id,
             sender_name=actor_name,
             request_id=request_id,

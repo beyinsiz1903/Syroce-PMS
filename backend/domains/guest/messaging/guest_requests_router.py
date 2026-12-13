@@ -20,6 +20,7 @@ from core.database import _raw_db as raw_db
 from core.guest_property import room_property_id
 from core.security import get_current_user
 from domains.guest.messaging import guest_requests as gr
+from domains.guest.room_qr_occupants import active_occupant
 from models.schemas import User
 from modules.pms_core.role_permission_service import require_op
 
@@ -111,6 +112,7 @@ async def get_guest_request_thread(
 class ReplyBody(BaseModel):
     message: str = Field(..., min_length=1, max_length=gr.MAX_MESSAGE_LEN)
     booking_id: str | None = Field(default=None, max_length=120)
+    recipient_message_id: str | None = Field(default=None, min_length=1, max_length=120)
 
 
 @router.post("/messaging/guest-requests/threads/{room_id}/reply")
@@ -187,9 +189,10 @@ async def reply_guest_request_thread(
             "provider_message_id": delivery.get("provider_message_id"),
         }
 
-    last_guest = await raw_db[gr.GR_COLL].find_one(
-        {**scope, "sender_type": "guest"}, sort=[("created_at", -1)],
-    )
+    guest_query = {**scope, "sender_type": "guest"}
+    if body.recipient_message_id:
+        guest_query["id"] = body.recipient_message_id
+    last_guest = await raw_db[gr.GR_COLL].find_one(guest_query, sort=[("created_at", -1)])
     if not last_guest:
         raise HTTPException(status_code=404, detail="Bu oda için talep bulunamadı")
 
@@ -208,6 +211,12 @@ async def reply_guest_request_thread(
     if not property_id or property_id != last_guest["property_id"]:
         raise HTTPException(status_code=403, detail="Hizmet şu anda kullanılamıyor")
 
+    guest_id = last_guest.get("qr_guest_id")
+    if guest_id and not body.recipient_message_id:
+        raise HTTPException(409, "Yanıt göndermek için misafiri seçin.")
+    if guest_id and not await active_occupant(raw_db, current_user.tenant_id, booking, guest_id):
+        raise HTTPException(409, "Bu misafirin konaklaması sona erdi.")
+
     room_number = last_guest.get("room_number")
 
     doc = await gr.add_guest_message(
@@ -218,6 +227,7 @@ async def reply_guest_request_thread(
         sender_type="staff",
         body=text,
         booking_id=booking_id,
+        qr_guest_id=guest_id,
         sender_user_id=current_user.id,
         sender_name=current_user.name,
     )

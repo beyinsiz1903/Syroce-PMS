@@ -9,7 +9,6 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { toast } from "sonner";
 import { Loader2, Printer, Download, QrCode, Search, Copy, Plus, Save, Trash2, Utensils } from "lucide-react";
 import { useTranslation } from 'react-i18next';
-import RoomStayCodeAction from "@/components/RoomStayCodeAction";
 import RoomGuestGuideSettings from "./RoomGuestGuideSettings";
 
 const menuTaxRate = value => {
@@ -248,7 +247,6 @@ export default function RoomQrCodes({ user, tenant, onLogout }) {
                   <Copy className="w-4 h-4 mr-2" /> URL Kopyala
                 </Button>
               </div>
-              <RoomStayCodeAction key={qrData.room_id} roomId={qrData.room_id} />
             </div>
           ) : null}
         </DialogContent>

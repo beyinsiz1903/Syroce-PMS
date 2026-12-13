@@ -54,7 +54,8 @@ export default function GuestRequestsPanel({ onUnreadChange }) {
   const [messages, setMessages] = useState([]);
   const [loadingThread, setLoadingThread] = useState(false);
   const [reply, setReply] = useState('');
-  const [replyBookingId, setReplyBookingId] = useState(null);
+  const [replyTarget, setReplyTarget] = useState(null);
+  const [selectedRecipient, setSelectedRecipient] = useState('');
   const [sending, setSending] = useState(false);
 
   const isMountedRef = useRef(true);
@@ -123,7 +124,8 @@ export default function GuestRequestsPanel({ onUnreadChange }) {
     setSelectedRoomNumber(th.room_number || '');
     setMessages([]);
     setReply('');
-    setReplyBookingId(null);
+    setReplyTarget(null);
+    setSelectedRecipient('');
     shouldStickToBottomRef.current = true;
     loadThread(th.room_id, { markRead: true });
   }, [loadThread]);
@@ -134,22 +136,23 @@ export default function GuestRequestsPanel({ onUnreadChange }) {
     setSelectedRoomNumber('');
     setMessages([]);
     setReply('');
-    setReplyBookingId(null);
+    setReplyTarget(null);
+    setSelectedRecipient('');
     loadThreads(true);
   }, [loadThreads]);
 
   const sendReply = useCallback(async () => {
     const text = reply.trim();
-    if (!text || !selectedRoomId || sending || (!replyBookingId && !selectedRoomId.startsWith('wa_'))) return;
+    if (!text || !selectedRoomId || sending || (!replyTarget && !selectedRoomId.startsWith('wa_'))) return;
     setSending(true);
     try {
       await axios.post(
         `/messaging/guest-requests/threads/${encodeURIComponent(selectedRoomId)}/reply`,
-        { message: text, ...(replyBookingId ? { booking_id: replyBookingId } : {}) },
+        { message: text, ...replyTarget },
       );
       if (!isMountedRef.current || selectedRoomIdRef.current !== selectedRoomId) return;
       setReply('');
-      setReplyBookingId(null);
+      setReplyTarget(null);
       loadThread(selectedRoomId, { silent: true });
       loadThreads(true);
       toast({ title: 'Yanıt misafire gönderildi' });
@@ -162,7 +165,7 @@ export default function GuestRequestsPanel({ onUnreadChange }) {
     } finally {
       if (isMountedRef.current) setSending(false);
     }
-  }, [reply, replyBookingId, selectedRoomId, sending, loadThread, loadThreads, toast]);
+  }, [reply, replyTarget, selectedRoomId, sending, loadThread, loadThreads, toast]);
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -201,8 +204,15 @@ export default function GuestRequestsPanel({ onUnreadChange }) {
   }, [messages]);
 
   if (selectedRoomId) {
-    const lastGuestBooking = messages.findLast(message => message.sender_type === 'guest')?.booking_id;
-    const canReply = selectedRoomId.startsWith('wa_') || Boolean(lastGuestBooking);
+    const guestMessages = messages.filter(message => message.sender_type === 'guest' && message.booking_id);
+    const latestBookingId = guestMessages.at(-1)?.booking_id;
+    const recipients = Array.from(new Map(guestMessages
+      .filter(message => message.qr_guest_id && message.booking_id === latestBookingId)
+      .map(message => [message.qr_guest_id, message])).values());
+    // Preserve the message selected at composition time while replies arrive.
+    const recipientId = selectedRecipient || (recipients.length === 1 ? recipients[0].qr_guest_id : '');
+    const recipient = recipients.find(message => message.qr_guest_id === recipientId);
+    const canReply = selectedRoomId.startsWith('wa_') || Boolean(replyTarget || recipient || (!recipients.length && latestBookingId));
     return (
       <div className="flex flex-col h-full min-h-0" data-testid="guest-requests-panel">
         <div className="flex items-center gap-2 px-2.5 py-2 border-b shrink-0">
@@ -286,13 +296,28 @@ export default function GuestRequestsPanel({ onUnreadChange }) {
         </div>
 
         <div className="border-t p-2.5 shrink-0 space-y-1.5">
-          <div className="text-[11px] text-amber-600">Bu yanıt misafire görünür.</div>
+          {recipients.length > 0 && (
+            <label className="flex items-center gap-2 text-xs text-muted-foreground">
+              Yanıtın alıcısı
+              <select className="min-w-0 flex-1 rounded-md border bg-background px-2 py-1.5"
+                value={recipientId} disabled={Boolean(reply.trim()) || sending}
+                onChange={event => setSelectedRecipient(event.target.value)}>
+                <option value="">Misafir seçin</option>
+                {recipients.map(guest => <option key={guest.qr_guest_id} value={guest.qr_guest_id}>{guest.sender_name || 'Misafir'}</option>)}
+              </select>
+            </label>
+          )}
           <div className="flex items-end gap-2">
             <Textarea
               value={reply}
               onChange={(e) => {
-                if (!reply.trim()) setReplyBookingId(lastGuestBooking || null);
-                setReply(e.target.value);
+                const value = e.target.value;
+                if (!value.trim()) setReplyTarget(null);
+                else if (!reply.trim() && latestBookingId) setReplyTarget({
+                  booking_id: latestBookingId,
+                  ...(recipient ? { recipient_message_id: recipient.id } : {}),
+                });
+                setReply(value);
               }}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); sendReply(); }

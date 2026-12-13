@@ -1,7 +1,7 @@
 """
 Oda QR Talepleri (Room QR Requests)
 ====================================
-Her odaya özel QR kod; misafir QR'ı okutup giriş yapmadan talep iletir.
+Her odaya özel QR kod; kayıtlı misafir konaklamasını doğrulayarak talep iletir.
 Talep otomatik olarak ilgili departmana yönlendirilir ve takip edilebilir.
 
 Veri modeli (MongoDB `room_qr_requests` koleksiyonu):
@@ -32,12 +32,13 @@ from pymongo import ReturnDocument
 
 from cache_manager import cache as _cache
 from core.database import _raw_db as raw_db
+from core.guest_name_utils import canonical_guest_name
 from core.guest_property import guest_property_context, room_property_id
 from core.security import JWT_SECRET, generate_qr_code, get_current_user
 from domains.guest.qr_catalogue_defaults import DEFAULT_SERVICE_LABELS
 from domains.guest.room_qr_guide import SETTINGS as GUIDE_SETTINGS
 from domains.guest.room_qr_guide import GuestGuide, guest_checkout_time, read_guide, settings_key
-from modules.pms_core.role_permission_service import require_op
+from domains.guest.room_qr_occupants import active_occupant, birthday, identify_occupant
 
 logger = logging.getLogger("room_qr_requests")
 
@@ -442,7 +443,7 @@ async def _verify_guest_session(tenant_id: str, room_id: str, session_token: str
         }
     )
 
-    if not session or session.get("stay_code_verified") is not True:
+    if not session or session.get("stay_identity_verified") is not True:
         raise HTTPException(status_code=401, detail="Yetkisiz: Geçersiz oturum")
 
     # Require mandatory fields exist
@@ -458,25 +459,24 @@ async def _verify_guest_session(tenant_id: str, room_id: str, session_token: str
     if session.get("revoked_at") is not None:
         raise HTTPException(status_code=401, detail="Yetkisiz: Oturum iptal edilmiş")
 
+    if not await active_occupant(raw_db, tenant_id, booking, session.get("qr_guest_id")):
+        raise HTTPException(401, "Yetkisiz: Geçersiz oturum")
+
     return booking, session
 
 
-class GuestStayCode(BaseModel):
-    code: str = Field(default="", max_length=16)
+class GuestIdentityProof(BaseModel):
+    birth_date: str = Field(default="", max_length=20)
+    document_suffix: str = Field(default="", max_length=8)
 
 
-def _stay_code(tenant_id: str, property_id: str, room_id: str, booking_id: str, salt: str | None) -> str:
-    if not _QR_SECRET:
-        raise HTTPException(503, "QR servisi yapılandırılmamış")
-    scope = "|".join(f"{len(item)}:{item}" for item in (tenant_id, property_id, room_id, booking_id, salt or ""))
-    digest = hmac.new(_QR_SECRET.encode(), f"qr-stay-code:v1:{scope}".encode(), hashlib.sha256).digest()
-    return f"{int.from_bytes(digest, 'big') % 100_000_000:08d}"
+_OCCUPANT_DENIED = "Konaklama bilgileri doğrulanamadı"
 
 
 @router.post("/api/public/room-qr/{tenant_id}/{room_id}/session")
 async def public_create_guest_session(
     tenant_id: str, room_id: str, request: Request, response: Response,
-    payload: GuestStayCode | None = None, t: str = Query(...),
+    payload: GuestIdentityProof | None = None, t: str = Query(...),
 ):
     """Static QR okutulduktan sonra aktif rezervasyona bağlı kısa ömürlü session üretir."""
     client_ip = _client_ip(request)
@@ -487,9 +487,13 @@ async def public_create_guest_session(
     if not _verify_token(tenant_id, room_id, t, salt):
         raise HTTPException(status_code=403, detail="Geçersiz QR token")
 
-    code = payload.code.strip() if payload else ""
-    if not re.fullmatch(r"[0-9]{8}", code):
-        raise HTTPException(401, "Konaklama kodu gerekli")
+    if not _rl_check(f"{tenant_id}:{room_id}:stay-identity", fail_closed=True):
+        raise HTTPException(429, "Çok fazla deneme — lütfen sonra deneyin")
+
+    birth_date = birthday(payload.birth_date) if payload else ""
+    suffix = payload.document_suffix.strip().upper() if payload else ""
+    if not birth_date or not re.fullmatch(r"[0-9A-Z]{4}", suffix):
+        raise HTTPException(401, _OCCUPANT_DENIED)
 
     room = await raw_db["rooms"].find_one({"id": room_id, "tenant_id": tenant_id})
     if not room or room.get("is_active") is False:
@@ -497,17 +501,15 @@ async def public_create_guest_session(
 
     booking = await _find_active_booking(tenant_id, room_id)
     if not booking:
-        # Do not leak occupancy. Just return generic 403.
-        raise HTTPException(401, "Konaklama kodu doğrulanamadı")
+        raise HTTPException(401, _OCCUPANT_DENIED)
 
     property_id = _resolve_property_id(tenant_id, room, booking)
     if not property_id:
         raise HTTPException(status_code=403, detail="Hizmet şu anda kullanılamıyor")
 
-    if not _rl_check(f"{tenant_id}:{room_id}:{booking['id']}:stay-code", fail_closed=True):
-        raise HTTPException(429, "Çok fazla deneme — lütfen sonra deneyin")
-    if not hmac.compare_digest(code, _stay_code(tenant_id, property_id, room_id, booking["id"], salt)):
-        raise HTTPException(401, "Konaklama kodu doğrulanamadı")
+    guest = await identify_occupant(raw_db, tenant_id, booking, birth_date, suffix)
+    if not guest:
+        raise HTTPException(401, _OCCUPANT_DENIED)
 
     raw_token = secrets.token_urlsafe(32)
     token_hash = hashlib.sha256(raw_token.encode()).hexdigest()
@@ -559,7 +561,7 @@ async def public_create_guest_session(
             # If checkout/departure exists but cannot be safely parsed, fail closed
             raise HTTPException(status_code=403, detail="Hizmet şu anda kullanılamıyor")
     if expires_at < now:
-        raise HTTPException(401, "Konaklama kodu doğrulanamadı")
+        raise HTTPException(401, _OCCUPANT_DENIED)
 
     doc = {
         "id": str(uuid.uuid4()),
@@ -571,7 +573,9 @@ async def public_create_guest_session(
         "created_at": now,
         "expires_at": expires_at,
         "revoked_at": None,
-        "stay_code_verified": True,
+        "stay_identity_verified": True,
+        "qr_guest_id": guest["id"],
+        "guest_name": canonical_guest_name(guest),
     }
     await raw_db["room_guest_sessions"].insert_one(doc)
 
@@ -623,7 +627,7 @@ async def public_room_info(tenant_id: str, room_id: str, response: Response, t: 
         "primary_color": prop.get("primary_color") or tenant.get("primary_color") or "#0ea5e9",
         "room_number": room.get("room_number"),
         "room_type": room.get("room_type"),
-        "requires_stay_code": True,
+        "requires_guest_identity": True,
         "guide": {
             **guide.model_dump(exclude={"response_minutes"}),
             "checkout_time": (guide.checkout_time or guest_checkout_time(prop)) if prop else None,
@@ -677,8 +681,10 @@ async def public_submit_request(tenant_id: str, room_id: str, payload: dict, req
 
         from domains.guest.qr_submission_service import handle_structured_submission
 
-        guest_name = payload.get("guest_name") or booking.get("guest_name") or booking.get("primary_guest_name")
-        guest_phone = payload.get("guest_phone") or booking.get("guest_phone")
+        # Retries from any device belonging to this guest share their own key.
+        guest_id = guest_session["qr_guest_id"]
+        namespaced_key = hashlib.sha256(f"{len(guest_id)}:{guest_id}{struct_payload.idempotency_key}".encode()).hexdigest()
+        struct_payload = struct_payload.model_copy(update={"idempotency_key": namespaced_key})
 
         res = await handle_structured_submission(
             tenant_id=tenant_id,
@@ -688,8 +694,9 @@ async def public_submit_request(tenant_id: str, room_id: str, payload: dict, req
             session_id=guest_session["id"],
             room_number=room_number,
             payload=struct_payload,
-            guest_name=guest_name,
-            guest_phone=guest_phone,
+            guest_name=guest_session["guest_name"],
+            guest_phone=None,
+            qr_guest_id=guest_id,
         )
 
         docs_to_emit = res.pop("docs_to_emit", [])
@@ -755,6 +762,7 @@ async def public_submit_request(tenant_id: str, room_id: str, payload: dict, req
                     sender_type="guest",
                     body=doc["description"],
                     booking_id=doc.get("booking_id"),
+                    qr_guest_id=doc.get("qr_guest_id"),
                     sender_name=doc.get("guest_name") or "Misafir",
                     request_id=doc["_id"],
                     category=doc["category"],
@@ -820,8 +828,9 @@ async def public_submit_request(tenant_id: str, room_id: str, payload: dict, req
             "priority": payload_obj.priority,
             "status": "new",
             "language": payload_obj.language,
-            "guest_name": payload_obj.guest_name or booking.get("guest_name") or booking.get("primary_guest_name"),
-            "guest_phone": payload_obj.guest_phone or booking.get("guest_phone"),
+            "guest_name": guest_session["guest_name"],
+            "guest_phone": payload_obj.guest_phone,
+            "qr_guest_id": guest_session["qr_guest_id"],
             "booking_id": booking["id"],
             "guest_session_id": guest_session["id"],
             "assigned_to": None,
@@ -903,6 +912,7 @@ async def public_submit_request(tenant_id: str, room_id: str, payload: dict, req
                 sender_type="guest",
                 body=doc["description"],
                 booking_id=doc.get("booking_id"),
+                qr_guest_id=doc.get("qr_guest_id"),
                 sender_name=doc.get("guest_name") or "Misafir",
                 request_id=doc["_id"],
                 category=payload_obj.category,
@@ -1076,7 +1086,7 @@ def _guest_facing_messages(messages: list[dict]) -> list[dict]:
     """
     out = []
     for m in messages:
-        mm = dict(m)
+        mm = {key: value for key, value in m.items() if key not in {"qr_guest_id", "booking_id", "room_id"}}
         if mm.get("sender_type") == "staff":
             mm["sender_name"] = "Otel Ekibi"
         out.append(mm)
@@ -1126,12 +1136,12 @@ async def _guest_owned_request(scope: dict, request_id: str, session):
     raise HTTPException(404, "Talep bulunamadı")
 
 
-async def _guest_request_progress(tenant_id: str, property_id: str, room_id: str, booking_id: str) -> list[dict]:
-    scope = {"tenant_id": tenant_id, "property_id": property_id, "room_id": room_id, "booking_id": booking_id}
+async def _guest_request_progress(tenant_id: str, property_id: str, room_id: str, booking_id: str, qr_guest_id: str) -> list[dict]:
+    scope = {"tenant_id": tenant_id, "property_id": property_id, "room_id": room_id, "booking_id": booking_id, "qr_guest_id": qr_guest_id}
     # Structured requests can exist before their submission (including any
     # room charge) commits. Only list requests from completed submissions.
     submissions = await raw_db["guest_service_submissions"].find(
-        {"tenant_id": tenant_id, "property_id": property_id, "booking_id": booking_id, "status": "completed"},
+        {"tenant_id": tenant_id, "property_id": property_id, "booking_id": booking_id, "qr_guest_id": qr_guest_id, "status": "completed"},
         {"_id": 0, "submission_group_id": 1},
     ).sort("completed_at", -1).limit(20).to_list(20)
     group_ids = [row["submission_group_id"] for row in submissions if row.get("submission_group_id")]
@@ -1164,8 +1174,8 @@ async def public_get_thread(tenant_id: str, room_id: str, response: Response, x_
     from domains.guest.messaging import guest_requests as _gr
 
     # Strict property and booking scoped query for guest isolation
-    messages = await _gr.public_get_guest_thread(tenant_id=tenant_id, property_id=booking["property_id"], room_id=room_id, booking_id=booking["id"])
-    requests = await _guest_request_progress(tenant_id, booking["property_id"], room_id, booking["id"])
+    messages = await _gr.public_get_guest_thread(tenant_id=tenant_id, property_id=booking["property_id"], room_id=room_id, booking_id=booking["id"], qr_guest_id=guest_session["qr_guest_id"])
+    requests = await _guest_request_progress(tenant_id, booking["property_id"], room_id, booking["id"], guest_session["qr_guest_id"])
     response.headers["Cache-Control"] = "private, no-store"
     return {"messages": _guest_facing_messages(messages), "requests": requests}
 
@@ -1176,8 +1186,8 @@ async def public_cancel_guest_request(
 ):
     if not _rl_check(f"{tenant_id}:{room_id}:{_client_ip(request)}:cancel"):
         raise HTTPException(429, "Çok fazla istek")
-    booking, _ = await _verify_guest_session(tenant_id, room_id, x_guest_session)
-    scope = {"tenant_id": tenant_id, "property_id": booking["property_id"], "room_id": room_id, "booking_id": booking["id"]}
+    booking, guest_session = await _verify_guest_session(tenant_id, room_id, x_guest_session)
+    scope = {"tenant_id": tenant_id, "property_id": booking["property_id"], "room_id": room_id, "booking_id": booking["id"], "qr_guest_id": guest_session["qr_guest_id"]}
 
     async def cancel(session):
         from domains.guest.qr_task_projection import project_request
@@ -1244,9 +1254,9 @@ async def public_post_thread_message(
 
     booking = {**booking, "property_id": property_id}
     booking_id = booking.get("id")
-    sender_name = booking.get("guest_name") or booking.get("primary_guest_name") or "Misafir"
+    sender_name = guest_session["guest_name"] or "Misafir"
 
-    scope = {"tenant_id": tenant_id, "property_id": property_id, "room_id": room_id, "booking_id": booking_id}
+    scope = {"tenant_id": tenant_id, "property_id": property_id, "room_id": room_id, "booking_id": booking_id, "qr_guest_id": guest_session["qr_guest_id"]}
     message = {**scope, "room_number": room.get("room_number"), "sender_type": "guest", "body": text, "sender_name": sender_name}
     if payload.reopen and not payload.request_id:
         raise HTTPException(422, "Talep seçilmedi")
@@ -1303,26 +1313,6 @@ def _tenant_of(user) -> str:
     if not tid:
         raise HTTPException(status_code=400, detail="Tenant bulunamadı")
     return tid
-
-
-@router.post("/api/rooms/{room_id}/qr-stay-code")
-async def staff_guest_stay_code(
-    room_id: str, response: Response, booking_id: str | None = None,
-    current_user=Depends(get_current_user), _permission=Depends(require_op("check_in")),
-):
-    if getattr(current_user, "is_impersonating", False):
-        raise HTTPException(403, "Salt okunur tesis oturumunda konaklama kodu gösterilemez")
-    tenant_id = _tenant_of(current_user)
-    room = await raw_db["rooms"].find_one({"id": room_id, "tenant_id": tenant_id})
-    booking = await _find_active_booking(tenant_id, room_id) if room and room.get("is_active") is not False else None
-    if not booking or (booking_id and booking_id != booking["id"]):
-        raise HTTPException(409, "Bu oda için eşleşen aktif konaklama bulunamadı")
-    property_id = _resolve_property_id(tenant_id, room, booking)
-    if not property_id:
-        raise HTTPException(403, "Tesis doğrulanamadı")
-    salt = await _get_qr_salt(tenant_id)
-    response.headers["Cache-Control"] = "private, no-store"
-    return {"code": _stay_code(tenant_id, property_id, room_id, booking["id"], salt)}
 
 
 @router.get("/api/room-qr/guide")
@@ -1608,6 +1598,7 @@ async def update_request(
                 sender_type="staff",
                 body=payload.note,
                 booking_id=doc.get("booking_id"),
+                qr_guest_id=doc.get("qr_guest_id"),
                 sender_name=staff_name,
                 request_id=request_id,
             )
