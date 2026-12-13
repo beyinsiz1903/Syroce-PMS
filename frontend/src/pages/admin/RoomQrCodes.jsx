@@ -9,6 +9,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { toast } from "sonner";
 import { Loader2, Printer, Download, QrCode, Search, Copy, Plus, Save, Trash2, Utensils } from "lucide-react";
 import { useTranslation } from 'react-i18next';
+import RoomStayCodeAction from "@/components/RoomStayCodeAction";
+import RoomGuestGuideSettings from "./RoomGuestGuideSettings";
 
 const menuTaxRate = value => {
   const text = String(value ?? "").trim().replace(",", ".");
@@ -16,7 +18,8 @@ const menuTaxRate = value => {
 };
 
 export default function RoomQrCodes({ user, tenant, onLogout }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const tr = (i18n?.resolvedLanguage || i18n?.language || "").startsWith("tr");
   const [rooms, setRooms] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -28,8 +31,11 @@ export default function RoomQrCodes({ user, tenant, onLogout }) {
   const [menuLoading, setMenuLoading] = useState(false);
   const [menuSaving, setMenuSaving] = useState(false);
   const [bulkPropertyId, setBulkPropertyId] = useState(null);
+  const [guidePropertyId, setGuidePropertyId] = useState(null);
+  const [selectedPropertyId, setSelectedPropertyId] = useState("");
 
-  const propertyId = selected?.property_id || bulkPropertyId || tenant?.property_id;
+  const propertiesById = new Map(rooms.filter(room => room.property_id).map(room => [room.property_id, room.room_number]));
+  const propertyId = selected?.property_id || selectedPropertyId || bulkPropertyId || tenant?.property_id;
 
   const load = async () => {
     setLoading(true);
@@ -157,7 +163,7 @@ export default function RoomQrCodes({ user, tenant, onLogout }) {
   return (
     <>
       <div className="p-6 space-y-6 print:hidden">
-        <div className="flex justify-between items-center">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-3xl font-bold flex items-center gap-2">
               <QrCode className="w-7 h-7" /> {t('cm.pages_admin_RoomQrCodes.oda_qr_kodlari')}
@@ -166,7 +172,17 @@ export default function RoomQrCodes({ user, tenant, onLogout }) {
               {t('cm.pages_admin_RoomQrCodes.her_oda_icin_benzersiz_qr_misafir_okutup')}
             </p>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {propertiesById.size > 1 && (
+              <select aria-label={tr ? "Tesis seçimi" : "Select property"} value={propertyId || ""}
+                onChange={event => setSelectedPropertyId(event.target.value)} className="h-9 rounded-md border border-input bg-background px-2 text-sm">
+                <option value="">{tr ? "Tesis seçin" : "Select a property"}</option>
+                {[...propertiesById].map(([id, room]) => <option key={id} value={id}>{tr ? "Odanın bağlı olduğu tesis" : "Property for room"} {room}</option>)}
+              </select>
+            )}
+            <Button type="button" onClick={() => setGuidePropertyId(propertyId)} variant="outline" disabled={!propertyId}>
+              {tr ? "Otel rehberi ve yanıt süresi" : "Hotel guide and response time"}
+            </Button>
             <Button onClick={loadMenu} variant="outline">
               <Utensils className="w-4 h-4 mr-2" /> Oda Servisi Menüsü
             </Button>
@@ -232,10 +248,13 @@ export default function RoomQrCodes({ user, tenant, onLogout }) {
                   <Copy className="w-4 h-4 mr-2" /> URL Kopyala
                 </Button>
               </div>
+              <RoomStayCodeAction key={qrData.room_id} roomId={qrData.room_id} />
             </div>
           ) : null}
         </DialogContent>
       </Dialog>
+
+      {guidePropertyId && <RoomGuestGuideSettings propertyId={guidePropertyId} onClose={() => setGuidePropertyId(null)} />}
 
       <Dialog open={menuOpen} onOpenChange={setMenuOpen}>
         <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">

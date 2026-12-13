@@ -7,12 +7,14 @@ import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Loader2, Hotel, AlertTriangle, CheckCircle2, Minus, Plus, MessageSquare, ChevronLeft, ChevronRight, ClipboardList, ConciergeBell } from "lucide-react";
+import { Loader2, Hotel, AlertTriangle, CheckCircle2, Minus, Plus, MessageSquare, ChevronLeft, ChevronRight, ClipboardList, ConciergeBell, BookOpen, LockKeyhole } from "lucide-react";
 import { ICONS, LANGS, UI, LOCALE, DEPT_LABELS, DEPT_ICONS, DEPT_DESCRIPTIONS, EXPERIENCE_COPY, REQUEST_PROGRESS } from "./constants";
 import { useGuestCart } from "./hooks/useGuestCart";
 import { ROOM_EXPERIENCE } from "./roomExperienceCopy";
 import GuestStayActivity, { HotelContact } from "./GuestStayActivity";
 import { getLabel, getLocalizedText } from "./roomServiceLabels";
+import GuestGuide from "./GuestGuide";
+import { STAY_COPY } from "./stayCopy";
 
 const QUICK_SERVICES = [
   "housekeeping.extra_bath_towel",
@@ -271,6 +273,10 @@ export default function RoomRequestPage() {
   const { tenantId, roomId } = useParams();
   const [params] = useSearchParams();
   const token = params.get("t");
+  return <RoomRequestExperience key={JSON.stringify([tenantId, roomId, token])} {...{ tenantId, roomId, token }} />;
+}
+
+function RoomRequestExperience({ tenantId, roomId, token }) {
 
   const [lang, setLang] = useState(() => {
     const nav = (typeof navigator !== "undefined" && navigator.language) ? navigator.language.slice(0, 2) : "tr";
@@ -279,9 +285,11 @@ export default function RoomRequestPage() {
   const t = UI[lang] || UI.tr;
   const experience = EXPERIENCE_COPY[lang] || EXPERIENCE_COPY.en;
   const copy = ROOM_EXPERIENCE[lang] || ROOM_EXPERIENCE.en;
+  const stayCopy = STAY_COPY[lang] || STAY_COPY.en;
   const progress = REQUEST_PROGRESS[lang] || REQUEST_PROGRESS.en;
   const rtl = lang === "ar";
   const apiPath = `/public/room-qr/${tenantId}/${roomId}`;
+  const storageKey = "room-qr-stay:" + apiPath;
 
   // Core mode & views
   const [mode, setMode] = useState("loading"); // loading, catalogue, legacy, unavailable, error
@@ -295,11 +303,17 @@ export default function RoomRequestPage() {
   const [catalogueData, setCatalogueData] = useState({ departments: [], services: [] });
   const [selectedDeptCode, setSelectedDeptCode] = useState(null);
   const [featuredService, setFeaturedService] = useState(null);
+  const [stayCode, setStayCode] = useState("");
+  const [accessError, setAccessError] = useState("");
+  const [verifying, setVerifying] = useState(false);
+  const [unread, setUnread] = useState({ requests: 0, contact: 0 });
+  const publicMetaRef = useRef(null);
   const accessRef = useRef(null);
   const loadSequence = useRef(0);
 
   // Cart
   const cartState = useGuestCart();
+  const { clearCart } = cartState;
 
   // Legacy fallback states
   const [legacyCategory, setLegacyCategory] = useState(null);
@@ -321,46 +335,73 @@ export default function RoomRequestPage() {
   const onExpired = useCallback(() => {
     accessRef.current = null;
     loadSequence.current += 1;
+    try { window.sessionStorage.removeItem(storageKey); } catch { /* Storage is optional. */ }
     setGuestSession(null);
-    setMode("unavailable");
-  }, []);
+    setStayCode("");
+    setArea("services");
+    setView("departments");
+    setSelectedDeptCode(null);
+    setLegacyCategory(null);
+    setLegacyDescription("");
+    setName("");
+    setPhone("");
+    setUnread({ requests: 0, contact: 0 });
+    setRoomChargeConsent(false);
+    clearCart();
+    setMode(publicMetaRef.current?.requires_stay_code ? "locked" : "unavailable");
+  }, [storageKey, clearCart]);
 
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async (suppliedCode = "") => {
     const sequence = ++loadSequence.current;
     const isCurrent = () => sequence === loadSequence.current;
-    const accessKey = apiPath + "?" + token;
-    const cached = accessRef.current?.key === accessKey ? accessRef.current : null;
     if (!token) {
       onExpired();
       return;
     }
-    if (!cached) {
-      setGuestSession(null);
-      setHotelPhone(null);
-      setMeta(null);
-      setMode("loading");
-    }
     try {
-      if (!cached) {
+      if (!publicMetaRef.current) {
         const metaRes = await axios.get(apiPath, { params: { t: token } });
         if (!isCurrent()) return;
+        publicMetaRef.current = metaRes.data;
         setMeta(metaRes.data);
       }
 
-      let sessionStr = cached?.session;
+      const requiresCode = publicMetaRef.current?.requires_stay_code;
+      let current = accessRef.current;
+      if (!current && requiresCode && !suppliedCode) {
+        try {
+          const saved = JSON.parse(window.sessionStorage.getItem(storageKey) || "null");
+          if (typeof saved?.session === "string" && Date.parse(saved.expires) > Date.now()) current = saved;
+        } catch { /* Storage is optional. */ }
+        if (!current) {
+          setMode("locked");
+          return;
+        }
+      }
+      let sessionStr = current?.session;
       try {
         if (!sessionStr) {
-          const sessionRes = await axios.post(apiPath + "/session", null, { params: { t: token } });
+          const sessionRes = await axios.post(apiPath + "/session", requiresCode ? { code: suppliedCode } : null, { params: { t: token } });
           if (!isCurrent()) return;
           sessionStr = sessionRes.data.session_token;
-          const phone = sessionRes.data.contact_phone;
-          setHotelPhone(/^\+?\d{7,15}$/.test(phone) ? phone : null);
-          accessRef.current = { key: accessKey, session: sessionStr };
-          setGuestSession(sessionStr);
+          current = { session: sessionStr, expires: sessionRes.data.expires_at, phone: sessionRes.data.contact_phone };
+          if (requiresCode) {
+            try { window.sessionStorage.setItem(storageKey, JSON.stringify(current)); } catch { /* Storage is optional. */ }
+          }
         }
+        accessRef.current = current;
+        setHotelPhone(/^\+?\d{7,15}$/.test(current.phone) ? current.phone : null);
+        setGuestSession(sessionStr);
+        setStayCode("");
       } catch (sessionErr) {
         if (!isCurrent()) return;
         const status = sessionErr.response?.status;
+        if (requiresCode) {
+          const reason = status === 429 ? "limit" : [401, 403, 410].includes(status) ? "invalid" : "network";
+          setAccessError(reason);
+          setMode("locked");
+          return;
+        }
         if (status === 401 || status === 403 || status === 410) {
           onExpired();
           return;
@@ -445,12 +486,21 @@ export default function RoomRequestPage() {
          setMode("error");
        }
     }
-  }, [apiPath, token, lang, t, onExpired]);
+  }, [apiPath, token, lang, t, onExpired, storageKey]);
 
   useEffect(() => {
     loadData();
     return () => { loadSequence.current += 1; };
   }, [loadData]);
+
+  const verifyStay = async event => {
+    event.preventDefault();
+    if (verifying || !/^[0-9]{8}$/.test(stayCode)) return;
+    setVerifying(true);
+    setAccessError("");
+    try { await loadData(stayCode); }
+    finally { setVerifying(false); }
+  };
 
   const submitLegacy = async () => {
     if (!legacyCategory || submitting || !guestSession) return;
@@ -585,7 +635,7 @@ export default function RoomRequestPage() {
             <div className="flex justify-center mb-4"><AlertTriangle className="w-14 h-14 text-slate-400" /></div>
             <h2 className="text-xl font-semibold mb-2">{t.unavailableTitle}</h2>
             <p className="mb-4 text-sm leading-6 text-slate-600">{copy.noSession}</p>
-            <Button type="button" variant="outline" className="mb-4 min-h-11 w-full" onClick={loadData}>{t.tryAgain}</Button>
+            <Button type="button" variant="outline" className="mb-4 min-h-11 w-full" onClick={() => loadData()}>{t.tryAgain}</Button>
             {hotelPhone && <HotelContact phone={hotelPhone} copy={copy} />}
           </CardContent>
         </Card>
@@ -601,7 +651,7 @@ export default function RoomRequestPage() {
             <div className="flex justify-center mb-4"><AlertTriangle className="w-14 h-14 text-red-600" /></div>
             <h2 className="text-xl font-semibold mb-2">{t.errorTitle}</h2>
             <p className="text-gray-600 text-sm">{submitError || t.loadError}</p>
-            <Button onClick={loadData} className="w-full mt-4">{t.tryAgain}</Button>
+            <Button onClick={() => loadData()} className="w-full mt-4">{t.tryAgain}</Button>
           </CardContent>
         </Card>
       </div>
@@ -992,19 +1042,59 @@ export default function RoomRequestPage() {
   );
 
   const showCart = area === "services" && mode === "catalogue" && cartState.totalItems > 0 && view !== "review";
+  if (mode === "locked") return (
+    <div lang={lang} dir={rtl ? "rtl" : "ltr"} className="min-h-screen bg-background pb-8">
+      {renderHeader()}
+      <main className="relative mx-auto -mt-7 max-w-4xl space-y-4 px-4 sm:px-8">
+        <Card className="rounded-3xl border-slate-200 bg-white shadow-sm">
+          <CardHeader className="px-4 sm:px-6">
+            <h2 className="flex items-center gap-3 text-xl font-semibold tracking-tight">
+              <LockKeyhole className="h-5 w-5 text-teal-800" aria-hidden="true" />{stayCopy.access}
+            </h2>
+            <p className="text-sm leading-6 text-slate-600">{stayCopy.accessHint}</p>
+          </CardHeader>
+          <CardContent className="px-4 sm:px-6">
+            <form onSubmit={verifyStay} className="space-y-3">
+              <div className="flex flex-wrap items-end gap-3">
+                <div className="min-w-0 flex-1 basis-44">
+                  <Label htmlFor="room-stay-code">{stayCopy.code}</Label>
+                  <Input id="room-stay-code" autoComplete="one-time-code" inputMode="numeric" dir="ltr"
+                    value={stayCode} onChange={event => { setStayCode(event.target.value.replace(/[^0-9]/g, "").slice(0, 8)); setAccessError(""); }}
+                    className="mt-1 h-11 text-base" />
+                </div>
+                <Button type="submit" className="min-h-11 bg-teal-900 text-white hover:bg-teal-800" disabled={verifying || stayCode.length !== 8}>
+                  {verifying ? t.sending : stayCopy.verify}
+                </Button>
+              </div>
+              {accessError && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-900">
+                {accessError === "limit" ? t.rateLimit : accessError === "network" ? t.networkError : stayCopy.invalidCode}
+              </p>}
+            </form>
+          </CardContent>
+        </Card>
+        <GuestGuide guide={meta.guide} lang={lang} copy={stayCopy} />
+      </main>
+    </div>
+  );
+
   return (
     <div lang={lang} dir={rtl ? "rtl" : "ltr"} className={"min-h-screen bg-[#f2f6f6] text-slate-900 dark:bg-background " + (showCart ? "pb-32" : "pb-[max(2rem,env(safe-area-inset-bottom))]")}>
       {renderHeader()}
       <main className="relative mx-auto -mt-7 max-w-4xl px-4 sm:px-8">
-        <nav aria-label={copy.navigation} className="mb-4 grid grid-cols-3 gap-1 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-sm sm:gap-2 sm:p-2">
+        <nav aria-label={copy.navigation} className="mb-4 grid grid-cols-2 gap-1 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-sm min-[400px]:grid-cols-4 sm:gap-2 sm:p-2">
           {[
             ["services", copy.services, ConciergeBell],
             ["requests", progress.title, ClipboardList],
             ["contact", copy.contact, MessageSquare],
+            ["guide", stayCopy.guide, BookOpen],
           ].map(([key, label, Icon]) => (
             <button key={key} type="button" aria-current={area === key ? "page" : undefined} onClick={() => changeArea(key)} className={"flex min-h-[52px] min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 py-2 text-center text-xs font-semibold leading-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 sm:flex-row sm:gap-2 sm:text-sm " + (area === key ? "bg-teal-900 text-white" : "text-slate-700 hover:bg-slate-100")}>
               <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span className="min-w-0 break-words">{label}</span>
+              {unread[key] > 0 && <span className="rounded-full bg-teal-100 px-1.5 py-0.5 text-xs text-teal-900">
+                <span aria-hidden="true">{unread[key]}</span>
+                <span className="sr-only">{stayCopy.newReplies.replace("{{count}}", unread[key])}</span>
+              </span>}
             </button>
           ))}
         </nav>
@@ -1015,14 +1105,15 @@ export default function RoomRequestPage() {
                 <CardContent className="space-y-3 p-5">
                   <h2 className="text-lg font-semibold">{t.errorTitle}</h2>
                   <p role="status" className="text-sm text-slate-600">{submitError || t.loadError}</p>
-                  <Button type="button" variant="outline" className="min-h-11" onClick={loadData}>{t.tryAgain}</Button>
+                  <Button type="button" variant="outline" className="min-h-11" onClick={() => loadData()}>{t.tryAgain}</Button>
                 </CardContent>
               </Card>
             )}
           </div>
         )}
-        <GuestStayActivity key={guestSession} apiPath={apiPath} token={guestSession} t={t} lang={lang} copy={copy} area={area}
-          phone={hotelPhone} onBrowse={() => changeArea("services")} onExpired={onExpired} refreshKey={refreshHistory} />
+        {area === "guide" && <GuestGuide guide={meta.guide} lang={lang} copy={stayCopy} />}
+        {guestSession && <GuestStayActivity key={guestSession} apiPath={apiPath} token={guestSession} t={t} lang={lang} copy={copy} stayCopy={stayCopy} area={area}
+          phone={hotelPhone} onBrowse={() => changeArea("services")} onExpired={onExpired} onUnread={setUnread} refreshKey={refreshHistory} />}
       </main>
 
       {showCart && (

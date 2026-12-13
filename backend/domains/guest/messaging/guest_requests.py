@@ -287,6 +287,7 @@ async def add_guest_message(
     department: str | None = None,
     priority: str | None = None,
     guest_session_id: str | None = None,
+    session=None,
 ) -> dict:
     """guest_room_messages koleksiyonuna tek mesaj ekler ve dokümanı döndürür."""
     now = datetime.now(UTC)
@@ -308,7 +309,7 @@ async def add_guest_message(
         "created_at": now,
         "read_by": [],
     }
-    await raw_db[GR_COLL].insert_one(doc)
+    await raw_db[GR_COLL].insert_one(doc, **({"session": session} if session is not None else {}))
     return doc
 
 

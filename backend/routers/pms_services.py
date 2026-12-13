@@ -29,6 +29,7 @@ from pymongo import ReturnDocument
 from core.database import db
 from core.security import get_current_user
 from core.tenant_currency import get_tenant_currency
+from domains.guest.room_qr_guide import add_qr_response_deadlines
 from models.schemas import User
 from modules.pms_core.allotment_usage import available_rooms, contract_usage
 from modules.pms_core.module_scope_service import require_module_scope
@@ -135,6 +136,7 @@ async def get_staff_tasks(
     total = await db.staff_tasks.count_documents(query)
     skip = (page - 1) * page_size
     tasks = await db.staff_tasks.find(query, {"_id": 0}).sort("created_at", -1).skip(skip).limit(page_size).to_list(page_size)
+    await add_qr_response_deadlines(db, current_user.tenant_id, tasks)
     return {"tasks": tasks, "total": total, "page": page, "page_size": page_size}
 
 
@@ -324,6 +326,11 @@ async def update_staff_task(
 
     allowed = {"status", "assigned_to", "priority", "resolution_note"}
     safe = {key: value for key, value in update_data.items() if key in allowed}
+    if task.get("source") == "guest_qr" and "guest_reply" in update_data:
+        reply = str(update_data["guest_reply"] or "").strip()
+        if not reply or len(reply) > 2000 or task["status"] not in {"pending", "in_progress"}:
+            raise HTTPException(409, "Açık misafir talebi için geçerli bir yanıt yazın")
+        safe["guest_reply"] = reply
     task_filter = {"id": task_id, "tenant_id": current_user.tenant_id}
     if "due_at" in update_data:
         if task.get("source") == "guest_qr" or task["status"] not in ("pending", "in_progress"):
@@ -346,19 +353,19 @@ async def update_staff_task(
                 status_code=400,
                 detail="Misafir talebi sonuçlandırılırken çözüm bilgisi zorunludur",
             )
-        from domains.guest.qr_task_projection import update_qr_task
+        from domains.guest.qr_task_projection import notify_qr_task_update, update_qr_task
 
         actor_name = getattr(current_user, "name", None) or getattr(current_user, "email", None) or "Personel"
+        async def update_request(session):
+            return await update_qr_task(task, safe, actor_id=current_user.id, actor_name=actor_name, session=session)
+
         try:
-            projected = await update_qr_task(
-                task,
-                safe,
-                actor_id=current_user.id,
-                actor_name=actor_name,
-            )
+            async with await db.client.start_session() as session:
+                projected = await session.with_transaction(update_request)
         except LookupError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
-        safe.update({key: projected.get(key) for key in ("status", "assigned_to", "priority", "completed_at")})
+        await notify_qr_task_update(projected, safe, current_user.id)
+        return projected
 
     update = {"$set": safe}
     if task.get("source") != "guest_qr" and safe.get("status") in ("completed", "cancelled"):
