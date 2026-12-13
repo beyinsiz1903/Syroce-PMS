@@ -36,8 +36,15 @@ from core.guest_name_utils import canonical_guest_name
 from core.guest_property import guest_property_context, room_property_id
 from core.security import JWT_SECRET, generate_qr_code, get_current_user
 from domains.guest.qr_catalogue_defaults import DEFAULT_SERVICE_LABELS
+from domains.guest.room_qr_guide import (
+    LEGACY_SEED_PROPERTY_ID,
+    GuestGuide,
+    guest_checkout_time,
+    guide_property_context,
+    read_guide,
+    settings_key,
+)
 from domains.guest.room_qr_guide import SETTINGS as GUIDE_SETTINGS
-from domains.guest.room_qr_guide import GuestGuide, guest_checkout_time, read_guide, settings_key
 from domains.guest.room_qr_occupants import active_occupant, birthday, identify_occupant
 
 logger = logging.getLogger("room_qr_requests")
@@ -515,8 +522,8 @@ async def public_create_guest_session(
     token_hash = hashlib.sha256(raw_token.encode()).hexdigest()
     now = datetime.now(UTC)
 
-    prop = await guest_property_context(raw_db, tenant_id, property_id) or {}
-    guide = await read_guide(raw_db, tenant_id, property_id)
+    prop = await guide_property_context(raw_db, tenant_id, property_id) or {}
+    guide = await read_guide(raw_db, tenant_id, prop["id"]) if prop else GuestGuide()
     expires_at = now + timedelta(hours=24)
     departure_date = booking.get("departure_date") or booking.get("check_out")
     if departure_date:
@@ -605,9 +612,7 @@ async def public_room_info(tenant_id: str, room_id: str, response: Response, t: 
 
     tenant = await raw_db["tenants"].find_one({"id": tenant_id}) or {}
     property_id = room.get("property_id") or tenant.get("property_id") or tenant_id
-    prop = {}
-    if property_id:
-        prop = await guest_property_context(raw_db, tenant_id, property_id) or {}
+    prop = await guide_property_context(raw_db, tenant_id, property_id) or {}
 
     hotel_name = (
         prop.get("property_name")
@@ -619,7 +624,7 @@ async def public_room_info(tenant_id: str, room_id: str, response: Response, t: 
         or "Hotel"
     )
 
-    guide = await read_guide(raw_db, tenant_id, property_id) if prop else GuestGuide()
+    guide = await read_guide(raw_db, tenant_id, prop["id"]) if prop else GuestGuide()
     response.headers["Cache-Control"] = "private, no-store"
     return {
         "hotel_name": hotel_name,
@@ -1319,10 +1324,10 @@ def _tenant_of(user) -> str:
 async def staff_get_room_guide(property_id: str, current_user=Depends(get_current_user)):
     _require_qr_catalogue_manager(current_user)
     tenant_id = _tenant_of(current_user)
-    prop = await guest_property_context(raw_db, tenant_id, property_id)
+    prop = await guide_property_context(raw_db, tenant_id, property_id)
     if not prop:
         raise HTTPException(404, "Tesis bulunamadı")
-    guide = await read_guide(raw_db, tenant_id, property_id)
+    guide = await read_guide(raw_db, tenant_id, prop["id"])
     return {**guide.model_dump(), "default_checkout_time": guest_checkout_time(prop),
             "default_phone": _public_contact_phone(prop.get("contact_phone") or prop.get("phone"))}
 
@@ -1331,10 +1336,11 @@ async def staff_get_room_guide(property_id: str, current_user=Depends(get_curren
 async def staff_save_room_guide(property_id: str, payload: GuestGuide, current_user=Depends(get_current_user)):
     _require_qr_catalogue_manager(current_user)
     tenant_id = _tenant_of(current_user)
-    if not await guest_property_context(raw_db, tenant_id, property_id):
+    prop = await guide_property_context(raw_db, tenant_id, property_id)
+    if not prop:
         raise HTTPException(404, "Tesis bulunamadı")
     await raw_db[GUIDE_SETTINGS].update_one(
-        settings_key(tenant_id, property_id), {"$set": payload.model_dump()}, upsert=True,
+        settings_key(tenant_id, prop["id"]), {"$set": payload.model_dump()}, upsert=True,
     )
     return payload
 
@@ -1690,7 +1696,17 @@ async def all_room_qr_codes(
         for room in rooms
     ]
     scopes = {item["property_id"] for item in items}
-    return {"items": items, "count": len(items), "property_id": next(iter(scopes)) if len(scopes) == 1 else None}
+    guide_scopes = scopes.copy()
+    if LEGACY_SEED_PROPERTY_ID in guide_scopes:
+        legacy_guide = await guide_property_context(raw_db, tenant_id, LEGACY_SEED_PROPERTY_ID)
+        guide_scopes.remove(LEGACY_SEED_PROPERTY_ID)
+        guide_scopes.add((legacy_guide or {}).get("id"))
+    return {
+        "items": items,
+        "count": len(items),
+        "property_id": next(iter(scopes)) if len(scopes) == 1 else None,
+        "guide_property_id": next(iter(guide_scopes)) if len(guide_scopes) == 1 else None,
+    }
 
 
 @router.post("/api/rooms/qr/rotate-secret")

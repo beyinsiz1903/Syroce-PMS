@@ -5,7 +5,10 @@ from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
+from core.guest_property import guest_property_context
+
 SETTINGS = "room_qr_guest_settings"
+LEGACY_SEED_PROPERTY_ID = "prop-001"
 LANGUAGES = {"tr", "en", "de", "ru", "ar"}
 LanguageText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)]
 
@@ -35,6 +38,26 @@ class GuestGuide(BaseModel):
             if url.scheme != "https" or not url.hostname or url.username or url.password or re.search(r"\s|\\", value):
                 raise ValueError("The map must be an HTTPS address")
         return value
+
+
+async def guide_property_context(db, tenant_id: str, property_id: str) -> dict | None:
+    """Resolve the guide for older seed rooms in a single-property tenant."""
+    property_doc = await guest_property_context(db, tenant_id, property_id)
+    if property_doc or property_id != LEGACY_SEED_PROPERTY_ID or property_id == tenant_id:
+        return property_doc
+
+    # The original room seed used prop-001 before there was a properties
+    # record. A real property or an explicit property configuration takes
+    # precedence, so an unknown reference cannot borrow another hotel's guide.
+    if await db["properties"].find_one(
+        {"tenant_id": tenant_id, "id": {"$ne": tenant_id}}, {"_id": 1},
+    ):
+        return None
+    if not await db["rooms"].find_one(
+        {"tenant_id": tenant_id, "property_id": property_id, "is_active": {"$ne": False}}, {"_id": 1},
+    ):
+        return None
+    return await guest_property_context(db, tenant_id, tenant_id)
 
 
 def settings_key(tenant_id: str, property_id: str) -> dict:
@@ -68,10 +91,18 @@ async def add_qr_response_deadlines(db, tenant_id: str, tasks: list[dict]) -> No
         ):
             room_properties[room["id"]] = room.get("property_id") or tenant_id
 
-    def property_of(task):
+    def room_property(task):
         return task.get("property_id") or room_properties.get(task.get("room_id"))
 
-    properties = {value for task in pending if (value := property_of(task))}
+    properties = {value for task in pending if (value := room_property(task))}
+    legacy_guide_id = None
+    if LEGACY_SEED_PROPERTY_ID in properties:
+        legacy_guide = await guide_property_context(db, tenant_id, LEGACY_SEED_PROPERTY_ID)
+        legacy_guide_id = (legacy_guide or {}).get("id")
+        properties.remove(LEGACY_SEED_PROPERTY_ID)
+        if legacy_guide_id:
+            properties.add(legacy_guide_id)
+
     targets = {}
     async for row in db[SETTINGS].find(
         {"tenant_id": tenant_id, "property_id": {"$in": list(properties)}, "response_minutes": {"$gte": 1, "$lte": 1440}},
@@ -79,7 +110,8 @@ async def add_qr_response_deadlines(db, tenant_id: str, tasks: list[dict]) -> No
     ):
         targets[row["property_id"]] = row["response_minutes"]
     for task in pending:
-        minutes = targets.get(property_of(task))
+        property_id = room_property(task)
+        minutes = targets.get(legacy_guide_id if property_id == LEGACY_SEED_PROPERTY_ID else property_id)
         if not minutes:
             continue
         start = task.get("guest_follow_up_at") or task.get("created_at")

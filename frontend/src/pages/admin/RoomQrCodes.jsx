@@ -30,11 +30,13 @@ export default function RoomQrCodes({ user, tenant, onLogout }) {
   const [menuLoading, setMenuLoading] = useState(false);
   const [menuSaving, setMenuSaving] = useState(false);
   const [bulkPropertyId, setBulkPropertyId] = useState(null);
+  const [sharedGuidePropertyId, setSharedGuidePropertyId] = useState(null);
   const [guidePropertyId, setGuidePropertyId] = useState(null);
   const [selectedPropertyId, setSelectedPropertyId] = useState("");
 
   const propertiesById = new Map(rooms.filter(room => room.property_id).map(room => [room.property_id, room.room_number]));
   const propertyId = selected?.property_id || selectedPropertyId || bulkPropertyId || tenant?.property_id;
+  const guideTarget = sharedGuidePropertyId || propertyId;
 
   const load = async () => {
     setLoading(true);
@@ -42,6 +44,7 @@ export default function RoomQrCodes({ user, tenant, onLogout }) {
       const r = await axios.get("/rooms/qr-codes/bulk");
       setRooms(r.data.items || []);
       setBulkPropertyId(r.data.property_id || null);
+      setSharedGuidePropertyId(r.data.guide_property_id || null);
     } catch (e) {
       toast.error(displayErrorMessage(e.response?.data?.detail || "Yüklenemedi"));
     } finally {
@@ -179,7 +182,7 @@ export default function RoomQrCodes({ user, tenant, onLogout }) {
                 {[...propertiesById].map(([id, room]) => <option key={id} value={id}>{tr ? "Odanın bağlı olduğu tesis" : "Property for room"} {room}</option>)}
               </select>
             )}
-            <Button type="button" onClick={() => setGuidePropertyId(propertyId)} variant="outline" disabled={!propertyId}>
+            <Button type="button" onClick={() => setGuidePropertyId(guideTarget)} variant="outline" disabled={!guideTarget}>
               {tr ? "Otel rehberi ve yanıt süresi" : "Hotel guide and response time"}
             </Button>
             <Button onClick={loadMenu} variant="outline">
