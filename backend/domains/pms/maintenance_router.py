@@ -16,6 +16,7 @@ from core.database import db
 from core.security import (
     get_current_user,
 )
+from domains.pms.maintenance_costs import WorkOrderCostIn, record_work_order_cost, work_order_cost_details
 from models.schemas import MaintenanceAsset, MaintenanceWorkOrder, PreventiveMaintenancePlan, SensorAlert, User
 from modules.pms_core.role_permission_service import (  # v99 DW
     require_any_module,
@@ -179,6 +180,19 @@ async def update_maintenance_work_order(
     if expected_status and not result.matched_count:
         raise HTTPException(409, "İş emri değişti. Listeyi yenileyin.")
     return {"updated": result.modified_count == 1}
+
+
+@router.get("/maintenance/work-orders/{work_order_id}/costs")
+async def get_work_order_costs(work_order_id: str, current_user: User = Depends(get_current_user),
+                               _perm=Depends(require_module_role("housekeeping"))):
+    return await work_order_cost_details(db, current_user.tenant_id, work_order_id)
+
+
+@router.post("/maintenance/work-orders/{work_order_id}/costs")
+async def add_work_order_cost(work_order_id: str, payload: WorkOrderCostIn,
+                              current_user: User = Depends(get_current_user),
+                              _perm=Depends(require_module_role("housekeeping"))):
+    return await record_work_order_cost(db, current_user.tenant_id, work_order_id, current_user.id, payload)
 
 
 _WORK_ORDER_MEDIA_MAX_BYTES = 8 * 1024 * 1024

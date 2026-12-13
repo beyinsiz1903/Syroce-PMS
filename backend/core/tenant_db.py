@@ -65,6 +65,7 @@ TENANT_SCOPED_COLLECTIONS: set[str] = {
     "payments",
     "housekeeping_tasks",
     "maintenance_orders",
+    "maintenance_work_order_costs",
     "inventory_items",
     "suppliers",
     "expenses",

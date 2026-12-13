@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import axios from 'axios';
-import { Camera, CheckCircle, Play, RefreshCw, Wrench } from 'lucide-react';
+import { Camera, ReceiptText, CheckCircle, Play, RefreshCw, Wrench } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
 
@@ -11,6 +11,7 @@ import { Label } from '@/components/ui/label';
 import { PageHeader } from '@/components/ui/page-header';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import WorkOrderMediaDialog from './maintenance/WorkOrderMediaDialog';
+import WorkOrderCostDialog from './maintenance/WorkOrderCostDialog';
 
 const STATUS_STYLES = {
   open: 'bg-sky-100 text-sky-800',
@@ -59,6 +60,7 @@ export default function MaintenanceWorkOrders() {
   const [listError, setListError] = useState(null);
   const [selectedWorkOrder, setSelectedWorkOrder] = useState(null);
   const [pending, setPending] = useState(null);
+  const [costOrder, setCostOrder] = useState(null);
 
   const loadData = useCallback(async (activeFilters, signal) => {
     setLoading(true);
@@ -190,6 +192,9 @@ export default function MaintenanceWorkOrders() {
                             </Button>
                           );
                         })}
+                        <Button variant="outline" className="min-h-10" onClick={() => setCostOrder(order)}>
+                          <ReceiptText aria-hidden="true" />{t('costs')}
+                        </Button>
                         <Button variant="secondary" className="min-h-10" onClick={() => setSelectedWorkOrder(order)}>
                           <Camera aria-hidden="true" />{t('media')}
                         </Button>
@@ -203,6 +208,10 @@ export default function MaintenanceWorkOrders() {
         )}
       </section>
 
+      {costOrder && (
+        <WorkOrderCostDialog key={costOrder.id} order={costOrder} onClose={() => setCostOrder(null)}
+          onSaved={() => loadData(appliedFilters)} />
+      )}
       {selectedWorkOrder && (
         <WorkOrderMediaDialog
           key={selectedWorkOrder.id}
