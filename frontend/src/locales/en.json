@@ -11119,6 +11119,15 @@
     "matched": "Reconciliation saved for invoice {{number}}.",
     "matchError": "Could not complete reconciliation."
   },
+  "chainCollections": {
+    "dailyCollection": "Open business day collections",
+    "location": "Location",
+    "rooms": "Room count",
+    "businessDate": "PMS business date",
+    "noAccess": "The chain view is available to authorized headquarters users.",
+    "unavailable": "Property data could not be loaded.",
+    "mixedDates": "Properties are on different business dates. Collections are shown by property."
+  },
   "hkTaskInbox": {
     "title": "Tasks and handoffs",
     "refresh": "Refresh tasks",
