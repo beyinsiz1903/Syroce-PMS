@@ -2275,6 +2275,16 @@
       "run_denied": "This account cannot run maintenance plans."
     }
   },
+  "voucherEvidence": {
+    "postingDate": "Posting date",
+    "documentDate": "Document date",
+    "reference": "Document reference",
+    "reason": "Late entry reason",
+    "help": "The journal posts to the open period for the posting date. Enter the date of any supporting document. Documents from a prior month require a reference and a reason.",
+    "missingPostingDate": "Enter the posting date.",
+    "documentAfterPosting": "The document date cannot be after the posting date.",
+    "missingPriorMonthEvidence": "Enter a document reference and a reason of at least five characters for a prior-month document."
+  },
   "finance": {
     "title": "Finance & Billing",
     "subtitle": "Comprehensive financial management",

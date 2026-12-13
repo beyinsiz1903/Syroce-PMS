@@ -833,6 +833,9 @@ class JournalReversalIn(BaseModel):
 
 class VoucherCreateIn(BaseModel):
     date: str = Field(..., min_length=10, max_length=10, pattern=r"^\d{4}-\d{2}-\d{2}$")
+    document_date: str | None = Field(None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+    document_reference: str | None = Field(None, max_length=120)
+    late_entry_reason: str | None = Field(None, max_length=500)
     voucher_type: Literal["mahsup", "tahsil", "tediye", "acilis", "kapanis"] = "mahsup"
     memo: str = Field(..., min_length=1, max_length=500)
     lines: list[JournalLineIn] = Field(..., min_length=2, max_length=500)
@@ -1037,8 +1040,26 @@ def _normalized_voucher_payload(payload: VoucherCreateIn | VoucherUpdateIn) -> d
         lines, total_debit, total_credit = normalize_journal_lines([line.model_dump() for line in payload.lines])
     except GLPostingError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    try:
+        posting_date = normalize_posting_date(payload.date)
+        document_date = normalize_posting_date(payload.document_date) if payload.document_date else None
+    except GLPeriodError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    document_reference = (payload.document_reference or "").strip() or None
+    late_entry_reason = (payload.late_entry_reason or "").strip() or None
+    if (document_reference or late_entry_reason) and not document_date:
+        raise HTTPException(422, "Kaynak belge tarihini girin.")
+    if document_date and document_date > posting_date:
+        raise HTTPException(422, "Belge tarihi muhasebe tarihinden sonra olamaz.")
+    if document_date and document_date[:7] != posting_date[:7] and (
+        not document_reference or len(late_entry_reason or "") < 5
+    ):
+        raise HTTPException(422, "Önceki döneme ait belge için belge numarası ve en az 5 karakterlik kayıt gerekçesi girin.")
     return {
-        "date": normalize_posting_date(payload.date),
+        "date": posting_date,
+        "document_date": document_date,
+        "document_reference": document_reference,
+        "late_entry_reason": late_entry_reason,
         "voucher_type": payload.voucher_type,
         "memo": payload.memo.strip(),
         "lines": lines,
@@ -1124,7 +1145,9 @@ async def _audit_voucher_transition(
         before_value={"status": before_status},
         after_value={"status": after_status, "reason": reason, "approval_mode": voucher.get("approval_mode"), "self_approved": voucher.get("self_approved"),
             "voucher_no": voucher.get("voucher_no"), "total_debit": voucher.get("total_debit"), "total_credit": voucher.get("total_credit"),
-            "created_by": voucher.get("created_by"), "approved_by": voucher.get("approved_by"), "posted_by": voucher.get("posted_by")},
+            "created_by": voucher.get("created_by"), "approved_by": voucher.get("approved_by"), "posted_by": voucher.get("posted_by"),
+            "posting_date": voucher.get("date"), "document_date": voucher.get("document_date"),
+            "document_reference": voucher.get("document_reference"), "late_entry_reason": voucher.get("late_entry_reason")},
         db=db,
     )
 
@@ -1228,13 +1251,20 @@ async def update_voucher(
     if int(before.get("version") or 1) != payload.version:
         raise HTTPException(status_code=409, detail="Fiş başka bir kullanıcı tarafından güncellendi")
     now = _now_iso()
-    normalized = _normalized_voucher_payload(payload)
+    retained_evidence = {
+        key: before.get(key) for key in ("document_date", "document_reference", "late_entry_reason")
+        if key not in payload.model_fields_set
+    }
+    normalized = _normalized_voucher_payload(payload.model_copy(update=retained_evidence))
     await _validate_voucher_accounts(tenant_id, normalized)
     revision = {
         "version": before.get("version", 1),
         "at": now,
         "by": actor,
         "date": before.get("date"),
+        "document_date": before.get("document_date"),
+        "document_reference": before.get("document_reference"),
+        "late_entry_reason": before.get("late_entry_reason"),
         "voucher_type": before.get("voucher_type"),
         "memo": before.get("memo"),
         "lines": before.get("lines", []),
@@ -1550,6 +1580,11 @@ async def post_approved_voucher(voucher_id: str, current_user: User = Depends(ge
             source_ref=voucher["id"],
             actor=actor,
             idempotency_key=f"gl-voucher:{voucher['id']}",
+            source_manifest=(
+                {"document_date": voucher["document_date"], "document_reference": voucher.get("document_reference"),
+                 "late_entry_reason": voucher.get("late_entry_reason")}
+                if voucher.get("document_date") else None
+            ),
         )
     except GLPostingError as exc:
         failed_at = _now_iso()
