@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import React from 'react';
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 import RoomRequestPage from '../RoomRequestPage';
@@ -243,7 +243,7 @@ describe('RoomRequestPage', () => {
     });
     renderComponent();
     expect(await screen.findByText(/no services listed/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('navigation').querySelector('button:last-child'));
+    fireEvent.click(within(screen.getByRole('navigation')).getByRole('button', { name: 'Front desk', exact: true }));
     expect(screen.getByRole('link', { name: 'Call the hotel' })).toHaveAttribute('href', 'tel:+902125550110');
     const draft = screen.getByTestId('input-guest-reply');
     fireEvent.change(draft, { target: { value: 'Could I leave my luggage after checkout?' } });
