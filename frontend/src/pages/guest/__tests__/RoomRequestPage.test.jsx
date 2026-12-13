@@ -57,6 +57,31 @@ describe('RoomRequestPage', () => {
   });
 
   // Basic rendering
+  it('shows the property guide before asking for the guest’s registered details', async () => {
+    axios.get.mockImplementation(async url => {
+      if (url.endsWith('/catalogue')) return { status: 200, data: mockCatalogue };
+      if (url.endsWith('/thread')) return { data: { messages: [], requests: [] } };
+      return { data: { ...mockMeta, requires_guest_identity: true, guide: { wifi: { en: 'Connect to Hotel Guest' } } } };
+    });
+    axios.post.mockRejectedValueOnce({ response: { status: 401 } });
+    axios.post.mockResolvedValueOnce({ data: { session_token: 'verified-stay' } });
+    renderComponent();
+    expect(await screen.findByRole('heading', { name: 'Verify your stay' })).toBeInTheDocument();
+    expect(screen.getByText('Connect to Hotel Guest')).toBeInTheDocument();
+    expect(axios.post).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText('Date of birth'), { target: { value: '1990-01-02' } });
+    const field = screen.getByLabelText('Last 4 characters of your ID or passport number');
+    fireEvent.change(field, { target: { value: '0011' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Verify stay' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Check your details or ask the front desk for help.');
+    fireEvent.change(field, { target: { value: 'ab12' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Verify stay' }));
+    expect(await screen.findByTestId('dept-rooms')).toBeInTheDocument();
+    expect(axios.post).toHaveBeenLastCalledWith(expect.stringContaining('/session'), { birth_date: '1990-01-02', document_suffix: 'AB12' }, expect.any(Object));
+    fireEvent.click(screen.getByRole('button', { name: 'Sign out on this browser' }));
+    expect(screen.getByLabelText('Date of birth')).toHaveValue('');
+  });
+
   it('renders loading initially', () => {
     axios.get.mockImplementation(() => new Promise(() => {}));
     axios.post.mockImplementation(() => new Promise(() => {}));

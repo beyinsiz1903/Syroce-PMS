@@ -79,7 +79,7 @@ async def _post_room_service_charges(tenant_id: str, tenant_db, booking_id: str,
 
 
 async def handle_structured_submission(
-    tenant_id: str, property_id: str, room_id: str, booking_id: str, session_id: str, room_number: str, payload: StructuredRequestSubmit, guest_name: str | None, guest_phone: str | None
+    tenant_id: str, property_id: str, room_id: str, booking_id: str, session_id: str, room_number: str, payload: StructuredRequestSubmit, guest_name: str | None, guest_phone: str | None, qr_guest_id: str | None = None,
 ):
     tenant_db = _db_for_tenant(tenant_id)
     seen_codes = set()
@@ -184,6 +184,7 @@ async def handle_structured_submission(
                 "guest_phone": guest_phone,
                 "booking_id": booking_id,
                 "guest_session_id": session_id,
+                "qr_guest_id": qr_guest_id,
                 "assigned_to": None,
                 "created_at": now_utc,
                 "updated_at": now_utc,
@@ -235,6 +236,7 @@ async def handle_structured_submission(
             "property_id": property_id,
             "booking_id": booking_id,
             "idempotency_key": payload.idempotency_key,
+            "qr_guest_id": qr_guest_id,
             "payload_fingerprint": fingerprint,
             "submission_group_id": submission_group_id,
             "submission_reference": submission_reference,

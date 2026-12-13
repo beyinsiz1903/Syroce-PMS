@@ -256,6 +256,7 @@ def _serialize(msg: dict, *, viewer_user_id: str | None = None) -> dict:
         "room_id": msg.get("room_id"),
         "room_number": msg.get("room_number"),
         "booking_id": msg.get("booking_id"),
+        "qr_guest_id": msg.get("qr_guest_id"),
         "sender_type": msg.get("sender_type"),
         "sender_name": msg.get("sender_name"),
         "body": msg.get("body"),
@@ -287,6 +288,8 @@ async def add_guest_message(
     department: str | None = None,
     priority: str | None = None,
     guest_session_id: str | None = None,
+    qr_guest_id: str | None = None,
+    session=None,
 ) -> dict:
     """guest_room_messages koleksiyonuna tek mesaj ekler ve dokümanı döndürür."""
     now = datetime.now(UTC)
@@ -297,6 +300,7 @@ async def add_guest_message(
         "room_id": room_id,
         "room_number": room_number,
         "booking_id": booking_id,
+        "qr_guest_id": qr_guest_id,
         "sender_type": sender_type,
         "sender_user_id": sender_user_id,
         "sender_name": sender_name,
@@ -308,7 +312,7 @@ async def add_guest_message(
         "created_at": now,
         "read_by": [],
     }
-    await raw_db[GR_COLL].insert_one(doc)
+    await raw_db[GR_COLL].insert_one(doc, **({"session": session} if session is not None else {}))
     return doc
 
 
@@ -435,6 +439,7 @@ async def public_get_guest_thread(
     property_id: str,
     room_id: str,
     booking_id: str,
+    qr_guest_id: str,
     since: datetime | None = None,
     limit: int = 300,
 ) -> list[dict]:
@@ -444,6 +449,7 @@ async def public_get_guest_thread(
         "property_id": property_id,
         "room_id": room_id,
         "booking_id": booking_id,
+        "qr_guest_id": qr_guest_id,
     }
     if since is not None:
         query["created_at"] = {"$gte": since}

@@ -42,7 +42,8 @@ const STATUS_ICONS = { pending: AlertCircle, in_progress: Clock, completed: Chec
 const STATUS_COLORS = { pending: 'text-amber-500', in_progress: 'text-blue-500', completed: 'text-green-500' };
 
 const StaffTaskManager = ({ currentUser }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const tr = (i18n?.resolvedLanguage || i18n?.language || "tr").startsWith("tr");
   const ts = useCallback((k, options) => t(`pmsComponents.staff.${k}`, options), [t]);
 
   const [tasks, setTasks] = useState([]);
@@ -60,6 +61,9 @@ const StaffTaskManager = ({ currentUser }) => {
   });
   const [taskToDelete, setTaskToDelete] = useState(null);
   const [taskToComplete, setTaskToComplete] = useState(null);
+  const [replyOnly, setReplyOnly] = useState(false);
+  const [guestReplyBusy, setGuestReplyBusy] = useState(false);
+  const [taskClock, setTaskClock] = useState(Date.now);
   const [deadlineTask, setDeadlineTask] = useState(null);
   const [handoff, setHandoff] = useState(null);
   const [savingHandoff, setSavingHandoff] = useState(false);
@@ -72,9 +76,11 @@ const StaffTaskManager = ({ currentUser }) => {
   };
   const [formData, setFormData] = useState(emptyForm);
 
-  const loadTasks = useCallback(async () => {
-    setLoading(true);
-    setLoadError(false);
+  const loadTasks = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) {
+      setLoading(true);
+      setLoadError(false);
+    }
     try {
       const all = [];
       for (let page = 1; ; page += 1) {
@@ -85,14 +91,26 @@ const StaffTaskManager = ({ currentUser }) => {
         if (!rows.length) throw new Error('Incomplete task page');
       }
       setTasks(all);
+      setTaskClock(Date.now());
     } catch {
-      setLoadError(true);
-      toast.error(ts('loadError'));
+      if (!silent) {
+        setLoadError(true);
+        toast.error(ts('loadError'));
+      }
     }
-    setLoading(false);
+    if (!silent) setLoading(false);
   }, [ts]);
 
   useEffect(() => { loadTasks(); }, [loadTasks]);
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      if (!document.hidden && filterSource !== "manual") {
+        setTaskClock(Date.now());
+        loadTasks({ silent: true });
+      }
+    }, 30000);
+    return () => window.clearInterval(timer);
+  }, [filterSource, loadTasks]);
 
   const createTask = async () => {
     if (formData.title.trim().length < 3) { toast.error(ts('titleRequired')); return; }
@@ -182,23 +200,30 @@ const StaffTaskManager = ({ currentUser }) => {
   };
 
   const completeGuestRequest = async () => {
+    if (guestReplyBusy) return;
     const note = resolutionNote.trim();
     if (note.length < 3) {
-      toast.error('Misafire iletilecek sonuç bilgisini yazın');
+      toast.error(tr ? 'Misafire iletilecek açıklamayı yazın.' : 'Enter the message to send to the guest.');
       return;
     }
+    setGuestReplyBusy(true);
     try {
-      await axios.put(`/pms/staff-tasks/${taskToComplete.id}`, {
+      await axios.put(`/pms/staff-tasks/${taskToComplete.id}`, replyOnly ? { guest_reply: note } : {
         status: 'completed',
         resolution_note: note,
         assigned_to: taskToComplete.assigned_to || currentUser?.name || currentUser?.email || 'Personel',
       });
-      toast.success('Talep tamamlandı ve sonuç misafire iletildi');
+      toast.success(replyOnly
+        ? (tr ? 'Yanıt misafire iletildi.' : 'The reply was sent to the guest.')
+        : (tr ? 'Talep tamamlandı ve sonuç misafire iletildi.' : 'The request was completed and the guest was notified.'));
       setTaskToComplete(null);
+      setReplyOnly(false);
       setResolutionNote('');
       loadTasks();
     } catch (err) {
       toast.error(displayErrorMessage(err?.response?.data?.detail || ts('updateError')));
+    } finally {
+      setGuestReplyBusy(false);
     }
   };
 
@@ -420,6 +445,15 @@ const StaffTaskManager = ({ currentUser }) => {
                       <span className={assignedLabel === dash ? 'text-gray-400 italic' : ''}>{assignedLabel}</span>
                     </div>
                     {task.due_at && <p className="text-sm">Son tarih · {new Date(task.due_at).toLocaleString()}</p>}
+                    {task.qr_response_due_at && Date.parse(task.qr_response_due_at) <= taskClock && (
+                      <p className="rounded-lg bg-amber-50 px-2.5 py-2 text-sm font-semibold text-amber-900">
+                        {tr ? "Misafir yanıt bekliyor · hedef süre aşıldı" : "Guest response overdue"}
+                      </p>
+                    )}
+                    {task.guest_follow_up && <div className="rounded-lg bg-slate-50 p-2.5 text-sm">
+                      <p className="font-semibold">{tr ? "Misafirin son takip mesajı" : "Latest guest follow-up"}</p>
+                      <p dir="auto" className="mt-1 whitespace-pre-wrap break-words text-slate-700">{task.guest_follow_up}</p>
+                    </div>}
                     {task.source !== 'guest_qr' && ['pending', 'in_progress'].includes(task.status) && (
                       <div className="flex flex-wrap gap-2">
                         <Button size="sm" variant="outline" onClick={() => editDeadline(task)}>
@@ -449,7 +483,7 @@ const StaffTaskManager = ({ currentUser }) => {
                     {task.created_at && (
                       <p className="text-xs text-gray-400">{new Date(task.created_at).toLocaleString()}</p>
                     )}
-                    <div className="flex gap-2 mt-3 pt-2 border-t">
+                    <div className="mt-3 flex flex-wrap gap-2 border-t pt-2">
                       {task.status === 'pending' && (
                         <Button size="sm" onClick={() => updateTaskStatus(task, 'in_progress')}>{ts('start')}</Button>
                       )}
@@ -457,11 +491,18 @@ const StaffTaskManager = ({ currentUser }) => {
                         <Button
                           size="sm"
                           className="bg-green-600 hover:bg-green-700"
-                          onClick={() => task.source === 'guest_qr'
-                            ? setTaskToComplete(task)
-                            : updateTaskStatus(task, 'completed')}
+                          onClick={() => {
+                            if (task.source !== 'guest_qr') return updateTaskStatus(task, 'completed');
+                            setReplyOnly(false);
+                            setTaskToComplete(task);
+                          }}
                         >
                           {ts('complete')}
+                        </Button>
+                      )}
+                      {task.source === 'guest_qr' && ['pending', 'in_progress'].includes(task.status) && (
+                        <Button type="button" variant="outline" size="sm" onClick={() => { setReplyOnly(true); setTaskToComplete(task); }}>
+                          {tr ? "Misafire yanıt yaz" : "Reply to guest"}
                         </Button>
                       )}
                       {task.status === 'completed' && (
@@ -610,14 +651,15 @@ const StaffTaskManager = ({ currentUser }) => {
       </AlertDialog>
 
       <Dialog open={Boolean(taskToComplete)} onOpenChange={(open) => {
-        if (!open) {
+        if (!open && !guestReplyBusy) {
           setTaskToComplete(null);
+          setReplyOnly(false);
           setResolutionNote('');
         }
       }}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Misafir talebini sonuçlandır</DialogTitle>
+            <DialogTitle>{replyOnly ? (tr ? "Misafire yanıt yaz" : "Reply to guest") : (tr ? "Misafir talebini sonuçlandır" : "Complete guest request")}</DialogTitle>
           </DialogHeader>
           <div className="space-y-4">
             <div className="rounded-lg border bg-slate-50 p-3 text-sm">
@@ -625,18 +667,20 @@ const StaffTaskManager = ({ currentUser }) => {
               <div className="text-slate-600">{taskToComplete?.title}</div>
             </div>
             <div>
-              <Label>Çözüm / misafire gönderilecek bilgi *</Label>
+              <Label htmlFor="guest-task-reply">{tr ? "Misafire gönderilecek mesaj" : "Message to the guest"}</Label>
               <Textarea
+                id="guest-task-reply"
                 value={resolutionNote}
                 onChange={(event) => setResolutionNote(event.target.value)}
                 rows={4}
                 maxLength={2000}
-                placeholder="Örn. Talep edilen havlular odaya teslim edildi."
+                disabled={guestReplyBusy}
+                placeholder={tr ? "Mesajınızı yazın…" : "Write your message…"}
               />
               <p className="mt-1 text-xs text-slate-500">Bu açıklama görev geçmişine kaydedilir ve misafirin QR mesajlaşmasında görünür.</p>
             </div>
-            <Button className="w-full bg-green-600 hover:bg-green-700" onClick={completeGuestRequest}>
-              Tamamla ve misafire bildir
+            <Button className="w-full bg-green-600 hover:bg-green-700" onClick={completeGuestRequest} disabled={guestReplyBusy}>
+              {replyOnly ? (tr ? "Yanıtı gönder" : "Send reply") : (tr ? "Tamamla ve misafire bildir" : "Complete and notify guest")}
             </Button>
           </div>
         </DialogContent>

@@ -145,7 +145,7 @@ describe('StaffTaskManager destructive actions', () => {
     await screen.findByText('Ek havlu');
     expect(screen.queryByRole('button', { name: 'pmsComponents.staff.deleteTaskAria' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'pmsComponents.staff.complete' }));
-    fireEvent.change(screen.getByPlaceholderText('Örn. Talep edilen havlular odaya teslim edildi.'), {
+    fireEvent.change(screen.getByLabelText('Misafire gönderilecek mesaj'), {
       target: { value: 'Havlular teslim edildi.' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Tamamla ve misafire bildir' }));
@@ -154,6 +154,23 @@ describe('StaffTaskManager destructive actions', () => {
       status: 'completed',
       resolution_note: 'Havlular teslim edildi.',
       assigned_to: 'Ayşe',
+    }));
+  });
+
+  it('flags an overdue reply and sends a linked response while keeping the task open', async () => {
+    axiosGet.mockResolvedValue({ data: { tasks: [{
+      id: 'guest-qr:req-2', title: 'Wi-Fi yardımı', task_type: 'guest_request',
+      department: 'maintenance', room_id: '208', status: 'in_progress', source: 'guest_qr',
+      qr_response_due_at: new Date(Date.now() - 60000).toISOString(), guest_follow_up: 'Bağlanınca oturum kapanıyor.',
+    }] } });
+    render(<StaffTaskManager />);
+    expect(await screen.findByText(/hedef süre aşıldı/)).toBeInTheDocument();
+    expect(screen.getByText('Bağlanınca oturum kapanıyor.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Misafire yanıt yaz' }));
+    fireEvent.change(screen.getByLabelText('Misafire gönderilecek mesaj'), { target: { value: 'Teknik ekip kontrol ediyor.' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Yanıtı gönder' }));
+    await waitFor(() => expect(axiosPut).toHaveBeenCalledWith('/pms/staff-tasks/guest-qr:req-2', {
+      guest_reply: 'Teknik ekip kontrol ediyor.',
     }));
   });
 });
