@@ -51,7 +51,7 @@ function ServiceInput({ service, cartItem, onChange, t, accent, lang, experience
         onClick={() => isSelected ? onChange(null) : onChange({ value: {} })}
         className={
           "mt-3 min-h-11 w-auto self-end rounded-xl px-5 font-semibold " +
-          (isSelected ? "bg-teal-900 text-white hover:bg-teal-800" : "border-teal-200 text-teal-950 hover:bg-teal-50")
+          (isSelected ? "bg-teal-900 text-white hover:bg-teal-800" : "border-teal-200 text-teal-900 hover:bg-teal-50")
         }
         aria-pressed={isSelected}
       >
@@ -783,7 +783,7 @@ export default function RoomRequestPage() {
               {quickServices.map(service => {
                 const Icon = ICONS[service.icon] || ConciergeBell;
                 return (
-                  <button key={service.service_code} type="button" onClick={() => openDepartment(service.department_code, service.service_code)} className="inline-flex min-h-11 items-center gap-2 rounded-full border border-teal-100 bg-teal-50 px-3 text-sm font-semibold text-teal-950 hover:border-teal-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700">
+                  <button key={service.service_code} type="button" onClick={() => openDepartment(service.department_code, service.service_code)} className="inline-flex min-h-11 items-center gap-2 rounded-full border border-teal-100 bg-teal-50 px-3 text-sm font-semibold text-teal-900 hover:border-teal-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700">
                     <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
                     {getLabel(service, lang, service.service_code)}
                   </button>
@@ -813,7 +813,7 @@ export default function RoomRequestPage() {
                   <button
                     key={dept.department_code}
                     onClick={() => openDepartment(dept.department_code)}
-                    className="group flex min-h-[76px] w-full items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 text-start transition-colors hover:border-teal-300 hover:bg-teal-50/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700"
+                    className="group flex min-h-[76px] w-full items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 text-start transition-colors hover:border-teal-300 hover:bg-teal-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700"
                     data-testid={`dept-${dept.department_code}`}
                   >
                     <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl transition-transform group-hover:scale-105 sm:h-14 sm:w-14" style={{ background: `${accent}12`, color: accent }}>
@@ -993,7 +993,7 @@ export default function RoomRequestPage() {
 
   const showCart = area === "services" && mode === "catalogue" && cartState.totalItems > 0 && view !== "review";
   return (
-    <div lang={lang} dir={rtl ? "rtl" : "ltr"} className={"min-h-screen bg-[#f2f6f6] text-slate-900 " + (showCart ? "pb-32" : "pb-[max(2rem,env(safe-area-inset-bottom))]")}>
+    <div lang={lang} dir={rtl ? "rtl" : "ltr"} className={"min-h-screen bg-[#f2f6f6] text-slate-900 dark:bg-background " + (showCart ? "pb-32" : "pb-[max(2rem,env(safe-area-inset-bottom))]")}>
       {renderHeader()}
       <main className="relative mx-auto -mt-7 max-w-4xl px-4 sm:px-8">
         <nav aria-label={copy.navigation} className="mb-4 grid grid-cols-3 gap-1 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-sm sm:gap-2 sm:p-2">

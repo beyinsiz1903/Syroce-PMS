@@ -217,7 +217,7 @@ export default function GuestThread({ apiPath, token, t, lang, copy, area, phone
                     <div key={message.id} className={"flex " + (isGuest ? "justify-end" : "justify-start")}>
                       <div className={"min-w-0 max-w-[90%] rounded-2xl px-3 py-2.5 text-sm sm:max-w-[80%] " + (isGuest ? "bg-teal-50 text-slate-950" : "border border-slate-200 bg-white text-slate-950")}>
                         <div className="mb-1 flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
-                          <span className="font-semibold text-teal-950">{isGuest ? t.you : t.team}</span>
+                          <span className="font-semibold text-teal-900">{isGuest ? t.you : t.team}</span>
                           <GuestTime value={message.created_at} lang={lang} />
                         </div>
                         {request && <p className="mb-1 text-xs font-medium text-slate-600">{requestLabel(request)}</p>}
