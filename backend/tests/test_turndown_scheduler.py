@@ -65,6 +65,22 @@ class _Coll:
         self.docs.append(dict(doc))
         return SimpleNamespace(inserted_id=doc.get("id", "x"))
 
+    async def update_one(self, filters, change):
+        for row in self.docs:
+            if not _match(row, filters):
+                continue
+            changed = {**row, **change.get("$set", {})}
+            if self._unique_key and any(other is not row and all(other.get(key) == changed.get(key) for key in self._unique_key)
+                                        for other in self.docs):
+                raise DuplicateKeyError("dup")
+            row.update(change.get("$set", {}))
+            for key, value in change.get("$inc", {}).items():
+                row[key] = row.get(key, 0) + value
+            for key, value in change.get("$push", {}).items():
+                row.setdefault(key, []).append(value)
+            return SimpleNamespace(modified_count=1)
+        return SimpleNamespace(modified_count=0)
+
 
 class _FakeDB:
     def __init__(self):
@@ -266,3 +282,40 @@ async def test_front_desk_can_schedule_only_the_selected_in_house_reservation(_p
     with pytest.raises(HTTPException) as departure:
         await td.schedule_turndown(td.ScheduleIn(booking_id="r1", service_date="2026-06-29"), front_desk)
     assert departure.value.status_code == 409
+
+
+async def test_room_change_keeps_task_id_and_refusal_stays_with_the_stay(_patch):
+    _seed_res(_patch, res_id="stay", room_id="101")
+    request = td.ScheduleIn(service_date="2026-06-28", booking_id="stay")
+    await td.schedule_turndown(request, current_user=_user("front_desk"))
+    task = _patch.housekeeping_tasks.docs[0]
+    task_id = task["id"]
+    _patch.bookings.docs[0].update(room_id="102", room_number="102")
+
+    listed = await td.list_turndown_tasks(request.service_date, current_user=_user())
+    assert listed["items"][0]["room_changed"] and listed["items"][0]["current_room_number"] == "102"
+    scheduled = await td.schedule_turndown(request, current_user=_user("front_desk"))
+    assert not scheduled["created"] and scheduled["relocated"] == 1
+    assert task["id"] == task_id and task["room_id"] == "102"
+    assert task["turndown_room_history"][0]["previous_room_id"] == "101"
+    declined = td.TurndownDeclineIn(reason="Misafir bu akşam servis istemedi")
+    assert not (await td.decline_turndown(task_id, declined, current_user=_user()))["replayed"]
+    assert (await td.decline_turndown(task_id, declined, current_user=_user()))["replayed"]
+    _patch.bookings.docs[0].update(room_id="103", room_number="103")
+    restored = await td.schedule_turndown(request, current_user=_user("front_desk"))
+    assert restored["declined"] == 1 and restored["created"] == restored["relocated"] == 0
+    assert task["status"] == "cancelled" and len(_patch.housekeeping_tasks.docs) == 1
+
+
+async def test_started_task_requires_explicit_replan_after_a_room_change(_patch):
+    _seed_res(_patch, res_id="stay", room_id="101")
+    request = td.ScheduleIn(service_date="2026-06-28", booking_id="stay")
+    await td.schedule_turndown(request, current_user=_user())
+    task = _patch.housekeeping_tasks.docs[0]
+    task.update(status="in_progress", started_at="2026-06-28T19:30:00Z", assigned_to_user_id="staff")
+    _patch.bookings.docs[0].update(room_id="102", room_number="102")
+    plan = await td.schedule_turndown(request, current_user=_user())
+    assert not plan["created"] and not plan["relocated"] and plan["unresolved"] == 1
+    assert (await td.move_turndown_task(task["id"], current_user=_user()))["updated"]
+    assert task["status"] == "assigned" and task["room_id"] == "102" and not task["started_at"]
+    assert task["turndown_room_history"][0]["previous_started_at"] == "2026-06-28T19:30:00Z"

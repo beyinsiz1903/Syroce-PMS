@@ -1,11 +1,13 @@
 import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useCallback, useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import axios from 'axios';
 import { toast } from 'sonner';
 import { AlertTriangle, CalendarClock, CheckCircle2, Clock3, Flag, Moon as MoonIcon, Plus, RefreshCw, Repeat as RepeatIcon, Trash2, Users, X } from 'lucide-react';
 import { PageHeader } from '@/components/ui/page-header';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
@@ -83,6 +85,11 @@ const TURNDOWN_STATUS = {
 };
 
 function TurndownWorkspace() {
+  const { t } = useTranslation();
+  const [decision, setDecision] = useState(null);
+  const [decisionReason, setDecisionReason] = useState('');
+  const [decisionBusy, setDecisionBusy] = useState(false);
+  const [decisionError, setDecisionError] = useState('');
   const [serviceDate, setServiceDate] = useState('');
   const [vipOnly, setVipOnly] = useState(false);
   const [tasks, setTasks] = useState([]);
@@ -131,8 +138,10 @@ function TurndownWorkspace() {
     try {
       const { data } = await axios.post('/turndown/schedule', { service_date: serviceDate, vip_only: vipOnly });
       toast.success(data.rooms_considered
-        ? `${data.created} görev planlandı, ${data.skipped_existing} mevcut görev korundu.`
+        ? t('turndownStay.scheduleResult', { created: data.created, existing: data.skipped_existing,
+          moved: data.relocated || 0, declined: data.declined || 0 })
         : 'Seçili tarih ve filtre için uygun konaklayan oda bulunamadı.');
+      if (data.unresolved) toast.warning(t('turndownStay.unresolved', { count: data.unresolved }));
       setRefresh(version => version + 1);
     } catch (error) {
       toast.error(displayErrorMessage(detail(error, 'Akşam hazırlığı görevleri oluşturulamadı.')));
@@ -141,12 +150,36 @@ function TurndownWorkspace() {
     }
   };
 
+  const openDecision = (task, action) => {
+    setDecision({ task, action });
+    setDecisionReason('');
+    setDecisionError('');
+  };
+
+  const applyDecision = async event => {
+    event.preventDefault();
+    if (decisionBusy || (decision.action === 'decline' && decisionReason.trim().length < 5)) return;
+    setDecisionBusy(true);
+    setDecisionError('');
+    try {
+      await axios.post(`/turndown/tasks/${encodeURIComponent(decision.task.id)}/${decision.action}`,
+        decision.action === 'decline' ? { reason: decisionReason.trim() } : {});
+      toast.success(t(decision.action === 'decline' ? 'turndownStay.refusedOnReservation' : 'turndownStay.moved'));
+      setDecision(null);
+      setRefresh(version => version + 1);
+    } catch (error) {
+      setDecisionError(displayErrorMessage(detail(error, t('turndownStay.saveError'))));
+    } finally {
+      setDecisionBusy(false);
+    }
+  };
+
   const showCounts = Boolean(serviceDate && !loading && !loadError);
   return (
     <div className="space-y-5" data-testid="turndown-workspace">
       <div className="grid grid-cols-2 gap-3">
-        <KpiCard icon={MoonIcon} label="Planlanan görev" value={showCounts ? tasks.length : '—'} intent="info" />
-        <KpiCard icon={Flag} label="VIP görev" value={showCounts ? tasks.filter(task => task.vip).length : '—'} intent="warning" />
+        <KpiCard icon={MoonIcon} label="Planlanan görev" value={showCounts ? tasks.filter(task => task.status !== 'cancelled').length : '—'} intent="info" />
+        <KpiCard icon={Flag} label="VIP görev" value={showCounts ? tasks.filter(task => task.vip && task.status !== 'cancelled').length : '—'} intent="warning" />
       </div>
       <Panel title="Akşam servisini planla">
         <form onSubmit={schedule} className="flex flex-wrap items-end gap-3">
@@ -167,7 +200,7 @@ function TurndownWorkspace() {
           <p role="alert" className="mt-2 text-sm text-destructive">PMS iş günü alınamadı. Hizmet tarihini seçin.</p>
         )}
         <p className="mt-3 text-sm text-muted-foreground">
-          Kat Hizmetleri konaklayan odaları toplu planlayabilir. Resepsiyon, misafir giriş yaptıktan sonra rezervasyon kartından tek oda için görev açabilir. Her oda için günde bir görev oluşturulur.
+          Kat Hizmetleri konaklayan odaları toplu planlayabilir. Resepsiyon, misafir giriş yaptıktan sonra rezervasyon kartından tek oda için görev açabilir. Her konaklama için günde bir görev oluşturulur.
         </p>
       </Panel>
       <Panel title={serviceDate ? `${dateLabel(serviceDate)} görevleri` : 'Akşam hazırlığı görevleri'} action={
@@ -185,16 +218,60 @@ function TurndownWorkspace() {
               <div key={task.id} className="rounded-lg border p-3">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-medium">{task.room_number ? `Oda ${task.room_number}` : 'Oda numarası bulunamadı'}</span>
-                  <span className="rounded-full border px-2 py-1 text-xs">{TURNDOWN_STATUS[task.status] || 'Durum belirtilmedi'}</span>
+                  <span className="rounded-full border px-2 py-1 text-xs">{task.turndown_declined_at ? t('turndownStay.refused') : TURNDOWN_STATUS[task.status] || 'Durum belirtilmedi'}</span>
                 </div>
                 <div className="mt-1 text-xs text-muted-foreground">
                   {task.vip ? 'VIP · yüksek öncelik' : 'Normal öncelik'} · {task.checklist?.length || 0} kontrol adımı
                 </div>
+                {task.turndown_decline_reason && <p className="mt-2 break-words text-sm">{task.turndown_decline_reason}</p>}
+                {task.room_changed && <p className="mt-2 text-sm text-amber-700">
+                  {t('turndownStay.changedRoom', { room: task.current_room_number || '—' })}
+                </p>}
+                {['pending', 'new', 'assigned', 'in_progress'].includes(task.status) && !task.handoff && (
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {task.room_changed && <Button size="sm" variant="outline"
+                      onClick={() => openDecision(task, 'move-to-current-room')}>{t('turndownStay.move')}</Button>}
+                    <Button size="sm" variant="outline" onClick={() => openDecision(task, 'decline')}>
+                      {t('turndownStay.decline')}
+                    </Button>
+                  </div>
+                )}
+
               </div>
             ))}
           </div>
         )}
       </Panel>
+      <Dialog open={Boolean(decision)} onOpenChange={open => { if (!open && !decisionBusy) setDecision(null); }}>
+        <DialogContent>
+          {decision && (
+            <form className="space-y-3" onSubmit={applyDecision}>
+              <DialogHeader>
+                <DialogTitle>{t(decision.action === 'decline' ? 'turndownStay.decline' : 'turndownStay.move')}</DialogTitle>
+                <DialogDescription>
+                  {t(decision.action === 'decline' ? 'turndownStay.declineDescription' : 'turndownStay.moveDescription')}
+                </DialogDescription>
+              </DialogHeader>
+              {decision.action === 'decline' && (
+                <div>
+                  <Label htmlFor="turndown-decline-reason">{t('turndownStay.reason')}</Label>
+                  <Input id="turndown-decline-reason" minLength={5} maxLength={500} required disabled={decisionBusy}
+                    value={decisionReason} onChange={event => setDecisionReason(event.target.value)} />
+                </div>
+              )}
+              {decisionError && <p role="alert" className="text-sm text-destructive">{decisionError}</p>}
+              <DialogFooter>
+                <Button type="button" variant="outline" disabled={decisionBusy} onClick={() => setDecision(null)}>
+                  {t('turndownStay.cancel')}
+                </Button>
+                <Button type="submit" disabled={decisionBusy || (decision.action === 'decline' && decisionReason.trim().length < 5)}>
+                  {t('turndownStay.confirm')}
+                </Button>
+              </DialogFooter>
+            </form>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

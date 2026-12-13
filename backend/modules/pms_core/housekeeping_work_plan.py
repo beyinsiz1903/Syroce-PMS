@@ -297,6 +297,12 @@ async def transition_owned_task(database, client, tenant, task_id, actor, target
             task = await database.housekeeping_tasks.find_one(scope, session=s)
             if not task:
                 raise HTTPException(404, "Görev bu hesaba atanmış değil")
+            if task.get("task_type") == "turndown" and task.get("reservation_id"):
+                stay = await database.bookings.update_one({"tenant_id": tenant, "id": task["reservation_id"],
+                    "status": "checked_in", "room_id": task.get("room_id")},
+                    {"$inc": {"turndown_task_revision": 1}}, session=s)
+                if not stay.matched_count:
+                    raise HTTPException(409, "Konaklama veya oda değişti. Akşam hazırlığını güncel odada yeniden planlayın.")
             if task.get("status") == target and not task.get("handoff"):
                 return {"task": task, "changed": False}
             if task.get("handoff") or task.get("status") not in allowed:
