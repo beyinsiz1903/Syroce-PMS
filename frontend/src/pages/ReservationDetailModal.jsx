@@ -890,7 +890,10 @@ export default function ReservationDetailModal({ bookingId, onClose, allBookings
                         });
                         if (!confirmed) return;
                         const { data: result } = await axios.post('/turndown/schedule', { booking_id: bookingId });
-                        toast.success(result.created ? 'Akşam hazırlığı görevi oluşturuldu.' : 'Bu oda için akşam hazırlığı zaten planlandı.');
+                        if (result.declined) toast.info(t('turndownStay.refusedOnReservation'));
+                        else if (result.unresolved) toast.warning(t('turndownStay.conflictOnReservation'));
+                        else if (result.relocated) toast.success(t('turndownStay.moved'));
+                        else toast.success(result.created ? 'Akşam hazırlığı görevi oluşturuldu.' : 'Bu oda için akşam hazırlığı zaten planlandı.');
                       } catch (error) {
                         toast.error(displayErrorMessage(error.response?.data?.detail || 'Akşam hazırlığı planlanamadı.'));
                       } finally {
