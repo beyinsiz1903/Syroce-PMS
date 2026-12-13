@@ -17,6 +17,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from core.database import _raw_db as raw_db
+from core.guest_property import room_property_id
 from core.security import get_current_user
 from domains.guest.messaging import guest_requests as gr
 from models.schemas import User
@@ -109,6 +110,7 @@ async def get_guest_request_thread(
 
 class ReplyBody(BaseModel):
     message: str = Field(..., min_length=1, max_length=gr.MAX_MESSAGE_LEN)
+    booking_id: str | None = Field(default=None, max_length=120)
 
 
 @router.post("/messaging/guest-requests/threads/{room_id}/reply")
@@ -122,16 +124,7 @@ async def reply_guest_request_thread(
     if not text:
         raise HTTPException(status_code=422, detail="Mesaj boş olamaz")
 
-    # Yanıtı misafirin AKTİF booking'ine bağla: odadaki en son misafir
-    # mesajının booking_id'sini kullan (misafir booking-scoped GET ile görür).
-    last_guest = await raw_db[gr.GR_COLL].find_one(
-        {
-            "tenant_id": current_user.tenant_id,
-            "room_id": room_id,
-        },
-        sort=[("created_at", -1)],
-    )
-
+    scope = {"tenant_id": current_user.tenant_id, "room_id": room_id}
     if room_id.startswith("wa_"):
         phone_number = room_id.replace("wa_", "")
 
@@ -146,7 +139,7 @@ async def reply_guest_request_thread(
 
         creds = await svc._load_credentials(current_user.tenant_id, config)
         mode = svc._resolve_mode(config)
-        if not last_guest:
+        if not await raw_db[gr.GR_COLL].find_one(scope, {"_id": 1}):
             raise HTTPException(404, "WhatsApp görüşmesi bulunamadı")
         from datetime import UTC, datetime, timedelta
 
@@ -194,18 +187,27 @@ async def reply_guest_request_thread(
             "provider_message_id": delivery.get("provider_message_id"),
         }
 
+    last_guest = await raw_db[gr.GR_COLL].find_one(
+        {**scope, "sender_type": "guest"}, sort=[("created_at", -1)],
+    )
     if not last_guest:
         raise HTTPException(status_code=404, detail="Bu oda için talep bulunamadı")
 
     room = await raw_db["rooms"].find_one({"id": room_id, "tenant_id": current_user.tenant_id})
-    property_id = room.get("property_id") if room else None
-    if not property_id:
-        property_id = last_guest.get("property_id")
-
-    if not property_id:
+    if not room or room.get("is_active") is False or not last_guest.get("property_id"):
         raise HTTPException(status_code=403, detail="Hizmet şu anda kullanılamıyor")
 
     booking_id = last_guest.get("booking_id")
+    booking = await raw_db["bookings"].find_one({
+        **scope, "id": booking_id, "status": {"$in": ["checked_in", "in_house"]},
+    }) if booking_id else None
+    if not booking or (body.booking_id and body.booking_id != booking_id):
+        raise HTTPException(status_code=409, detail="Konaklama değişti veya sona erdi. Yanıt göndermeden önce konuşmayı kontrol edin.")
+
+    property_id = room_property_id(current_user.tenant_id, room, booking)
+    if not property_id or property_id != last_guest["property_id"]:
+        raise HTTPException(status_code=403, detail="Hizmet şu anda kullanılamıyor")
+
     room_number = last_guest.get("room_number")
 
     doc = await gr.add_guest_message(

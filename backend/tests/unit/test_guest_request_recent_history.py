@@ -27,6 +27,11 @@ class Cursor:
         return iterate()
 
 
+def test_message_timestamp_treats_naive_mongo_datetime_as_utc():
+    message = gr._serialize({"created_at": datetime(2026, 12, 13, 11, 8)})
+    assert message["created_at"] == "2026-12-13T11:08:00+00:00"
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize("latest,expected", [(False, [0, 1, 2]), (True, [4, 5, 6])])
 async def test_room_history_window_keeps_scope_and_chronological_order(monkeypatch, latest, expected):
