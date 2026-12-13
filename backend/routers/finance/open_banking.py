@@ -2,21 +2,33 @@
 
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from pydantic import BaseModel, Field
 
-from core.database import db
+from core.database import client, db
 from core.security import get_current_user
 from models.schemas import User
 from modules.pms_core.role_permission_service import require_op
-from shared_kernel.gl_posting import GLPostingError, post_journal_entry
+from shared_kernel.atomic_workflow import run_atomic
+from shared_kernel.bank_statement import (
+    MAX_STATEMENT_BYTES,
+    BankStatementError,
+    parse_bank_statement,
+    statement_row_id,
+    statement_token,
+)
+from shared_kernel.gl_posting import GLPostingError, _money_to_minor, ensure_gl_idem_index, post_journal_entry
 
 router = APIRouter(prefix="/banking", tags=["Açık Bankacılık"])
 
 
 class ReconcileRequest(BaseModel):
-    transaction_id: str
-    invoice_id: str
+    transaction_id: str = Field(min_length=1, max_length=120)
+    invoice_id: str = Field(min_length=1, max_length=120)
+    expected_outstanding_minor: int | None = Field(default=None, ge=0)
+
+
+INACTIVE_INVOICE_STATUSES = ["paid", "cancelled", "canceled", "void", "voided"]
 
 
 def _mask_account(value: str | None) -> str | None:
@@ -37,8 +49,10 @@ def _safe_transaction(transaction: dict) -> dict:
         "description": transaction.get("description", ""),
         "sender_name": transaction.get("sender_name", ""),
         "sender_account_masked": _mask_account(transaction.get("sender_iban")),
-        "status": transaction.get("status", "unmatched"),
+        "status": transaction.get("status") or "unmatched",
         "matched_with": transaction.get("matched_with"),
+        "bank_account_id": transaction.get("bank_account_id"),
+        "reference": transaction.get("reference"),
     }
 
 
@@ -70,7 +84,7 @@ async def get_open_invoices(
         await db.invoices.find(
             {
                 "tenant_id": current_user.tenant_id,
-                "status": {"$nin": ["paid", "cancelled", "canceled", "void", "voided"]},
+                "status": {"$nin": INACTIVE_INVOICE_STATUSES},
                 "payment_status": {"$nin": ["paid"]},
             },
             {
@@ -90,23 +104,128 @@ async def get_open_invoices(
         .limit(1000)
         .to_list(1000)
     )
-    return [
-        {
+    pending = []
+    for invoice in invoices:
+        outstanding = _money_to_minor(invoice.get("total")) - _money_to_minor(invoice.get("amount_paid"))
+        if outstanding <= 0:
+            continue
+        pending.append({
             "id": invoice.get("id"),
             "number": invoice.get("invoice_number") or "-",
             "client_name": invoice.get("customer_name") or invoice.get("billing_name") or "-",
-            "amount": max(
-                round(
-                    float(invoice.get("total") or 0) - float(invoice.get("amount_paid") or 0),
-                    2,
-                ),
-                0,
-            ),
+            "amount": outstanding / 100,
             "currency": str(invoice.get("currency") or "TRY").upper(),
             "status": invoice.get("payment_status") or invoice.get("status") or "pending",
-        }
-        for invoice in invoices
-    ]
+        })
+    return pending
+
+
+@router.get("/statement-accounts")
+async def list_statement_accounts(
+    current_user: User = Depends(get_current_user),
+    _perm=Depends(require_op("view_finance_reports")),
+):
+    accounts = await db.bank_accounts.find(
+        {"tenant_id": current_user.tenant_id, "is_active": {"$ne": False}},
+        {"_id": 0, "id": 1, "name": 1, "bank_name": 1, "iban": 1, "account_number": 1, "currency": 1},
+    ).sort("bank_name", 1).to_list(1000)
+    return [{
+        "id": account["id"], "name": account.get("name") or account.get("bank_name") or "Banka hesabı",
+        "account_masked": _mask_account(account.get("iban") or account.get("account_number")),
+        "currency": str(account.get("currency") or "").upper() or None,
+    } for account in accounts]
+
+
+async def _statement_account(database, tenant_id, account_id):
+    account = await database.bank_accounts.find_one({
+        "tenant_id": tenant_id, "id": account_id, "is_active": {"$ne": False},
+    }, {"_id": 0, "id": 1, "currency": 1})
+    if not account:
+        raise HTTPException(404, "Etkin banka hesabı bulunamadı.")
+    currency = str(account.get("currency") or "").upper()
+    if len(currency) != 3 or not currency.isascii() or not currency.isalpha():
+        raise HTTPException(409, "Banka hesabının para birimi tanımlı olmalıdır.")
+    return currency
+
+
+async def _statement_preview(database, tenant_id, account_id, rows):
+    ids = [statement_row_id(tenant_id, account_id, row["reference"]) for row in rows]
+    existing = {entry["id"]: entry async for entry in database.bank_transactions.find(
+        {"tenant_id": tenant_id, "id": {"$in": ids}},
+        {"_id": 0, "id": 1, "reference": 1, "date": 1, "currency": 1, "amount_minor": 1, "description": 1},
+    )}
+    new_rows = []
+    duplicates = 0
+    for key, row in zip(ids, rows, strict=True):
+        saved = existing.get(key)
+        if saved is None:
+            new_rows.append({**row, "id": key})
+        elif any(saved.get(field) != value for field, value in row.items()):
+            raise HTTPException(409, "Bir ekstre referansı daha önce farklı hareket bilgileriyle kaydedilmiş.")
+        else:
+            duplicates += 1
+    return new_rows, duplicates
+
+
+async def _read_statement(file, currency):
+    content = await file.read(MAX_STATEMENT_BYTES + 1)
+    if len(content) > MAX_STATEMENT_BYTES:
+        raise HTTPException(413, "Ekstre dosyası en fazla 1 MB olabilir.")
+    try:
+        return parse_bank_statement(content, currency)
+    except BankStatementError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@router.post("/statements/preview")
+async def preview_statement(
+    account_id: str = Form(min_length=1, max_length=120),
+    file: UploadFile = File(),
+    current_user: User = Depends(get_current_user),
+    _perm=Depends(require_op("post_payment")),
+):
+    tenant_id = current_user.tenant_id
+    currency = await _statement_account(db, tenant_id, account_id)
+    rows = await _read_statement(file, currency)
+    new_rows, duplicates = await _statement_preview(db, tenant_id, account_id, rows)
+    return {
+        "preview_token": statement_token(tenant_id, account_id, rows), "currency": currency,
+        "new_count": len(new_rows), "duplicate_count": duplicates,
+        "credit_minor": sum(row["amount_minor"] for row in new_rows if row["amount_minor"] > 0),
+        "debit_minor": -sum(row["amount_minor"] for row in new_rows if row["amount_minor"] < 0),
+        "rows": [_safe_transaction({**row, "amount": row["amount_minor"] / 100}) for row in new_rows[:20]],
+    }
+
+
+@router.post("/statements/import")
+async def import_statement(
+    account_id: str = Form(min_length=1, max_length=120),
+    preview_token: str = Form(min_length=64, max_length=64),
+    file: UploadFile = File(),
+    current_user: User = Depends(get_current_user),
+    _perm=Depends(require_op("post_payment")),
+):
+    tenant_id = current_user.tenant_id
+    currency = await _statement_account(db, tenant_id, account_id)
+    rows = await _read_statement(file, currency)
+    if statement_token(tenant_id, account_id, rows) != preview_token:
+        raise HTTPException(409, "Dosya veya banka hesabı değişti. Ekstreyi yeniden önizleyin.")
+
+    async def commit(database):
+        if await _statement_account(database, tenant_id, account_id) != currency:
+            raise HTTPException(409, "Banka hesabının para birimi değişti. Ekstreyi yeniden önizleyin.")
+        new_rows, duplicates = await _statement_preview(database, tenant_id, account_id, rows)
+        now = datetime.now(UTC).isoformat()
+        if new_rows:
+            await database.bank_transactions.insert_many([
+                {**row, "_id": row["id"], "tenant_id": tenant_id, "bank_account_id": account_id,
+                 "amount": row["amount_minor"] / 100, "status": "unmatched", "source": "statement_csv",
+                 "imported_at": now, "imported_by": current_user.id}
+                for row in new_rows
+            ])
+        return {"imported_count": len(new_rows), "duplicate_count": duplicates}
+
+    return await run_atomic(db, client, tenant_id, f"bank-statement:{account_id}", commit)
 
 
 @router.post("/sync")
@@ -127,230 +246,112 @@ async def reconcile_transaction(
     current_user: User = Depends(get_current_user),
     _perm=Depends(require_op("post_payment")),
 ):
-    """Match one durable bank transaction to one invoice and post one GL entry."""
+    """Apply a customer receipt and its journal in one transaction."""
     tenant_id = current_user.tenant_id
-    transaction = await db.bank_transactions.find_one(
-        {"id": request.transaction_id, "tenant_id": tenant_id},
-        {"_id": 0},
-    )
-    if not transaction:
-        raise HTTPException(status_code=404, detail="Banka işlemi bulunamadı.")
-
-    invoice = await db.invoices.find_one(
-        {"id": request.invoice_id, "tenant_id": tenant_id},
-        {"_id": 0},
-    )
-    if not invoice:
-        raise HTTPException(status_code=404, detail="Fatura bulunamadı.")
-
-    if transaction.get("status") == "matched":
-        if transaction.get("matched_invoice_id") == request.invoice_id and transaction.get("journal_entry_id"):
-            return {"status": "success", "already_reconciled": True}
-        raise HTTPException(status_code=409, detail="Bu işlem daha önce eşleştirilmiş.")
-    if transaction.get("status") not in {None, "unmatched"}:
-        raise HTTPException(status_code=409, detail="Bu işlem başka bir mutabakat tarafından işleniyor.")
-
-    amount = round(float(transaction.get("amount") or 0), 2)
-    if amount <= 0:
-        raise HTTPException(status_code=400, detail="Banka işlem tutarı pozitif olmalıdır.")
-
-    transaction_currency = str(transaction.get("currency") or "TRY").upper()
-    invoice_currency = str(invoice.get("currency") or "TRY").upper()
-    if transaction_currency != invoice_currency:
-        raise HTTPException(
-            status_code=409,
-            detail=(
-                f"Banka işlemi {transaction_currency}, fatura {invoice_currency}. "
-                "Farklı para birimleri kur ve çevrim kaydı olmadan eşleştirilemez."
-            ),
-        )
-    if transaction_currency != "TRY":
-        raise HTTPException(
-            status_code=409,
-            detail=(
-                f"{transaction_currency} banka mutabakatı için muhasebe kuru eksik. "
-                "Önce işlemi kur bilgisiyle TRY karşılığına dönüştürün."
-            ),
-        )
-
+    scope = {"tenant_id": tenant_id}
+    transaction_filter = {**scope, "id": request.transaction_id}
+    invoice_filter = {**scope, "id": request.invoice_id}
     claim_id = f"bank-reconcile:{request.transaction_id}"
-    claim = await db.bank_transactions.update_one(
-        {
-            "id": request.transaction_id,
-            "tenant_id": tenant_id,
-            "$or": [
-                {"status": {"$in": [None, "unmatched"]}},
-                {"status": "reconciling", "reconciliation_claim_id": claim_id},
-            ],
-        },
-        {
-            "$set": {
-                "status": "reconciling",
-                "reconciliation_claim_id": claim_id,
-                "updated_at": datetime.now(UTC).isoformat(),
-            }
-        },
-    )
-    if claim.matched_count != 1:
-        raise HTTPException(status_code=409, detail="Bu işlem başka bir mutabakat tarafından alındı.")
 
-    invoice_number = invoice.get("invoice_number") or "-"
-    actor = getattr(current_user, "id", None) or getattr(current_user, "user_id", None) or "system"
-    invoice_applied = request.transaction_id in (invoice.get("reconciled_bank_transaction_ids") or [])
-    if not invoice_applied:
-        invoice_claim = await db.invoices.update_one(
-            {
-                "id": request.invoice_id,
-                "tenant_id": tenant_id,
-                "reconciled_bank_transaction_ids": {"$ne": request.transaction_id},
-                "$or": [
-                    {"bank_reconciliation_claim_id": {"$exists": False}},
-                    {"bank_reconciliation_claim_id": claim_id},
-                ],
-            },
-            {"$set": {"bank_reconciliation_claim_id": claim_id}},
+    async def commit(database):
+        transaction = await database.bank_transactions.find_one(transaction_filter, {"_id": 0})
+        if not transaction:
+            raise HTTPException(404, "Banka işlemi bulunamadı.")
+        if transaction.get("status") == "matched":
+            if transaction.get("matched_invoice_id") == request.invoice_id and transaction.get("journal_entry_id"):
+                return {"status": "success", "already_reconciled": True}
+            raise HTTPException(409, "Bu işlem daha önce eşleştirilmiş.")
+        if transaction.get("status") not in {None, "unmatched", "reconciling"}:
+            raise HTTPException(409, "Bu işlem eşleştirmeye uygun değil.")
+        if transaction.get("status") == "reconciling" and transaction.get("reconciliation_claim_id") != claim_id:
+            raise HTTPException(409, "Bu işlem başka bir mutabakat tarafından işleniyor.")
+
+        invoice = await database.invoices.find_one(invoice_filter, {"_id": 0})
+        if not invoice:
+            raise HTTPException(404, "Fatura bulunamadı.")
+        if invoice.get("bank_reconciliation_claim_id") not in {None, claim_id}:
+            raise HTTPException(409, "Bu faturanın daha önce başlatılan mutabakatını tamamlayın.")
+
+        transaction_currency = str(transaction.get("currency") or "TRY").upper()
+        invoice_currency = str(invoice.get("currency") or "TRY").upper()
+        if transaction_currency != invoice_currency:
+            raise HTTPException(409, f"Banka işlemi {transaction_currency}, fatura {invoice_currency}. Para birimleri eşleşmiyor.")
+        if transaction_currency != "TRY":
+            raise HTTPException(409, f"{transaction_currency} banka mutabakatı için muhasebe kuru eksik.")
+        if not transaction.get("date"):
+            raise HTTPException(409, "Banka hareketinin işlem tarihi eksik.")
+        amount = _money_to_minor(transaction.get("amount"))
+        if amount <= 0:
+            raise HTTPException(400, "Açık faturaya yalnızca hesaba gelen banka hareketi eşleştirilebilir.")
+
+        invoice_number = invoice.get("invoice_number") or "-"
+        memo = f"Banka mutabakatı - {invoice_number}"
+        prior_invoice = await database.invoices.find_one({
+            **scope, "$or": [{"reconciled_bank_transaction_ids": request.transaction_id},
+                             {"bank_reconciliation_claim_id": claim_id}],
+        }, {"_id": 0, "id": 1})
+        if prior_invoice and prior_invoice["id"] != request.invoice_id:
+            raise HTTPException(409, "Banka işleminin önceki kaydı başka bir faturaya ait.")
+        # A legacy retry can encounter a journal written before the invoice
+        # was updated. Resume only if the prior destination is unambiguous.
+        prior_journal = await database.gl_journal_entries.find_one(
+            {**scope, "idempotency_key": claim_id}, {"_id": 0, "id": 1, "memo": 1},
         )
-        if invoice_claim.matched_count != 1:
-            await db.bank_transactions.update_one(
-                {"id": request.transaction_id, "tenant_id": tenant_id, "reconciliation_claim_id": claim_id},
-                {"$set": {"status": "unmatched"}, "$unset": {"reconciliation_claim_id": ""}},
-            )
-            raise HTTPException(status_code=409, detail="Fatura başka bir mutabakat tarafından işleniyor.")
-        invoice = await db.invoices.find_one(
-            {"id": request.invoice_id, "tenant_id": tenant_id, "bank_reconciliation_claim_id": claim_id},
-            {"_id": 0},
-        )
-        total = round(float((invoice or {}).get("total") or 0), 2)
-        amount_paid_before = round(float((invoice or {}).get("amount_paid") or 0), 2)
-        outstanding = round(total - amount_paid_before, 2)
-        if total <= 0 or outstanding <= 0 or amount - outstanding > 0.005:
-            await db.invoices.update_one(
-                {"id": request.invoice_id, "tenant_id": tenant_id, "bank_reconciliation_claim_id": claim_id},
-                {"$unset": {"bank_reconciliation_claim_id": ""}},
-            )
-            await db.bank_transactions.update_one(
-                {"id": request.transaction_id, "tenant_id": tenant_id, "reconciliation_claim_id": claim_id},
-                {"$set": {"status": "unmatched"}, "$unset": {"reconciliation_claim_id": ""}},
-            )
-            raise HTTPException(status_code=409, detail="Banka tutarı faturanın açık bakiyesini aşıyor.")
-    try:
+        if prior_journal and not prior_invoice:
+            unique_number = invoice.get("invoice_number") and await database.invoices.count_documents(
+                {**scope, "invoice_number": invoice_number},
+            ) == 1
+            if prior_journal.get("memo") != memo or not unique_number:
+                raise HTTPException(409, "Önceki yevmiye kaydının bağlı faturası doğrulanamadı.")
+
+        already_applied = request.transaction_id in (invoice.get("reconciled_bank_transaction_ids") or [])
+        paid_minor = _money_to_minor(invoice.get("amount_paid"))
+        outstanding = _money_to_minor(invoice.get("total")) - paid_minor
+        if not already_applied:
+            if invoice.get("status") in INACTIVE_INVOICE_STATUSES or invoice.get("payment_status") == "paid":
+                raise HTTPException(409, "Fatura ödenmiş veya iptal edilmiş.")
+            if amount > outstanding:
+                raise HTTPException(409, "Banka tutarı faturanın açık bakiyesini aşıyor.")
+            if request.expected_outstanding_minor is not None and request.expected_outstanding_minor != outstanding:
+                raise HTTPException(409, "Faturanın açık bakiyesi değişti. Listeyi yenileyip tekrar onaylayın.")
+
+        now = datetime.now(UTC).isoformat()
         journal = await post_journal_entry(
-            db,
+            database,
             tenant_id,
             date=transaction.get("date"),
-            memo=f"Banka mutabakatı - {invoice_number}",
+            memo=memo,
             lines=[
-                {"account_code": "102", "debit": amount, "credit": 0},
-                {"account_code": "120", "debit": 0, "credit": amount},
+                {"account_code": "102", "debit": amount / 100, "credit": 0},
+                {"account_code": "120", "debit": 0, "credit": amount / 100},
             ],
             source="bank_reconciliation",
             source_ref=request.transaction_id,
-            actor=actor,
-            idempotency_key=f"bank-reconcile:{request.transaction_id}",
+            actor=current_user.id,
+            idempotency_key=claim_id,
         )
+        if not already_applied:
+            payment_status = "paid" if amount == outstanding else "partial"
+            updates = {
+                "payment_status": payment_status, "payment_date": now, "updated_at": now,
+                "amount_paid": (paid_minor + amount) / 100,
+            }
+            if payment_status == "paid":
+                updates["status"] = "paid"
+            await database.invoices.update_one(invoice_filter, {
+                "$set": updates, "$addToSet": {"reconciled_bank_transaction_ids": request.transaction_id},
+                "$unset": {"bank_reconciliation_claim_id": ""},
+            })
+        await database.bank_transactions.update_one(transaction_filter, {
+            "$set": {"status": "matched", "matched_invoice_id": request.invoice_id, "matched_with": invoice_number,
+                     "journal_entry_id": journal["id"], "matched_at": now, "matched_by": current_user.id,
+                     "updated_at": now},
+            "$unset": {"reconciliation_claim_id": ""},
+        })
+        return {"status": "success", "already_reconciled": False}
 
-        total = round(float(invoice.get("total") or 0), 2)
-        amount_paid = round(float(invoice.get("amount_paid") or 0) + amount, 2)
-        payment_status = "paid" if total > 0 and amount_paid >= total else "partial"
-        invoice_updates = {
-            "payment_status": payment_status,
-            "payment_date": datetime.now(UTC).isoformat(),
-            "updated_at": datetime.now(UTC).isoformat(),
-        }
-        if payment_status == "paid":
-            invoice_updates["status"] = "paid"
-        if not invoice_applied:
-            invoice_result = await db.invoices.update_one(
-                {
-                    "id": request.invoice_id,
-                    "tenant_id": tenant_id,
-                    "bank_reconciliation_claim_id": claim_id,
-                    "reconciled_bank_transaction_ids": {"$ne": request.transaction_id},
-                },
-                {
-                    "$set": invoice_updates,
-                    "$inc": {"amount_paid": amount},
-                    "$addToSet": {"reconciled_bank_transaction_ids": request.transaction_id},
-                    "$unset": {"bank_reconciliation_claim_id": ""},
-                },
-            )
-        else:
-            invoice_result = None
-        if invoice_result is not None and invoice_result.matched_count != 1:
-            applied = await db.invoices.find_one(
-                {
-                    "id": request.invoice_id,
-                    "tenant_id": tenant_id,
-                    "reconciled_bank_transaction_ids": request.transaction_id,
-                },
-                {"_id": 0, "id": 1},
-            )
-            if not applied:
-                raise RuntimeError("invoice_update_failed")
-
-        matched_at = datetime.now(UTC).isoformat()
-        finalize = await db.bank_transactions.update_one(
-            {
-                "id": request.transaction_id,
-                "tenant_id": tenant_id,
-                "status": "reconciling",
-                "reconciliation_claim_id": claim_id,
-            },
-            {
-                "$set": {
-                    "status": "matched",
-                    "matched_invoice_id": request.invoice_id,
-                    "matched_with": invoice_number,
-                    "journal_entry_id": journal["id"],
-                    "matched_at": matched_at,
-                    "updated_at": matched_at,
-                },
-                "$unset": {"reconciliation_claim_id": ""},
-            },
-        )
-        if finalize.modified_count != 1:
-            finalized = await db.bank_transactions.find_one(
-                {
-                    "id": request.transaction_id,
-                    "tenant_id": tenant_id,
-                    "status": "matched",
-                    "matched_invoice_id": request.invoice_id,
-                    "journal_entry_id": journal["id"],
-                },
-                {"_id": 0, "id": 1},
-            )
-            if not finalized:
-                raise RuntimeError("transaction_finalize_failed")
-    except GLPostingError as exc:
-        await db.invoices.update_one(
-            {"id": request.invoice_id, "tenant_id": tenant_id, "bank_reconciliation_claim_id": claim_id},
-            {"$unset": {"bank_reconciliation_claim_id": ""}},
-        )
-        await db.bank_transactions.update_one(
-            {
-                "id": request.transaction_id,
-                "tenant_id": tenant_id,
-                "reconciliation_claim_id": claim_id,
-            },
-            {"$set": {"status": "unmatched"}, "$unset": {"reconciliation_claim_id": ""}},
-        )
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except Exception as exc:
-        await db.invoices.update_one(
-            {"id": request.invoice_id, "tenant_id": tenant_id, "bank_reconciliation_claim_id": claim_id},
-            {"$unset": {"bank_reconciliation_claim_id": ""}},
-        )
-        await db.bank_transactions.update_one(
-            {
-                "id": request.transaction_id,
-                "tenant_id": tenant_id,
-                "reconciliation_claim_id": claim_id,
-            },
-            {"$set": {"status": "unmatched"}, "$unset": {"reconciliation_claim_id": ""}},
-        )
-        raise HTTPException(
-            status_code=503,
-            detail="Mutabakat tamamlanamadı; kayıt eşleşmemiş durumda bırakıldı.",
-        ) from exc
-
-    return {"status": "success", "already_reconciled": False}
+    try:
+        await ensure_gl_idem_index(db)
+        return await run_atomic(db, client, tenant_id, claim_id, commit)
+    except (BankStatementError, GLPostingError) as exc:
+        raise HTTPException(400, str(exc)) from exc
