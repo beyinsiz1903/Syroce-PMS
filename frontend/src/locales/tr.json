@@ -11154,6 +11154,23 @@
     "matched": "{{number}} numaralı fatura için mutabakat kaydedildi.",
     "matchError": "Mutabakat tamamlanamadı."
   },
+  "turndownStay": {
+    "refused": "Misafir servisi reddetti",
+    "refusedOnReservation": "Misafirin servis reddi kaydedildi. Aynı konaklama için bugün yeni görev oluşturulmaz.",
+    "conflictOnReservation": "Bu konaklamanın görevini Akşam Oda Hazırlığı ekranından kontrol edin.",
+    "moved": "Akşam hazırlığı görevi güncel odaya taşındı.",
+    "scheduleResult": "{{created}} yeni görev, {{existing}} mevcut görev, {{moved}} oda değişikliği, {{declined}} servis reddi.",
+    "unresolved": "{{count}} görev oda çakışması veya durum değişimi nedeniyle işlem bekliyor.",
+    "changedRoom": "Konaklamanın güncel odası {{room}}. Servisi başlatmadan önce görevi taşıyın.",
+    "move": "Güncel odaya taşı",
+    "decline": "Servis reddini kaydet",
+    "moveDescription": "Görev konaklamanın güncel odasına taşınır. Başlatılmış servis yeni odada yeniden başlatılır.",
+    "declineDescription": "Misafir bu akşam servis istemediğinde görevi kapatın. Aynı konaklama ve gün için yeniden planlanmaz.",
+    "reason": "Servis reddi gerekçesi",
+    "cancel": "Vazgeç",
+    "confirm": "Onayla",
+    "saveError": "Akşam hazırlığı görevi güncellenemedi."
+  },
   "hkTaskInbox": {
     "title": "Görevler ve devirler",
     "refresh": "Görevleri yenile",
