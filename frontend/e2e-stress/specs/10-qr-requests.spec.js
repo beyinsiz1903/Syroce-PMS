@@ -2,7 +2,7 @@
 // token guard, external_calls invariant, pilot drift.
 //
 // Tasarım notları:
-// - Public QR submit token gerektirir: /api/rooms/{id}/qr-code → token (HMAC).
+// - Public QR submit için oda QR kodu ve kayıtlı test misafiri doğrulaması kullanılır.
 //   Stress tenant'taki gerçek odalardan farklı 50 oda kullanılır (rate-limit
 //   20/10min per room+IP; aynı oda 20'yi aşarsa 429). Token bulk endpoint
 //   tek istekle 500 oda için döner → setup ucuz.
@@ -24,6 +24,7 @@ test.describe.configure({ mode: 'serial' });
 
 test.describe('F8B § 10 — Room QR requests', () => {
     let rooms = [];
+    let staysByRoom = new Map();
     let qrSeed = [];
     let pilotBefore = null;
 
@@ -33,6 +34,9 @@ test.describe('F8B § 10 — Room QR requests', () => {
         // backend `pms_rooms.py:289` use_cache koşulunu false yapar → cache_warmer'ın
         // stress_prefix'siz projection (`cache_warmer.py:176-179`) drop'undan kaçar.
         rooms = await fetchAllByPrefix(request, stressTokens.stress_token, '/api/pms/rooms?include_virtual=true', 'stress_prefix', prefix);
+        const bookings = await fetchAllByPrefix(request, stressTokens.stress_token, '/api/pms/bookings', 'stress_prefix', prefix);
+        staysByRoom = new Map(bookings.filter(booking => ['checked_in', 'in_house'].includes(booking.status))
+            .map(booking => [booking.room_id, booking]));
         const qrList = await fetchSingle(request, stressTokens.stress_token, '/api/room-requests?limit=500');
         qrSeed = Array.isArray(qrList.list) ? qrList.list.filter((r) =>
             typeof r.title === 'string' && r.title.startsWith(prefix)) : [];
@@ -64,7 +68,7 @@ test.describe('F8B § 10 — Room QR requests', () => {
         // contains intentionally vacant/checked-out rooms for room-move tests;
         // exclude those instead of bypassing the production session guard.
         const target = rooms.filter((room) =>
-            room.status === 'occupied' || room.status === 'in_house').slice(0, 50);
+            ['occupied', 'in_house'].includes(room.status) && staysByRoom.has(room.id)).slice(0, 50);
         expect(target.length, '50 in-house rooms required for public submit stress').toBe(50);
         // Bulk token map (1 GET → tüm odalar)
         const bulkR = await request.get('/api/rooms/qr-codes/bulk', {
@@ -99,10 +103,16 @@ test.describe('F8B § 10 — Room QR requests', () => {
             const room = target[i];
             const token = tokenByRoom[room.id];
             if (!token) { fail++; if (errors.length < 3) errors.push({ status: 0, room: room.id, why: 'no_token_in_map' }); continue; }
+            const guestName = staysByRoom.get(room.id).guest_name || '';
+            const guestNumber = guestName.startsWith(stressState.data_prefix)
+                ? /^Guest_(\d{4})$/.exec(guestName.slice(stressState.data_prefix.length))?.[1]
+                : null;
+            expect(guestNumber, 'Synthetic guest identity required for QR verification').toBeTruthy();
             const sessionR = await request.post(
                 `/api/public/room-qr/${stressTid}/${room.id}/session?t=${encodeURIComponent(token)}`,
                 {
                     headers: { 'Origin': process.env.E2E_BASE_URL || 'http://localhost:8000' },
+                    data: { birth_date: '1988-06-15', document_suffix: guestNumber },
                     failOnStatusCode: false,
                     timeout: 15_000,
                 },

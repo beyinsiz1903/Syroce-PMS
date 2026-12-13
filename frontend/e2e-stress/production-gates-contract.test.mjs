@@ -27,10 +27,11 @@ test('HotelRunner stress signing secret uses the isolated fixture lifecycle', ()
     assert.match(stressRouter, /delete_webhook_secret\([\s\S]*actor="stress_cleanup"/);
 });
 
-test('public room QR stress creates a guest session before submit', () => {
+test('public room QR stress verifies a registered fixture guest before submit', () => {
     const source = readRepositoryFile('frontend/e2e-stress/specs/10-qr-requests.spec.js');
 
     assert.match(source, /\/api\/public\/room-qr\/\$\{stressTid\}\/\$\{room\.id\}\/session/);
+    assert.match(source, /data: \{ birth_date: '1988-06-15', document_suffix: guestNumber \}/);
     assert.match(source, /'X-Guest-Session': sessionToken/);
     assert.match(source, /expect\(target\.length,[\s\S]*\)\.toBe\(50\)/);
     assert.doesNotMatch(source, /not enough rooms.*status: 'SKIP'/);
