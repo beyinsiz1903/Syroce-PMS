@@ -88,7 +88,7 @@ class CrossPropertySearchReq(BaseModel):
     check_in: str
     check_out: str
     room_type: str | None = None
-    guests: int = 2
+    guests: int = Field(2, ge=1, le=100)
 
 
 class TransferReservationReq(BaseModel):

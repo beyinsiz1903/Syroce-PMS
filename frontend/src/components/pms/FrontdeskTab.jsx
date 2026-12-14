@@ -26,6 +26,8 @@ import { canAccessPath, hasEffectivePermission } from '@/utils/moduleAccess';
 
 import { confirmDialog } from '@/lib/dialogs';
 import CurrencySummary from './CurrencySummary';
+import ArrivalPreparation from './ArrivalPreparation';
+import ChainRoomAvailability from './ChainRoomAvailability';
 import { localIsoDate } from '@/hooks/useBusinessDate';
 
 const currencyOf = (booking, fallback) => {
@@ -80,6 +82,8 @@ const FrontdeskTab = ({
   };
   const tenantCurrency = currencyOf(tenant, cachedTenantCurrency());
   const tf = useCallback((k, opts) => t(`pmsComponents.frontdesk.${k}`, opts), [t]);
+  const [showChainAvailability, setShowChainAvailability] = useState(false);
+  const [showArrivalPreparation, setShowArrivalPreparation] = useState(false);
   const [showGroupCheckin, setShowGroupCheckin] = useState(false);
   const [groupCheckinIds, setGroupCheckinIds] = useState(new Set());
   const [checkoutInProgress, setCheckoutInProgress] = useState(null);
@@ -442,7 +446,21 @@ const FrontdeskTab = ({
             <p className="text-xs text-gray-500">{t('pms.currentlyStaying')}</p>
           </CardContent>
         </Card>
-        {overstays.length > 0 && (
+        {showChainAvailability && <ChainRoomAvailability day={businessDate || localIsoDate()}
+        onClose={() => setShowChainAvailability(false)} />}
+
+      {showArrivalPreparation && (
+        <ArrivalPreparation
+          initialDay={businessDate || localIsoDate()}
+          onClose={() => setShowArrivalPreparation(false)}
+          onOpenBooking={setReservationDetailId && (id => {
+            setShowArrivalPreparation(false);
+            setReservationDetailId(id);
+          })}
+        />
+      )}
+
+      {overstays.length > 0 && (
           <Card className="border-red-200 bg-red-50">
             <CardHeader className="pb-2">
               <CardTitle className="text-sm text-red-700 flex items-center gap-1">
@@ -656,7 +674,13 @@ const FrontdeskTab = ({
         </Card>
       )}
 
-      {(canWalkIn || (canCheckIn && groupArrivals.length > 0)) && <div className="flex gap-2">
+      {canCheckIn && <div className="flex flex-wrap gap-2">
+        <Button variant="outline" size="sm" onClick={() => setShowArrivalPreparation(true)}>
+          <Calendar className="mr-1 h-4 w-4" /> {t('arrivalPreparation.title')}
+        </Button>
+        <Button variant="outline" size="sm" onClick={() => setShowChainAvailability(true)}>
+          {t('chainRoomAvailability.title')}
+        </Button>
         {canWalkIn && <Button variant="outline" size="sm" onClick={() => navigate('/walkin')} data-testid="open-walkin-workflow">
           <UserPlus className="w-4 h-4 mr-1" /> {tf('walkIn')}
         </Button>}

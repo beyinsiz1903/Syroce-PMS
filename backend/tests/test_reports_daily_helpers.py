@@ -18,6 +18,7 @@ from routers.reports_pkg.dashboard_lists import (
     _normalized_nationality,
     _normalized_room_status,
     _normalized_room_type,
+    _occupants_on,
     _payment_is_collection,
     _payment_is_effective,
     _payment_method,
@@ -26,6 +27,22 @@ from routers.reports_pkg.dashboard_lists import (
     _single_currency_amount,
 )
 from routers.reports_pkg.flash_email import _report_date
+
+
+def test_occupant_list_uses_personal_departure_and_hotel_business_day():
+    booking = {
+        "guest_id": "contact",
+        "primary_guest_checkout": {
+            "guest_id": "contact", "checkout_date": "2026-09-24T00:40:00Z", "business_date": "2026-09-23",
+        },
+    }
+    links = [{"guest_id": "remaining"}, {"guest_id": "later", "checkout_date": "2026-09-24T12:00:00Z"}]
+    assert _occupants_on(booking, links, "2026-09-22") == [
+        ("contact", True), ("remaining", False), ("later", False),
+    ]
+    assert _occupants_on(booking, links, "2026-09-23") == [("remaining", False), ("later", False)]
+    assert _occupants_on(booking, links, "2026-09-24") == [("remaining", False)]
+    assert _occupants_on(booking, [], "2026-09-24") == []
 
 
 def test_occupied_night_uses_half_open_stay_interval():

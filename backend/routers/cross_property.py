@@ -389,7 +389,7 @@ def _merge_restore_snapshot(document: dict, requested_fields: set[str]) -> dict[
 
 def _preference_updates(primary, duplicate, overrides):
     updates = dict(overrides)
-    for field in ("preferences", "preference_notes"):
+    for field in ("preferences", "room_preparation_preferences", "preference_notes"):
         left, right = primary.get(field), duplicate.get(field)
         if field in updates or not right or right == left:
             continue
@@ -461,6 +461,15 @@ async def merge_guest_profiles(
         primary_tenant, dup_tenant = primary["tenant_id"], duplicate["tenant_id"]
         primary_canonical = primary.get("id") or primary_id
         dup_aliases = list(filter(None, {duplicate.get("id"), duplicate.get("guest_id"), payload.target_guest_id}))
+        affected_stays = await db.booking_guests.distinct("booking_id", {
+            "tenant_id": dup_tenant, "guest_id": {"$in": dup_aliases}, "checkout_date": None,
+        }, session=session)
+        if await db.bookings.find_one({
+            "tenant_id": dup_tenant, "status": {"$nin": ["checked_out", "cancelled", "no_show"]},
+            "$or": [{"guest_id": {"$in": dup_aliases}, "status": {"$in": ["checked_in", "in_house"]}},
+                    {"id": {"$in": affected_stays}}],
+        }, {"_id": 1}, session=session):
+            raise HTTPException(409, "Birleştirilecek misafir açık bir konaklamaya bağlı. Konaklama tamamlanınca yeniden deneyin.")
         safe = {k: v for k, v in payload.keep_field_overrides.items() if k in _MERGE_OVERRIDE_FIELDS}
         safe = _preference_updates(primary, duplicate, safe)
         if safe:

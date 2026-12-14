@@ -1331,7 +1331,7 @@ export default function ReservationDetailModal({ bookingId, onClose, allBookings
                 >
                   {propertyTransferOptions.map((property) => (
                     <option key={property.property_id} value={property.property_id}>
-                      {property.property_name} · {property.available_rooms} müsait oda
+                      {property.property_name} · {t('chainRoomAvailability.rooms', { count: property.available_rooms })}{property.pending_room_assignments > 0 && ` · ${t('chainRoomAvailability.pending', { count: property.pending_room_assignments })}`}
                     </option>
                   ))}
                 </select>
