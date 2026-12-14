@@ -1,127 +1,103 @@
-"""
-PMS Room Queue Router — Early arrival waiting list management.
-Extracted from pms.py (Stage 3b).
+"""Early arrival waiting list used by reception and housekeeping."""
 
-Routes:
-  POST   /rooms/queue/add
-  GET    /rooms/queue/list
-  POST   /rooms/queue/assign-priority
-  POST   /rooms/queue/notify-guest
-  DELETE /rooms/queue/{queue_id}
-"""
+from datetime import UTC, date, datetime
+from typing import Annotated
 
-import logging
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field
 
-from modules.pms_core.role_permission_service import require_module_role  # v92 DW
-
-logger = logging.getLogger(__name__)
-from datetime import UTC, datetime
-
-from fastapi import APIRouter, Depends, HTTPException
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-
-from cache_manager import cache, cached  # v95 — cache for invalidation on writes
+from core.business_date_service import ensure_business_date_initialized
 from core.database import db
 from core.security import get_current_user
-from modules.pms_core.role_permission_service import require_op  # v89 DW
-
-try:
-    from domains.pms.night_audit_module import QueueRoom
-except ImportError:
-    QueueRoom = None
+from models.schemas import User, _ensure_hotel_context
+from modules.pms_core.role_permission_service import require_module_role, require_op
+from modules.reservations.services.arrival_queue import (
+    active_queue_selection,
+    add_arrival_to_queue,
+    assigned_room_states,
+    get_active_arrival_queue,
+    queue_booking_scope,
+    queue_stay_scope,
+)
+from security.guest_data_visibility import protect_guest_row
 
 router = APIRouter(prefix="/api", tags=["pms-room-queue"])
-security = HTTPBearer()
+
+
+class QueueArrival(BaseModel):
+    booking_id: str = Field(min_length=1, max_length=128)
+    priority: int | None = Field(default=None, ge=1, le=10)
+
+
+async def _day(user):
+    _ensure_hotel_context(user)
+    state = await ensure_business_date_initialized(db, user.tenant_id)
+    return date.fromisoformat(state["business_date"])
 
 
 @router.post("/rooms/queue/add")
 async def add_to_room_queue(
-    queue_data: dict,
-    credentials: HTTPAuthorizationCredentials = Depends(security),
-    _perm=Depends(require_module_role("frontdesk")),  # v92 DW
+    body: QueueArrival,
+    user: User = Depends(get_current_user),
+    _permission=Depends(require_op("checkin")),
 ):
-    """Add guest to room queue (early arrival waiting list)"""
-    current_user = await get_current_user(credentials)
-
-    # Verify booking
-    booking = await db.bookings.find_one({"id": queue_data["booking_id"], "tenant_id": current_user.tenant_id})
-
-    if not booking:
-        raise HTTPException(status_code=404, detail="Booking not found")
-
-    # Get guest info (defense-in-depth: explicit tenant_id filter even though booking is already tenant-scoped)
-    guest = await db.guests.find_one({"id": booking["guest_id"], "tenant_id": current_user.tenant_id})
-
-    # Determine priority
-    priority = 5
-    if guest and guest.get("vip_status"):
-        priority = 1
-    elif guest and guest.get("loyalty_tier") in ["gold", "platinum"]:
-        priority = 2
-    elif queue_data.get("priority"):
-        priority = queue_data["priority"]
-
-    queue_entry = QueueRoom(
-        tenant_id=current_user.tenant_id,
-        booking_id=queue_data["booking_id"],
-        guest_name=guest.get("name", "Unknown") if guest else "Unknown",
-        room_type=booking.get("room_type", "Standard"),
-        priority=priority,
-        requested_room=queue_data.get("requested_room"),
-        arrival_time=queue_data.get("arrival_time"),
-        special_requests=queue_data.get("special_requests"),
-        vip_status=guest.get("vip_status", False) if guest else False,
+    _ensure_hotel_context(user)
+    return await add_arrival_to_queue(
+        db, user.tenant_id, getattr(user, "property_id", None), body.booking_id, body.priority, user.id,
     )
-
-    await db.room_queue.insert_one(queue_entry.model_dump())
-    cache.invalidate_tenant_cache(current_user.tenant_id, "rooms_queue_list")  # v95
-
-    return {"success": True, "queue_id": queue_entry.id, "priority": priority, "message": f"{queue_entry.guest_name} added to room queue with priority {priority}"}
 
 
 @router.get("/rooms/queue/list")
-@cached(ttl=60, key_prefix="rooms_queue_list")  # v95 — 60s cache (front-desk, kısa TTL)
 async def get_room_queue(
     status: str = "waiting",
-    current_user=Depends(get_current_user),  # v95 — explicit dep so @cached extracts tenant_id (was 'global' namespace bug)
+    user: User = Depends(get_current_user),
+    _permission=Depends(require_op("view_business_date")),
 ):
-    """Get room queue list sorted by priority"""
-    # v95 — Parallel queries + projection on rooms (only fields used downstream)
-    import asyncio as _asyncio
-
-    queue_q = db.room_queue.find({"tenant_id": current_user.tenant_id, "status": status}, {"_id": 0}).sort("priority", 1).to_list(1000)
-    available_rooms_q = db.rooms.find(
-        {"tenant_id": current_user.tenant_id, "status": "available", "housekeeping_status": "clean"}, {"_id": 0, "id": 1, "room_number": 1, "room_type": 1, "floor": 1}
-    ).to_list(1000)
-    queue, available_rooms = await _asyncio.gather(queue_q, available_rooms_q)
-
-    return {
-        "queue": queue,
-        "queue_length": len(queue),
-        "available_rooms": len(available_rooms),
-        "recommendations": [{"queue_entry": q, "suggested_room": next((r for r in available_rooms if r["room_type"] == q["room_type"]), None)} for q in queue[:10]],
+    day = await _day(user)
+    prop = getattr(user, "property_id", None)
+    queue = [protect_guest_row(item, user) for item in await get_active_arrival_queue(db, user.tenant_id, prop, day, status=status)]
+    scope = queue_booking_scope(user.tenant_id, prop, day)
+    rooms = {
+        "tenant_id": user.tenant_id, "status": "available", "housekeeping_status": "clean",
+        "is_active": {"$ne": False}, "is_virtual": {"$ne": True},
     }
+    if "property_id" in scope:
+        rooms["property_id"] = scope["property_id"]
+    return {
+        "queue": queue, "queue_length": len(queue), "business_date": day.isoformat(),
+        "available_rooms": await db.rooms.count_documents(rooms),
+        "recommendations": [
+            {"queue_entry": entry, "suggested_room": {"room_number": entry["room_number"], "room_type": entry["room_type"]}}
+            for entry in queue if entry["room_state"] == "ready"
+        ][:10],
+    }
+
+
+@router.get("/housekeeping/arrival-queue")
+async def get_housekeeping_arrival_queue(
+    user: User = Depends(get_current_user),
+    _permission=Depends(require_module_role("housekeeping")),
+):
+    day = await _day(user)
+    queue = await get_active_arrival_queue(db, user.tenant_id, getattr(user, "property_id", None), day, housekeeping=True)
+    return {"queue": queue, "queue_length": len(queue), "business_date": day.isoformat()}
 
 
 @router.post("/rooms/queue/assign-priority")
 async def assign_queue_priority(
     queue_id: str,
-    priority: int,
-    credentials: HTTPAuthorizationCredentials = Depends(security),
-    _perm=Depends(require_module_role("frontdesk")),  # v92 DW
+    priority: Annotated[int, Query(ge=1, le=10)],
+    user: User = Depends(get_current_user),
+    _permission=Depends(require_op("checkin")),
 ):
-    """Manually assign priority to queue entry"""
-    current_user = await get_current_user(credentials)
-
-    if priority < 1 or priority > 10:
-        raise HTTPException(status_code=400, detail="Priority must be between 1 and 10")
-
-    result = await db.room_queue.update_one({"id": queue_id, "tenant_id": current_user.tenant_id}, {"$set": {"priority": priority}})
-
-    if result.matched_count == 0:
-        raise HTTPException(status_code=404, detail="Queue entry not found")
-
-    cache.invalidate_tenant_cache(current_user.tenant_id, "rooms_queue_list")  # v95
+    day = await _day(user)
+    row, _, _ = await active_queue_selection(db, user.tenant_id, getattr(user, "property_id", None), day, queue_id)
+    result = await db.room_queue.update_one(
+        {**queue_stay_scope(user.tenant_id, day), "id": row["id"]},
+        {"$set": {"priority": priority, "priority_updated_at": datetime.now(UTC), "priority_updated_by": user.id}},
+    )
+    if not result.matched_count:
+        raise HTTPException(409, "Bekleme kaydı değişti. Listeyi yenileyin.")
     return {"success": True, "queue_id": queue_id, "new_priority": priority}
 
 
@@ -129,48 +105,42 @@ async def assign_queue_priority(
 async def notify_guest_room_ready(
     queue_id: str,
     room_number: str,
-    credentials: HTTPAuthorizationCredentials = Depends(security),
-    _perm=Depends(require_op("view_reports")),  # v89 DW
+    in_person: bool = False,
+    user: User = Depends(get_current_user),
+    _permission=Depends(require_op("checkin")),
 ):
-    """Notify guest that their room is ready"""
-    current_user = await get_current_user(credentials)
-
-    # Get queue entry
-    queue_entry = await db.room_queue.find_one({"id": queue_id, "tenant_id": current_user.tenant_id})
-
-    if not queue_entry:
-        raise HTTPException(status_code=404, detail="Queue entry not found")
-
-    # (no booking re-fetch needed — queue_entry already tenant-scoped above)
-
-    # v95 — tenant_id filter eklendi (önceden filter yok → cross-tenant update riski)
-    await db.room_queue.update_one(
-        {"id": queue_id, "tenant_id": current_user.tenant_id}, {"$set": {"status": "assigned", "notified": True, "assigned_room": room_number, "notified_at": datetime.now(UTC).isoformat()}}
+    """Record that reception informed the guest in person."""
+    day = await _day(user)
+    row, booking, scope = await active_queue_selection(db, user.tenant_id, getattr(user, "property_id", None), day, queue_id)
+    if not in_person:
+        raise HTTPException(422, "Misafire yüz yüze bilgi verildiğini onaylayın.")
+    states = await assigned_room_states(db, scope, day, [booking])
+    room = states.get(booking["id"])
+    if not room or not room["ready"] or str(room.get("room_number") or "") != room_number:
+        raise HTTPException(409, "Atanmış oda değişti veya girişe hazır değil.")
+    if (row.get("handover") or {}).get("room_id") == room["id"]:
+        return {"success": True, "room_number": room_number, "informed_in_person": True}
+    result = await db.room_queue.update_one(
+        {**queue_stay_scope(user.tenant_id, day), "id": row["id"]},
+        {"$set": {"handover": {"room_id": room["id"], "by": user.id, "at": datetime.now(UTC)}}},
     )
-
-    cache.invalidate_tenant_cache(current_user.tenant_id, "rooms_queue_list")  # v95
-
-    # Send notification (mock)
-    notification_message = f"Dear {queue_entry['guest_name']}, your room {room_number} is now ready! Please proceed to reception."
-
-    logger.info(f"Room Ready Notification: {notification_message}")
-
-    return {"success": True, "message": "Guest notified successfully", "guest_name": queue_entry["guest_name"], "room_number": room_number, "notification": notification_message}
+    if not result.matched_count:
+        raise HTTPException(409, "Bekleme kaydı değişti. Listeyi yenileyin.")
+    return {"success": True, "room_number": room_number, "informed_in_person": True}
 
 
 @router.delete("/rooms/queue/{queue_id}")
 async def remove_from_queue(
     queue_id: str,
-    credentials: HTTPAuthorizationCredentials = Depends(security),
-    _perm=Depends(require_op("view_reports")),  # v89 DW
+    user: User = Depends(get_current_user),
+    _permission=Depends(require_op("checkin")),
 ):
-    """Remove entry from room queue"""
-    current_user = await get_current_user(credentials)
-
-    result = await db.room_queue.delete_one({"id": queue_id, "tenant_id": current_user.tenant_id})
-
-    if result.deleted_count == 0:
-        raise HTTPException(status_code=404, detail="Queue entry not found")
-
-    cache.invalidate_tenant_cache(current_user.tenant_id, "rooms_queue_list")  # v95
-    return {"success": True, "message": "Entry removed from queue"}
+    day = await _day(user)
+    row, _, _ = await active_queue_selection(db, user.tenant_id, getattr(user, "property_id", None), day, queue_id)
+    result = await db.room_queue.update_many(
+        {**queue_stay_scope(user.tenant_id, day), "booking_id": row["booking_id"]},
+        {"$set": {"status": "cancelled", "removed_at": datetime.now(UTC), "removed_by": user.id}},
+    )
+    if not result.matched_count:
+        raise HTTPException(409, "Bekleme kaydı değişti. Listeyi yenileyin.")
+    return {"success": True}

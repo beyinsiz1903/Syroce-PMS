@@ -18,13 +18,15 @@ saw every tenant in the system.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 import uuid
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, ValidationError
 
 from cache_manager import cache as _cache
 from cache_manager import cached as _cached
@@ -35,6 +37,8 @@ from core.tenant_db import get_system_db
 from models.schemas import User, UserRole
 from modules.pms_core.chain_access import resolve_chain_properties, tenant_id_from_document
 from modules.pms_core.role_permission_service import require_op  # v76 Bug DL
+from modules.reservations.services.room_planning import GuestRoomPreferences
+from security.guest_data_visibility import user_guest_data_visibility
 
 # Cross-property by definition spans tenants — bypass the per-tenant guard
 # by using the raw system motor handle. We re-apply chain scoping ourselves
@@ -362,9 +366,14 @@ async def loyalty_summary(
 
 
 # ── Profile merge ────────────────────────────────────────────────
+RoomPreferenceField = Literal["floor_preference", "room_view", "bed_type", "pillow_type"]
+
+
 class MergeRequest(BaseModel):
-    target_guest_id: str  # guest to merge into the primary
-    keep_field_overrides: dict[str, Any] = {}
+    target_guest_id: str = Field(min_length=1, max_length=128)
+    keep_field_overrides: dict[str, Any] = Field(default_factory=dict)
+    room_preference_choices: dict[RoomPreferenceField, Literal["primary", "duplicate"]] = Field(default_factory=dict)
+    preference_review_token: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
 
 
 _MERGE_OVERRIDE_FIELDS = {
@@ -387,7 +396,8 @@ def _merge_restore_snapshot(document: dict, requested_fields: set[str]) -> dict[
     return {key: document[key] for key in keys if key in document}
 
 
-def _preference_updates(primary, duplicate, overrides):
+def _preference_updates(primary, duplicate, overrides, *, room_choices=None):
+    room_choices = room_choices or {}
     updates = dict(overrides)
     for field in ("preferences", "room_preparation_preferences", "preference_notes"):
         left, right = primary.get(field), duplicate.get(field)
@@ -405,7 +415,10 @@ def _preference_updates(primary, duplicate, overrides):
                 if key not in combined or combined[key] in (None, ""):
                     combined[key] = value
                 elif combined[key] != value:
-                    if key == "notes" and isinstance(combined[key], str) and isinstance(value, str):
+                    if field == "room_preparation_preferences" and key in room_choices:
+                        if room_choices[key] == "duplicate":
+                            combined[key] = value
+                    elif key == "notes" and isinstance(combined[key], str) and isinstance(value, str):
                         combined[key] += "\n" + value
                     else:
                         raise HTTPException(409, "Çelişen misafir tercihlerini gözden geçirin: " + key)
@@ -414,6 +427,80 @@ def _preference_updates(primary, duplicate, overrides):
         else:
             raise HTTPException(409, "Farklı biçimlerdeki tercihleri birleştirmeden önce gözden geçirin")
     return updates
+
+
+_MERGE_ROLES = {UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.SUPERVISOR}
+_ROOM_PREFERENCES = "room_preparation_preferences"
+
+
+async def _merge_guest_pair(tenant_ids, primary_id, duplicate_id, *, session=None):
+    if primary_id == duplicate_id:
+        raise HTTPException(400, "Bir misafir profili kendisiyle birleştirilemez.")
+    profiles = []
+    for identifier in (primary_id, duplicate_id):
+        rows = await db.guests.find({
+            "tenant_id": {"$in": tenant_ids}, "archived": {"$ne": True}, "status": {"$ne": "deleted"},
+            "$or": [{"id": identifier}, {"guest_id": identifier}],
+        }, session=session).limit(2).to_list(2)
+        if not rows:
+            raise HTTPException(404, "Birleştirilecek misafir profili bulunamadı.")
+        if len(rows) > 1:
+            raise HTTPException(409, "Misafir kimliği birden fazla profile ait. Kayıtları inceleyin.")
+        profiles.append(rows[0])
+    if profiles[0]["_id"] == profiles[1]["_id"]:
+        raise HTTPException(400, "Bir misafir profili kendisiyle birleştirilemez.")
+    return profiles
+
+
+def _room_preference_review(primary, duplicate):
+    left, right = (row.get(_ROOM_PREFERENCES) or {} for row in (primary, duplicate))
+    token = hashlib.sha256(json.dumps([
+        str(primary["_id"]), str(duplicate["_id"]), left, right,
+    ], sort_keys=True, ensure_ascii=False, default=str).encode()).hexdigest()
+    conflicts = []
+    if isinstance(left, dict) and isinstance(right, dict):
+        for field in GuestRoomPreferences.model_fields:
+            a, b = left.get(field), right.get(field)
+            if a in (None, "") or b in (None, "") or a == b:
+                continue
+            try:
+                GuestRoomPreferences.model_validate({field: a})
+                GuestRoomPreferences.model_validate({field: b})
+            except ValidationError:
+                continue
+            conflicts.append({"field": field, "primary": a, "duplicate": b})
+    return token, conflicts
+
+
+async def _ensure_guest_can_be_archived(duplicate, alias, *, session=None):
+    tenant_id = duplicate["tenant_id"]
+    aliases = list(filter(None, {duplicate.get("id"), duplicate.get("guest_id"), alias}))
+    affected_stays = await db.booking_guests.distinct("booking_id", {
+        "tenant_id": tenant_id, "guest_id": {"$in": aliases}, "checkout_date": None,
+    }, session=session)
+    if await db.bookings.find_one({
+        "tenant_id": tenant_id, "status": {"$nin": ["checked_out", "cancelled", "no_show"]},
+        "$or": [{"guest_id": {"$in": aliases}, "status": {"$in": ["checked_in", "in_house"]}},
+                {"id": {"$in": affected_stays}}],
+    }, {"_id": 1}, session=session):
+        raise HTTPException(409, "Birleştirilecek misafir açık bir konaklamaya bağlı. Konaklama tamamlanınca yeniden deneyin.")
+    return aliases
+
+
+@router.get("/guests/{primary_id}/merge-preview")
+async def preview_guest_merge(
+    primary_id: str,
+    target_guest_id: str = Query(min_length=1, max_length=128),
+    current_user: User = Depends(get_current_user),
+    _perm=Depends(require_op("manage_sales")),
+):
+    require_roles(current_user, _MERGE_ROLES)
+    primary, duplicate = await _merge_guest_pair(await _chain_tenant_ids(current_user), primary_id, target_guest_id)
+    await _ensure_guest_can_be_archived(duplicate, target_guest_id)
+    token, conflicts = _room_preference_review(primary, duplicate)
+    if conflicts and user_guest_data_visibility(current_user)[0]["notes"] != "full":
+        raise HTTPException(403, "Çelişen oda tercihlerini incelemek için misafir tercihlerine tam erişim gerekir.")
+    return {"preference_review_token": token, "room_preference_conflicts": conflicts}
 
 
 @router.post("/guests/{primary_id}/merge")
@@ -429,49 +516,25 @@ async def merge_guest_profiles(
     the duplicate doc is archived, and an audit event is emitted.
     Both records must belong to tenants the caller can access.
     """
-    if primary_id == payload.target_guest_id:
-        raise HTTPException(status_code=400, detail="Cannot merge a guest into itself")
-
-    # Privilege gate — destructive cross-tenant op restricted to elevated roles
-    require_roles(
-        current_user,
-        {
-            UserRole.SUPER_ADMIN,
-            UserRole.ADMIN,
-            UserRole.SUPERVISOR,
-        },
-    )
-
+    require_roles(current_user, _MERGE_ROLES)
     tenant_ids = await _chain_tenant_ids(current_user)
     merge_id = str(uuid.uuid4())
 
     async def commit(session):
-        async def active_guest(identifier):
-            return await db.guests.find_one({
-                "tenant_id": {"$in": tenant_ids}, "archived": {"$ne": True}, "status": {"$ne": "deleted"},
-                "$or": [{"id": identifier}, {"guest_id": identifier}],
-            }, session=session)
-
-        primary = await active_guest(primary_id)
-        duplicate = await active_guest(payload.target_guest_id)
-        if not primary or not duplicate:
-            raise HTTPException(404, "Primary or duplicate guest not found")
-        if primary["_id"] == duplicate["_id"]:
-            raise HTTPException(400, "Cannot merge a guest into itself")
+        primary, duplicate = await _merge_guest_pair(tenant_ids, primary_id, payload.target_guest_id, session=session)
         primary_tenant, dup_tenant = primary["tenant_id"], duplicate["tenant_id"]
         primary_canonical = primary.get("id") or primary_id
-        dup_aliases = list(filter(None, {duplicate.get("id"), duplicate.get("guest_id"), payload.target_guest_id}))
-        affected_stays = await db.booking_guests.distinct("booking_id", {
-            "tenant_id": dup_tenant, "guest_id": {"$in": dup_aliases}, "checkout_date": None,
-        }, session=session)
-        if await db.bookings.find_one({
-            "tenant_id": dup_tenant, "status": {"$nin": ["checked_out", "cancelled", "no_show"]},
-            "$or": [{"guest_id": {"$in": dup_aliases}, "status": {"$in": ["checked_in", "in_house"]}},
-                    {"id": {"$in": affected_stays}}],
-        }, {"_id": 1}, session=session):
-            raise HTTPException(409, "Birleştirilecek misafir açık bir konaklamaya bağlı. Konaklama tamamlanınca yeniden deneyin.")
+        dup_aliases = await _ensure_guest_can_be_archived(duplicate, payload.target_guest_id, session=session)
+        token, conflicts = _room_preference_review(primary, duplicate)
+        choices = payload.room_preference_choices
+        if choices and user_guest_data_visibility(current_user)[0]["notes"] != "full":
+            raise HTTPException(403, "Oda tercihlerine tam erişim gerekir.")
+        if (payload.preference_review_token and payload.preference_review_token != token) or (choices and not payload.preference_review_token):
+            raise HTTPException(409, "Oda tercihleri değişti. Birleştirmeyi yeniden inceleyin.")
+        if set(choices) != {conflict["field"] for conflict in conflicts}:
+            raise HTTPException(409, "Çelişen her oda tercihi için korunacak değeri seçin.")
         safe = {k: v for k, v in payload.keep_field_overrides.items() if k in _MERGE_OVERRIDE_FIELDS}
-        safe = _preference_updates(primary, duplicate, safe)
+        safe = _preference_updates(primary, duplicate, safe, room_choices=choices)
         if safe:
             from security.guest_write import encrypt_guest_update
 
@@ -513,6 +576,7 @@ async def merge_guest_profiles(
             "duplicate_aliases": dup_aliases, "override_fields": sorted(safe),
             "primary_before": {k: primary[k] for k in safe if k in primary},
             "primary_after": safe, "previous_merge_id": primary.get("last_profile_merge_id"),
+            "room_preference_choices": choices,
             "status": "completed", "bookings_repointed": booking_res.modified_count,
             "folios_repointed": folio_res.modified_count, "created_at": now, "completed_at": now,
             "created_by": getattr(current_user, "id", None) or "",

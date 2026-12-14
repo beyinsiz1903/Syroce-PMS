@@ -1,6 +1,6 @@
 import { interfaceLabel } from '@/utils/interfaceLabel';
 import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
-import React, { useState, useEffect } from 'react';
+import React, { Suspense, lazy, useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -43,10 +43,18 @@ import { useTranslation } from 'react-i18next';
 
 import { confirmDialog } from '@/lib/dialogs';
 import { cachedTenantCurrency, formatCurrency } from '@/lib/currency';
+import { hasEffectivePermission } from '@/utils/moduleAccess';
+import ArrivalPreparation from '@/components/pms/ArrivalPreparation';
+import ArrivalQueue from '@/components/pms/ArrivalQueue';
+
+const ReservationDetailModal = lazy(() => import('@/pages/ReservationDetailModal'));
+
 const MobileFrontDesk = ({ user }) => {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
+  const [arrivalsView, setArrivalsView] = useState('');
+  const [reservationId, setReservationId] = useState(null);
   const [businessDay, setBusinessDay] = useState(null);
   const [inHouse, setInHouse] = useState(null);
   const [bookingPicker, setBookingPicker] = useState(null);
@@ -467,6 +475,19 @@ const MobileFrontDesk = ({ user }) => {
         ) : (
           <p role="alert" className="text-sm text-amber-800">İş günü bilgileri yüklenemedi. Yenileyip tekrar deneyin.</p>
         )}
+        {businessDay && hasEffectivePermission(user, 'checkin') && <div className="flex flex-wrap gap-2">
+          <Button variant="outline" size="sm" onClick={() => setArrivalsView('preparation')}>{t('arrivalPreparation.title')}</Button>
+          <Button variant="outline" size="sm" onClick={() => setArrivalsView('queue')}>{t('arrivalQueue.title')}</Button>
+        </div>}
+        {arrivalsView === 'preparation' && <ArrivalPreparation initialDay={businessDay?.business_date}
+          onClose={() => setArrivalsView('')} onOpenQueue={() => setArrivalsView('queue')}
+          onOpenBooking={id => { setArrivalsView(''); setReservationId(id); }} />}
+        {arrivalsView === 'queue' && <ArrivalQueue
+          onClose={() => setArrivalsView('')} onOpenBooking={id => { setArrivalsView(''); setReservationId(id); }} />}
+        {reservationId && <Suspense fallback={null}>
+          <ReservationDetailModal bookingId={reservationId} allBookings={allBookings || []}
+            onClose={() => setReservationId(null)} onOperationComplete={loadData} />
+        </Suspense>}
         {/* Quick Action Buttons - Row 1 */}
         <div className="grid grid-cols-4 gap-2">
           <Button

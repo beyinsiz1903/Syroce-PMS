@@ -6,13 +6,14 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import EmptyState from '@/components/EmptyState';
 import { toast } from 'sonner';
 import SalesCRM from '@/pages/SalesCRM';
 import GuestRelationsDashboard from '@/pages/GuestRelationsDashboard';
 import KVKKManager from '@/components/pms/KVKKManager';
 import { Link, useSearchParams } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { openGuestContext } from '@/lib/productExperience';
 import { canAccessPmsTab } from '@/utils/moduleAccess';
 
@@ -35,6 +36,7 @@ const maskPhone = (value) => value ? `*** *** ${String(value).replace(/\D/g, '')
 const reasonLabel = (reason) => REASON_LABELS[String(reason || '').split('(')[0]] || 'Profil benzerliği';
 
 const CRMWorkspace = (props) => {
+  const { t } = useTranslation();
   const [searchParams, setSearchParams] = useSearchParams();
   const [sources, setSources] = useState({
     intelligence: { ...EMPTY_SOURCE }, duplicates: { ...EMPTY_SOURCE }, campaigns: { ...EMPTY_SOURCE }, journeys: { ...EMPTY_SOURCE },
@@ -44,6 +46,12 @@ const CRMWorkspace = (props) => {
   const [mergeCandidate, setMergeCandidate] = useState(null);
   const [mergeVerified, setMergeVerified] = useState(false);
   const [merging, setMerging] = useState(false);
+  const [mergeReview, setMergeReview] = useState(null);
+  const [mergeReviewError, setMergeReviewError] = useState('');
+  const [roomPreferenceChoices, setRoomPreferenceChoices] = useState({});
+  const [reviewRevision, setReviewRevision] = useState(0);
+  const mergePrimaryId = mergeCandidate?.left?.id;
+  const mergeTargetId = mergeCandidate?.right?.id;
   const requestedTab = searchParams.get('tab');
   const activeTab = CRM_TABS.has(requestedTab) ? requestedTab : 'intelligence';
 
@@ -114,18 +122,58 @@ const CRMWorkspace = (props) => {
     } catch (err) { toast.error(displayErrorMessage(err?.response?.data?.detail || 'Birleştirme geri alınamadı.')); }
   };
 
+  const resetMergeReview = () => {
+    setMergeVerified(false);
+    setMergeReview(null);
+    setMergeReviewError('');
+    setRoomPreferenceChoices({});
+  };
+
+  const openMergeReview = row => {
+    resetMergeReview();
+    setMergeCandidate(row);
+  };
+
+  useEffect(() => {
+    if (!mergePrimaryId || !mergeTargetId) return;
+    const controller = new AbortController();
+    axios.get(`/cross-property/guests/${encodeURIComponent(mergePrimaryId)}/merge-preview`, {
+      params: { target_guest_id: mergeTargetId }, signal: controller.signal,
+    }).then(({ data }) => {
+      if (!controller.signal.aborted) setMergeReview(data);
+    }).catch(error => {
+      if (!controller.signal.aborted) {
+        setMergeReviewError(displayErrorMessage(error?.response?.data?.detail || t('guestMerge.reviewError')));
+      }
+    });
+    return () => controller.abort();
+  }, [mergePrimaryId, mergeTargetId, reviewRevision, t]);
+
+  const roomConflicts = mergeReview?.room_preference_conflicts || [];
+  const canSubmitMerge = Boolean(mergeVerified && mergeReview?.preference_review_token &&
+    roomConflicts.every(item => roomPreferenceChoices[item.field]));
+
   const mergeProfiles = async () => {
-    const primaryId = mergeCandidate?.left?.id;
-    const duplicateId = mergeCandidate?.right?.id;
-    if (!primaryId || !duplicateId || !mergeVerified) return;
+    if (!mergePrimaryId || !mergeTargetId || !canSubmitMerge || merging) return;
     setMerging(true);
     try {
-      const result = await axios.post(`/cross-property/guests/${encodeURIComponent(primaryId)}/merge`, { target_guest_id: duplicateId });
+      const result = await axios.post(`/cross-property/guests/${encodeURIComponent(mergePrimaryId)}/merge`, {
+        target_guest_id: mergeTargetId,
+        preference_review_token: mergeReview.preference_review_token,
+        room_preference_choices: roomPreferenceChoices,
+      });
       const message = `${result.data?.bookings_repointed || 0} rezervasyon ve ${result.data?.folios_repointed || 0} folyo birincil profile bağlandı.`;
       toast.success(message, result.data?.merge_id ? { action: { label: 'Geri al', onClick: () => undoMerge(result.data.merge_id) } } : undefined);
       setMergeCandidate(null); setMergeVerified(false);
       await loadSource('duplicates', { force: true, page: duplicatePage });
-    } catch (err) { toast.error(displayErrorMessage(err?.response?.data?.detail || 'Profiller birleştirilemedi.')); }
+    } catch (err) {
+      const message = displayErrorMessage(err?.response?.data?.detail || 'Profiller birleştirilemedi.');
+      if (err?.response?.status === 409) {
+        resetMergeReview();
+        setMergeReviewError(message);
+      }
+      toast.error(message);
+    }
     finally { setMerging(false); }
   };
 
@@ -143,13 +191,54 @@ const CRMWorkspace = (props) => {
     ].map(([label, value, Icon]) => <Card key={label}><CardContent className="flex items-center gap-3 p-4"><span className="rounded-xl bg-blue-50 p-2 text-blue-700"><Icon className="h-5 w-5" /></span><div><p className="text-2xl font-bold text-slate-950">{value == null ? '—' : number.format(value)}</p><p className="text-xs text-slate-500">{label}</p></div></CardContent></Card>)}</section>
     <Tabs value={activeTab} onValueChange={selectTab}><TabsList className="h-auto w-full flex-wrap justify-start gap-1 p-1"><TabsTrigger value="intelligence">Misafir 360</TabsTrigger><TabsTrigger value="duplicates">Mükerrer kayıtlar</TabsTrigger><TabsTrigger value="relations">Misafir ilişkileri</TabsTrigger><TabsTrigger value="campaigns">Kampanyalar</TabsTrigger><TabsTrigger value="journeys">Otomatik yolculuklar</TabsTrigger><TabsTrigger value="sales">Satış CRM</TabsTrigger><TabsTrigger value="privacy">KVKK ve izinler</TabsTrigger></TabsList>
       <TabsContent value="intelligence" className="space-y-4 pt-3">{sources.intelligence.loading ? <Loading /> : !dashboard ? <EmptyState title="Misafir verisi bulunamadı" description="Analiz için yeterli misafir ve konaklama kaydı bulunmuyor." /> : <><div className="grid gap-4 lg:grid-cols-3"><MetricList onOpenGuest={canAccessPmsTab(props.user, "guests") ? openGuestContext : undefined} title="En değerli misafirler" rows={dashboard.top_value_guests} valueKey="total_revenue" detailKey="tier" suffix=" ₺" /><MetricList onOpenGuest={canAccessPmsTab(props.user, "guests") ? openGuestContext : undefined} title="Kaybetme riski" rows={dashboard.high_churn_guests} valueKey="churn_score" detailKey="next_action" /><MetricList onOpenGuest={canAccessPmsTab(props.user, "guests") ? openGuestContext : undefined} title="Ek gelir fırsatları" rows={dashboard.upsell_opportunities} valueKey="potential" detailKey="top_recommendation" suffix=" ₺" /></div></>}</TabsContent>
-      <TabsContent value="duplicates" className="space-y-4 pt-3"><SourceCard source={sources.duplicates}><div className="mb-3 flex flex-wrap items-center justify-between gap-2"><div><CardTitle>Kontrollü profil birleştirme kuyruğu</CardTitle>{sources.duplicates.loaded && <p className="mt-1 text-xs text-slate-500">Toplam {number.format(duplicateTotal || 0)} aday · bu sayfada {duplicates.length} kayıt</p>}</div><Input className="max-w-xs" value={duplicateSearch} onChange={(e) => setDuplicateSearch(e.target.value)} placeholder="İsim veya tesis ara" aria-label="Mükerrer kayıtlarda ara" /></div>{(sources.duplicates.meta.candidate_pairs_truncated || sources.duplicates.meta.scan?.legacy_scan_truncated) && <div role="status" className="mb-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">Aday havuzu güvenli işlem sınırına ulaştı. Aramayı daraltın veya veri yöneticinizden kayıt taramasını tamamlamasını isteyin.</div>}{visibleDuplicates.length === 0 ? <p className="text-sm text-slate-500">Eşik üzerinde birleştirme adayı bulunamadı. Kayıtlar otomatik olarak birleştirilmez.</p> : <div className="space-y-2">{visibleDuplicates.map((row, index) => <DuplicateRow key={`${row.left?.id}-${row.right?.id}-${index}`} row={row} onOpen={() => { setMergeCandidate(row); setMergeVerified(false); }} />)}</div>}<div className="mt-4 flex justify-end gap-2"><Button variant="outline" size="sm" disabled={!duplicatePage || sources.duplicates.loading} onClick={() => setDuplicatePage((p) => p - 1)}>Önceki</Button><Button variant="outline" size="sm" disabled={!sources.duplicates.meta.has_more || sources.duplicates.loading} onClick={() => setDuplicatePage((p) => p + 1)}>Sonraki</Button></div></SourceCard><MergeHistory rows={sources.duplicates.meta.merge_history || []} onUndo={undoMerge} /></TabsContent>
+      <TabsContent value="duplicates" className="space-y-4 pt-3"><SourceCard source={sources.duplicates}><div className="mb-3 flex flex-wrap items-center justify-between gap-2"><div><CardTitle>Kontrollü profil birleştirme kuyruğu</CardTitle>{sources.duplicates.loaded && <p className="mt-1 text-xs text-slate-500">Toplam {number.format(duplicateTotal || 0)} aday · bu sayfada {duplicates.length} kayıt</p>}</div><Input className="max-w-xs" value={duplicateSearch} onChange={(e) => setDuplicateSearch(e.target.value)} placeholder="İsim veya tesis ara" aria-label="Mükerrer kayıtlarda ara" /></div>{(sources.duplicates.meta.candidate_pairs_truncated || sources.duplicates.meta.scan?.legacy_scan_truncated) && <div role="status" className="mb-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">Aday havuzu güvenli işlem sınırına ulaştı. Aramayı daraltın veya veri yöneticinizden kayıt taramasını tamamlamasını isteyin.</div>}{visibleDuplicates.length === 0 ? <p className="text-sm text-slate-500">Eşik üzerinde birleştirme adayı bulunamadı. Kayıtlar otomatik olarak birleştirilmez.</p> : <div className="space-y-2">{visibleDuplicates.map((row, index) => <DuplicateRow key={`${row.left?.id}-${row.right?.id}-${index}`} row={row} onOpen={() => openMergeReview(row)} />)}</div>}<div className="mt-4 flex justify-end gap-2"><Button variant="outline" size="sm" disabled={!duplicatePage || sources.duplicates.loading} onClick={() => setDuplicatePage((p) => p - 1)}>Önceki</Button><Button variant="outline" size="sm" disabled={!sources.duplicates.meta.has_more || sources.duplicates.loading} onClick={() => setDuplicatePage((p) => p + 1)}>Sonraki</Button></div></SourceCard><MergeHistory rows={sources.duplicates.meta.merge_history || []} onUndo={undoMerge} /></TabsContent>
       <TabsContent value="relations"><GuestRelationsDashboard embedded /></TabsContent>
       <TabsContent value="campaigns" className="pt-3"><SourceCard source={sources.campaigns}><div className="mb-3 flex items-center justify-between gap-3"><CardTitle>Kampanya ve gerçekleşen gelir</CardTitle><Button asChild size="sm" variant="outline"><Link to="/app/mailing">Kampanya yönetimi</Link></Button></div>{campaigns.length ? <div className="space-y-2">{campaigns.map((campaign) => <div key={campaign.id} className="grid gap-2 rounded-lg border p-3 text-sm sm:grid-cols-[1fr_auto_auto]"><div><p className="font-medium text-slate-900">{campaign.name}</p><p className="text-xs text-slate-500">{SEGMENT_LABELS[campaign.segment] || 'Özel hedef kitle'} · {STATUS_LABELS[campaign.status] || 'Durum belirtilmedi'}</p></div><span>{number.format(campaign.attribution?.conversions || 0)} rezervasyon</span><span className="font-semibold">{number.format(campaign.attribution?.net_revenue || 0)} ₺ net gelir</span></div>)}</div> : <p className="text-sm text-slate-500">Henüz kampanya kaydı yok. Kampanya yönetiminden başlayabilirsiniz.</p>}</SourceCard></TabsContent>
       <TabsContent value="journeys" className="pt-3"><SourceCard source={sources.journeys}><div className="mb-3 flex items-center justify-between gap-3"><div><CardTitle>Misafir iletişim otomasyonları</CardTitle>{sources.journeys.meta.duplicates_suppressed > 0 && <p className="mt-1 text-xs text-amber-700">{sources.journeys.meta.duplicates_suppressed} yinelenen kural güvenlik amacıyla çalıştırılmıyor.</p>}</div><Button asChild size="sm" variant="outline"><Link to="/messaging-dashboard">Otomasyonları yönet</Link></Button></div>{journeys.length ? <div className="space-y-2">{journeys.map((rule) => <div key={rule.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm"><div><p className="font-medium">{rule.name}</p><p className="text-xs text-slate-500">{TRIGGER_LABELS[rule.trigger_event] || 'Özel tetikleyici'} · {CHANNEL_LABELS[rule.channel] || 'İletişim kanalı'} · {rule.delay_minutes || 0} dakika gecikme</p></div><span className={`rounded-full px-2 py-1 text-xs font-medium ${rule.enabled ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>{rule.enabled ? 'Aktif' : 'Kapalı'}</span></div>)}</div> : <p className="text-sm text-slate-500">Etkin otomatik yolculuk bulunmuyor. İletişim izinleri gönderim sırasında uygulanır.</p>}</SourceCard></TabsContent>
       <TabsContent value="sales"><SalesCRM {...props} /></TabsContent><TabsContent value="privacy"><KVKKManager /></TabsContent>
     </Tabs>
-    <Dialog open={Boolean(mergeCandidate)} onOpenChange={(open) => { if (!open && !merging) { setMergeCandidate(null); setMergeVerified(false); } }}><DialogContent><DialogHeader><DialogTitle>Misafir profillerini birleştir</DialogTitle></DialogHeader><div className="space-y-3 text-sm text-slate-700"><ProfileIdentity label="Korunacak profil" profile={mergeCandidate?.left} /><ProfileIdentity label="Arşivlenecek profil" profile={mergeCandidate?.right} /><p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-amber-900">Rezervasyon ve folyolar taşınır; geri alma yönetici müdahalesi gerektirir.</p><label className="flex items-start gap-2"><input className="mt-1" type="checkbox" checked={mergeVerified} onChange={(e) => setMergeVerified(e.target.checked)} /><span>İsim, tesis, maskeli e-posta ve telefon bilgilerini karşılaştırdım.</span></label></div><DialogFooter><Button variant="outline" onClick={() => setMergeCandidate(null)} disabled={merging}>Vazgeç</Button><Button onClick={mergeProfiles} disabled={merging || !mergeVerified}>{merging ? 'Birleştiriliyor…' : 'Onayla ve birleştir'}</Button></DialogFooter></DialogContent></Dialog>
+    <Dialog open={Boolean(mergeCandidate)} onOpenChange={open => { if (!open && !merging) setMergeCandidate(null); }}>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>{t('guestMerge.title', 'Misafir profillerini birleştir')}</DialogTitle>
+          <DialogDescription>{t('guestMerge.effect', 'Rezervasyon ve folyolar korunacak profile taşınır. Geri alma yönetici müdahalesi gerektirir.')}</DialogDescription>
+        </DialogHeader>
+        <div className="space-y-3 text-sm">
+          <ProfileIdentity label={t('guestMerge.retainedProfile', 'Korunacak profil')} profile={mergeCandidate?.left} />
+          <ProfileIdentity label={t('guestMerge.archivedProfile', 'Arşivlenecek profil')} profile={mergeCandidate?.right} />
+          {mergeReviewError && <div role="alert" className="space-y-2 rounded-md border p-3 text-destructive">
+            <p>{mergeReviewError}</p>
+            <Button size="sm" variant="outline" onClick={() => { resetMergeReview(); setReviewRevision(value => value + 1); }}>
+              {t('guestMerge.reviewAgain')}
+            </Button>
+          </div>}
+          {!mergeReview && !mergeReviewError && <p role="status" className="text-muted-foreground">{t('guestMerge.loading')}</p>}
+          {roomConflicts.length > 0 && <div className="space-y-3 rounded-md border p-3">
+            <p className="font-medium">{t('guestMerge.preferenceInstruction')}</p>
+            {roomConflicts.map(({ field, primary, duplicate }) => (
+              <label key={field} className="block space-y-1">
+                <span>{t(`guestRoomPreferences.${field}`)}</span>
+                <select className="block w-full rounded-md border bg-background p-2" data-testid={`merge-preference-${field}`}
+                  disabled={merging} value={roomPreferenceChoices[field] || ''}
+                  onChange={event => setRoomPreferenceChoices(prev => ({ ...prev, [field]: event.target.value }))}>
+                  <option value="">{t('guestMerge.chooseValue')}</option>
+                  <option value="primary">{t('guestMerge.keepPrimary', { value: t(`guestRoomPreferences.${primary}`) })}</option>
+                  <option value="duplicate">{t('guestMerge.keepDuplicate', { value: t(`guestRoomPreferences.${duplicate}`) })}</option>
+                </select>
+              </label>
+            ))}
+          </div>}
+          <label className="flex items-start gap-2">
+            <input className="mt-1" type="checkbox" checked={mergeVerified} onChange={event => setMergeVerified(event.target.checked)} />
+            <span>{t('guestMerge.verifyIdentity', 'İsim, tesis, maskeli e-posta ve telefon bilgilerini karşılaştırdım.')}</span>
+          </label>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => setMergeCandidate(null)} disabled={merging}>{t('guestMerge.cancel', 'Vazgeç')}</Button>
+          <Button onClick={mergeProfiles} disabled={merging || !canSubmitMerge}>{merging ? t('guestMerge.saving', 'Birleştiriliyor…') : t('guestMerge.confirm', 'Onayla ve birleştir')}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   </div></main>;
 };
 
