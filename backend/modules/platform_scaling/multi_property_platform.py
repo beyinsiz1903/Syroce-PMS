@@ -9,12 +9,15 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
+from fastapi import HTTPException
+
 from core.atomic_booking import (
     BookingConflictError,
     _claim_night_or_get_owner,
     _night_dates,
     create_booking_atomic,
 )
+from core.room_auto_assignment import find_auto_assignment_candidates, normalize_room_type
 from core.tenant_db import get_system_db
 from models.schemas import User
 from modules.pms_core.chain_access import resolve_chain_properties, tenant_id_from_document
@@ -165,6 +168,13 @@ class CentralReservationService:
 
     async def search_availability_cross_property(self, current_user: User, check_in: str, check_out: str, room_type: str | None = None, guests: int = 2) -> dict[str, Any]:
         """Search availability across all properties in the portfolio."""
+        try:
+            start, end = date.fromisoformat(check_in), date.fromisoformat(check_out)
+            if not 0 < (end - start).days <= 366 or not 1 <= guests <= 100:
+                raise ValueError
+        except ValueError:
+            raise HTTPException(422, "Giriş ve çıkış tarihlerini ve misafir sayısını kontrol edin") from None
+        check_in, check_out = start.isoformat(), end.isoformat()
         source_tenant_id, properties = await _properties_for_transfer_user(current_user)
 
         results = []
@@ -172,43 +182,48 @@ class CentralReservationService:
             pid = tenant_id_from_document(prop)
             if not pid or pid == source_tenant_id:
                 continue
-            room_query = {
-                "tenant_id": pid,
-                "$or": [{"is_active": True}, {"is_active": {"$exists": False}}],
-            }
-            if room_type:
-                room_query["room_type"] = room_type
-
-            rooms = await db.rooms.find(room_query, {"_id": 0}).to_list(1000)
-
-            booked_rooms = set()
-            bookings = await db.bookings.find(
-                {
-                    "tenant_id": pid,
-                    "status": {"$in": ["confirmed", "guaranteed", "checked_in"]},
-                    "check_in": {"$lt": check_out},
-                    "check_out": {"$gt": check_in},
-                },
-                {"_id": 0, "room_id": 1},
-            ).to_list(5000)
-
-            for b in bookings:
-                if b.get("room_id"):
-                    booked_rooms.add(b["room_id"])
-
-            available_rooms = [r for r in rooms if r.get("id") not in booked_rooms and r.get("max_occupancy", 2) >= guests]
-
-            if available_rooms:
-                results.append(
-                    {
-                        "property_id": pid,
-                        "property_name": prop.get("property_name") or prop.get("hotel_name") or prop.get("name", pid),
-                        "available_rooms": len(available_rooms),
-                        "room_types": sorted({r.get("room_type", "Standard") for r in available_rooms}),
-                        "min_rate": min(r.get("base_price", 0) for r in available_rooms) if available_rooms else 0,
-                        "max_rate": max(r.get("base_price", 0) for r in available_rooms) if available_rooms else 0,
-                    }
-                )
+            rooms = await find_auto_assignment_candidates(
+                database=db, tenant_id=pid, property_id=None, room_type=room_type or None,
+                check_in=check_in, check_out=check_out, align_to_nights=True,
+            )
+            available_rooms = []
+            for room in rooms:
+                try:
+                    if int(room.get("capacity") or room.get("max_occupancy") or 2) >= guests:
+                        available_rooms.append(room)
+                except (ValueError, TypeError):
+                    continue
+            if not available_rooms:
+                continue
+            room_types = sorted({str(room.get("room_type") or "Standard") for room in available_rooms})
+            unassigned = await db.bookings.find(
+                {"tenant_id": pid, "room_id": {"$in": [None, ""]},
+                 "status": {"$in": ["confirmed", "guaranteed", "checked_in", "in_house"]},
+                 "$and": [
+                     {"$or": [{"check_in": {"$lt": check_out}}, {"check_in": {"$in": [None, ""]}, "check_in_date": {"$lt": check_out}}]},
+                     {"$or": [{"check_out": {"$gte": (start + timedelta(days=1)).isoformat()}},
+                              {"check_out": {"$in": [None, ""]}, "check_out_date": {"$gte": (start + timedelta(days=1)).isoformat()}}]},
+                 ]},
+                {"_id": 0, "room_type": 1, "room_type_id": 1},
+            ).to_list(None)
+            normalized_types = {normalize_room_type(label) for label in room_types}
+            pending = sum(
+                not (booking.get("room_type") or booking.get("room_type_id"))
+                or normalize_room_type(booking.get("room_type") or booking.get("room_type_id")) in normalized_types
+                for booking in unassigned
+            )
+            prices = [_money(room.get("base_price")) for room in available_rooms]
+            prices = [float(price) for price in prices if price.is_finite() and price > 0]
+            results.append({
+                "property_id": pid,
+                "property_name": _property_name(prop, pid),
+                "available_rooms": len(available_rooms),
+                "pending_room_assignments": pending,
+                "room_types": room_types,
+                "min_rate": min(prices, default=0),
+                "max_rate": max(prices, default=0),
+                "currency": prop.get("currency"),
+            })
 
         return {
             "check_in": check_in,

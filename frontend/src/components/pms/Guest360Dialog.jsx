@@ -16,7 +16,7 @@ import {
   Heart, Globe, Tag, Clock, User, DollarSign, TrendingUp, Loader2, Crown
 } from 'lucide-react';
 import { ResponsiveContainer, PieChart, Pie, Cell, Tooltip } from 'recharts';
-import { promptDialog } from '@/lib/dialogs';
+import GuestRoomPreferences from './GuestRoomPreferences';
 import CallButton from '@/components/contact-center/CallButton';
 import { bookingSourceLabel } from '@/utils/bookingSource';
 import { cachedTenantCurrency, formatCurrency } from '@/lib/currency';
@@ -53,6 +53,8 @@ const Guest360Dialog = ({
   initialSection = 'profile',
 }) => {
   const { t } = useTranslation();
+  const [showRoomPreferences, setShowRoomPreferences] = useState(false);
+  useEffect(() => { setShowRoomPreferences(false); }, [open, selectedGuest360]);
   const navigate = useNavigate();
   const [newNote, setNewNote] = useState('');
   const [guestTag, setGuestTag] = useState('');
@@ -183,24 +185,10 @@ const Guest360Dialog = ({
             <FileText className="w-4 h-4 mr-2" />
             Not Ekle
           </Button>
-          <Button 
-            onClick={async () => {
-              try {
-                const preference = await promptDialog({ message: 'Oda tercihini girin (ör. yüksek kat, deniz manzarası, sessiz oda):' });
-                if (preference) {
-                  await axios.post(`/crm/guest/add-tag?guest_id=${selectedGuest360}&tag=PREF: ${preference}`);
-                  toast.success('Oda tercihi kaydedildi');
-                  loadGuest360(selectedGuest360);
-                }
-              } catch (error) {
-                toast.error('Tercih kaydedilemedi');
-              }
-            }}
-            variant="outline"
-            className="flex-1 border-indigo-400 hover:bg-indigo-50"
-          >
+          <Button onClick={() => setShowRoomPreferences(value => !value)} aria-expanded={showRoomPreferences}
+            variant="outline" className="flex-1 border-indigo-400 hover:bg-indigo-50">
             <Star className="w-4 h-4 mr-2" />
-            Oda Tercihi Ekle
+            {t('guestRoomPreferences.title')}
           </Button>
           <Button 
             onClick={() => {
@@ -219,7 +207,19 @@ const Guest360Dialog = ({
           <CardHeader>
             <CardTitle className="text-lg">Kimlik ve İletişim</CardTitle>
           </CardHeader>
-          <CardContent className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {showRoomPreferences && selectedGuest360 && <GuestRoomPreferences
+          key={selectedGuest360}
+          guestId={selectedGuest360}
+          initial={guest360Data.guest?.room_preparation_preferences || guest360Data.preferences}
+          onClose={() => setShowRoomPreferences(false)}
+          onSaved={() => {
+            setShowRoomPreferences(false);
+            toast.success(t('guestRoomPreferences.saved'));
+            void loadGuest360(selectedGuest360);
+          }}
+        />}
+
+        <CardContent className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <div className="text-sm text-gray-600">Ad Soyad</div>
               <div className="font-semibold">{guest360Data.guest?.name}</div>

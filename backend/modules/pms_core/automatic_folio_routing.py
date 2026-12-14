@@ -1,9 +1,10 @@
 """Resolve new charge ownership inside the posting transaction, without reposting revenue."""
 from datetime import date
+from decimal import Decimal
 
 from fastapi import HTTPException
 
-from modules.pms_core.report_money import currency_code
+from modules.pms_core.report_money import currency_code, money
 
 
 async def resolve_routing_target(database, tenant_id, charge, *, session=None, rules=None):
@@ -50,6 +51,25 @@ async def resolve_routing_target(database, tenant_id, charge, *, session=None, r
     return day, rule, source, target
 
 
+async def _within_routing_limit(database, tenant_id, rule, charge, day, session):
+    if rule.get("limit_amount") is None:
+        return True
+    amount = money(charge.get("total", charge.get("charge_amount", charge.get("amount"))))
+    if amount < 0:
+        return False
+    limit = money(rule["limit_amount"])
+    query = {"tenant_id": tenant_id, "booking_id": charge["booking_id"], "routing_rule_id": rule["id"], "voided": {"$ne": True}}
+    if rule["limit_period"] == "day":
+        query["business_date"] = day
+    used = Decimal("0")
+    for collection in (database.folio_charges, database.extra_charges):
+        async for row in collection.find(query, {"_id": 0, "total": 1, "amount": 1, "charge_amount": 1, "currency": 1}, session=session):
+            if not row.get("currency") or currency_code(row["currency"]) != currency_code(charge["currency"]):
+                raise HTTPException(409, "Önceki yönlendirme tutarının para birimi doğrulanamadı")
+            used += max(Decimal("0"), money(row.get("total", row.get("charge_amount", row.get("amount")))))
+    return used + amount <= limit
+
+
 async def route_new_charge(database, tenant_id, charge, *, session=None):
     """Route a new charge once inside the same transaction as its insertion."""
     resolved = await resolve_routing_target(database, tenant_id, charge, session=session)
@@ -69,6 +89,9 @@ async def route_new_charge(database, tenant_id, charge, *, session=None):
         "apply_to_future": True}, {"$inc": {"posting_revision": 1}}, **kwargs)
     if changed.matched_count != 1:
         raise HTTPException(409, "Yönlendirme kuralı değişti; yeniden deneyin")
+    # A line remains intact when the remaining allowance cannot cover it.
+    if not await _within_routing_limit(database, tenant_id, rule, charge, day, session):
+        return None
     for folio in (source, target):
         updated = await database.folios.update_one({"tenant_id": tenant_id, "id": folio["id"], "status": "open"},
             {"$inc": {"routing_post_revision": 1}}, **kwargs)
