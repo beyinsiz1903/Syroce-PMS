@@ -280,6 +280,46 @@ def test_companion_checkout_revokes_only_their_access(client, mock_db, mock_depe
     assert client.get(url, headers={"X-Guest-Session": "secret"}).status_code == 200
 
 
+def test_primary_departure_preserves_companion_qr_access(client, mock_db, mock_dependencies):
+    from domains.guest.room_qr_occupants import identify_occupant
+
+    bookings = mock_db["bookings"].find_one
+    existing_booking = bookings.side_effect
+    sessions = mock_db["room_guest_sessions"].find_one
+    existing_session = sessions.side_effect
+
+    async def booking_after_departure(*args, **kwargs):
+        return {**await existing_booking(*args, **kwargs),
+                "primary_guest_checkout": {"guest_id": "g1", "checkout_date": "2026-08-31T12:00:00Z"}}
+
+    async def companion_session(query):
+        row = await existing_session(query)
+        if query["token_hash"] == hashlib.sha256(b"secret2").hexdigest():
+            row["qr_guest_id"] = "g2"
+        return row
+
+    bookings.side_effect = booking_after_departure
+    sessions.side_effect = companion_session
+    mock_db["booking_guests"].find_one = AsyncMock(return_value={"_id": "g2-link"})
+    links = mock_db["booking_guests"].find.return_value.limit.return_value
+    links.to_list = AsyncMock(return_value=[{"guest_id": "g2"}])
+    mock_db["guests"].find.return_value.__aiter__.return_value = [
+        {"id": "g1", "name": "Primary", "birth_date": "1990-01-02", "id_number": "QAAB12"},
+        {"id": "g2", "name": "Companion", "birth_date": "1991-03-04", "id_number": "QACD34"},
+    ]
+
+    url = "/api/public/room-qr/t1/r1"
+    assert client.get(f"{url}/thread", headers={"X-Guest-Session": "secret"}).status_code == 401
+    remaining = client.get(f"{url}/thread", headers={"X-Guest-Session": "secret2"})
+    assert remaining.status_code == 200
+    assert [message["id"] for message in remaining.json()["messages"]] == ["msg_companion"]
+    with patch("routers.room_qr_requests.identify_occupant", identify_occupant):
+        departed_sign_in = client.post(f"{url}/session?t=valid", json={"birth_date": "1990-01-02", "document_suffix": "AB12"})
+        remaining_sign_in = client.post(f"{url}/session?t=valid", json={"birth_date": "1991-03-04", "document_suffix": "CD34"})
+    assert departed_sign_in.status_code == 401
+    assert remaining_sign_in.status_code == 200
+
+
 def test_only_new_free_unassigned_requests_can_be_cancelled():
     from routers.room_qr_requests import _guest_can_cancel
 
