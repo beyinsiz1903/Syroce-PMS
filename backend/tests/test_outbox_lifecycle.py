@@ -6,6 +6,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from core.tenant_db import get_system_db
+from shared_kernel import migration_observability
 from shared_kernel.migration_observability import MigrationObservabilityService
 from shared_kernel.outbox_lifecycle import OutboxLifecycleWorker
 
@@ -95,9 +96,14 @@ def test_outbox_worker_retries_then_parks_forced_failure():
     run_async(_run())
 
 
-def test_migration_observability_exposes_lifecycle_counts_and_ages():
+def test_migration_observability_exposes_lifecycle_counts_and_ages(monkeypatch):
     async def _run():
         tenant_id = f"tenant-{uuid.uuid4()}"
+        # The HTTP test server runs the real worker in a separate process.
+        # Keep these supported event types in a database it cannot consume.
+        client = get_system_db().client
+        isolated_db = client[f"test_lifecycle_{uuid.uuid4().hex}"]
+        monkeypatch.setattr(migration_observability, "db", isolated_db)
         now = datetime.now(UTC)
         docs = [
             _build_event(
@@ -134,10 +140,9 @@ def test_migration_observability_exposes_lifecycle_counts_and_ages():
             ) | {"parked_at": now.isoformat(), "parked_reason": "retry_limit_exceeded", "last_error": "boom"},
         ]
 
-        await get_system_db().outbox_events.insert_many(docs)
-
-        service = MigrationObservabilityService()
         try:
+            await isolated_db.outbox_events.insert_many(docs)
+            service = MigrationObservabilityService()
             from core.tenant_db import tenant_context
             with tenant_context(tenant_id):
                 payload = await service.get_dashboard(tenant_id)
@@ -153,6 +158,6 @@ def test_migration_observability_exposes_lifecycle_counts_and_ages():
             assert lifecycle["oldest_failed_age_minutes"] is not None
             assert queue_depth["stale_pending"] == 1
         finally:
-            await get_system_db().outbox_events.delete_many({"tenant_id": tenant_id})
+            await client.drop_database(isolated_db.name)
 
     run_async(_run())
