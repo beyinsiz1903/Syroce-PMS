@@ -8,7 +8,8 @@ import hashlib
 import json
 import uuid
 from datetime import UTC, date, datetime
-from typing import Any
+from decimal import Decimal
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -30,11 +31,15 @@ class RoutingInstructionCreate(BaseModel):
     to_date: date | None = None
     note: str | None = Field(default=None, max_length=500)
     apply_to_future: bool = False
+    limit_amount: Decimal | None = Field(default=None, gt=0, max_digits=12, decimal_places=2)
+    limit_period: Literal["day", "stay"] | None = None
 
     @model_validator(mode="after")
     def valid_range(self):
         if self.source_folio_id == self.dest_folio_id or (self.from_date and self.to_date and self.from_date > self.to_date):
             raise ValueError("Kaynak/hedef veya tarih aralığı geçersiz")
+        if (self.limit_amount is None) != (self.limit_period is None) or self.limit_amount is not None and not self.apply_to_future:
+            raise ValueError("Limit tutarı ve dönemi yalnız otomatik yönlendirme için birlikte seçilebilir")
         self.charge_codes = sorted({code.upper() for code in self.charge_codes if code})
         return self
 
@@ -109,6 +114,8 @@ async def create_routing(body: RoutingInstructionCreate, user: User = Depends(ge
     booking = await db.bookings.find_one({"tenant_id": user.tenant_id, "id": src["booking_id"]}, {"currency": 1})
     if not booking or currency(src.get("currency") or booking.get("currency")) != currency(dst.get("currency") or booking.get("currency")):
         raise HTTPException(409, "Folyo para birimleri aynı olmalı")
+    if body.limit_amount is not None and (not src.get("currency") or not dst.get("currency")):
+        raise HTTPException(409, "Limit için iki folyonun da para birimi kayıtlı olmalı")
     if body.apply_to_future:
         existing = await db.folio_routing.find({"tenant_id": user.tenant_id,
             "source_folio_id": body.source_folio_id, "active": True, "apply_to_future": True}).to_list(501)
@@ -128,6 +135,62 @@ async def create_routing(body: RoutingInstructionCreate, user: User = Depends(ge
     await db.folio_routing.insert_one(doc)
     doc.pop("_id", None)
     return doc
+
+
+async def _template_account(db, user, folio_id):
+    from domains.pms.folio_window_router import PayorPatch, _validate_payor
+    from modules.pms_core.report_money import currency_code
+
+    target = await db.folios.find_one(
+        {"tenant_id": user.tenant_id, "id": folio_id, "status": "open"}, {"_id": 0},
+    )
+    if not target or target.get("payor_type") not in {"company", "agency"} or not target.get("currency"):
+        raise HTTPException(422, "Şablon için para birimi kayıtlı açık bir şirket veya acente folyosu seçin")
+    payor = PayorPatch(payor_type=target["payor_type"], payor_id=target.get("payor_id"), cari_account_id=target.get("cari_account_id"))
+    account = await _validate_payor(payor, user.tenant_id)
+    key = json.dumps([user.tenant_id, payor.payor_type, account.get("cari_account_id") or payor.payor_id, currency_code(target["currency"])])
+    return hashlib.sha256(key.encode()).hexdigest()
+
+
+@router.get("/template/{folio_id}")
+async def get_routing_template(
+    folio_id: str,
+    user: User = Depends(get_current_user),
+    _perm=Depends(require_op("transfer_folio")),
+):
+    db = get_system_db()
+    key = await _template_account(db, user, folio_id)
+    return {"template": await db.folio_routing_templates.find_one(
+        {"_id": key, "tenant_id": user.tenant_id},
+        {"_id": 0, "charge_codes": 1, "limit_amount": 1, "limit_period": 1},
+    )}
+
+
+@router.put("/template/{folio_id}")
+async def put_routing_template(
+    folio_id: str,
+    body: RoutingInstructionCreate,
+    user: User = Depends(get_current_user),
+    _perm=Depends(require_op("transfer_folio")),
+):
+    if body.dest_folio_id != folio_id or not body.apply_to_future:
+        raise HTTPException(422, "Şablon için hedef folyo ve otomatik yönlendirme seçilmeli")
+    db = get_system_db()
+    source = await db.folios.find_one({"tenant_id": user.tenant_id, "id": body.source_folio_id, "status": "open"})
+    target = await db.folios.find_one({"tenant_id": user.tenant_id, "id": folio_id, "status": "open"})
+    from modules.pms_core.report_money import currency_code
+
+    if not source or not target or not source.get("booking_id") or source["booking_id"] != target.get("booking_id"):
+        raise HTTPException(409, "Şablon için aynı rezervasyonun açık folyolarını seçin")
+    if not source.get("currency") or currency_code(source["currency"]) != currency_code(target.get("currency")):
+        raise HTTPException(409, "Şablon için folyo para birimleri aynı olmalı")
+    key = await _template_account(db, user, folio_id)
+    template = body.model_dump(mode="json", include={"charge_codes", "limit_amount", "limit_period"})
+    await db.folio_routing_templates.update_one(
+        {"_id": key, "tenant_id": user.tenant_id},
+        {"$set": {**template, "updated_by": user.id, "updated_at": datetime.now(UTC).isoformat()}}, upsert=True,
+    )
+    return {"template": template}
 
 
 @router.delete("/{routing_id}", status_code=204)
@@ -155,7 +218,10 @@ async def _plan_posted_routing(db, tenant_id, folio_id, session=None):
         if not charge.get("id") or money(charge.get("total", charge.get("amount", 0))) <= 0 or charge.get("charge_category") == "split_adjustment":
             continue
         codes = {str(charge.get(key) or "").upper() for key in ["charge_code", "charge_category", "category"]} - {""}
-        candidates = [rule for rule in rules if not rule.get("charge_codes") or codes.intersection(code.upper() for code in rule["charge_codes"])]
+        candidates = [
+            rule for rule in rules if rule.get("limit_amount") is None
+            and (not rule.get("charge_codes") or codes.intersection(code.upper() for code in rule["charge_codes"]))
+        ]
         if not candidates:
             continue
         day = str(charge.get("business_date") or charge.get("night_audit_date") or "")[:10]

@@ -7,18 +7,23 @@ import { Input } from '@/components/ui/input';
 import apiErrorText from '@/utils/apiErrorText';
 
 const endpoint = '/pms/arrivals/room-assignment';
+const emptyPreferences = { preferred_floor: '', room_view: '', bed_type: '', required_amenities: '', estimated_arrival_time: '' };
 
 export default function BatchRoomAssignment({ onClose, initialDay, bookingId, arrivals, onApplied }) {
   const { t } = useTranslation();
   const translate = (key, args) => t(`arrivalRoomAssignment.${key}`, args);
   const [day, setDay] = useState(initialDay);
   const [includeNotReady, setIncludeNotReady] = useState(false);
+  const [turnover, setTurnover] = useState(90);
+  const [offset, setOffset] = useState(0);
   const [plan, setPlan] = useState(null);
   const [selected, setSelected] = useState([]);
   const [dayArrivals, setDayArrivals] = useState(null);
   const [outcomes, setOutcomes] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [preferences, setPreferences] = useState(null);
+  const [preferencesDirty, setPreferencesDirty] = useState(false);
   const lock = useRef(false);
   const mounted = useRef(true);
   useEffect(() => {
@@ -47,15 +52,31 @@ export default function BatchRoomAssignment({ onClose, initialDay, bookingId, ar
     setSelected([]);
     setOutcomes(null);
     setError('');
+    setOffset(0);
+    setPreferencesDirty(false);
   };
 
-  const preview = () => run(async () => {
+  const preview = (nextOffset = offset) => run(async () => {
     const [{ data }, names] = await Promise.all([
-      axios.get(endpoint, { params: { arrival_date: day, include_not_ready: includeNotReady, booking_id: bookingId || undefined } }),
+      axios.get(endpoint, { params: {
+        arrival_date: day, include_not_ready: includeNotReady, booking_id: bookingId || undefined,
+        ...(nextOffset > 0 && { offset: nextOffset }),
+        ...(includeNotReady && turnover !== 90 && { turnover_buffer_minutes: turnover }),
+      } }),
       day !== initialDay ? axios.get('/pms/arrivals', { params: { start_date: day, end_date: day, limit: 500 } }).catch(() => null) : null,
     ]);
     if (!mounted.current) return;
     setPlan(data);
+    setOffset(nextOffset);
+    if (bookingId) {
+      const saved = data.room_planning_preferences || {};
+      setPreferences({
+        ...emptyPreferences, ...saved,
+        required_amenities: (saved.required_amenities || []).join(', '),
+        estimated_arrival_time: (saved.estimated_arrival_time || '').slice(0, 5),
+      });
+      setPreferencesDirty(false);
+    }
     setDayArrivals(names?.data?.bookings || null);
     setOutcomes(null);
     setSelected(data.rows.filter(row => row.status === 'proposed').map(row => row.booking_id));
@@ -64,10 +85,27 @@ export default function BatchRoomAssignment({ onClose, initialDay, bookingId, ar
   const apply = () => run(async () => {
     const assignments = plan.rows.filter(row => selected.includes(row.booking_id))
       .map(row => ({ booking_id: row.booking_id, room_id: row.room_id }));
-    const { data } = await axios.post(endpoint, { arrival_date: day, include_not_ready: includeNotReady, assignments });
+    const { data } = await axios.post(endpoint, {
+      arrival_date: day, include_not_ready: includeNotReady, assignments,
+      ...(includeNotReady && turnover !== 90 && { turnover_buffer_minutes: turnover }),
+    });
     if (mounted.current) setOutcomes(data.rows);
     onApplied();
   });
+
+  const savePreferences = event => {
+    event.preventDefault();
+    run(async () => {
+      await axios.put(`/pms/arrivals/${encodeURIComponent(bookingId)}/room-planning-preferences`, {
+        preferred_floor: preferences.preferred_floor === '' || preferences.preferred_floor == null ? null : Number(preferences.preferred_floor),
+        room_view: preferences.room_view || null,
+        bed_type: preferences.bed_type || null,
+        required_amenities: preferences.required_amenities.split(',').map(value => value.trim()).filter(Boolean),
+        estimated_arrival_time: preferences.estimated_arrival_time || null,
+      }, { params: { arrival_date: day } });
+      reset();
+    });
+  };
 
   const rows = outcomes || plan?.rows;
   const selectable = plan?.rows.filter(row => row.status === 'proposed').map(row => row.booking_id) || [];
@@ -79,7 +117,7 @@ export default function BatchRoomAssignment({ onClose, initialDay, bookingId, ar
           <DialogTitle>{translate(bookingId ? 'singleTitle' : 'title')}</DialogTitle>
           <DialogDescription>{translate('description')}</DialogDescription>
         </DialogHeader>
-        <form className="flex flex-wrap items-end gap-3" onSubmit={event => { event.preventDefault(); preview(); }}>
+        <form className="flex flex-wrap items-end gap-3" onSubmit={event => { event.preventDefault(); preview(0); }}>
           <label className="space-y-1 text-sm">
             <span>{translate('arrivalDay')}</span>
             <Input type="date" required value={day} disabled={busy || !!bookingId} onChange={event => { setDay(event.target.value); reset(); }} />
@@ -88,8 +126,32 @@ export default function BatchRoomAssignment({ onClose, initialDay, bookingId, ar
             <input type="checkbox" checked={includeNotReady} disabled={busy} onChange={event => { setIncludeNotReady(event.target.checked); reset(); }} />
             {translate('includeNotReady')}
           </label>
+          {includeNotReady && <label className="space-y-1 text-sm">
+            <span>{translate('bufferMinutes')}</span>
+            <Input type="number" min={0} max={360} required value={turnover} disabled={busy}
+              onChange={event => { setTurnover(event.target.value === '' ? '' : Number(event.target.value)); reset(); }} />
+          </label>}
           <Button variant="outline" type="submit" disabled={!day || busy}>{translate('preview')}</Button>
         </form>
+        {bookingId && preferences && !outcomes && (
+          <details className="rounded-md border p-3 text-sm">
+            <summary className="cursor-pointer font-medium">{translate('preferences')}</summary>
+            <form className="mt-3 flex flex-wrap items-end gap-3" onSubmit={savePreferences}>
+              {Object.keys(emptyPreferences).map(key => (
+                <label key={key} className="space-y-1">
+                  <span>{translate(key)}</span>
+                  <Input value={preferences[key] ?? ''} disabled={busy}
+                    type={key === 'preferred_floor' ? 'number' : key === 'estimated_arrival_time' ? 'time' : 'text'}
+                    onChange={event => {
+                      setPreferences({ ...preferences, [key]: event.target.value });
+                      setPreferencesDirty(true);
+                    }} />
+                </label>
+              ))}
+              <Button type="submit" size="sm" disabled={busy || !preferencesDirty}>{translate('savePreferences')}</Button>
+            </form>
+          </details>
+        )}
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         {plan?.has_more && !outcomes && <p className="text-sm text-muted-foreground">{translate('limit')}</p>}
         {rows?.length === 0 && <p role="status" className="text-sm text-muted-foreground">{translate('empty')}</p>}
@@ -112,7 +174,12 @@ export default function BatchRoomAssignment({ onClose, initialDay, bookingId, ar
                       {!outcomes && <td className="p-2"><input type="checkbox" aria-label={translate('selectReservation', { name })} checked={selected.includes(row.booking_id)} disabled={busy || row.status !== 'proposed'} onChange={e => setSelected(prev => e.target.checked ? [...prev, row.booking_id] : prev.filter(id => id !== row.booking_id))} /></td>}
                       <td className="p-2">{name}{row.room_type && <span className="block text-xs text-muted-foreground">{row.room_type}</span>}</td>
                       <td className="p-2">{row.room_number || '—'}</td>
-                      <td className="p-2">{translate(row.status === 'proposed' && !row.room_ready ? 'notReady' : row.status)}</td>
+                      <td className="p-2">
+                        {translate(row.planned_turnover ? 'plannedTurnover' : row.status === 'proposed' && !row.room_ready ? 'notReady' : row.status)}
+                        {!!row.matched_preferences?.length && <span className="block text-xs text-muted-foreground">
+                          {row.matched_preferences.map(reason => translate(reason)).join(' · ')}
+                        </span>}
+                      </td>
                     </tr>
                   );
                 })}
@@ -122,7 +189,9 @@ export default function BatchRoomAssignment({ onClose, initialDay, bookingId, ar
         )}
         <DialogFooter>
           <Button variant="outline" disabled={busy} onClick={onClose}>{translate('close')}</Button>
-          {!!selected.length && !outcomes && <Button disabled={busy} onClick={apply}>{translate('apply', { count: selected.length })}</Button>}
+          {offset > 0 && !outcomes && <Button variant="outline" disabled={busy} onClick={() => preview(Math.max(0, offset - 100))}>{translate('previous')}</Button>}
+          {plan?.has_more && !outcomes && <Button variant="outline" disabled={busy} onClick={() => preview(plan.next_offset || offset + 100)}>{translate('next')}</Button>}
+          {!!selected.length && !outcomes && <Button disabled={busy || preferencesDirty} onClick={apply}>{translate('apply', { count: selected.length })}</Button>}
         </DialogFooter>
       </DialogContent>
     </Dialog>

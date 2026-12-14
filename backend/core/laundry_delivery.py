@@ -80,7 +80,7 @@ async def deliver_laundry(db, tenant_id, order_id, actor):
         from modules.pms_core.automatic_folio_routing import route_new_charge
 
         routing = {"folio_id": folio_id, "booking_id": booking_id, "currency": currency,
-            "charge_category": "laundry", "business_date": day}
+            "charge_category": "laundry", "business_date": day, "total": float(amount)}
         folio = await route_new_charge(db, tenant_id, routing, session=session) or folio
         folio_id = folio["id"]
         # Serialize sequence allocation for two different deliveries on one folio.

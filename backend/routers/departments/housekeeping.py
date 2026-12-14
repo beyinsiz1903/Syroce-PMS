@@ -17,18 +17,24 @@ from modules.pms_core.role_permission_service import require_module_role  # v99 
 
 logger = logging.getLogger(__name__)
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.security import HTTPBearer
 
+from core.business_date_service import ensure_business_date_initialized
 from core.database import db
 from core.security import get_current_user
 from core.utils import create_excel_workbook, excel_response
-from models.schemas import User
+from models.schemas import User, _ensure_hotel_context
 from modules.pms_core.reporting_dates import date_period_match
 from modules.pms_core.role_permission_service import RolePermissionService, require_op
 from modules.pms_core.stay_night_metrics import as_date
+from modules.reservations.services.arrival_preparation import (
+    CompleteArrivalPreparation,
+    arrival_preparation,
+    complete_arrival_preparation,
+)
 
 _role_perm = RolePermissionService()
 
@@ -80,6 +86,34 @@ security = HTTPBearer()
 # rbac-allow: cache-rbac — task kanban operasyonel cross-role (FO/HK/maintenance/manager)
 
 router = APIRouter(prefix="/api", tags=["departments"])
+
+
+@router.get("/housekeeping/arrival-preparation")
+async def get_housekeeping_arrival_preparation(
+    offset: int = Query(0, ge=0),
+    current_user: User = Depends(get_current_user),
+    _perm=Depends(require_module_role("housekeeping")),
+):
+    _ensure_hotel_context(current_user)
+    state = await ensure_business_date_initialized(db, current_user.tenant_id)
+    day = date.fromisoformat(state["business_date"])
+    return await arrival_preparation(db, current_user.tenant_id, getattr(current_user, "property_id", None), day, offset, housekeeping=True)
+
+
+@router.put("/housekeeping/arrival-preparation/{booking_id}")
+async def finish_housekeeping_arrival_preparation(
+    booking_id: str,
+    body: CompleteArrivalPreparation,
+    current_user: User = Depends(get_current_user),
+    _module=Depends(require_module_role("housekeeping")),
+    _perm=Depends(require_op("update_room_status")),
+):
+    _ensure_hotel_context(current_user)
+    state = await ensure_business_date_initialized(db, current_user.tenant_id)
+    return await complete_arrival_preparation(
+        db, current_user.tenant_id, getattr(current_user, "property_id", None),
+        date.fromisoformat(state["business_date"]), booking_id, body, current_user.id,
+    )
 
 
 # ── POST /housekeeping/start-cleaning/{room_id} ──

@@ -27,6 +27,7 @@ from models.schemas import (
     User,
 )
 from modules.pms_core.role_permission_service import require_op  # v98 DW
+from modules.reservations.services.room_planning import GuestRoomPreferences
 
 DEFAULT_UPSELL_PRICES = {
     "early_checkin": 25.00,
@@ -275,6 +276,23 @@ async def get_guest_360(guest_id: str, current_user: User = Depends(get_current_
         "recent_bookings": bookings[:10],
         "recent_upsells": upsell_offers,
     }
+
+
+@router.put("/crm/guest/{guest_id}/room-preferences")
+async def save_guest_room_preferences(
+    guest_id: str,
+    body: GuestRoomPreferences,
+    current_user: User = Depends(get_current_user),
+    _perm=Depends(require_op("edit_booking")),
+):
+    preferences = body.model_dump()
+    result = await db.guests.update_one(
+        {"tenant_id": current_user.tenant_id, "id": guest_id, "archived": {"$ne": True}, "status": {"$ne": "deleted"}},
+        {"$set": {f"room_preparation_preferences.{field}": value for field, value in preferences.items()}},
+    )
+    if not result.matched_count:
+        raise HTTPException(404, "Misafir kaydı bulunamadı")
+    return preferences
 
 
 # ── POST /crm/guest/add-tag ──

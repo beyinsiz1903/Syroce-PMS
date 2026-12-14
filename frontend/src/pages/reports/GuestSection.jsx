@@ -68,8 +68,10 @@ const COMP_MODE_LABELS = {
   closed_nights_adjustment: 'Finansal düzeltme',
 };
 
+const showsReservationFinance = guest => guest.shows_reservation_finance ?? guest.is_primary !== false;
+
 const PricingTreatmentCell = ({ guest }) => {
-  if (guest.is_primary === false) return '-';
+  if (!showsReservationFinance(guest)) return '-';
   if (!guest.is_complimentary_night) return <span className="text-xs text-slate-500">Ücretli</span>;
   return <div className="max-w-[220px] space-y-1 text-left">
     <Badge className="bg-amber-100 text-amber-800 hover:bg-amber-100">Comp</Badge>
@@ -79,7 +81,7 @@ const PricingTreatmentCell = ({ guest }) => {
 };
 
 const GuestNightChargeCell = ({ guest, exchangeRates }) => {
-  if (guest.is_primary === false) return '-';
+  if (!showsReservationFinance(guest)) return '-';
   if (!guest.is_complimentary_night) {
     return <MoneyCell amount={guest.guest_nightly_charge ?? guest.nightly_rate} currency={guest.currency} exchangeRates={exchangeRates} />;
   }
@@ -122,9 +124,9 @@ const GuestTable = ({
   const reservationKey = guest => guest.booking_id || guest.reservation_id || String(guest.id || '').split(':')[0];
   const uniqueReservations = new Set(guests.map(reservationKey).filter(Boolean)).size;
   const uniqueRooms = new Set(guests.map(guest => guest.room_number).filter(Boolean)).size;
-  const primaryRows = guests.filter(guest => guest.is_primary !== false);
-  const accommodationTotals = sumByCurrency(primaryRows.map(guest => ({ amount: guest.total_amount, currency: guest.currency })));
-  const paymentTotals = sumByCurrency(primaryRows.flatMap(guest => guest.received_payments || []));
+  const financialRows = guests.filter(showsReservationFinance);
+  const accommodationTotals = sumByCurrency(financialRows.map(guest => ({ amount: guest.total_amount, currency: guest.currency })));
+  const paymentTotals = sumByCurrency(financialRows.flatMap(guest => guest.received_payments || []));
   const departureCount = reportDate
     ? new Set(guests.filter(guest => String(guest.check_out || '').slice(0, 10) === reportDate).map(reservationKey).filter(Boolean)).size
     : 0;
@@ -188,11 +190,11 @@ const GuestTable = ({
                 {showNightlyRate && <td className="py-2 px-3"><PricingTreatmentCell guest={g} /></td>}
                 {showNightlyRate && <td className="whitespace-nowrap py-2 px-3 text-right font-semibold tabular-nums text-blue-700"><GuestNightChargeCell guest={g} exchangeRates={exchangeRates} /></td>}
                 {showNightlyRate && <td className="whitespace-nowrap py-2 px-3 text-right tabular-nums"><ReceivedPaymentsCell payments={g.received_payments} /></td>}
-                {showAmount && <td className="whitespace-nowrap py-2 px-3 text-right font-medium tabular-nums">{g.is_primary === false ? '-' : <MoneyCell amount={g.total_amount} currency={g.currency} exchangeRates={exchangeRates} />}</td>}
+                {showAmount && <td className="whitespace-nowrap py-2 px-3 text-right font-medium tabular-nums">{!showsReservationFinance(g) ? '-' : <MoneyCell amount={g.total_amount} currency={g.currency} exchangeRates={exchangeRates} />}</td>}
               </tr>;
             }) : <tr><td colSpan={5 + (showId ? 1 : 0) + (showNightlyRate ? 3 : 0) + (showAmount ? 1 : 0)} className="py-8 text-center text-gray-400">Kayıt bulunamadı</td></tr>}
           </tbody>
-          {showNightlyRate && primaryRows.length > 0 && <tfoot>
+          {showNightlyRate && financialRows.length > 0 && <tfoot>
             <tr className="border-t-2 border-slate-200 bg-slate-50 font-semibold text-slate-800">
               <td colSpan={showId ? 7 : 6} className="px-3 py-3 text-right">Filtrelenen kayıtların toplamı</td>
               <td className="px-3 py-3 text-right">—</td>

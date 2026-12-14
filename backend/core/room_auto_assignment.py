@@ -56,7 +56,7 @@ async def find_auto_assignment_candidates(
     database: Any,
     tenant_id: str,
     property_id: str | None,
-    room_type: str,
+    room_type: str | None,
     check_in: str,
     check_out: str,
     session=None,
@@ -69,7 +69,7 @@ async def find_auto_assignment_candidates(
     races between this read and the booking insert.
     """
     normalized_type = normalize_room_type(room_type)
-    if not normalized_type or not check_in or not check_out:
+    if (room_type is not None and not normalized_type) or not check_in or not check_out:
         return []
 
     kwargs = {"session": session} if session is not None else {}
@@ -85,6 +85,14 @@ async def find_auto_assignment_candidates(
             "status": 1,
             "housekeeping_status": 1,
             "is_active": 1,
+            "floor": 1,
+            "view": 1,
+            "bed_type": 1,
+            "amenities": 1,
+            "capacity": 1,
+            "max_occupancy": 1,
+            "base_price": 1,
+            "is_virtual": 1,
         },
         **kwargs,
     ).to_list(2000)
@@ -94,7 +102,8 @@ async def find_auto_assignment_candidates(
         for room in rooms
         if room.get("id")
         and _room_matches_property(room, property_id)
-        and normalize_room_type(room.get("room_type")) == normalized_type
+        and room.get("is_virtual") is not True
+        and (room_type is None or normalize_room_type(room.get("room_type")) == normalized_type)
         and str(room.get("status") or "available").strip().casefold() not in UNSELLABLE_ROOM_STATUSES
     ]
     if not eligible:

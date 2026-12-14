@@ -40,6 +40,7 @@ from core.business_date_service import ensure_business_date_initialized
 from core.database import db
 from core.kbs_payload_builder import build_kbs_payload_snapshot, resolve_booking_room_number
 from core.kbs_payload_validation import validate_kbs_payload
+from core.reservation_occupancy import individual_guest_departure
 from core.security import get_current_user
 from core.tenant_db import tenant_context
 from infra.kbs_queue_pubsub import kbs_queue_pubsub
@@ -377,6 +378,7 @@ async def kbs_guest_list(
                     "room_number": 1,
                     "check_in": 1,
                     "check_out": 1,
+                    "primary_guest_checkout": 1,
                     "adults": 1,
                     "children": 1,
                     "status": 1,
@@ -404,7 +406,7 @@ async def kbs_guest_list(
                     "tenant_id": tenant_id,
                     "booking_id": {"$in": booking_ids},
                 },
-                {"_id": 0, "booking_id": 1, "guest_id": 1, "checkout_date": 1},
+                {"_id": 0, "booking_id": 1, "guest_id": 1, "checkout_date": 1, "checkout_business_date": 1},
             ).to_list(limit * 10)
         links_by_booking: dict[str, list[dict]] = {}
         for link in booking_guest_links:
@@ -474,12 +476,13 @@ async def kbs_guest_list(
                 row = dict(b)
                 g = guest_map.get(guest_id, {})
                 row["guest_id"] = guest_id
+                departed_at, departure_day = individual_guest_departure(b, guest_id, guest_link)
+                if departed_at:
+                    row["check_out"] = departed_at
                 if guest_id != b.get("guest_id"):
                     row["guest_name"] = str(g.get("name") or g.get("full_name") or "").strip() or " ".join(
                         part for part in (str(g.get("first_name") or "").strip(), str(g.get("last_name") or "").strip()) if part
                     )
-                    if guest_link and guest_link.get("checkout_date"):
-                        row["check_out"] = guest_link["checkout_date"]
                 row["nationality"] = g.get("nationality", "")
                 row["id_type"] = g.get("id_type", "")
                 row["id_number"] = g.get("id_number", "")
@@ -508,7 +511,8 @@ async def kbs_guest_list(
             # checkout delivery window. Do not invent a pending check-in row
             # for it; only active arrivals/in-house stays or a durable
             # production check-in receipt belong in the check-in list.
-                include_checkin = b.get("status") in status_filter or is_reported
+                active_on_date = not departed_at or str(departure_day or departed_at)[:10] > target_date
+                include_checkin = (active_on_date and b.get("status") in status_filter) or is_reported
                 if include_checkin:
                     checkin_row = dict(row)
                     checkin_row["id"] = b["id"] if is_primary else f"{b['id']}:{guest_id}"

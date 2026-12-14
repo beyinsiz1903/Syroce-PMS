@@ -27,7 +27,7 @@ vi.mock('axios', () => ({ default: axiosMock }));
 vi.mock('@/lib/dialogs', () => ({ confirmDialog }));
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn(), warning: vi.fn() } }));
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (_key, fallback) => fallback || _key }),
+  useTranslation: () => ({ t: (key, options) => typeof options === 'string' ? options : options?.defaultValue || key }),
 }));
 vi.mock('react-router-dom', () => ({
   useNavigate: () => vi.fn(),

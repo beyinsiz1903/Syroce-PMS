@@ -262,3 +262,19 @@ async def test_night_close_rejects_a_closed_routing_target_before_any_posting(ac
     assert "posting_revision" not in await a.db.folio_routing.find_one({"id": "route"})
     await a.db.folios.update_one({"id": "company-window"}, {"$set": {"status": "open"}})
     assert await audit._room_routing_blockers("qa", "routing-audit") == []
+
+
+@pytest.mark.parametrize("period, routes_next_day", [("day", True), ("stay", False)])
+async def test_cap_keeps_whole_overshoot_on_source_and_recognizes_extra_charges(acceptance, period, routes_next_day):
+    a = acceptance
+    charge = await setup(a, limit_amount="25.00", limit_period=period, to_date="2026-10-27")
+    await a.db.extra_charges.insert_one({
+        "id": "older", "tenant_id": "qa", "booking_id": "synthetic-stay", "folio_id": "company-window",
+        "routing_rule_id": "route", "currency": "USD", "business_date": "2026-10-26", "charge_amount": 12,
+    })
+    assert await resolve(a, charge) is None
+    assert (await a.db.folio_charges.find_one({"id": "new-charge"}))["folio_id"] == "synthetic-folio"
+    await a.db.tenant_settings.update_one({"tenant_id": "qa"}, {"$set": {"business_date": "2026-10-27"}})
+    second = {**charge, "id": "second", "business_date": "2026-10-27"}
+    assert bool(await resolve(a, second)) is routes_next_day
+    assert (await a.db.folio_charges.find_one({"id": "second"}))["total"] == 15

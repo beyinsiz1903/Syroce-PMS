@@ -9,6 +9,11 @@ import pytest
 import pytest_asyncio
 from motor.motor_asyncio import AsyncIOMotorClient
 
+from modules.reservations.services.arrival_preparation import (
+    CompleteArrivalPreparation,
+    arrival_preparation,
+    complete_arrival_preparation,
+)
 from modules.reservations.services.batch_room_assignment import RoomSelection, commit_assignment, preview_assignments
 
 DAY = date(2026, 12, 12)
@@ -52,8 +57,8 @@ async def assign(store, booking_id, room_id):
 @pytest.mark.asyncio
 async def test_preview_scopes_property_and_proposes_distinct_rooms_across_entire_stay(store):
     await store.bookings.insert_many([
-        booking("arrival-a"), booking("arrival-b"), booking("other-property", property_id="west"),
-        booking("departing", status="checked_in", room_id="ready", check_in="2026-12-10", check_out="2026-12-12T12:00:00"),
+        booking("arrival-a", estimated_arrival_time="14:00"), booking("arrival-b"), booking("other-property", property_id="west"),
+        booking("departing", status="checked_in", room_id="ready", check_in="2026-12-10", check_out="2026-12-12T12:00:00", estimated_departure_time="12:00"),
         booking("scope-excluded", tenant_id="other"),
         booking("legacy-overlap", room_id="legacy-busy", check_in=None, check_out=None,
                 check_in_date="2026-12-13", check_out_date="2026-12-14"),
@@ -67,11 +72,14 @@ async def test_preview_scopes_property_and_proposes_distinct_rooms_across_entire
         "tenant_id": "hotel", "room_id": "blocked", "night_date": "2026-12-13", "booking_id": "maintenance",
     })
     clean_only = await preview_assignments(store, "hotel", DAY, False, "east")
-    assert [(r["booking_id"], r["room_id"]) for r in clean_only["rows"]] == [("arrival-a", "ready"), ("arrival-b", None)]
+    assert [(r["booking_id"], r["room_id"]) for r in clean_only["rows"]] == [("arrival-a", None), ("arrival-b", None)]
     full = await preview_assignments(store, "hotel", DAY, True, "east")
     assert [(r["booking_id"], r["room_id"], r["room_ready"]) for r in full["rows"]] == [
-        ("arrival-a", "ready", True), ("arrival-b", "dirty", False),
+        ("arrival-a", "ready", False), ("arrival-b", "dirty", False),
     ]
+    assert full["rows"][0]["planned_turnover"] is True
+    stricter = await preview_assignments(store, "hotel", DAY, True, "east", buffer_minutes=121)
+    assert all(row["room_id"] != "ready" for row in stricter["rows"])
     assert (await store.bookings.find_one({"id": "arrival-a"}))["room_id"] is None
     assert (await assign(store, "arrival-b", "wrong-property"))["status"] == "room_unavailable"
 
@@ -97,3 +105,129 @@ async def test_legacy_group_arrivals_use_the_original_stay_dates(store):
     assert (await assign(store, "group-legacy", "ready"))["status"] == "assigned"
     persisted = await store.bookings.find_one({"id": "group-legacy"})
     assert (persisted["check_in"], persisted["check_out"]) == ("2026-12-12", "2026-12-14")
+
+
+@pytest.mark.asyncio
+async def test_arrival_board_handles_120_stays_and_scoped_room_preparation(store):
+    await store.bookings.insert_many([
+        booking(f"arrival-{index:03}", room_id="r101" if index == 0 else None,
+            guest_id="guest" if index == 0 else None, guest_name="Private guest name",
+            payment_status="partial", adults=2 if index == 0 else 1)
+        for index in range(120)
+    ] + [booking("outside-property", property_id="west")])
+    await store.rooms.insert_many([room("r101", "101", status="out_of_service", housekeeping_status="clean"), room("r102", "102")])
+    await store.guests.insert_one({"tenant_id": "hotel", "id": "guest",
+        "room_preparation_preferences": {"pillow_type": "firm"}})
+    await store.booking_guests.insert_one({"tenant_id": "hotel", "booking_id": "arrival-000", "guest_id": "companion"})
+    await store.kbs_reports.insert_many([
+        {"tenant_id": "hotel", "_kind": "queue_job", "booking_id": "arrival-000", "guest_id": "companion",
+            "status": "done", "action": "checkin", "kbs_test": True},
+        {"tenant_id": "hotel", "_kind": "queue_job", "booking_id": "arrival-000", "guest_id": "guest",
+            "status": "done", "action": "checkin"},
+    ])
+    page = await arrival_preparation(store, "hotel", "east", DAY, 0, view_payment=True)
+    remaining = await arrival_preparation(store, "hotel", "east", DAY, page["next_offset"])
+    assert len(page["items"]) == 100 and len(remaining["items"]) == 20 and remaining["next_offset"] is None
+    first = page["items"][0]
+    assert (first["occupants_registered"], first["occupants_expected"], first["kbs_receipts"]) == (2, 2, 1)
+    assert first["payment_status"] == "partial" and first["room_state"] == "notReady"
+    assert remaining["items"][0]["payment_status"] is None
+    hk = await arrival_preparation(store, "hotel", "east", DAY, 0, housekeeping=True)
+    assert hk["items"] == [{"booking_id": "arrival-000", "room_id": "r101",
+        "room_number": "101", "pillow_type": "firm", "completed": False}]
+    proof = CompleteArrivalPreparation(room_id="r101", pillow_type="firm")
+    assert (await complete_arrival_preparation(store, "hotel", "east", DAY, "arrival-000", proof, "worker"))["completed"]
+    assert (await arrival_preparation(store, "hotel", "east", DAY, 0))["items"][0]["pillow_prepared"]
+    await store.bookings.update_one({"id": "arrival-000"}, {"$set": {"room_id": "r102"}})
+    updated = (await arrival_preparation(store, "hotel", "east", DAY, 0, housekeeping=True))["items"][0]
+    assert updated["room_id"] == "r102" and not updated["completed"]
+
+
+@pytest.mark.asyncio
+async def test_chain_availability_uses_capacity_locks_and_pending_arrivals(store, monkeypatch):
+    from modules.platform_scaling import multi_property_platform as platform
+
+    async def chain(_user):
+        return "home", [{"id": "home"}, {"id": "hotel", "property_name": "Linked Hotel", "currency": "EUR"}]
+
+    monkeypatch.setattr(platform, "db", store)
+    monkeypatch.setattr(platform, "_properties_for_transfer_user", chain)
+    await store.rooms.insert_many([
+        room("family", "1", capacity=4, base_price=90),
+        room("blocked", "2", capacity=4, base_price=80),
+        room("virtual", "3", capacity=4, is_virtual=True),
+        room("small", "4", capacity=2, max_occupancy=4),
+        room("legacy", "5", max_occupancy=4, base_price=100),
+        room("outside", "6", capacity=4, tenant_id="other"),
+    ])
+    await store.room_night_locks.insert_one({"tenant_id": "hotel", "room_id": "blocked", "night_date": "2026-12-13"})
+    await store.bookings.insert_one(booking("pending"))
+    result = await platform.CentralReservationService().search_availability_cross_property(
+        None, "2026-12-12", "2026-12-14", "standard", 4)
+    assert result["properties"] == [{"property_id": "hotel", "property_name": "Linked Hotel",
+        "available_rooms": 2, "room_types": ["Standard"], "pending_room_assignments": 1, "currency": "EUR",
+        "min_rate": 90.0, "max_rate": 100.0}]
+
+
+@pytest.mark.asyncio
+async def test_chain_quote_uses_destination_guest_rate_and_requires_headquarters(store, monkeypatch):
+    from fastapi import HTTPException, Request
+
+    from models.schemas import User
+    from modules.platform_scaling import chain_reservation as central
+
+    monkeypatch.setattr(central, "get_system_db", lambda: store)
+    await store.tenants.insert_many([
+        {"id": "home", "chain_id": "independent-chain", "is_chain_headquarters": True, "contact_email": "hq@example.com"},
+        {"id": "hotel", "chain_id": "independent-chain"},
+        {"id": "outside", "chain_id": "different-chain"},
+    ])
+    await store.rooms.insert_one(room("sellable", "101", capacity=3))
+    await store.guests.insert_many([
+        {"id": "correct-destination-guest", "tenant_id": "hotel", "email": "guest@example.com"},
+        {"id": "different-source-guest", "tenant_id": "home", "email": "guest@example.com"},
+    ])
+    await store.hotel_settings.insert_one({"tenant_id": "hotel", "currency": "EUR"})
+    await store.revenue_settings.insert_one({"tenant_id": "hotel", "hurdle_rates": {"Standard": {"active": True, "bar": 110, "min_rate": 100}}})
+    hq = User(id="actor", tenant_id="home", name="Chain HQ", role="admin", email="hq@example.com")
+    draft = central.ChainBookingQuote(property_id="hotel", guest_email="guest@example.com", room_type="Standard",
+        check_in="2026-12-12", check_out="2026-12-14", adults=2, children=1)
+    with pytest.raises(HTTPException) as exc:
+        await central.preview_chain_booking(hq.model_copy(update={"email": "desk@example.com"}), draft)
+    assert exc.value.status_code == 403
+    with pytest.raises(HTTPException) as exc:
+        await central.preview_chain_booking(hq, draft.model_copy(update={"property_id": "outside"}))
+    assert exc.value.status_code == 403
+
+    quoted = await central.preview_chain_booking(hq, draft)
+    assert (quoted["guest_id"], quoted["currency"], quoted["total_amount"]) == ("correct-destination-guest", "EUR", 220)
+    arguments = {key: quoted[key] for key in ("guest_id", "room_id", "currency", "total_amount", "quote_hash")}
+    confirm = central.ChainBookingCreate(**draft.model_dump(), **arguments)
+    scope = {"type": "http", "headers": [(b"x-property-id", b"home"), (b"idempotency-key", b"one-confirmation")]}
+    calls = []
+
+    class NativeBookingService:
+        async def create(self, booking, user, request):
+            from modules.pms_core.revenue_booking_quote import accept_quote
+
+            assert user.tenant_id == "hotel" and user.id == hq.id
+            assert hq.tenant_id == "home"
+            assert "x-property-id" not in request.headers and request.headers["idempotency-key"] == "one-confirmation"
+            assert booking.guest_id == "correct-destination-guest" and booking.guests_count == 3
+            assert booking.apply_revenue_pricing
+            await accept_quote(store, user.tenant_id, booking.room_id, booking.check_in, booking.check_out, booking.currency,
+                               booking.total_amount, booking.revenue_quote_hash)
+            calls.append(booking)
+            return {"id": "created-at-destination", "total_amount": booking.total_amount, "currency": booking.currency}
+
+    monkeypatch.setattr(central, "CreateReservationService", NativeBookingService)
+    with pytest.raises(HTTPException) as exc:
+        await central.create_chain_booking(hq, confirm.model_copy(update={"guest_id": "different-source-guest"}), Request(scope))
+    assert exc.value.status_code == 409 and not calls
+    assert await central.create_chain_booking(hq, confirm, Request(scope)) == {
+        "booking_id": "created-at-destination", "property_id": "hotel", "total_amount": 220, "currency": "EUR",
+    }
+    await store.revenue_settings.update_one({"tenant_id": "hotel"}, {"$set": {"hurdle_rates.Standard.bar": 120}})
+    with pytest.raises(HTTPException) as exc:
+        await central.create_chain_booking(hq, confirm, Request(scope))
+    assert exc.value.status_code == 409 and len(calls) == 1
