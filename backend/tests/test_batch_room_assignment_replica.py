@@ -115,7 +115,7 @@ async def test_arrival_board_handles_120_stays_and_scoped_room_preparation(store
             payment_status="partial", adults=2 if index == 0 else 1)
         for index in range(120)
     ] + [booking("outside-property", property_id="west")])
-    await store.rooms.insert_many([room("r101", "101"), room("r102", "102")])
+    await store.rooms.insert_many([room("r101", "101", status="out_of_service", housekeeping_status="clean"), room("r102", "102")])
     await store.guests.insert_one({"tenant_id": "hotel", "id": "guest",
         "room_preparation_preferences": {"pillow_type": "firm"}})
     await store.booking_guests.insert_one({"tenant_id": "hotel", "booking_id": "arrival-000", "guest_id": "companion"})
@@ -130,7 +130,8 @@ async def test_arrival_board_handles_120_stays_and_scoped_room_preparation(store
     assert len(page["items"]) == 100 and len(remaining["items"]) == 20 and remaining["next_offset"] is None
     first = page["items"][0]
     assert (first["occupants_registered"], first["occupants_expected"], first["kbs_receipts"]) == (2, 2, 1)
-    assert first["payment_status"] == "partial" and remaining["items"][0]["payment_status"] is None
+    assert first["payment_status"] == "partial" and first["room_state"] == "notReady"
+    assert remaining["items"][0]["payment_status"] is None
     hk = await arrival_preparation(store, "hotel", "east", DAY, 0, housekeeping=True)
     assert hk["items"] == [{"booking_id": "arrival-000", "room_id": "r101",
         "room_number": "101", "pillow_type": "firm", "completed": False}]
