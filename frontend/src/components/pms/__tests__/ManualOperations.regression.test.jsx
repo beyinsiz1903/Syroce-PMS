@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
+import ChainRoomAvailability from '@/components/pms/ChainRoomAvailability';
 import ChainReservationForm from '@/components/pms/ChainReservationForm';
 import BookingDialog from '@/components/pms/BookingDialog';
 import FolioDialog from '@/components/pms/FolioDialog';
@@ -47,6 +48,19 @@ describe('PMS manually discovered operation regressions', () => {
     arrivals={[]} departures={[]} inhouse={[]} bookings={[]} rooms={[]} guests={[]}
     handleCheckIn={vi.fn()} handleCheckOut={vi.fn()} loadFolio={vi.fn()} loading={false} {...props}
   /></Tabs></MemoryRouter>);
+
+  it('loads the chain arrival search through the platform API', async () => {
+    post.mockReset();
+    post.mockResolvedValueOnce({ data: { properties: [], chain_booking_enabled: false } });
+    render(<ChainRoomAvailability day="2026-12-14" onClose={() => {}} canCreate />);
+    fireEvent.change(screen.getByLabelText('chainRoomAvailability.check_out'), { target: { value: '2026-12-16' } });
+    fireEvent.click(screen.getByRole('button', { name: 'chainRoomAvailability.search' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('chainRoomAvailability.empty');
+    expect(post).toHaveBeenCalledWith('/platform/multi-property/search-availability', {
+      check_in: '2026-12-14', check_out: '2026-12-16', guests: 2,
+    });
+    post.mockReset();
+  });
 
   it('requires confirmed destination pricing and reuses the same request after a network error', async () => {
     const quote = { data: { guest_id: 'guest-b', room_id: 'room-b', room_number: '208', currency: 'EUR', total_amount: 250, quote_hash: 'quote-b' } };
