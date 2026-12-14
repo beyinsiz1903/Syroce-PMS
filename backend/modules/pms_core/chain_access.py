@@ -40,7 +40,8 @@ async def resolve_chain_properties(
     # Explicit injection keeps central-office services on the same database
     # handle as their subsequent financial reads.  Production callers omit it;
     # isolated tests and controlled workers can provide their scoped handle.
-    system_db = system_db or get_system_db()
+    if system_db is None:
+        system_db = get_system_db()
     own = await system_db.tenants.find_one(
         {"$or": [{"id": tenant_id}, {"tenant_id": tenant_id}]},
         {"_id": 0},
