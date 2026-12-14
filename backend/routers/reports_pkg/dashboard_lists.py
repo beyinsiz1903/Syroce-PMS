@@ -1023,6 +1023,7 @@ async def _basic_dashboard_impl(current_user: User, has_pii: bool, target_date: 
                     "passport_number": passport if has_pii else _mask_pii(passport),
                     "booking_source": booking.get("booking_source"),
                     "is_primary": is_contact,
+                    "shows_reservation_finance": index == 0,
                     "occupant_count": len(occupants),
                 }
             )
