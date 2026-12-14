@@ -11,6 +11,7 @@ import {
 } from '@/components/ui/select';
 import { LogOut, Home, LogIn, Plus, Clock, CheckCircle, UserPlus, Bed, ListChecks, Wrench, MoreVertical, X } from 'lucide-react';
 import ArrivalPreparation from './ArrivalPreparation';
+import ArrivalQueue from './ArrivalQueue';
 import HousekeepingRoomGrid from '@/components/pms/HousekeepingRoomGrid';
 import { hasAnyModuleAccess, hasEffectivePermission, hasHousekeepingWorkRole } from '@/utils/moduleAccess';
 
@@ -81,6 +82,7 @@ const HousekeepingTab = ({
   const canBlockRoom = hasEffectivePermission(user, 'update_room_status');
   const canReportFault = hasAnyModuleAccess(user, ['housekeeping', 'frontdesk']);
   const tc = (k) => t(`pmsComponents.housekeeping.${k}`);
+  const [showArrivalQueue, setShowArrivalQueue] = useState(false);
   const [showArrivalPreparation, setShowArrivalPreparation] = useState(false);
   const [view, setView] = useState('operations');
   const [taskFilter, setTaskFilter] = useState('all'); // 'all' | 'unassigned' | <assignee value>
@@ -193,6 +195,7 @@ const HousekeepingTab = ({
               {canWork && <Button variant="outline" onClick={() => setShowArrivalPreparation(true)}>
                 {t('arrivalPreparation.title')}
               </Button>}
+              {canWork && <Button variant="outline" onClick={() => setShowArrivalQueue(true)}>{t('arrivalQueue.housekeepingTitle')}</Button>}
               {canWork && <Button onClick={() => setOpenDialog('hktask')}>
                 <Plus className="w-4 h-4 mr-2" />
                 {tc('createTask')}
@@ -206,6 +209,7 @@ const HousekeepingTab = ({
         </div>
       </div>
 
+      {showArrivalQueue && <ArrivalQueue housekeeping onClose={() => setShowArrivalQueue(false)} />}
       {showArrivalPreparation && <ArrivalPreparation housekeeping canComplete={canBlockRoom}
         onClose={() => setShowArrivalPreparation(false)} />}
 

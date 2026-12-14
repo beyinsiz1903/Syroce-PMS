@@ -4,6 +4,8 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
 import ChainRoomAvailability from '@/components/pms/ChainRoomAvailability';
 import ChainReservationForm from '@/components/pms/ChainReservationForm';
+import ArrivalPreparation from '@/components/pms/ArrivalPreparation';
+import ArrivalQueue from '@/components/pms/ArrivalQueue';
 import BookingDialog from '@/components/pms/BookingDialog';
 import FolioDialog from '@/components/pms/FolioDialog';
 import FrontdeskTab from '@/components/pms/FrontdeskTab';
@@ -48,6 +50,56 @@ describe('PMS manually discovered operation regressions', () => {
     arrivals={[]} departures={[]} inhouse={[]} bookings={[]} rooms={[]} guests={[]}
     handleCheckIn={vi.fn()} handleCheckOut={vi.fn()} loadFolio={vi.fn()} loading={false} {...props}
   /></Tabs></MemoryRouter>);
+
+  it('queues an unready arrival from the preparation screen without checking the guest in', async () => {
+    get.mockReset();
+    post.mockReset();
+    get.mockResolvedValue({ data: { items: [
+      { booking_id: 'wait-101', guest_name: 'Queue Test', room_number: '101', room_state: 'notReady' },
+      { booking_id: 'ready-102', guest_name: 'Ready Test', room_number: '102', room_state: 'ready' },
+    ] } });
+    post.mockResolvedValue({ data: { queue_id: 'queued-101' } });
+    render(<ArrivalPreparation initialDay="2026-12-14" onClose={vi.fn()} onOpenQueue={vi.fn()} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'arrivalQueue.add' }));
+    expect(await screen.findByText('arrivalQueue.queued')).toBeInTheDocument();
+    expect(post).toHaveBeenCalledExactlyOnceWith('/rooms/queue/add', { booking_id: 'wait-101' });
+    expect(screen.queryByRole('button', { name: 'arrivalQueue.add' })).not.toBeInTheDocument();
+    get.mockReset();
+    post.mockReset();
+  });
+
+  it('records in-person handover only for an assigned ready room', async () => {
+    get.mockReset();
+    post.mockReset();
+    const ready = { id: 'q-ready', booking_id: 'rdy', guest_name: 'Ready Test', room_state: 'ready', room_number: '201', priority: 1 };
+    const waiting = { id: 'q-wait', booking_id: 'wt', guest_name: 'Wait Test', room_state: 'notReady', room_number: '202', priority: 5 };
+    get.mockResolvedValueOnce({ data: { queue: [ready, waiting] } }).mockResolvedValue({ data: {
+      queue: [{ ...ready, informed_in_person: true }, waiting],
+    } });
+    post.mockResolvedValue({ data: { informed_in_person: true } });
+    render(<ArrivalQueue onClose={vi.fn()} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'arrivalQueue.informInPerson' }));
+    expect(await screen.findByText('arrivalQueue.informed')).toBeInTheDocument();
+    expect(post).toHaveBeenCalledExactlyOnceWith('/rooms/queue/notify-guest', null, {
+      params: { queue_id: 'q-ready', room_number: '201', in_person: true },
+    });
+    get.mockReset();
+    post.mockReset();
+  });
+
+  it('shows housekeeping the waiting room without name or reception actions', async () => {
+    get.mockReset();
+    get.mockResolvedValue({ data: { queue: [
+      { id: 'q-hk', booking_id: 'bk', guest_name: 'Never visible', room_number: '303', room_state: 'notReady', priority: 2 },
+    ] } });
+    render(<ArrivalQueue housekeeping onClose={vi.fn()} />);
+    expect(await screen.findByText('arrivalQueue.room')).toBeInTheDocument();
+    expect(get).toHaveBeenCalledWith('/housekeeping/arrival-queue', expect.objectContaining({ signal: expect.anything() }));
+    expect(screen.queryByText('Never visible')).not.toBeInTheDocument();
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'arrivalQueue.remove' })).not.toBeInTheDocument();
+    get.mockReset();
+  });
 
   it('loads the chain arrival search through the platform API', async () => {
     post.mockReset();
