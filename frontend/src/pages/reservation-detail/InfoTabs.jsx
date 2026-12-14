@@ -1,5 +1,6 @@
 import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState, useEffect } from 'react';
+import { confirmDialog } from '@/lib/dialogs';
 import { useTranslation } from 'react-i18next';
 import { formatCancellationPolicy } from '@/lib/cancellationPolicy';
 import axios from 'axios';
@@ -552,6 +553,29 @@ export function GuestsTab({
   const [saving, setSaving] = useState(false);
   const [scanGuestId, setScanGuestId] = useState(null);
   const [addingFromScan, setAddingFromScan] = useState(false);
+  const [checkoutGuestId, setCheckoutGuestId] = useState(null);
+  const inHouse = ['checked_in', 'in_house'].includes(booking?.status);
+  const hasMultipleOccupants = new Set(guests?.filter(guest => guest.id && !guest.checkout_date).map(guest => guest.id)).size > 1;
+
+  const checkoutGuest = async (guest, name) => {
+    const confirmed = await confirmDialog({
+      title: 'Misafir çıkışını onaylayın',
+      message: `${name} için çıkış kaydedilecek ve QR erişimi kapanacak. Odada kalan misafirlerin konaklaması devam edecek.`,
+      confirmText: 'Misafir çıkışını kaydet',
+      variant: 'danger',
+    });
+    if (!confirmed) return;
+    setCheckoutGuestId(guest.id);
+    try {
+      await axios.post(`/pms/reservations/${booking.id}/guests/${guest.id}/checkout`);
+      toast.success('Misafirin çıkışı kaydedildi');
+      await onRefresh?.();
+    } catch (e) {
+      toast.error(displayErrorMessage(e.response?.data?.detail) || 'Misafirin çıkışı kaydedilemedi.');
+    } finally {
+      setCheckoutGuestId(null);
+    }
+  };
   const startEdit = g => {
     setEditingId(g.id);
     setForm({
@@ -716,13 +740,14 @@ export function GuestsTab({
       )}
       
       {!guests || guests.length === 0 ? <EmptyState icon={Users} text="Kayıtlı misafir bulunamadı" /> : guests.map((g, i) => {
-      const isPrimary = i === 0;
+      const isPrimary = booking?.guest_id ? g.id === booking.guest_id : i === 0;
       const isEditing = editingId === g.id;
+      const guestName = g.name || (g.first_name ? `${g.first_name} ${g.last_name || ''}`.trim() : 'İsimsiz Misafir');
       return <div key={g.id || i} className="border rounded-lg overflow-hidden">
               <div className="p-4 flex items-center gap-4">
                 <Avatar name={g.name || (g.first_name ? `${g.first_name} ${g.last_name || ''}`.trim() : '')} size="lg" />
                 <div className="flex-1">
-                  <div className="text-sm font-semibold">{g.name || (g.first_name ? `${g.first_name} ${g.last_name || ''}`.trim() : 'İsimsiz Misafir')}</div>
+                  <div className="text-sm font-semibold">{guestName}</div>
                   <div className="text-xs text-gray-500 flex items-center gap-3 mt-0.5">
                     {g.email && <span className="flex items-center gap-1"><Mail className="w-3 h-3" />{g.email}</span>}
                     {g.phone && <span className="flex items-center gap-1"><Phone className="w-3 h-3" />{g.phone}</span>}
@@ -757,17 +782,8 @@ export function GuestsTab({
                       <span className="ml-1 text-xs">Çıkar</span>
                     </Button>
                   )}
-                  {!isEditing && !isPrimary && !g.checkout_date && booking.status === 'checked_in' && (
-                    <Button variant="ghost" size="sm" disabled={readOnly} className="h-8 px-2 text-amber-600 hover:text-amber-700 hover:bg-amber-50" onClick={async () => {
-                      if (!window.confirm('Bu misafiri odadan ÇIKIŞ YAPMAK (erken çıkış) istediğinize emin misiniz? Bu işlem KBSye bildirilecektir.')) return;
-                      try {
-                        await axios.post(`/pms/reservations/${booking.id}/guests/${g.id}/checkout`);
-                        toast.success('Misafir çıkışı yapıldı');
-                        onRefresh?.();
-                      } catch (e) {
-                        toast.error(displayErrorMessage('Çıkış yapılamadı: ' + (e.response?.data?.detail || e.message)));
-                      }
-                    }}>
+                  {!isEditing && g.id && !g.checkout_date && inHouse && hasMultipleOccupants && (
+                    <Button variant="ghost" size="sm" disabled={readOnly || Boolean(checkoutGuestId)} className="h-8 px-2 text-amber-600 hover:text-amber-700 hover:bg-amber-50" onClick={() => checkoutGuest(g, guestName)}>
                       <LogOut className="w-3.5 h-3.5" />
                       <span className="ml-1 text-xs">Çıkış Yap</span>
                     </Button>

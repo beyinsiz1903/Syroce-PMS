@@ -25,6 +25,7 @@ from core.channel_room_charge_pricing import (
 from core.database import db
 from core.provider_nightly_rates import booking_daily_rate_plan
 from core.reservation_mutability import ensure_reservation_mutable, reservation_is_historical
+from core.reservation_occupancy import primary_guest_checkout_date, record_individual_departure
 from core.security import get_current_user
 from domains.channel_manager.providers.hotelrunner_notes import resolve_legacy_hotelrunner_note
 from models.schemas import User, _ensure_hotel_context
@@ -1464,7 +1465,8 @@ async def get_reservation_full_detail(booking_id: str, current_user: User = Depe
         # Guests associated with this booking
         guests_list = []
         if guest:
-            guests_list.append(guest)
+            departure = primary_guest_checkout_date(booking, guest.get("id"))
+            guests_list.append({**guest, "checkout_date": departure} if departure else guest)
         # Also check for additional guests
         ag_links = await db.booking_guests.find(
             {"booking_id": booking_id, "tenant_id": tid},
@@ -6209,30 +6211,9 @@ async def checkout_reservation_guest(
     _ensure_hotel_context(current_user)
     tenant_id = current_user.tenant_id
 
-    # Ana misafir mi kontrol et
-    booking = await db.bookings.find_one({"tenant_id": tenant_id, "id": booking_id}, {"_id": 0, "guest_id": 1, "status": 1})
-    if not booking:
-        raise HTTPException(status_code=404, detail="Rezervasyon bulunamadı")
+    from core.kbs_auto_enqueue import auto_enqueue_kbs
 
-    if booking.get("guest_id") == guest_id:
-        raise HTTPException(status_code=400, detail="Ana misafir erken çıkış yapamaz. Tüm rezervasyonu çıkış yapmalısınız.")
+    checkout_date = await record_individual_departure(db, tenant_id, booking_id, guest_id)
+    await auto_enqueue_kbs(tenant_id, booking_id, action="checkout", actor="user:manual_guest_checkout", target_guest_id=guest_id)
 
-    # Ekstra misafir kontrolü
-    bg = await db.booking_guests.find_one({"tenant_id": tenant_id, "booking_id": booking_id, "guest_id": guest_id})
-    if not bg:
-        raise HTTPException(status_code=404, detail="Misafir bu rezervasyona bağlı değil")
-
-    if bg.get("checkout_date"):
-        raise HTTPException(status_code=400, detail="Misafir zaten çıkış yapmış")
-
-    now_iso = datetime.now(UTC).isoformat()
-
-    await db.booking_guests.update_one({"tenant_id": tenant_id, "booking_id": booking_id, "guest_id": guest_id}, {"$set": {"checkout_date": now_iso}})
-
-    # KBS Queue
-    if booking.get("status") in ("checked_in", "checked_out"):
-        from core.kbs_auto_enqueue import auto_enqueue_kbs
-
-        await auto_enqueue_kbs(tenant_id, booking_id, action="checkout", actor="user:manual_guest_checkout", target_guest_id=guest_id)
-
-    return {"status": "ok", "checkout_date": now_iso}
+    return {"status": "ok", "checkout_date": checkout_date}

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from core.reservation_occupancy import primary_guest_checkout_date
+
 
 async def resolve_booking_room_number(database, tenant_id: str, booking: dict) -> str:
     """Resolve the room currently assigned to a booking.
@@ -39,6 +41,7 @@ async def build_kbs_payload_snapshot(database, tenant_id: str, booking_id: str, 
             "check_out": 1,
             "checked_in_at": 1,
             "checked_out_at": 1,
+            "primary_guest_checkout": 1,
             "adults": 1,
             "children": 1,
             "status": 1,
@@ -53,7 +56,7 @@ async def build_kbs_payload_snapshot(database, tenant_id: str, booking_id: str, 
     guest: dict = {}
 
     actual_guest_id = target_guest_id or booking.get("guest_id")
-    guest_check_out = booking.get('checked_out_at') or booking.get("check_out", "")
+    guest_check_out = booking.get("checked_out_at") or booking.get("check_out", "")
     guest_check_in = booking.get('checked_in_at') or booking.get('check_in', '')
 
     if target_guest_id and target_guest_id != booking.get("guest_id"):
@@ -62,6 +65,7 @@ async def build_kbs_payload_snapshot(database, tenant_id: str, booking_id: str, 
             guest_check_out = bg_link["checkout_date"]
         if bg_link and bg_link.get('checkin_date'):
             guest_check_in = bg_link['checkin_date']
+    guest_check_out = primary_guest_checkout_date(booking, actual_guest_id) or guest_check_out
 
     if actual_guest_id:
         from security.encrypted_lookup import decrypt_guest_doc
