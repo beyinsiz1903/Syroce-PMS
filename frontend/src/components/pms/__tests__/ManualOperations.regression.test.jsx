@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
+import ChainReservationForm from '@/components/pms/ChainReservationForm';
 import BookingDialog from '@/components/pms/BookingDialog';
 import FolioDialog from '@/components/pms/FolioDialog';
 import FrontdeskTab from '@/components/pms/FrontdeskTab';
@@ -46,6 +47,27 @@ describe('PMS manually discovered operation regressions', () => {
     arrivals={[]} departures={[]} inhouse={[]} bookings={[]} rooms={[]} guests={[]}
     handleCheckIn={vi.fn()} handleCheckOut={vi.fn()} loadFolio={vi.fn()} loading={false} {...props}
   /></Tabs></MemoryRouter>);
+
+  it('requires confirmed destination pricing and reuses the same request after a network error', async () => {
+    const quote = { data: { guest_id: 'guest-b', room_id: 'room-b', room_number: '208', currency: 'EUR', total_amount: 250, quote_hash: 'quote-b' } };
+    post.mockReset();
+    post.mockResolvedValueOnce(quote).mockRejectedValueOnce(new Error('Offline'))
+      .mockResolvedValueOnce({ data: { booking_id: 'confirmed-b' } });
+    render(<ChainReservationForm property={{ property_id: 'hotel-b', property_name: 'Hotel B', room_types: ['Standard'] }}
+      stay={{ check_in: '2026-12-14', check_out: '2026-12-16', guests: 2 }} onClose={() => {}} />);
+    fireEvent.change(screen.getByLabelText('chainRoomAvailability.guestEmail'), { target: { value: 'qa@example.com' } });
+    fireEvent.click(screen.getByRole('button', { name: 'chainRoomAvailability.quote' }));
+    const confirm = await screen.findByRole('button', { name: 'chainRoomAvailability.confirmReservation' });
+    expect(post).toHaveBeenCalledTimes(1);
+    fireEvent.click(confirm);
+    const retry = await screen.findByRole('button', { name: 'chainRoomAvailability.retry' });
+    fireEvent.click(retry);
+    await screen.findByRole('status');
+    expect(post.mock.calls[1]).toEqual(post.mock.calls[2]);
+    expect(post.mock.calls[2][1]).toMatchObject({ property_id: 'hotel-b', room_id: 'room-b', quote_hash: 'quote-b', currency: 'EUR', total_amount: 250 });
+    expect(post.mock.calls[2][2].headers['Idempotency-Key']).toBeTruthy();
+    post.mockReset();
+  });
 
   it('keeps read-only front desk access without walk-in or check-in controls', () => {
     mountFrontdesk({

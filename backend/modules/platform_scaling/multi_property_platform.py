@@ -177,6 +177,14 @@ class CentralReservationService:
         check_in, check_out = start.isoformat(), end.isoformat()
         source_tenant_id, properties = await _properties_for_transfer_user(current_user)
 
+        try:
+            await _properties_for_central_user(current_user)
+            chain_booking_enabled = True
+        except HTTPException as exc:
+            if exc.status_code != 403:
+                raise
+            chain_booking_enabled = False
+
         results = []
         for prop in properties:
             pid = tenant_id_from_document(prop)
@@ -232,6 +240,7 @@ class CentralReservationService:
             "guests": guests,
             "total_available": sum(r["available_rooms"] for r in results),
             "properties": results,
+            "chain_booking_enabled": chain_booking_enabled,
         }
 
     async def transfer_reservation(

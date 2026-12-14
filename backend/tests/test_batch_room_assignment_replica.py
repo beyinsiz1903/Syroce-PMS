@@ -167,3 +167,67 @@ async def test_chain_availability_uses_capacity_locks_and_pending_arrivals(store
     assert result["properties"] == [{"property_id": "hotel", "property_name": "Linked Hotel",
         "available_rooms": 2, "room_types": ["Standard"], "pending_room_assignments": 1, "currency": "EUR",
         "min_rate": 90.0, "max_rate": 100.0}]
+
+
+@pytest.mark.asyncio
+async def test_chain_quote_uses_destination_guest_rate_and_requires_headquarters(store, monkeypatch):
+    from fastapi import HTTPException, Request
+
+    from models.schemas import User
+    from modules.platform_scaling import chain_reservation as central
+
+    monkeypatch.setattr(central, "get_system_db", lambda: store)
+    await store.tenants.insert_many([
+        {"id": "home", "chain_id": "independent-chain", "is_chain_headquarters": True, "contact_email": "hq@example.com"},
+        {"id": "hotel", "chain_id": "independent-chain"},
+        {"id": "outside", "chain_id": "different-chain"},
+    ])
+    await store.rooms.insert_one(room("sellable", "101", capacity=3))
+    await store.guests.insert_many([
+        {"id": "correct-destination-guest", "tenant_id": "hotel", "email": "guest@example.com"},
+        {"id": "different-source-guest", "tenant_id": "home", "email": "guest@example.com"},
+    ])
+    await store.hotel_settings.insert_one({"tenant_id": "hotel", "currency": "EUR"})
+    await store.revenue_settings.insert_one({"tenant_id": "hotel", "hurdle_rates": {"Standard": {"active": True, "bar": 110, "min_rate": 100}}})
+    hq = User(id="actor", tenant_id="home", name="Chain HQ", role="admin", email="hq@example.com")
+    draft = central.ChainBookingQuote(property_id="hotel", guest_email="guest@example.com", room_type="Standard",
+        check_in="2026-12-12", check_out="2026-12-14", adults=2, children=1)
+    with pytest.raises(HTTPException) as exc:
+        await central.preview_chain_booking(hq.model_copy(update={"email": "desk@example.com"}), draft)
+    assert exc.value.status_code == 403
+    with pytest.raises(HTTPException) as exc:
+        await central.preview_chain_booking(hq, draft.model_copy(update={"property_id": "outside"}))
+    assert exc.value.status_code == 403
+
+    quoted = await central.preview_chain_booking(hq, draft)
+    assert (quoted["guest_id"], quoted["currency"], quoted["total_amount"]) == ("correct-destination-guest", "EUR", 220)
+    arguments = {key: quoted[key] for key in ("guest_id", "room_id", "currency", "total_amount", "quote_hash")}
+    confirm = central.ChainBookingCreate(**draft.model_dump(), **arguments)
+    scope = {"type": "http", "headers": [(b"x-property-id", b"home"), (b"idempotency-key", b"one-confirmation")]}
+    calls = []
+
+    class NativeBookingService:
+        async def create(self, booking, user, request):
+            from modules.pms_core.revenue_booking_quote import accept_quote
+
+            assert user.tenant_id == "hotel" and user.id == hq.id
+            assert hq.tenant_id == "home"
+            assert "x-property-id" not in request.headers and request.headers["idempotency-key"] == "one-confirmation"
+            assert booking.guest_id == "correct-destination-guest" and booking.guests_count == 3
+            assert booking.apply_revenue_pricing
+            await accept_quote(store, user.tenant_id, booking.room_id, booking.check_in, booking.check_out, booking.currency,
+                               booking.total_amount, booking.revenue_quote_hash)
+            calls.append(booking)
+            return {"id": "created-at-destination", "total_amount": booking.total_amount, "currency": booking.currency}
+
+    monkeypatch.setattr(central, "CreateReservationService", NativeBookingService)
+    with pytest.raises(HTTPException) as exc:
+        await central.create_chain_booking(hq, confirm.model_copy(update={"guest_id": "different-source-guest"}), Request(scope))
+    assert exc.value.status_code == 409 and not calls
+    assert await central.create_chain_booking(hq, confirm, Request(scope)) == {
+        "booking_id": "created-at-destination", "property_id": "hotel", "total_amount": 220, "currency": "EUR",
+    }
+    await store.revenue_settings.update_one({"tenant_id": "hotel"}, {"$set": {"hurdle_rates.Standard.bar": 120}})
+    with pytest.raises(HTTPException) as exc:
+        await central.create_chain_booking(hq, confirm, Request(scope))
+    assert exc.value.status_code == 409 and len(calls) == 1

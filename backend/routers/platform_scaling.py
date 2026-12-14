@@ -10,7 +10,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, EmailStr, Field
 
 from core.cache import cached
@@ -18,6 +18,7 @@ from core.security import get_current_user, hash_password
 from core.tenant_db import get_system_db
 from models.enums import UserRole
 from models.schemas import User
+from modules.platform_scaling.chain_reservation import ChainBookingCreate, ChainBookingQuote, create_chain_booking, preview_chain_booking
 from modules.platform_scaling.competitive_analysis import (
     ADRAdjustmentEngine,
     CompetitiveSetDashboard,
@@ -339,6 +340,25 @@ async def api_cross_property_search(
 ):
     """Search availability across all properties."""
     return await crs.search_availability_cross_property(current_user, req.check_in, req.check_out, req.room_type, req.guests)
+
+
+@router.post("/multi-property/reservation-quote")
+async def api_chain_booking_quote(
+    body: ChainBookingQuote,
+    user: User = Depends(get_current_user),
+    _permission=Depends(require_op("create_booking")),
+):
+    return await preview_chain_booking(user, body)
+
+
+@router.post("/multi-property/reservations", status_code=201)
+async def api_create_chain_booking(
+    body: ChainBookingCreate,
+    request: Request,
+    user: User = Depends(get_current_user),
+    _permission=Depends(require_op("create_booking")),
+):
+    return await create_chain_booking(user, body, request)
 
 
 @router.post("/multi-property/transfer-reservation")

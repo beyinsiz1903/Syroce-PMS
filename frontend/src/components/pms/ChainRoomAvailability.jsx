@@ -5,24 +5,30 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { formatCurrency } from '@/lib/currency';
+import ChainReservationForm from './ChainReservationForm';
 
-export default function ChainRoomAvailability({ day, onClose }) {
+export default function ChainRoomAvailability({ day, onClose, canCreate }) {
   const { t } = useTranslation();
   const label = (key, options) => t(`chainRoomAvailability.${key}`, options);
   const [form, setForm] = useState({ check_in: day, check_out: '', guests: '2' });
   const [properties, setProperties] = useState(null);
+  const [selectedProperty, setSelectedProperty] = useState(null);
+  const [chainBookingEnabled, setChainBookingEnabled] = useState(false);
   const [error, setError] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [reservationSaving, setReservationSaving] = useState(false);
 
   async function search(event) {
     event.preventDefault();
-    if (loading) return;
+    if (loading || reservationSaving) return;
     setError(false);
     setProperties(null);
+    setSelectedProperty(null);
     setLoading(true);
     try {
       const { data } = await axios.post('/multi-property/search-availability', { ...form, guests: Number(form.guests) });
       setProperties(data.properties);
+      setChainBookingEnabled(Boolean(data.chain_booking_enabled));
     } catch {
       setError(true);
     } finally {
@@ -31,7 +37,7 @@ export default function ChainRoomAvailability({ day, onClose }) {
   }
 
   return (
-    <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
+    <Dialog open onOpenChange={open => { if (!open && !reservationSaving) onClose(); }}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>{label('title')}</DialogTitle>
@@ -44,11 +50,11 @@ export default function ChainRoomAvailability({ day, onClose }) {
               <Input type={field === 'guests' ? 'number' : 'date'} required value={value}
                 min={field === 'guests' ? 1 : field === 'check_out' ? form.check_in || undefined : undefined}
                 max={field === 'guests' ? 100 : undefined}
-                disabled={loading}
-                onChange={event => { setForm({ ...form, [field]: event.target.value }); setProperties(null); setError(false); }} />
+                disabled={loading || reservationSaving}
+                onChange={event => { setForm({ ...form, [field]: event.target.value }); setProperties(null); setSelectedProperty(null); setError(false); }} />
             </label>
           ))}
-          <Button disabled={loading || !form.check_out || form.check_out <= form.check_in}>{label(loading ? 'loading' : 'search')}</Button>
+          <Button disabled={loading || reservationSaving || !form.check_out || form.check_out <= form.check_in}>{label(loading ? 'loading' : 'search')}</Button>
         </form>
         {error && <p role="alert" className="text-sm text-destructive">{label('error')}</p>}
         {properties?.length === 0 && <p role="status" className="text-sm text-muted-foreground">{label('empty')}</p>}
@@ -63,9 +69,13 @@ export default function ChainRoomAvailability({ day, onClose }) {
               {property.currency && property.min_rate > 0 && <p className="text-sm text-muted-foreground">
                 {label('estimate', { amount: formatCurrency(property.min_rate, property.currency) })}
               </p>}
+              {canCreate && chainBookingEnabled && <Button size="sm" variant="outline" className="mt-2"
+                disabled={reservationSaving} onClick={() => setSelectedProperty(property)}>{label('reserve')}</Button>}
             </li>
           ))}
         </ul>
+        {selectedProperty && <ChainReservationForm key={selectedProperty.property_id} property={selectedProperty}
+          stay={form} onSavingChange={setReservationSaving} onClose={() => setSelectedProperty(null)} />}
       </DialogContent>
     </Dialog>
   );

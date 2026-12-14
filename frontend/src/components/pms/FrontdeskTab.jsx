@@ -446,7 +446,7 @@ const FrontdeskTab = ({
             <p className="text-xs text-gray-500">{t('pms.currentlyStaying')}</p>
           </CardContent>
         </Card>
-        {showChainAvailability && <ChainRoomAvailability day={businessDate || localIsoDate()}
+        {showChainAvailability && <ChainRoomAvailability day={businessDate || localIsoDate()} canCreate={hasEffectivePermission(user, 'create_booking')}
         onClose={() => setShowChainAvailability(false)} />}
 
       {showArrivalPreparation && (
