@@ -231,3 +231,69 @@ async def test_chain_quote_uses_destination_guest_rate_and_requires_headquarters
     with pytest.raises(HTTPException) as exc:
         await central.create_chain_booking(hq, confirm, Request(scope))
     assert exc.value.status_code == 409 and len(calls) == 1
+
+
+@pytest.mark.asyncio
+async def test_arrival_queue_coordinates_reception_and_housekeeping_without_false_delivery(store, monkeypatch):
+    from fastapi import HTTPException
+
+    from models.schemas import User
+    from routers import pms_room_queue as queue
+
+    monkeypatch.setattr(queue, "db", store)
+    east = User(id="reception", tenant_id="hotel", property_id="east", name="Desk", email="desk@example.com", role="admin")
+    west = east.model_copy(update={"property_id": "west"})
+    await store.tenant_settings.insert_one({"tenant_id": "hotel", "business_date": DAY.isoformat()})
+    await store.bookings.insert_many([
+        booking("waiting", room_id="r101", guest_id="vip", guest_name="Demo Guest"),
+        booking("different-property", property_id="west", room_id="r201", guest_name="Another Guest"),
+        booking("without-room", guest_name="Guest Without Room"),
+    ])
+    await store.rooms.insert_many([
+        room("r101", "101", housekeeping_status="dirty"),
+        room("r102", "102", housekeeping_status="clean"),
+        room("r201", "201", property_id="west", housekeeping_status="dirty"),
+    ])
+    await store.guests.insert_one({"tenant_id": "hotel", "id": "vip", "vip_status": True})
+    payload = queue.QueueArrival(booking_id="waiting")
+    first, retry = await asyncio.gather(queue.add_to_room_queue(payload, east), queue.add_to_room_queue(payload, east))
+    assert first == retry
+    assert first["priority"] == 1
+    assert await store.room_queue.count_documents({"booking_id": "waiting", "status": "waiting"}) == 1
+    await queue.add_to_room_queue(queue.QueueArrival(booking_id="without-room"), east)
+    await queue.add_to_room_queue(queue.QueueArrival(booking_id="different-property"), west)
+    desk = (await queue.get_room_queue(user=east))["queue"]
+    assert [(row["booking_id"], row["room_state"]) for row in desk] == [("waiting", "notReady"), ("without-room", "unassigned")]
+    hk = (await queue.get_housekeeping_arrival_queue(east))["queue"]
+    assert [row["room_number"] for row in hk] == ["101"]
+    assert "guest_name" not in hk[0] and "informed_in_person" not in hk[0]
+    assert (await arrival_preparation(store, "hotel", "east", DAY, 0))["items"][0]["queued"]
+
+    queue_id = first["queue_id"]
+    with pytest.raises(HTTPException) as exc:
+        await queue.assign_queue_priority(queue_id, 2, west)
+    assert exc.value.status_code == 404
+    with pytest.raises(HTTPException) as exc:
+        await queue.notify_guest_room_ready(queue_id, "101", False, east)
+    assert exc.value.status_code == 422
+    with pytest.raises(HTTPException) as exc:
+        await queue.notify_guest_room_ready(queue_id, "101", True, east)
+    assert exc.value.status_code == 409
+    await store.rooms.update_one({"id": "r101"}, {"$set": {"housekeeping_status": "clean"}})
+    await store.room_blocks.insert_one({
+        "tenant_id": "hotel", "room_id": "r101", "status": "active", "start_date": DAY.isoformat(), "end_date": "2026-12-13",
+    })
+    assert (await queue.get_room_queue(user=east))["queue"][0]["room_state"] == "notReady"
+    await store.room_blocks.update_one({"room_id": "r101"}, {"$set": {"status": "inactive"}})
+    assert (await queue.get_room_queue(user=east))["queue"][0]["room_state"] == "ready"
+    assert not (await queue.get_housekeeping_arrival_queue(east))["queue"]
+    assert (await queue.notify_guest_room_ready(queue_id, "101", True, east))["informed_in_person"]
+    await store.bookings.update_one({"id": "waiting"}, {"$set": {"room_id": "r102"}})
+    moved = (await queue.get_room_queue(user=east))["queue"][0]
+    assert moved["room_number"] == "102" and moved["wait_minutes"] >= 0 and not moved["informed_in_person"]
+    await queue.remove_from_queue(queue_id, east)
+    saved = await store.room_queue.find_one({"id": queue_id})
+    assert saved["status"] == "cancelled" and saved["removed_by"] == east.id
+    assert (await queue.add_to_room_queue(payload, east))["queue_id"] == queue_id
+    await store.bookings.update_one({"id": "waiting"}, {"$set": {"status": "checked_in"}})
+    assert [row["booking_id"] for row in (await queue.get_room_queue(user=east))["queue"]] == ["without-room"]

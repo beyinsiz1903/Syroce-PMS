@@ -6,10 +6,10 @@ from typing import Literal
 from fastapi import HTTPException
 from pydantic import BaseModel, Field
 
+from modules.reservations.services.arrival_queue import assigned_room_states, queued_arrival_ids
 from modules.reservations.services.batch_room_assignment import (
     MAX_ARRIVALS,
     arrival_query,
-    room_ready,
 )
 from modules.reservations.services.room_planning import load_preference_inputs, preference_policy
 
@@ -62,9 +62,8 @@ async def arrival_preparation(database, tenant_id, property_id, day, offset, *, 
             "next_offset": offset + len(bookings) if more else None,
         }
 
-    occupied = {row.get("room_id") async for row in database.bookings.find(
-        {"tenant_id": tenant_id, "room_id": room_scope["id"], "status": {"$in": ["checked_in", "in_house"]}}, {"_id": 0, "room_id": 1},
-    )}
+    assigned = await assigned_room_states(database, scope, day, bookings)
+    queued = await queued_arrival_ids(database, tenant_id, day, ids)
     people = {b["id"]: {b["guest_id"]} if b.get("guest_id") else set() for b in bookings}
     receipts = {
         b["id"]: {b["guest_id"]} if b.get("guest_id") and b.get("kbs_reported") and not b.get("kbs_test") else set()
@@ -95,10 +94,11 @@ async def arrival_preparation(database, tenant_id, property_id, day, offset, *, 
         eta = policy["arrival_time"]
         state = "unassigned"
         if room_id:
-            state = "ready" if room and room.get("is_active") is not False and room_ready(room) and room_id not in occupied else "notReady"
+            state = "ready" if assigned.get(booking_id, {}).get("ready") else "notReady"
         items.append({
             "booking_id": booking_id, "guest_name": booking.get("guest_name"),
             "room_type": booking.get("room_type"), "room_number": room.get("room_number") if room else None,
+            "queued": booking_id in queued,
             "room_state": state, "group_id": booking.get("group_block_id") or booking.get("group_id"),
             "arrival_time": f"{eta // 60:02d}:{eta % 60:02d}" if eta is not None else None,
             "pillow_type": policy["pillow_type"] if policy["pillow_type"] in {"soft", "firm", "hypoallergenic", "feather"} else None,

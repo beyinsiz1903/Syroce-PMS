@@ -112,6 +112,8 @@ export default function ReservationDetailModal({ bookingId, onClose, allBookings
   const [activeTab, setActiveTab] = useState('general');
   const [checkinPrompt, setCheckinPrompt] = useState(null);
   const [checkinPending, setCheckinPending] = useState(false);
+  const [queuePending, setQueuePending] = useState(false);
+  const [queuedBookingId, setQueuedBookingId] = useState(null);
   const checkinInFlight = useRef(false);
   const [editLeaseBlocked, setEditLeaseBlocked] = useState(false);
   const [offlineFallback, setOfflineFallback] = useState(null);
@@ -398,6 +400,21 @@ export default function ReservationDetailModal({ bookingId, onClose, allBookings
     ? t(activeCheckinPrompt.roomStatus === 'dirty' ? 'pms.roomActions.confirmDirtyCheckin' : 'pms.roomActions.confirmCleanCheckin', 'Oda henüz hazır değil. Temiz olarak işaretleyip misafirin girişini yapalım mı?')
     : undefined;
   const checkedInStay = bookingStatus === 'checked_in';
+
+  const canQueueArrival = canCheckIn && ["confirmed", "guaranteed"].includes(bookingStatus) && Boolean(data?.business_date)
+    && dateInputValue(data.business_date) === dateInputValue(booking?.check_in);
+  const queueArrivalFromCard = async () => {
+    if (!canQueueArrival || queuePending || queuedBookingId === bookingId) return;
+    setQueuePending(true);
+    try {
+      await axios.post('/rooms/queue/add', { booking_id: bookingId });
+      setQueuedBookingId(bookingId);
+    } catch {
+      toast.error(t('arrivalQueue.addError'));
+    } finally {
+      setQueuePending(false);
+    }
+  };
 
   const openStayEditor = () => {
     const checkIn = dateInputValue(booking?.check_in);
@@ -1004,6 +1021,9 @@ export default function ReservationDetailModal({ bookingId, onClose, allBookings
                   <Button size="sm" variant="outline" onClick={() => setActiveTab('room_change')}>
                     {t('pms.roomActions.chooseAnotherRoom', 'Başka oda seç')}
                   </Button>
+                  {canQueueArrival && <Button size="sm" variant="outline" onClick={queueArrivalFromCard} disabled={queuePending || queuedBookingId === bookingId}>
+                    {t(queuedBookingId === bookingId ? 'arrivalQueue.queued' : 'arrivalQueue.add')}
+                  </Button>}
                 </div>
               </div>
             )}

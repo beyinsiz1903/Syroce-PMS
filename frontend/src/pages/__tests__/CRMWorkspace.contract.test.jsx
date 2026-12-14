@@ -45,9 +45,14 @@ describe('CRMWorkspace contracts', () => {
     expect(screen.queryByText('12')).not.toBeInTheDocument();
   });
 
-  it('requires explicit confirmation before merging duplicate profiles', async () => {
+  it('requires identity confirmation and a choice for each conflicting room preference', async () => {
     const user = userEvent.setup();
+    const reviewToken = 'a'.repeat(64);
     axios.get.mockImplementation((url) => {
+      if (url.endsWith('/merge-preview')) return Promise.resolve({ data: {
+        preference_review_token: reviewToken,
+        room_preference_conflicts: [{ field: 'pillow_type', primary: 'soft', duplicate: 'firm' }],
+      } });
       if (url.includes('duplicates')) return Promise.resolve({ data: { matches: [{ score: 0.9, reasons: ['email_exact'], left: { id: 'g1', name: 'Ada Lovelace' }, right: { id: 'g2', name: 'Ada L.' } }] } });
       if (url.includes('campaigns')) return Promise.resolve({ data: { campaigns: [] } });
       if (url.includes('automation/rules')) return Promise.resolve({ data: { rules: [] } });
@@ -60,8 +65,14 @@ describe('CRMWorkspace contracts', () => {
     expect(axios.post).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Onayla ve birleştir' })).toBeDisabled();
     await user.click(screen.getByRole('checkbox'));
+    expect(screen.getByRole('button', { name: 'Onayla ve birleştir' })).toBeDisabled();
+    await user.selectOptions(await screen.findByTestId('merge-preference-pillow_type'), 'duplicate');
     await user.click(screen.getByRole('button', { name: 'Onayla ve birleştir' }));
-    await waitFor(() => expect(axios.post).toHaveBeenCalledWith('/cross-property/guests/g1/merge', { target_guest_id: 'g2' }));
+    await waitFor(() => expect(axios.post).toHaveBeenCalledWith('/cross-property/guests/g1/merge', {
+      target_guest_id: 'g2',
+      preference_review_token: reviewToken,
+      room_preference_choices: { pillow_type: 'duplicate' },
+    }));
   });
 
   it('opens the requested workspace tab from the URL and keeps tab state shareable', async () => {

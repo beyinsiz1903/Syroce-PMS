@@ -27,6 +27,7 @@ import { canAccessPath, hasEffectivePermission } from '@/utils/moduleAccess';
 import { confirmDialog } from '@/lib/dialogs';
 import CurrencySummary from './CurrencySummary';
 import ArrivalPreparation from './ArrivalPreparation';
+import ArrivalQueue from './ArrivalQueue';
 import ChainRoomAvailability from './ChainRoomAvailability';
 import { localIsoDate } from '@/hooks/useBusinessDate';
 
@@ -83,6 +84,7 @@ const FrontdeskTab = ({
   const tenantCurrency = currencyOf(tenant, cachedTenantCurrency());
   const tf = useCallback((k, opts) => t(`pmsComponents.frontdesk.${k}`, opts), [t]);
   const [showChainAvailability, setShowChainAvailability] = useState(false);
+  const [showArrivalQueue, setShowArrivalQueue] = useState(false);
   const [showArrivalPreparation, setShowArrivalPreparation] = useState(false);
   const [showGroupCheckin, setShowGroupCheckin] = useState(false);
   const [groupCheckinIds, setGroupCheckinIds] = useState(new Set());
@@ -449,10 +451,13 @@ const FrontdeskTab = ({
         {showChainAvailability && <ChainRoomAvailability day={businessDate || localIsoDate()} canCreate={hasEffectivePermission(user, 'create_booking')}
         onClose={() => setShowChainAvailability(false)} />}
 
+      {showArrivalQueue && <ArrivalQueue onClose={() => setShowArrivalQueue(false)}
+        onOpenBooking={setReservationDetailId && (id => { setShowArrivalQueue(false); setReservationDetailId(id); })} />}
       {showArrivalPreparation && (
         <ArrivalPreparation
           initialDay={businessDate || localIsoDate()}
           onClose={() => setShowArrivalPreparation(false)}
+          onOpenQueue={() => { setShowArrivalPreparation(false); setShowArrivalQueue(true); }}
           onOpenBooking={setReservationDetailId && (id => {
             setShowArrivalPreparation(false);
             setReservationDetailId(id);
@@ -677,6 +682,9 @@ const FrontdeskTab = ({
       {canCheckIn && <div className="flex flex-wrap gap-2">
         <Button variant="outline" size="sm" onClick={() => setShowArrivalPreparation(true)}>
           <Calendar className="mr-1 h-4 w-4" /> {t('arrivalPreparation.title')}
+        </Button>
+        <Button variant="outline" size="sm" onClick={() => setShowArrivalQueue(true)}>
+          <Clock className="mr-1 h-4 w-4" /> {t('arrivalQueue.title')}
         </Button>
         <Button variant="outline" size="sm" onClick={() => setShowChainAvailability(true)}>
           {t('chainRoomAvailability.title')}
