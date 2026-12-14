@@ -2,6 +2,7 @@ import hmac
 import re
 from datetime import date, datetime
 
+from core.reservation_occupancy import primary_guest_checkout_date
 from security.encrypted_lookup import decrypt_guest_doc
 
 _PERSON_FIELDS = ("id", "name", "first_name", "last_name", "full_name", "birth_date", "date_of_birth", "id_number", "passport_number", "id_type")
@@ -34,7 +35,7 @@ def document_suffix(value) -> str:
 
 
 async def active_occupant(db, tenant_id: str, booking: dict, occupant_id: str) -> bool:
-    if not occupant_id:
+    if not occupant_id or primary_guest_checkout_date(booking, occupant_id):
         return False
     if booking.get("guest_id") == occupant_id:
         return True
@@ -63,6 +64,8 @@ async def identify_occupant(db, tenant_id: str, booking: dict, birth_date: str, 
 
     matches = []
     for candidate in candidates.values():
+        if primary_guest_checkout_date(booking, candidate["id"]):
+            continue
         guest = decrypt_guest_doc(candidate)
         stored_birth_date = birthday(guest.get("birth_date") or guest.get("date_of_birth"))
         document = (

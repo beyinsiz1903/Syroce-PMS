@@ -1,8 +1,9 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import EarlyLateChargeModal from '@/components/EarlyLateChargeModal';
 import IdPhotoViewerButton from '@/components/IdPhotoViewerButton';
+import { confirmDialog } from '@/lib/dialogs';
 import { GuestsTab } from '@/pages/reservation-detail/InfoTabs';
 import { VCCTab } from '@/pages/reservation-detail/VCCTab';
 
@@ -24,6 +25,8 @@ vi.mock('axios', () => ({
 vi.mock('@/api/axios', () => ({
   default: { post: axiosPost },
 }));
+
+vi.mock('@/lib/dialogs', () => ({ confirmDialog: vi.fn() }));
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -194,6 +197,27 @@ describe('reservation detail nested overlays', () => {
       '/pms/reservations/booking-a/update-guest',
       expect.objectContaining({ name: 'Sadece Bu Rezervasyon' }),
     );
+  });
+
+  it('checks out the main guest individually while another guest stays', async () => {
+    confirmDialog.mockResolvedValueOnce(true);
+    axiosPost.mockResolvedValue({ data: { status: 'ok' } });
+    const refresh = vi.fn();
+    const booking = { id: 'booking-a', guest_id: 'guest-a', status: 'checked_in' };
+    const guests = [
+      { id: 'guest-a', name: 'Ana misafir örneği' },
+      { id: 'guest-b', name: 'Kalan misafir örneği' },
+    ];
+    const { rerender } = render(<GuestsTab booking={booking} guests={guests} onRefresh={refresh} />);
+
+    const primaryActions = screen.getByText('Ana Misafir', { exact: true }).parentElement;
+    fireEvent.click(within(primaryActions).getByRole('button', { name: 'Çıkış Yap' }));
+    await waitFor(() => expect(axiosPost).toHaveBeenCalledWith('/pms/reservations/booking-a/guests/guest-a/checkout'));
+    expect(refresh).toHaveBeenCalledOnce();
+
+    rerender(<GuestsTab booking={booking} guests={[{ ...guests[0], checkout_date: '2026-12-14' }, guests[1]]} onRefresh={refresh} />);
+    expect(screen.getByText('Ayrıldı')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Çıkış Yap' })).not.toBeInTheDocument();
   });
 
   it('previews a scanned identity before explicitly adding it to the reservation', async () => {
