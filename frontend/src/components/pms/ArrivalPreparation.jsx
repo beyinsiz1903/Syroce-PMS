@@ -10,7 +10,7 @@ import { Label } from '@/components/ui/label';
 
 const paymentStates = ['paid', 'partial', 'pending', 'refunded', 'transferred'];
 
-export default function ArrivalPreparation({ initialDay, onClose, onOpenBooking, housekeeping = false, canComplete = false }) {
+export default function ArrivalPreparation({ initialDay, onClose, onOpenBooking, onOpenQueue, housekeeping = false, canComplete = false }) {
   const { t } = useTranslation();
   const label = (key, opts) => t(`arrivalPreparation.${key}`, opts);
   const [day, setDay] = useState(initialDay);
@@ -20,6 +20,7 @@ export default function ArrivalPreparation({ initialDay, onClose, onOpenBooking,
   const [refresh, setRefresh] = useState(0);
   const [saving, setSaving] = useState(null);
   const [saveError, setSaveError] = useState(false);
+  const [queueError, setQueueError] = useState(false);
 
   useEffect(() => {
     if (!day && !housekeeping) return;
@@ -64,6 +65,23 @@ export default function ArrivalPreparation({ initialDay, onClose, onOpenBooking,
     }
   }
 
+  async function queueArrival(item) {
+    if (saving) return;
+    setSaving(item.booking_id);
+    setQueueError(false);
+    try {
+      await axios.post('/rooms/queue/add', { booking_id: item.booking_id });
+      setResult(previous => previous && {
+        ...previous,
+        items: previous.items.map(row => row.booking_id === item.booking_id ? { ...row, queued: true } : row),
+      });
+    } catch {
+      setQueueError(true);
+    } finally {
+      setSaving(null);
+    }
+  }
+
   return (
     <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-4xl">
@@ -74,12 +92,14 @@ export default function ArrivalPreparation({ initialDay, onClose, onOpenBooking,
         <div className="flex flex-wrap items-end gap-3">
           {!housekeeping && <div className="space-y-1">
             <Label htmlFor="arrival-prep-day">{label('day')}</Label>
-            <Input id="arrival-prep-day" type="date" value={day} onChange={updateDay} />
+            <Input id="arrival-prep-day" type="date" value={day} disabled={Boolean(saving)} onChange={updateDay} />
           </div>}
+          {onOpenQueue && <Button variant="outline" disabled={Boolean(saving)} onClick={onOpenQueue}>{t('arrivalQueue.title')}</Button>}
           <Button variant="outline" onClick={() => changePage(offset)} disabled={(!day && !housekeeping) || Boolean(saving)}>{label('refresh')}</Button>
         </div>
         <div aria-live="polite">
           {error && <p role="alert" className="text-sm text-destructive">{label('error')}</p>}
+          {queueError && <p role="alert" className="text-sm text-destructive">{t('arrivalQueue.addError')}</p>}
           {saveError && <p role="alert" className="text-sm text-destructive">{label('saveError')}</p>}
           {!error && (day || housekeeping) && !result && <p className="text-sm text-muted-foreground">{label('loading')}</p>}
           {result?.items?.length === 0 && <p className="text-sm text-muted-foreground">{label(housekeeping ? 'housekeepingEmpty' : 'empty')}</p>}
@@ -108,9 +128,12 @@ export default function ArrivalPreparation({ initialDay, onClose, onOpenBooking,
                 <Badge variant="outline">{label('occupants', { count: item.occupants_registered, expected: item.occupants_expected })}</Badge>
                 <Badge variant="outline">{label('kbs', { count: item.kbs_receipts })}</Badge>
                 {item.pillow_type && <Badge variant="outline">{t('guestRoomPreferences.pillow_type')} · {t(`guestRoomPreferences.${item.pillow_type}`)}</Badge>}
+                {item.queued && <Badge variant="secondary">{t('arrivalQueue.queued')}</Badge>}
                 {item.pillow_prepared && <Badge variant="secondary">{label('prepared')}</Badge>}
                 {paymentStates.includes(item.payment_status) && <Badge variant="outline">{label(`payment.${item.payment_status}`)}</Badge>}
               </div>
+              {onOpenQueue && day === initialDay && item.room_state !== 'ready' && !item.queued &&
+                <Button variant="outline" size="sm" disabled={Boolean(saving)} onClick={() => queueArrival(item)}>{t('arrivalQueue.add')}</Button>}
               {onOpenBooking && <Button variant="outline" size="sm" onClick={() => onOpenBooking(item.booking_id)}>{label('booking')}</Button>}
             </li>
           ))}

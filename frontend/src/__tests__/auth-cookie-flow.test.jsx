@@ -1,9 +1,10 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import axios from 'axios';
 import { render, waitFor, screen } from '@testing-library/react';
 import App from '../App';
 import { keepActiveSessionAlive, shouldRefreshActiveSession, verifyActiveSession } from '@/config/axiosConfig';
 import { rememberTabAuthSubject } from '@/lib/authSessionScope';
+import { registerAppNavigation } from '@/lib/appNavigation';
 
 // Mock the axios module
 vi.mock('axios', () => {
@@ -25,6 +26,10 @@ vi.mock('axios', () => {
 });
 
 // Mock hooks that would crash the test
+vi.mock('@/lib/prefetch', async importOriginal => ({
+  ...await importOriginal(),
+  scheduleHeavyModulePrefetch: vi.fn(),
+}));
 vi.mock('@/hooks/usePushNotifications', () => ({ default: vi.fn() }));
 vi.mock('@/utils/offlineQueueDB', () => ({
   listNotifications: vi.fn().mockResolvedValue([]),
@@ -45,6 +50,7 @@ describe('Auth Cookie Flow in App.jsx', () => {
     sessionStorage.clear();
     window.history.replaceState({}, '', '/app/dashboard');
     vi.clearAllMocks();
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
     axios.get.mockReset();
     axios.post.mockReset();
     Object.defineProperty(window, 'matchMedia', {
@@ -61,6 +67,8 @@ describe('Auth Cookie Flow in App.jsx', () => {
       })),
     });
   });
+
+  afterEach(() => vi.restoreAllMocks());
 
   it.each([503, 429, undefined])('preserves App bootstrap after an initial 401 and transient refresh failure %s', async status => {
     const user = { id: 'u1', name: 'Cached User', tenant_id: 't1', role: 'admin' };
@@ -140,8 +148,14 @@ describe('Auth Cookie Flow in App.jsx', () => {
     axios.get.mockRejectedValue({ response: { status: 401 } });
     const error = { config: { url: '/auth/me', method: 'get' }, response: { status: 401 } };
 
-    await expect(rejectAuthResponse(error)).rejects.toBe(error);
-
+    const navigate = vi.fn();
+    const unregister = registerAppNavigation(navigate);
+    try {
+      await expect(rejectAuthResponse(error)).rejects.toBe(error);
+      expect(navigate).toHaveBeenCalledWith('/auth', { replace: true });
+    } finally {
+      unregister();
+    }
     expect(localStorage.getItem('user')).toBeNull();
     expect(localStorage.getItem('token_ts')).toBeNull();
   });

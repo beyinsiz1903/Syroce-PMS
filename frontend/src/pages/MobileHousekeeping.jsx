@@ -49,6 +49,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import PhotoUploadComponent from '@/components/PhotoUploadComponent';
+import ArrivalQueue from '@/components/pms/ArrivalQueue';
 import HousekeepingTaskInbox from '@/components/HousekeepingTaskInbox';
 import { useTranslation } from 'react-i18next';
 import { cachedTenantCurrency, formatCurrency } from '@/lib/currency';
@@ -61,6 +62,7 @@ const MobileHousekeeping = ({ user }) => {
   const canUpdateInBulk = hasEffectivePermission(user, 'system_settings');
   const canOpenHousekeeping = canAccessPath(user, '/housekeeping');
   const [loading, setLoading] = useState(true);
+  const [showArrivalQueue, setShowArrivalQueue] = useState(false);
   const [roomStatus, setRoomStatus] = useState(null);
   const [dueOut, setDueOut] = useState([]);
   const [arrivals, setArrivals] = useState([]);
@@ -393,6 +395,9 @@ const MobileHousekeeping = ({ user }) => {
             </Button>
           </>}
         />
+
+        {canUpdateRoom && <Button variant="outline" size="sm" onClick={() => setShowArrivalQueue(true)}>{t('arrivalQueue.housekeepingTitle')}</Button>}
+        {showArrivalQueue && <ArrivalQueue housekeeping onClose={() => setShowArrivalQueue(false)} />}
 
         {user?.id && canUpdateRoom && <HousekeepingTaskInbox user={user} onRoomUpdated={() => loadData(false)} />}
 
