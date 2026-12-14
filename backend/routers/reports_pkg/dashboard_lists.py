@@ -16,6 +16,7 @@ from core.business_date_service import (
 from core.database import db
 from core.helpers import require_module
 from core.report_cache import BASIC_DASHBOARD_CACHE_PREFIX
+from core.reservation_occupancy import individual_guest_departure
 from core.security import get_current_user
 from models.schemas import User
 from modules.pms_core.report_money import currency_code, money, resolve_ledger_currencies, rounded
@@ -379,8 +380,22 @@ def _complimentary_night_info(
 
 
 def _guest_link_active_on(link: dict, target_date: str) -> bool:
-    checkout_date = _date_part(link.get("checkout_date"))
+    checkout_date = _date_part(link.get("checkout_business_date") or link.get("checkout_date"))
     return not checkout_date or checkout_date > target_date
+
+
+def _occupants_on(booking: dict, links: list[dict], target_date: str) -> list[tuple[str | None, bool]]:
+    primary_id = str(booking["guest_id"]) if booking.get("guest_id") else None
+    links_by_id = {str(link["guest_id"]): link for link in links if link.get("guest_id")}
+    ids = dict.fromkeys(([primary_id] if primary_id else []) + list(links_by_id))
+    if not ids:
+        return [(None, True)]
+    rows = []
+    for guest_id in ids:
+        checkout, business_day = individual_guest_departure(booking, guest_id, links_by_id.get(guest_id))
+        if _guest_link_active_on({"checkout_date": checkout, "checkout_business_date": business_day}, target_date):
+            rows.append((guest_id, guest_id == primary_id))
+    return rows
 
 
 def _period_performance(metric_rows: list[dict], room_charges_by_day: dict[str, float]) -> dict:
@@ -440,6 +455,7 @@ async def get_official_guest_list(
             "_id": 0,
             "id": 1,
             "guest_id": 1,
+            "primary_guest_checkout": 1,
             "primary_guest_name": 1,
             "guest_name": 1,
             "status": 1,
@@ -523,26 +539,17 @@ async def get_official_guest_list(
 
     rows = []
     for b in bookings:
-        occupant_ids = []
-        if b.get("guest_id"):
-            occupant_ids.append(str(b["guest_id"]))
-        occupant_ids.extend(
-            str(link["guest_id"])
-            for link in links_by_booking.get(str(b.get("id")), [])
-            if link.get("guest_id") and _guest_link_active_on(link, target_date.isoformat())
-        )
-        occupant_ids = list(dict.fromkeys(occupant_ids))
-
-        # Legacy bookings without a guest document still produce one explicit row.
-        occupants = [(guest_id, guests_by_id.get(guest_id)) for guest_id in occupant_ids] or [(None, None)]
-        for occupant_index, (guest_id, guest) in enumerate(occupants):
-            national_id, passport_number = _guest_identity(guest, b if occupant_index == 0 else {})
+        occupants = _occupants_on(b, links_by_booking.get(str(b.get("id")), []), target_date.isoformat())
+        for occupant_index, (guest_id, is_contact) in enumerate(occupants):
+            guest = guests_by_id.get(guest_id)
+            contact_snapshot = b if is_contact else {}
+            national_id, passport_number = _guest_identity(guest, contact_snapshot)
             rows.append(
                 protect_guest_row({
                     "id": f"{b.get('id')}:{guest_id or occupant_index}",
                     "booking_id": b.get("id"),
                     "guest_id": guest_id,
-                    "guest_name": _guest_display_name(guest, b if occupant_index == 0 else {}),
+                    "guest_name": _guest_display_name(guest, contact_snapshot),
                     "national_id": national_id,
                     "passport_number": passport_number,
                     "country": (guest or {}).get("country") or (guest or {}).get("nationality"),
@@ -971,17 +978,8 @@ async def _basic_dashboard_impl(current_user: User, has_pii: bool, target_date: 
         links_by_booking.setdefault(str(link.get("booking_id")), []).append(link)
 
     def booking_guest_rows(booking: dict, include_additional: bool = True) -> list[dict]:
-        guest_ids = []
-        if booking.get("guest_id"):
-            guest_ids.append(str(booking["guest_id"]))
-        if include_additional:
-            guest_ids.extend(
-                str(link["guest_id"])
-                for link in links_by_booking.get(str(booking.get("id")), [])
-                if link.get("guest_id") and _guest_link_active_on(link, target_day)
-            )
-        guest_ids = list(dict.fromkeys(guest_ids))
-        occupants = [(guest_id, guests_by_id.get(guest_id)) for guest_id in guest_ids] or [(None, None)]
+        links = links_by_booking.get(str(booking.get("id")), []) if include_additional else []
+        occupants = _occupants_on(booking, links, target_day)
         booking_id = str(booking.get("id"))
         daily_rate = daily_rates_by_booking.get(booking_id)
         nightly_rate = _nightly_booking_rate(booking, target_day, daily_rate)
@@ -992,16 +990,18 @@ async def _basic_dashboard_impl(current_user: User, has_pii: bool, target_date: 
             payments_by_booking.get(booking_id),
         )
         rows = []
-        for index, (guest_id, guest) in enumerate(occupants):
-            identity, passport = _guest_identity(guest, booking if index == 0 else {})
+        for index, (guest_id, is_contact) in enumerate(occupants):
+            guest = guests_by_id.get(guest_id)
+            contact_snapshot = booking if is_contact else {}
+            identity, passport = _guest_identity(guest, contact_snapshot)
             rows.append(
                 {
                     "id": f"{booking.get('id')}:{guest_id or index}",
                     "booking_id": booking.get("id"),
                     "guest_id": guest_id,
-                    "guest_name": _guest_display_name(guest, booking if index == 0 else {}),
-                    "guest_email": (guest or {}).get("email") or (booking.get("guest_email") if index == 0 else None),
-                    "guest_phone": (guest or {}).get("phone") or (booking.get("guest_phone") if index == 0 else None),
+                    "guest_name": _guest_display_name(guest, contact_snapshot),
+                    "guest_email": (guest or {}).get("email") or contact_snapshot.get("guest_email"),
+                    "guest_phone": (guest or {}).get("phone") or contact_snapshot.get("guest_phone"),
                     "room_number": str(booking.get("room_number") or room_map.get(str(booking.get("room_id"))) or "?").strip() or "?",
                     "room_type": booking.get("room_type"),
                     "check_in": booking.get("check_in"),
@@ -1011,8 +1011,7 @@ async def _basic_dashboard_impl(current_user: User, has_pii: bool, target_date: 
                     "total_amount": booking.get("total_amount", 0) if index == 0 else 0,
                     "currency": booking.get("currency") or "TRY",
                     # A room charge belongs to the stay, not to every occupant.
-                    # Keep it on the primary row so multi-guest rooms do not look
-                    # like they generated the same revenue more than once.
+                    # Count the stay once, even when its contact already left.
                     "nightly_rate": nightly_rate if index == 0 else None,
                     "guest_nightly_charge": (0.0 if comp_info["is_complimentary_night"] else nightly_rate) if index == 0 else None,
                     "reference_nightly_rate": nightly_rate if comp_info["is_complimentary_night"] and index == 0 else None,
@@ -1023,7 +1022,8 @@ async def _basic_dashboard_impl(current_user: User, has_pii: bool, target_date: 
                     "id_number": identity if has_pii else _mask_pii(identity),
                     "passport_number": passport if has_pii else _mask_pii(passport),
                     "booking_source": booking.get("booking_source"),
-                    "is_primary": index == 0,
+                    "is_primary": is_contact,
+                    "shows_reservation_finance": index == 0,
                     "occupant_count": len(occupants),
                 }
             )

@@ -38,7 +38,10 @@ def test_front_desk_records_only_the_selected_departure(monkeypatch, prefix, gue
     session.with_transaction = AsyncMock(side_effect=transact)
     client = SimpleNamespace(start_session=AsyncMock(return_value=session))
     enqueue = AsyncMock()
-    monkeypatch.setattr(reservation_detail, "db", SimpleNamespace(bookings=bookings, booking_guests=links, client=client))
+    settings = SimpleNamespace(find_one=AsyncMock(return_value={"business_date": "2026-08-30"}))
+    monkeypatch.setattr(reservation_detail, "db", SimpleNamespace(
+        bookings=bookings, booking_guests=links, tenant_settings=settings, client=client,
+    ))
     monkeypatch.setattr(kbs_auto_enqueue, "auto_enqueue_kbs", enqueue)
 
     app = FastAPI()
@@ -60,12 +63,14 @@ def test_front_desk_records_only_the_selected_departure(monkeypatch, prefix, gue
     checkout_date = response.json()["checkout_date"]
     updates = {"last_guest_checkout_at": checkout_date}
     if guest_id == "primary-guest":
-        updates["primary_guest_checkout"] = {"guest_id": guest_id, "checkout_date": checkout_date}
+        updates["primary_guest_checkout"] = {
+            "guest_id": guest_id, "checkout_date": checkout_date, "business_date": "2026-08-30",
+        }
         links.update_many.assert_not_awaited()
     else:
         links.update_many.assert_awaited_once_with(
             {"tenant_id": "tenant-1", "booking_id": "booking-1", "_id": {"$in": ["link-1"]}},
-            {"$set": {"checkout_date": checkout_date}},
+            {"$set": {"checkout_date": checkout_date, "checkout_business_date": "2026-08-30"}},
             session=session,
         )
     bookings.update_one.assert_awaited_once_with(

@@ -7,7 +7,13 @@ from pymongo.errors import DuplicateKeyError
 
 from core.atomic_booking import _night_dates
 from core.booking_atomicity import with_resource_locks
-from core.room_auto_assignment import find_auto_assignment_candidates, normalize_room_type
+from core.room_auto_assignment import UNSELLABLE_ROOM_STATUSES, find_auto_assignment_candidates, normalize_room_type
+from modules.reservations.services.room_planning import (
+    load_preference_inputs,
+    preference_policy,
+    room_preference_matches,
+    turnover_is_safe,
+)
 
 MAX_ARRIVALS = 100
 ARRIVAL_STATUSES = ["confirmed", "guaranteed"]
@@ -24,6 +30,7 @@ class BatchAssignmentRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     arrival_date: date
     include_not_ready: bool = False
+    turnover_buffer_minutes: int = Field(default=90, ge=0, le=360)
     assignments: list[RoomSelection] = Field(min_length=1, max_length=MAX_ARRIVALS)
 
 
@@ -43,8 +50,9 @@ def arrival_query(tenant_id, day, property_id=None):
 
 
 def room_ready(room):
-    status = str(room.get("housekeeping_status") or room.get("status") or "available").lower()
-    return status not in NOT_READY_STATUSES
+    room_status = str(room.get("status") or "available").strip().casefold()
+    housekeeping_status = str(room.get("housekeeping_status") or room_status).strip().casefold()
+    return room_status not in UNSELLABLE_ROOM_STATUSES and room_status != "occupied" and housekeeping_status not in NOT_READY_STATUSES
 
 
 def stay_dates(booking):
@@ -62,9 +70,12 @@ def stay_nights(booking):
     return []
 
 
-async def candidates(database, tenant_id, booking, include_not_ready, session=None):
+async def candidates(database, tenant_id, booking, include_not_ready, session=None, *, policy=None, buffer_minutes=90):
     property_id = booking.get("property_id") or "default"
     check_in, check_out = stay_dates(booking)
+    if policy is None:
+        profiles, online = await load_preference_inputs(database, tenant_id, [booking], session)
+        policy = preference_policy(booking, profiles.get(booking.get("guest_id")), online.get(booking["id"]))
     rooms = await find_auto_assignment_candidates(
         database=database, tenant_id=tenant_id, property_id=None if property_id in ("default", tenant_id) else property_id,
         room_type=booking.get("room_type") or booking.get("room_type_id") or "",
@@ -74,50 +85,99 @@ async def candidates(database, tenant_id, booking, include_not_ready, session=No
     permitted = {property_id}
     if property_id in ("default", tenant_id):
         permitted.update({None, "", "default", tenant_id})
+    party = booking.get("guests_count") or ((booking.get("adults") or 0) + (booking.get("children") or 0))
     rooms = [
         room for room in rooms
         if room.get("property_id") in permitted and (include_not_ready or room_ready(room))
+        and (room.get("capacity") is None or room["capacity"] >= party)
     ]
+    room_ids = [room["id"] for room in rooms]
+    arrivals_by_room = {}
+    if room_ids:
+        kwargs = {"session": session} if session is not None else {}
+        occupants = await database.bookings.find(
+            {"tenant_id": tenant_id, "room_id": {"$in": room_ids}, "status": {"$in": ["checked_in", "in_house"]}},
+            {"_id": 0, "room_id": 1, "check_out": 1, "check_out_date": 1, "estimated_departure_time": 1, "check_out_time": 1},
+            **kwargs,
+        ).to_list(None)
+        for occupant in occupants:
+            arrivals_by_room.setdefault(occupant["room_id"], []).append(occupant)
+    matched = []
+    for room in rooms:
+        turnover = room["id"] in arrivals_by_room or room.get("status") == "occupied"
+        if turnover:
+            stays = arrivals_by_room.get(room["id"], [])
+            if not include_not_ready or len(stays) != 1 or not turnover_is_safe(stays[0], policy, check_in[:10], buffer_minutes):
+                continue
+        reasons = room_preference_matches(room, policy)
+        if reasons is not None:
+            matched.append({
+                **room, **({"status": "occupied"} if turnover else {}),
+                "matched_preferences": reasons, "planned_turnover": turnover,
+            })
     preferred = str(booking.get("preferred_room_number") or "")
-    return sorted(rooms, key=lambda room: (not room_ready(room), str(room.get("room_number")) != preferred))
+    return sorted(matched, key=lambda room: (
+        not room_ready(room), str(room.get("room_number")) != preferred, -len(room["matched_preferences"]),
+    ))
 
 
-async def preview_assignments(database, tenant_id, day, include_not_ready, property_id=None, booking_id=None):
+async def preview_assignments(
+    database, tenant_id, day, include_not_ready, property_id=None, booking_id=None, *, offset=0, buffer_minutes=90,
+):
     query = arrival_query(tenant_id, day, property_id)
     if booking_id:
         query["id"] = booking_id
     bookings = await database.bookings.find(
         query, {"_id": 0, "id": 1, "check_in": 1, "check_out": 1, "check_in_date": 1, "check_out_date": 1,
                 "room_type": 1, "room_type_id": 1,
-                "property_id": 1, "preferred_room_number": 1, "group_id": 1, "group_block_id": 1},
-    ).sort([("group_block_id", 1), ("group_id", 1), ("check_out", -1), ("check_out_date", -1), ("id", 1)]).limit(MAX_ARRIVALS + 1).to_list(None)
+                "property_id": 1, "preferred_room_number": 1, "group_id": 1, "group_block_id": 1, "guest_id": 1,
+                "estimated_arrival_time": 1, "room_planning_preferences": 1, "adults": 1, "children": 1, "guests_count": 1},
+    ).sort([("group_block_id", 1), ("group_id", 1), ("check_out", -1), ("check_out_date", -1), ("id", 1)]).skip(offset).limit(MAX_ARRIVALS + 1).to_list(None)
+    profiles, online = await load_preference_inputs(database, tenant_id, bookings[:MAX_ARRIVALS])
     reserved = set()
     shared_candidates = {}
+    group_floors = {}
     rows = []
     for booking in bookings[:MAX_ARRIVALS]:
         nights = stay_nights(booking)
         room_type = booking.get("room_type") or booking.get("room_type_id") or ""
         room = None
         if nights:
+            policy = preference_policy(booking, profiles.get(booking.get("guest_id")), online.get(booking["id"]))
             cache_key = (booking.get("property_id"), normalize_room_type(room_type), nights[0], nights[-1],
-                         booking.get("preferred_room_number"))
+                         booking.get("preferred_room_number"), booking.get("guests_count"),
+                         booking.get("adults"), booking.get("children"), tuple(policy.values()))
             if cache_key not in shared_candidates:
-                shared_candidates[cache_key] = await candidates(database, tenant_id, booking, include_not_ready)
-            for option in shared_candidates[cache_key]:
+                shared_candidates[cache_key] = await candidates(
+                    database, tenant_id, booking, include_not_ready, policy=policy, buffer_minutes=buffer_minutes,
+                )
+            group = booking.get("group_block_id") or booking.get("group_id")
+            options = shared_candidates[cache_key]
+            if group in group_floors and not booking.get("preferred_room_number"):
+                options = sorted(options, key=lambda option: (
+                    not room_ready(option), -len(option["matched_preferences"]), option.get("floor") != group_floors[group],
+                ))
+            for option in options:
                 keys = {(option["id"], night) for night in nights}
                 if reserved.isdisjoint(keys):
                     reserved.update(keys)
                     room = option
+                    if group and option.get("floor") is not None:
+                        group_floors.setdefault(group, option["floor"])
                     break
         rows.append({"booking_id": booking["id"], "room_type": room_type, "status": (
             "proposed" if room else "no_available_room" if nights else "invalid_stay"
         ), "room_id": room["id"] if room else None, "room_number": (
             room.get("room_number") or room.get("name") or room["id"]
-        ) if room else None, "room_ready": room_ready(room) if room else None})
-    return {"rows": rows, "has_more": len(bookings) > MAX_ARRIVALS}
+        ) if room else None, "room_ready": room_ready(room) if room else None,
+            "matched_preferences": room["matched_preferences"] if room else [],
+            "planned_turnover": bool(room and room["planned_turnover"])})
+    return {"rows": rows, "has_more": len(bookings) > MAX_ARRIVALS, "next_offset": offset + MAX_ARRIVALS}
 
 
-async def commit_assignment(database, client, tenant_id, day, selection, actor, include_not_ready, property_id=None):
+async def commit_assignment(
+    database, client, tenant_id, day, selection, actor, include_not_ready, property_id=None, *, buffer_minutes=90,
+):
     scope = {**arrival_query(tenant_id, day, property_id), "id": selection.booking_id}
     result = {"booking_id": selection.booking_id, "room_id": selection.room_id}
 
@@ -134,7 +194,8 @@ async def commit_assignment(database, client, tenant_id, day, selection, actor, 
         nights = stay_nights(booking)
         if not nights:
             return {**result, "status": "invalid_stay"}
-        room = next((row for row in await candidates(database, tenant_id, booking, include_not_ready, session)
+        room = next((row for row in await candidates(
+                     database, tenant_id, booking, include_not_ready, session, buffer_minutes=buffer_minutes)
                      if row["id"] == selection.room_id), None)
         if not room:
             return {**result, "status": "room_unavailable"}

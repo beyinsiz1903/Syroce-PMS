@@ -18,7 +18,7 @@ logger = logging.getLogger(__name__)
 import uuid
 from datetime import UTC, date, datetime
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.security import HTTPBearer
 
 from core.atomic_booking import BookingConflictError, assign_room_atomic
@@ -30,11 +30,14 @@ from core.security import get_current_user
 from core.tenant_db import get_system_db
 from models.schemas import User, _ensure_hotel_context
 from modules.pms_core.role_permission_service import RolePermissionService
+from modules.reservations.services.arrival_preparation import arrival_preparation
 from modules.reservations.services.batch_room_assignment import (
     BatchAssignmentRequest,
+    arrival_query,
     commit_assignment,
     preview_assignments,
 )
+from modules.reservations.services.room_planning import RoomPlanningPreferences
 from shared_kernel.idempotency import begin_idempotency, get_idempotency_key
 
 _role_perm = RolePermissionService()
@@ -89,17 +92,75 @@ security = HTTPBearer()
 router = APIRouter(prefix="/api", tags=["departments"])
 
 
+@router.get("/pms/arrivals/preparation")
+async def get_arrival_preparation(
+    arrival_date: date,
+    offset: int = Query(0, ge=0),
+    current_user: User = Depends(get_current_user),
+    _perm=Depends(require_module_role("frontdesk")),
+):
+    _ensure_hotel_context(current_user)
+    _enforce(current_user, "checkin")
+    try:
+        _enforce(current_user, "view_folio")
+        view_payment = True
+    except HTTPException as exc:
+        if exc.status_code != 403:
+            raise
+        view_payment = False
+    return await arrival_preparation(
+        db, current_user.tenant_id, getattr(current_user, "property_id", None),
+        arrival_date, offset, view_payment=view_payment,
+    )
+
+
 @router.get("/pms/arrivals/room-assignment")
 async def preview_arrival_room_assignment(
     arrival_date: date,
     include_not_ready: bool = False,
     booking_id: str | None = None,
+    offset: int = Query(0, ge=0, le=10000),
+    turnover_buffer_minutes: int = Query(90, ge=0, le=360),
     current_user: User = Depends(get_current_user),
     _perm=Depends(require_module_role("frontdesk")),
 ):
     _ensure_hotel_context(current_user)
-    return await preview_assignments(db, current_user.tenant_id, arrival_date, include_not_ready,
-                                     getattr(current_user, "property_id", None), booking_id)
+    result = await preview_assignments(db, current_user.tenant_id, arrival_date, include_not_ready,
+                                      getattr(current_user, "property_id", None), booking_id,
+                                      offset=offset, buffer_minutes=turnover_buffer_minutes)
+    if booking_id:
+        booking = await db.bookings.find_one(
+            {**arrival_query(current_user.tenant_id, arrival_date, getattr(current_user, "property_id", None)), "id": booking_id},
+            {"_id": 0, "room_planning_preferences": 1},
+        )
+        result["room_planning_preferences"] = (booking or {}).get("room_planning_preferences") or {}
+    return result
+
+
+@router.put("/pms/arrivals/{booking_id}/room-planning-preferences")
+async def save_arrival_room_planning_preferences(
+    booking_id: str,
+    arrival_date: date,
+    body: RoomPlanningPreferences,
+    current_user: User = Depends(get_current_user),
+    _perm=Depends(require_module_role("frontdesk")),
+):
+    _ensure_hotel_context(current_user)
+    _enforce(current_user, "edit_booking")
+    tenant_id = current_user.tenant_id
+    active = await ensure_business_date_initialized(db, tenant_id)
+    if arrival_date < date.fromisoformat(active["business_date"]):
+        raise HTTPException(409, "Geçmiş varış günü için oda tercihleri değiştirilemez.")
+    scope = {**arrival_query(tenant_id, arrival_date, getattr(current_user, "property_id", None)), "id": booking_id}
+    preferences = body.model_dump(mode="json")
+    result = await db.bookings.update_one(scope, {"$set": {
+        "room_planning_preferences": preferences,
+        "room_planning_updated_by": current_user.id,
+        "room_planning_updated_at": datetime.now(UTC).isoformat(),
+    }})
+    if not result.matched_count:
+        raise HTTPException(409, "Rezervasyon değişti veya oda atandı. Rezervasyonu yenileyin.")
+    return preferences
 
 
 @router.post("/pms/arrivals/room-assignment")
@@ -121,7 +182,8 @@ async def apply_arrival_room_assignment(
     try:
         results = [
             await commit_assignment(db, client, tenant_id, body.arrival_date, row, current_user.email,
-                                    body.include_not_ready, getattr(current_user, "property_id", None))
+                                    body.include_not_ready, getattr(current_user, "property_id", None),
+                                    buffer_minutes=body.turnover_buffer_minutes)
             for row in body.assignments
         ]
     except Exception as exc:
