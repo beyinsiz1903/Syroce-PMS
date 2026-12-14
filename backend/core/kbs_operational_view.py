@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 
 from core.kbs_payload_builder import build_kbs_payload_snapshot
 from core.kbs_readiness import identity_issues
+from core.reservation_occupancy import primary_guest_checkout_date
 
 VISIBILITY_HOURS = 24
 
@@ -81,6 +82,7 @@ async def operational_notifications(database, tenant_id: str, *, now=None, booki
             "status": 1,
             "check_out": 1,
             "checked_out_at": 1,
+            "primary_guest_checkout": 1,
             "adults": 1,
             "children": 1,
             "kbs_reported": 1,
@@ -124,7 +126,7 @@ async def operational_notifications(database, tenant_id: str, *, now=None, booki
         occupants.update({r["guest_id"]: r for r in links if r.get("guest_id") and r["guest_id"] != booking.get("guest_id")})
         jobs = jobs_by_booking.get(bid, [])
         for gid, link in occupants.items():
-            guest_checkout = (link or {}).get("checkout_date")
+            guest_checkout = primary_guest_checkout_date(booking, gid) or (link or {}).get("checkout_date")
             visible = visible_stay(booking, now, guest_checkout=guest_checkout, timezone=timezone)
             guest = payload = None
             if visible:

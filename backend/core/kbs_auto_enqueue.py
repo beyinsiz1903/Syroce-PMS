@@ -18,6 +18,7 @@ from datetime import UTC, datetime
 from core.database import db
 from core.kbs_payload_builder import build_kbs_payload_snapshot
 from core.kbs_payload_validation import validate_kbs_payload
+from core.reservation_occupancy import primary_guest_checkout_date
 
 logger = logging.getLogger("core.kbs_auto_enqueue")
 
@@ -190,7 +191,9 @@ async def auto_enqueue_kbs(
         return await _enqueue_single_guest(tenant_id, booking_id, target_guest_id, action, actor)
 
     # If no specific guest is provided, enqueue for ALL guests in the booking
-    booking = await db.bookings.find_one({"tenant_id": tenant_id, "id": booking_id}, {"_id": 0, "guest_id": 1})
+    booking = await db.bookings.find_one(
+        {"tenant_id": tenant_id, "id": booking_id}, {"_id": 0, "guest_id": 1, "primary_guest_checkout": 1},
+    )
     if not booking:
         return None
 
@@ -208,7 +211,7 @@ async def auto_enqueue_kbs(
 
     jobs = []
     for gid in guests_to_enqueue:
-        if not gid:
+        if not gid or (action == "checkin" and primary_guest_checkout_date(booking, gid)):
             continue
         res = await _enqueue_single_guest(tenant_id, booking_id, gid, action, actor)
         if res:
