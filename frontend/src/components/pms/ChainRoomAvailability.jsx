@@ -26,7 +26,7 @@ export default function ChainRoomAvailability({ day, onClose, canCreate }) {
     setSelectedProperty(null);
     setLoading(true);
     try {
-      const { data } = await axios.post('/multi-property/search-availability', { ...form, guests: Number(form.guests) });
+      const { data } = await axios.post('/platform/multi-property/search-availability', { ...form, guests: Number(form.guests) });
       setProperties(data.properties);
       setChainBookingEnabled(Boolean(data.chain_booking_enabled));
     } catch {
