@@ -7,7 +7,7 @@ from pymongo.errors import DuplicateKeyError
 
 from core.atomic_booking import _night_dates
 from core.booking_atomicity import with_resource_locks
-from core.room_auto_assignment import find_auto_assignment_candidates, normalize_room_type
+from core.room_auto_assignment import UNSELLABLE_ROOM_STATUSES, find_auto_assignment_candidates, normalize_room_type
 from modules.reservations.services.room_planning import (
     load_preference_inputs,
     preference_policy,
@@ -50,8 +50,9 @@ def arrival_query(tenant_id, day, property_id=None):
 
 
 def room_ready(room):
-    status = str(room.get("housekeeping_status") or room.get("status") or "available").lower()
-    return status not in NOT_READY_STATUSES and str(room.get("status") or "").lower() != "occupied"
+    room_status = str(room.get("status") or "available").strip().casefold()
+    housekeeping_status = str(room.get("housekeeping_status") or room_status).strip().casefold()
+    return room_status not in UNSELLABLE_ROOM_STATUSES and room_status != "occupied" and housekeeping_status not in NOT_READY_STATUSES
 
 
 def stay_dates(booking):
