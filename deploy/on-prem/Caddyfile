@@ -1,6 +1,7 @@
 {
 	admin off
 	auto_https disable_redirects
+	skip_install_trust
 }
 
 (pms) {
@@ -21,7 +22,7 @@ http://{$HOTEL_HOST}:8080 {
 	import pms
 }
 
-https://{$HOTEL_HOST}:8443 {
+https://{$HOTEL_HOST}:8443, https://{$LAN_HOST}:8443 {
 	tls internal
 	import pms
 }

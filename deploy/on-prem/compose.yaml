@@ -14,8 +14,8 @@ x-runtime: &runtime
   MESSAGING_MODE: sandbox
   NILVERA_ENABLED: "false"
   SECRETS_PROVIDER: env
-  CORS_ORIGINS: ${HOTEL_ORIGIN:?Configure hotel.env with manage.py}
-  ALLOWED_ORIGINS: ${HOTEL_ORIGIN}
+  CORS_ORIGINS: ${HOTEL_ORIGIN:?Configure hotel.env with manage.py},${LAN_ORIGIN:-}
+  ALLOWED_ORIGINS: ${HOTEL_ORIGIN},${LAN_ORIGIN:-}
   JWT_SECRET: ${JWT_SECRET}
   SESSION_SECRET: ${SESSION_SECRET}
   CM_MASTER_KEY_CURRENT: ${CM_MASTER_KEY_CURRENT}
@@ -26,12 +26,16 @@ x-runtime: &runtime
   VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY}
   INSTANCE_ID: ${COMPOSE_PROJECT_NAME}
   BACKUP_ENABLED: "false"
+  SECURE_UPLOAD_DIR: /app/secure_storage
 
 x-logging: &logging
   driver: local
   options:
     max-size: "20m"
     max-file: "4"
+
+x-mongo-limits: &mongo-limits
+  nofile: {soft: 64000, hard: 64000}
 
 services:
   mongo:
@@ -40,6 +44,7 @@ services:
       context: .
       dockerfile: Mongo.Dockerfile
     command: ["/bin/bash", "/usr/local/bin/mongo-start"]
+    ulimits: *mongo-limits
     environment:
       MONGO_INITDB_ROOT_USERNAME: localadmin
       MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD}
@@ -75,13 +80,24 @@ services:
       context: ../../backend
       args: {COMMIT_SHA: "${APP_REVISION}"}
     environment: *runtime
-    volumes: [uploads:/app/uploads]
+    volumes:
+      - uploads:/app/uploads
+      - secure-uploads:/app/secure_storage
     networks: [data, ingress]
     restart: unless-stopped
     logging: *logging
     depends_on:
       mongo: {condition: service_healthy}
       redis: {condition: service_healthy}
+      storage-init: {condition: service_completed_successfully}
+  storage-init:
+    image: syroce-onprem-backend:${APP_REVISION}
+    user: "0"
+    network_mode: none
+    entrypoint: ["install", "-d", "-m", "0700", "-o", "appuser", "-g", "appuser", "/app/uploads", "/app/secure_storage"]
+    volumes:
+      - uploads:/app/uploads
+      - secure-uploads:/app/secure_storage
   frontend:
     image: syroce-onprem-frontend:${APP_REVISION}
     build:
@@ -101,6 +117,7 @@ services:
       dockerfile: Gateway.Dockerfile
     environment:
       HOTEL_HOST: ${HOTEL_HOST}
+      LAN_HOST: ${LAN_HOST:-localhost}
     volumes: [gateway-data:/data]
     networks: [ingress]
     restart: unless-stopped
@@ -142,6 +159,45 @@ services:
     restart: unless-stopped
     logging: *logging
     depends_on: [gateway]
+  recovery-files:
+    profiles: [recovery]
+    image: syroce-onprem-backend:${APP_REVISION}
+    user: "0"
+    volumes:
+      - uploads:/app/uploads
+      - secure-uploads:/app/secure_storage
+      - gateway-data:/gateway-data
+    network_mode: none
+  recovery-mongo:
+    profiles: [recovery]
+    image: syroce-onprem-mongo:${APP_REVISION}
+    ulimits: *mongo-limits
+    network_mode: none
+    extra_hosts: ["mongo:127.0.0.1"]
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        chown mongodb:mongodb /data/db /data/configdb
+        exec gosu mongodb mongod --bind_ip 127.0.0.1 --replSet hotel --wiredTigerCacheSizeGB 0.5
+    volumes:
+      - mongo-data:/data/db
+      - mongo-config:/data/configdb
+    healthcheck:
+      test:
+        - CMD
+        - mongosh
+        - mongodb://127.0.0.1:27017/?directConnection=true
+        - --quiet
+        - --norc
+        - --eval
+        - |
+          const hello = db.hello();
+          if (!hello.setName) rs.initiate({_id: 'hotel', members: [{_id: 0, host: 'mongo:27017'}]});
+          quit(hello.isWritablePrimary ? 0 : 1);
+      interval: 2s
+      timeout: 5s
+      retries: 40
 
 networks:
   data: {internal: true}
@@ -152,4 +208,5 @@ volumes:
   mongo-config:
   redis-data:
   uploads:
+  secure-uploads:
   gateway-data:

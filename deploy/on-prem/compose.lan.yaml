@@ -1,0 +1,4 @@
+services:
+  gateway:
+    ports:
+      - "${LAN_BIND_IP:?Configure a private bind address}:${LAN_PORT:?Configure a LAN port}:8443"

@@ -4,6 +4,7 @@
 import argparse
 import base64
 import getpass
+import ipaddress
 import os
 from pathlib import Path
 import re
@@ -78,12 +79,43 @@ def configure(args):
     print(f"Tesis yapılandırıldı. Giriş adresi {values['HOTEL_ORIGIN']}")
 
 
-def compose(args):
-    if not args.file.is_file():
+def read_settings(path):
+    if not path.is_file():
         raise ValueError("Önce configure ile tesis ayarlarını oluşturun.")
-    if args.file.stat().st_mode & 0o077:
+    if path.stat().st_mode & 0o077:
         raise ValueError("Tesis ayar dosyası için çalışma izni 600 olmalı.")
-    values = dict(line.split("=", 1) for line in args.file.read_text().splitlines() if line)
+    return dict(line.split("=", 1) for line in path.read_text().splitlines() if line)
+
+
+def lan_settings(host, port, bind, pilot_port):
+    local_name = re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.local", host)
+    if not local_name and (not bind or host != bind):
+        raise ValueError("Yerel ağ için .local adı veya sunucunun özel IPv4 adresini kullanın.")
+    if bind and not any(ipaddress.IPv4Address(bind) in network for network in (
+        ipaddress.IPv4Network("10.0.0.0/8"), ipaddress.IPv4Network("172.16.0.0/12"),
+        ipaddress.IPv4Network("192.168.0.0/16"),
+    )):
+        raise ValueError("Dinleme adresi, tesisin özel IPv4 adresi olmalıdır.")
+    if not 1024 <= port <= 65535 or (pilot_port and port == int(pilot_port)):
+        raise ValueError("Yerel ağ erişimi için ayrı bir port kullanın (1024–65535).")
+    if not bind and not pilot_port:
+        raise ValueError("Tesis sunucusunun yerel IPv4 adresini belirtin.")
+    return {"LAN_HOST": host, "LAN_PORT": str(port), "LAN_BIND_IP": bind or "",
+            "LAN_ORIGIN": f"https://{host}:{port}"}
+
+
+def enable_lan(args):
+    values = read_settings(args.file)
+    values.update(lan_settings(args.host, args.port, args.bind, values["PILOT_PORT"]))
+    staged = args.file.with_name(args.file.name + ".new")
+    with os.fdopen(os.open(staged, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as stream:
+        stream.writelines(f"{key}={value}\n" for key, value in values.items())
+    staged.replace(args.file)
+    print(f"Yerel HTTPS adresi {values['LAN_ORIGIN']}")
+
+
+def compose(args):
+    values = read_settings(args.file)
     result = subprocess.run(["docker", "compose", "version"], capture_output=True, check=False)
     if result.returncode == 0:
         command = ["docker", "compose"]
@@ -91,9 +123,12 @@ def compose(args):
         command = ["docker-compose"]
     else:
         raise ValueError("Docker Compose kurulumu bulunamadı.")
-    command += ["--env-file", str(args.file.resolve()), "-f", str(HERE / "compose.yaml")]
+    command += ["--project-name", values["COMPOSE_PROJECT_NAME"], "--env-file", str(args.file.resolve()),
+                "-f", str(HERE / "compose.yaml")]
     if values["PILOT_PORT"]:
         command += ["-f", str(HERE / "compose.pilot.yaml")]
+    if values.get("LAN_BIND_IP"):
+        command += ["-f", str(HERE / "compose.lan.yaml")]
     if values["TUNNEL_TOKEN"]:
         command += ["--profile", "tunnel"]
     return command
@@ -122,7 +157,11 @@ def main():
     first.add_argument("--host", required=True)
     first.add_argument("--tunnel", action="store_true")
     first.add_argument("--pilot-port", type=int)
-    for action in ("build", "start", "status", "stop", "pilot-ca"):
+    lan = actions.add_parser("enable-lan")
+    lan.add_argument("--host", required=True)
+    lan.add_argument("--port", type=int, default=9443)
+    lan.add_argument("--bind")
+    for action in ("build", "start", "start-web", "status", "stop", "pilot-ca"):
         actions.add_parser(action)
     admin = actions.add_parser("bootstrap")
     admin.add_argument("--hotel", required=True)
@@ -134,6 +173,9 @@ def main():
     if args.action == "configure":
         configure(args)
         return
+    if args.action == "enable-lan":
+        enable_lan(args)
+        return
     command = compose(args)
     if args.action == "bootstrap":
         bootstrap(args, command)
@@ -141,6 +183,7 @@ def main():
     invocation = {
         "build": ["build", "mongo", "backend", "frontend", "gateway", "worker"],
         "start": ["up", "-d", "--no-build", "--wait", "--wait-timeout", "300"],
+        "start-web": ["up", "-d", "--no-build", "--wait", "--wait-timeout", "300", "gateway"],
         "status": ["ps"],
         "stop": ["stop"],
         "pilot-ca": ["exec", "-T", "gateway", "cat", "/data/caddy/pki/authorities/local/root.crt"],

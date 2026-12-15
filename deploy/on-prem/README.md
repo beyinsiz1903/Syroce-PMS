@@ -25,8 +25,45 @@ MongoDB ve Redis yalnızca kurulumun özel ağında bulunur. Web bağlantısı t
 
 - Kurulum dizinini ve Docker birimlerini koruyun. `stop` servisleri durdurur. `start` aynı birimlerle yeniden başlatır.
 - Yeni paket sürümüne geçerken mevcut `hotel.env` dosyasını ve aynı Compose proje adını kullanın. Önceki anahtarları ve tüneli koruyun. `APP_REVISION` değerini yeni paketin `REVISION` dosyasına göre değiştirip `build` ve `start` çalıştırın.
-- Üretim kabulünde tesis, MongoDB'nin uygulamayla tutarlı yedeğini, yüklenen dosyaları ve anahtar dosyasını şifreli olarak başka bir diske veya kendi yedek alanına almalı. Bu pakette otomatik uzak yedek hedefi yapılandırılmaz. Üretim verisi girmeden önce geçici bir kurulumda geri yüklemeyi sınayın.
 - Canlı giriş kabulünde dış bir ağdan otel adresini açın, bir çalışan kendi hesabıyla misafir kaydı oluştursun ve yönetici denetim kaydında o çalışanın adını görsün. İkinci tesisin aynı listesinde bu kayıt görünmemelidir.
+
+## İnternet kesintisinde yerel erişim
+
+Tesis sunucusuna personel ağında sabit bir özel IPv4 adresi ayırın. Örnekteki adresi tesisin kendi adresiyle değiştirin.
+
+```bash
+python3 manage.py enable-lan --host 192.168.20.10 --bind 192.168.20.10
+python3 manage.py start
+python3 manage.py pilot-ca > otel-yerel-ca.crt
+```
+
+Yerel HTTPS adresini ve tesisin CA sertifikasını yetkili personele önceden dağıtın. Sertifikayı yönetilen istemcilerin güven deposuna ekleyin. `.local` adı seçerseniz tesisin mDNS çözümlemesinde o adı ayrıca yayımlayın. Yerel porta yalnızca personel ağından erişim verin. İnternet kesildiğinde personel aynı hesabıyla yerel adresten tekrar giriş yapabilir. Otelin sunucusu ve yerel ağı çalışır durumda olmalıdır. Çevrim içi satış kanalları ve diğer dış sağlayıcılar kendi internet bağlantılarına ihtiyaç duyar.
+
+Mac'teki kapalı Colima pilotlarında `enable-lan --host otel-a-pilot.local --port 19443` gibi bir adres kullanılır. `mac_lan.py --file hotel-a.env --interface en0` pilotun HTTPS portunu Mac'in seçilen ağ arabiriminde ve bağlı alt ağda yayımlar. Bu yardımcı betik için `socat` gerekir. Pilotun kendi CA sertifikası mevcut HTTPS bağlantısını doğrular.
+
+## Şifreli yedek ve geri yükleme
+
+Yedekleme için `age` 1.3 veya üstünü kurun. Her otel için ayrı anahtar çifti üretin. Yedekleme servisine açık alıcı anahtarını verin. Kurtarma anahtarını farklı bir güvenli konumda saklayın.
+
+```bash
+umask 077
+age-keygen -pq -o otel.agekey
+age-keygen -y otel.agekey > otel.recipients
+python3 continuity.py backup --file hotel.env --directory /srv/syroce-backups --recipients otel.recipients --daily
+```
+
+Son komutu tesis sunucusunun cron veya systemd zamanlayıcısıyla her gün çalıştırın. Önceki çalışma tamamlanmışsa `--daily` aynı gün yeni bir yedek üretmez. `--keep` varsayılan olarak son 14 başarılı arşivi saklar. `--directory` için ayrı bir disk ya da tesisin yetkilendirdiği yedek alanı kullanın. Aynı diskteki arşivler disk kaybında arızalanan sunucuyla birlikte kaybolabilir.
+
+Arşiv MongoDB'nin işlem günlüğüyle tutarlı anlık kopyasını, normal ve özel dosya alanlarını, yerel HTTPS sertifika verisini ve tesis ayarlarını içerir. Dosya alanları veritabanı kopyasına yakın zamanda ayrı ayrı alınır. Toplu veri aktarımı veya yoğun dosya yüklemelerinden sonra yeni bir yedek alın. Geri yükleme sırasında Redis önbelleği ve bekleyen iş kuyruğu boş başlar. Personel yeniden oturum açar.
+
+Kurtarma için yedeğin alındığı paket sürümünü kullanın. Yedek başka bir sunucuda açılıyorsa ve gerekli Docker imajları hazır değilse `--build` ekleyin. Yeni proje yalnızca döngü adresine bağlanır ve Cloudflare belirtecini devreye sokmaz.
+
+```bash
+python3 continuity.py restore --file recovery.env --archive /srv/syroce-backups/syroce-otel-a/YEDEK.tar.age \
+  --identity otel.agekey --source syroce-otel-a --project syroce-kurtarma-a --host kurtarma-a.test --port 28443
+```
+
+Geri yükleme MongoDB ve Redis'i başlatır. Dış ağ erişimini izole edin, `manage.py --file recovery.env start-web` ile kurtarma arayüzünü açın ve veriyi doğrulayın. Bu komut arka plan işleri ve zamanlayıcı olmadan web arayüzünü başlatır. Asıl tesisin adresini veya tünelini devralmadan önce eski sunucunun kapalı olduğundan emin olun. Kurtarılan kurulumu devreye alırken tüm servisleri `manage.py --file recovery.env start` ile başlatın.
 
 ## Kapalı pilot
 
@@ -41,4 +78,4 @@ python3 manage.py pilot-ca > pilot-a.crt
 
 Yerel pilotun CA sertifikasını yalnızca test istemcisine verin. İki hazır pilotu `verify_pilot.py` ile sınamak için `httpx` kurun ve erişim kipi `600` olan geçici JSON dosyasına her pilot için `url`, `ca`, `hotel_id` ve pilot yönetici `password` alanlarını yazın. Betik yalnızca iki ayrı `.test` adresini kabul eder. Personel hesabını yönetici arayüzünün kullandığı API ile açar. Geçici parolayı değiştirir, ayrı bir oturumdan misafir kartı oluşturur ve otel kapsamını, işlemi yapan kullanıcıyı ve diğer otelin listelerini kontrol eder.
 
-Kaynaklar · [Docker Engine](https://docs.docker.com/engine/install/ubuntu/) · [Cloudflare Tunnel](https://developers.cloudflare.com/tunnel/get-started/)
+Kaynaklar · [Docker Engine](https://docs.docker.com/engine/install/ubuntu/) · [Cloudflare Tunnel](https://developers.cloudflare.com/tunnel/get-started/) · [Caddy HTTPS](https://caddyserver.com/docs/automatic-https) · [MongoDB yedekleme](https://www.mongodb.com/docs/manual/tutorial/backup-and-restore-tools/) · [age](https://github.com/FiloSottile/age)
