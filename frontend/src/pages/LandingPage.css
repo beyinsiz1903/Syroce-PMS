@@ -1,0 +1,30 @@
+/* Touch WebKit keeps fewer compositing surfaces while section links scroll. */
+.landing-ios {
+  overflow-x: clip;
+}
+
+.landing-ios .landing-ambient-viewport {
+  display: none;
+}
+
+.landing-ios .landing-glass {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.landing-ios .landing-glow,
+.landing-ios .landing-hotel-image {
+  filter: none;
+}
+
+.landing-ios .landing-glow-cyan {
+  background: radial-gradient(closest-side, rgb(6 182 212 / 32%), transparent);
+}
+
+.landing-ios .landing-glow-indigo {
+  background: radial-gradient(closest-side, rgb(99 102 241 / 33%), transparent);
+}
+
+.landing-ios .landing-glow-teal {
+  background: radial-gradient(closest-side, rgb(45 212 191 / 28%), transparent);
+}
