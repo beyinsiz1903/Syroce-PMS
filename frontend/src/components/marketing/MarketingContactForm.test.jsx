@@ -30,7 +30,7 @@ describe('MarketingContactForm', () => {
     await waitFor(() => expect(trackLead).toHaveBeenCalledTimes(1));
     expect(apiPost).toHaveBeenCalledWith('/leads/contact', expect.objectContaining({
       full_name: 'Ada Test', company: 'Örnek Otel', metadata: { utm_source: 'google', landing_path: '/otel-programi' },
-    }));
+    }), { baseURL: '/api', timeout: 15000 });
     expect(screen.getByRole('status')).toHaveTextContent('Demo talebiniz alındı');
   });
 
@@ -39,6 +39,14 @@ describe('MarketingContactForm', () => {
     render(<MarketingContactForm />);
     submitForm();
     await screen.findByRole('status');
+    expect(trackLead).not.toHaveBeenCalled();
+  });
+
+  it('does not confirm a request when the route serves an HTML fallback', async () => {
+    apiPost.mockResolvedValue({ data: '<html></html>' });
+    render(<MarketingContactForm />);
+    submitForm();
+    expect(await screen.findByRole('status')).toHaveTextContent('Talebiniz gönderilemedi');
     expect(trackLead).not.toHaveBeenCalled();
   });
 

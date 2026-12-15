@@ -74,7 +74,7 @@
     "guard:layout": "node ../tools/codemod-layout/guard.mjs",
     "guard:theme": "node ../tools/theme-guard/guard.mjs",
     "start": "vite",
-    "build": "vite build",
+    "build": "vite build && node scripts/prerender-product.mjs",
     "analyze": "ANALYZE=1 vite build",
     "preview": "vite preview",
     "test": "vitest run",

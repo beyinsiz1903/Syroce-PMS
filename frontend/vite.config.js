@@ -241,6 +241,10 @@ export default defineConfig(async () => {
       },
     },
     rollupOptions: {
+      input: {
+        index: path.resolve(__dirname, 'index.html'),
+        product: path.resolve(__dirname, 'otel-programi.html'),
+      },
       output: {
         manualChunks(id) {
           if (!id.includes('node_modules')) return;
