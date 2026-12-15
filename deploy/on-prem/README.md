@@ -65,6 +65,20 @@ python3 continuity.py restore --file recovery.env --archive /srv/syroce-backups/
 
 Geri yükleme MongoDB ve Redis'i başlatır. Dış ağ erişimini izole edin, `manage.py --file recovery.env start-web` ile kurtarma arayüzünü açın ve veriyi doğrulayın. Bu komut arka plan işleri ve zamanlayıcı olmadan web arayüzünü başlatır. Asıl tesisin adresini veya tünelini devralmadan önce eski sunucunun kapalı olduğundan emin olun. Kurtarılan kurulumu devreye alırken tüm servisleri `manage.py --file recovery.env start` ile başlatın.
 
+## Otomatik toparlanma ve uyarılar
+
+Mevcut Mac pilotlarında `python3 install_mac_operations.py` ile operasyon panosu ve izleyici, kullanıcı oturumu açıldığında otomatik çalışır. FileVault kilidi açıldıktan sonra izleyici, durmuş pilot sanal makinelerini başlatabilir. Yerel PMS hazır olduğu sırada Cloudflare dış adresi art arda `1033` verirse izleyici yalnız ilgili tünel işlemini yeniden başlatır. Bir kurtarma denemesinden sonra aynı olaya yeniden müdahale etmeden önce beş dakika bekler.
+
+Pano `http://localhost:18490` adresinde PMS'ten ayrı çalışır. Kurucu ve iki pilotun ayrı parolaları `~/Library/Application Support/Syroce Operations` dizinindeki giriş dosyalarında bulunur. Otel hesabı kendi tesisinin durumunu ve uyarılarını görür. Uyarılar ve önceki olaylar 30 gün tutulur. Yedekleme hatası otel uyarısını hemen açar. Erişim uyarısı 90 saniye sonra açılır. Beş dakika süren, tekrarlayan veya aynı anda birkaç tesisi etkileyen sorunlar kurucuya yükseltilir. Kurucuya yükseltilen olaylar Mac Bildirim Merkezi'ne de iletilir. Otel kullanıcısı panodaki **Bildirimleri aç** düğmesiyle açık tarayıcıdan uyarı alabilir.
+
+Planlı bakımda otomatik yeniden başlatmayı durdurmak için izleyicide bir süre tanımlayın. `0` izlemeyi yeniden açar.
+
+```bash
+python3 ops_watch.py --config "$HOME/Library/Application Support/Syroce Operations/operations.json" --maintenance pilot-a 30
+```
+
+Gerçek otelde Docker ve tünel, otel sunucusuyla birlikte açılmalıdır. Kurucu panosundaki dış erişim kontrolü için izleyiciye tesisin HTTPS sağlık adresini verin ve izleyiciyi tesis bilgisayarından ayrı bir cihazda çalıştırın. Bu kurulumda izleyici, iki Colima sanal makinesinin dışında Mac üzerinde çalışır. Mac tamamen kapandığında kontrolün sürmesi için bağımsız bir cihazda izleyici çalıştırmak gerekir. Pano başka cihazlara açılacaksa önüne HTTPS ağ geçidi ekleyin. E-posta ve SMS teslimatı ayrı yapılandırma gerektirir.
+
 ## Kapalı pilot
 
 İkinci test sunucusu için farklı tesis adı ve port kullanın. `--pilot-port` yalnızca `.test` adreslerine izin verir ve ağ geçidini loopback adresine açar.

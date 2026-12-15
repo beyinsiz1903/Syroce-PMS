@@ -12,10 +12,13 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import tarfile
 import tempfile
+import time
 
 from manage import compose, read_settings
+from ops_state import write_json
 
 
 MONGO_ARGS = '--host 127.0.0.1 --username localadmin --authenticationDatabase admin --config /dev/stdin'
@@ -96,6 +99,8 @@ def backup(args):
         backups = sorted(directory.glob("????-??-??T??????-??????.tar.age"))
         for old in backups[:-args.keep]:
             old.unlink()
+        if args.status_file:
+            write_json(args.status_file, {"status": "completed", "at": time.time()})
         print(f"Şifreli yedek tamamlandı {destination}", flush=True)
 
 
@@ -188,6 +193,7 @@ def main():
     snapshot.add_argument("--recipients", type=Path, required=True)
     snapshot.add_argument("--keep", type=int, default=14)
     snapshot.add_argument("--daily", action="store_true")
+    snapshot.add_argument("--status-file", type=Path)
     recovery = actions.add_parser("restore")
     recovery.add_argument("--file", type=Path, required=True)
     recovery.add_argument("--archive", type=Path, required=True)
@@ -201,6 +207,11 @@ def main():
     try:
         {"backup": backup, "restore": restore}[args.action](args)
     except (ValueError, OSError, KeyError, AttributeError, tarfile.TarError, subprocess.CalledProcessError) as error:
+        if args.action == "backup" and args.status_file:
+            try:
+                write_json(args.status_file, {"status": "failed", "at": time.time()})
+            except OSError:
+                print("Yedekleme durum dosyasına yazılamadı.", file=sys.stderr)
         description = str(error) if isinstance(error, ValueError) else type(error).__name__
         parser.exit(1, f"Yedekleme veya geri yükleme tamamlanamadı. {description}\n")
 

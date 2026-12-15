@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Syroce · Sistem Durumu</title>
+  <link rel="stylesheet" href="/panel.css">
+  <script src="/panel.js" defer></script>
+</head>
+<body>
+  <main>
+    <header>
+      <div>
+        <p class="brand">Syroce PMS</p>
+        <h1>Sistem Durumu</h1>
+        <p id="updated" role="status">Kontroller yükleniyor</p>
+      </div>
+      <button type="button" id="enable" hidden>Bildirimleri aç</button>
+    </header>
+    <section aria-label="Tesis durumu" id="sites" class="sites"></section>
+    <section aria-labelledby="incident-heading" class="events">
+      <h2 id="incident-heading">Uyarılar ve olay geçmişi</h2>
+      <ul id="incidents"></ul>
+    </section>
+  </main>
+</body>
+</html>
