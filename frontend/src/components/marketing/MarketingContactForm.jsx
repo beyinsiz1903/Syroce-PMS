@@ -48,7 +48,7 @@ export default function MarketingContactForm() {
       { name: 'company', label: 'İşletme Adı', type: 'text', required: true, maxLength: 200, autoComplete: 'organization' },
       { name: 'phone', label: 'Telefon', type: 'tel', required: true, maxLength: 40, autoComplete: 'tel' },
       { name: 'email', label: 'E-posta', type: 'email', required: true, maxLength: 254, autoComplete: 'email' },
-      { name: 'businessType', label: 'İşletme Türü (isteğe bağlı)', type: 'text', maxLength: 120 },
+      { name: 'businessType', label: 'İşletme Türü', type: 'text', maxLength: 120 },
     ].map(field => <label key={field.name} className={field.name === 'businessType' ? 'block sm:col-span-2' : 'block'}>
       <span className="mb-1.5 block text-xs font-medium text-slate-400">{field.label}{field.required && ' *'}</span>
       <input name={field.name} type={field.type} required={field.required} maxLength={field.maxLength} autoComplete={field.autoComplete} className="w-full rounded-xl border border-white/10 bg-white/[0.04] px-4 py-3 text-sm text-white outline-none focus:border-cyan-400/40 focus:ring-2 focus:ring-cyan-400/20" />

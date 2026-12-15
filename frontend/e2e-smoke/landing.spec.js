@@ -16,7 +16,7 @@
 // playwright projects without touching auth/state.
 // ─────────────────────────────────────────────────────────────────────────
 
-import { test, expect } from '@playwright/test';
+import { devices, test, expect } from '@playwright/test';
 
 const LANDING_PATH = '/landing';
 
@@ -92,3 +92,36 @@ for (const vp of VIEWPORTS) {
         }
     });
 }
+
+
+test('iPhone menu can revisit modules after navigating to sign-in', async ({ browser }, testInfo) => {
+    test.skip(testInfo.project.name !== 'mobile', 'Uses the mobile menu');
+    const { defaultBrowserType: _browserType, ...iphone } = devices['iPhone 13'];
+    const context = await browser.newContext({ ...iphone, baseURL: testInfo.project.use.baseURL });
+    try {
+        const page = await context.newPage();
+        await page.goto('/#moduller');
+        const heading = page.locator('#moduller h2').first();
+        const menu = page.getByRole('button', { name: 'Menü', exact: true });
+        const navigation = page.locator('#landing-mobile-menu');
+        await expect(heading).toBeInViewport();
+        await expect(page.locator('#moduller .landing-glass').first()).toHaveCSS('backdrop-filter', 'none');
+
+        for (const section of ['Çözümler', 'Modüller']) {
+            await menu.click();
+            await expect(menu).toHaveAttribute('aria-expanded', 'true');
+            await navigation.getByRole('link', { name: section, exact: true }).click();
+            await expect(menu).toHaveAttribute('aria-expanded', 'false');
+        }
+
+        await menu.click();
+        await navigation.getByRole('button', { name: /giriş yap/i }).click();
+        await expect(page.getByTestId('hotel-login-email')).toBeVisible();
+        await page.goBack();
+        await expect(page).toHaveURL(/#moduller$/);
+        await expect(heading).toBeInViewport();
+        await expect(menu).toHaveAttribute('aria-expanded', 'false');
+    } finally {
+        await context.close();
+    }
+});
