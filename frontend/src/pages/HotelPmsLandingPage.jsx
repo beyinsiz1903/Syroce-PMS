@@ -10,7 +10,6 @@ const screens = [
     width: 1440,
     height: 692,
     alt: 'Syroce rezervasyon takviminde oda satırları ve tarih sütunları',
-    body: 'Oda müsaitliğini, yeni rezervasyonları ve mevcut konaklamaları aynı takvimde izleyin.',
   },
   {
     title: 'Ön büro ve varışlar',
@@ -45,7 +44,7 @@ const questions = [
   },
 ];
 
-const primaryLink = 'inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-cyan-300 px-6 py-3 font-semibold text-[#07111e] hover:bg-cyan-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-cyan-300';
+const primaryLink = 'inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-cyan-300 px-6 py-3 font-semibold text-[#07111e] hover:bg-cyan-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-cyan-300';
 
 export default function HotelPmsLandingPage() {
   useEffect(() => {
@@ -74,7 +73,7 @@ export default function HotelPmsLandingPage() {
           <nav aria-label="Ürün sayfası" className="flex items-center gap-4 text-sm sm:gap-6">
             <a href="#ekranlar" className="hidden text-slate-300 hover:text-white sm:inline">Ürün ekranları</a>
             <a href="/auth" className="hidden text-slate-300 hover:text-white sm:inline">Otel girişi</a>
-            <a href="#demo" className="rounded-full border border-cyan-300/50 px-4 py-2 font-semibold text-cyan-200 hover:bg-cyan-300/10">Demo talep et</a>
+            <a href="#demo" className="rounded-full border border-cyan-400/30 px-4 py-2 font-semibold text-cyan-200 hover:bg-cyan-300/10">Demo talep et</a>
           </nav>
         </div>
       </header>
