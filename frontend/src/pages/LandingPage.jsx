@@ -1279,7 +1279,7 @@ const LandingPage = () => {
               <p className="mt-4 max-w-sm text-sm leading-relaxed text-slate-400">{t("cm.pages_LandingPage.otelinizi_operasyonlar\u0131n\u0131z\u0131_ve")}</p>
               <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-slate-500">
                 <a href="/privacy-policy" className="inline-flex items-center gap-1.5 hover:text-slate-300"><Lock className="h-3.5 w-3.5" />Gizlilik politikası</a>
-                <a href={demoHref} className="inline-flex items-center gap-1.5 hover:text-slate-300"><Calendar className="h-3.5 w-3.5" />Ürün demosu</a>
+                <a href="/otel-programi" className="inline-flex items-center gap-1.5 hover:text-slate-300"><Calendar className="h-3.5 w-3.5" />Otel yönetim programı</a>
               </div>
             </div>
 
