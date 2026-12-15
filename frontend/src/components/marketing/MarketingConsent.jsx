@@ -2,9 +2,10 @@ import React, { useEffect, useState } from 'react';
 import { getMarketingConsent, hasMarketingConsentChoice, setMarketingConsent, trackMarketingPageView } from '@/lib/marketingAnalytics';
 
 export default function MarketingConsent() {
-  const [visible, setVisible] = useState(() => !hasMarketingConsentChoice());
+  const [visible, setVisible] = useState(false);
 
   useEffect(() => {
+    setVisible(!hasMarketingConsentChoice());
     if (getMarketingConsent()) trackMarketingPageView();
     const openPreferences = () => setVisible(true);
     window.addEventListener('syroce:marketing-preferences', openPreferences);

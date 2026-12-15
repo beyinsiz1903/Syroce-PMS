@@ -287,6 +287,12 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // The server renders its own public product document for this URL.
+  // Keep it out of the shared offline application shell.
+  if (request.mode === 'navigate' && /^\/otel-programi(?:\/|\.html)?$/.test(url.pathname)) {
+    return;
+  }
+
   // BrowserRouter deep links (ör. /app/reservation-calendar) index.html'de
   // fiziksel bir dosya değildir. Çevrimdışı yenilemede o rota daha önce hiç
   // açılmamış olsa bile önceden yüklenen SPA kabuğunu döndür.
