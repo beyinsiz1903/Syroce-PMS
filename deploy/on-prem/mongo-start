@@ -1,0 +1,8 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+install -d -m 0750 -g mongodb /run/syroce-mongo
+printf '%s\n' "$MONGO_REPLICA_KEY" > /run/syroce-mongo/replica-key
+chown mongodb:mongodb /run/syroce-mongo/replica-key
+exec docker-entrypoint.sh mongod --bind_ip_all --replSet hotel \
+    --keyFile /run/syroce-mongo/replica-key --wiredTigerCacheSizeGB 0.5

@@ -3,10 +3,13 @@ PMS Guests Router — Extracted from routers/pms.py (Stage 1 decomposition)
 Guest CRUD and search with field-level PII encryption.
 """
 
+from datetime import UTC, datetime
+
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 
+from core.booking_atomicity import is_replica_set_unavailable
 from core.database import db
-from core.helpers import require_module
+from core.helpers import create_audit_log, require_module
 from core.pagination import PaginationParams, paginate
 from core.security import get_current_user
 from models.schemas import Guest, GuestCreate, User
@@ -122,21 +125,32 @@ async def create_guest(
         from security.search_normalize import apply_collection_normalized_fields
 
         apply_collection_normalized_fields(guest_dict_to_store, collection="guests")
-        await db.guests.insert_one(guest_dict_to_store)
-
-        if guest.scanned_via_quick_id:
-            from datetime import UTC, datetime
-
-            await db.audit_logs.insert_one(
-                {
-                    "tenant_id": current_user.tenant_id,
-                    "actor_id": current_user.id,
-                    "action": "guest_created_via_quickid",
-                    "target_id": guest.id,
-                    "details": {"guest_name": guest.name, "kvkk_consent": guest.kvkk_consent},
-                    "created_at": datetime.now(UTC),
-                }
+        async def persist(session=None):
+            insert_options = {"session": session} if session is not None else {}
+            await db.guests.insert_one(guest_dict_to_store, **insert_options)
+            await create_audit_log(
+                guest.tenant_id, current_user, "guest_created", "guest", guest.id, session=session,
             )
+            if guest.scanned_via_quick_id:
+                await db.audit_logs.insert_one(
+                    {
+                        "tenant_id": current_user.tenant_id,
+                        "actor_id": current_user.id,
+                        "action": "guest_created_via_quickid",
+                        "target_id": guest.id,
+                        "details": {"guest_name": guest.name, "kvkk_consent": guest.kvkk_consent},
+                        "created_at": datetime.now(UTC),
+                    },
+                    **insert_options,
+                )
+
+        try:
+            async with await db.client.start_session() as session:
+                await session.with_transaction(persist)
+        except Exception as exc:
+            if not is_replica_set_unavailable(exc):
+                raise
+            await persist()
 
         if lock_id:
             # Persist ONLY the guest id + tenant in the idempotency cache to

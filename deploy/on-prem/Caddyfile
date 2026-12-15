@@ -1,0 +1,27 @@
+{
+	admin off
+	auto_https disable_redirects
+}
+
+(pms) {
+	@backend path /api /api/* /health /health/* /ws /ws/* /uploads /uploads/*
+	handle @backend {
+		reverse_proxy backend:8001 {
+			header_up X-Forwarded-Proto https
+		}
+	}
+	handle {
+		reverse_proxy frontend:3000
+	}
+}
+
+http://{$HOTEL_HOST}:8080 {
+	@plain header X-Forwarded-Proto http
+	redir @plain https://{$HOTEL_HOST}{uri} 308
+	import pms
+}
+
+https://{$HOTEL_HOST}:8443 {
+	tls internal
+	import pms
+}

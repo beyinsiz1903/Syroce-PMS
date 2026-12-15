@@ -253,6 +253,8 @@ async def create_audit_log(
     entity_id: str,
     changes: dict | None = None,
     ip_address: str | None = None,
+    *,
+    session=None,
 ):
     """Create an audit log entry."""
     audit = AuditLog(
@@ -268,7 +270,8 @@ async def create_audit_log(
     )
     audit_dict = audit.model_dump()
     audit_dict["timestamp"] = audit_dict["timestamp"].isoformat()
-    await db.audit_logs.insert_one(audit_dict)
+    insert_options = {"session": session} if session is not None else {}
+    await db.audit_logs.insert_one(audit_dict, **insert_options)
 
 
 MODULE_DEFAULTS: dict[str, bool] = {

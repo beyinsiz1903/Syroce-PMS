@@ -1,0 +1,155 @@
+x-runtime: &runtime
+  ENVIRONMENT: production
+  ENV: production
+  APP_ENV: production
+  STRICT_TENANT_MODE: "true"
+  SELF_REGISTRATION_ENABLED: "false"
+  DB_NAME: hotel_pms
+  MONGO_URL: mongodb://pms:${MONGO_APP_PASSWORD}@mongo:27017/hotel_pms?replicaSet=hotel
+  REDIS_URL: redis://redis:6379/0
+  CELERY_BROKER_URL: redis://redis:6379/1
+  REDIS_MODE: standalone
+  EVENT_BUS_MODE: redis
+  WEB_CONCURRENCY: "1"
+  MESSAGING_MODE: sandbox
+  NILVERA_ENABLED: "false"
+  SECRETS_PROVIDER: env
+  CORS_ORIGINS: ${HOTEL_ORIGIN:?Configure hotel.env with manage.py}
+  ALLOWED_ORIGINS: ${HOTEL_ORIGIN}
+  JWT_SECRET: ${JWT_SECRET}
+  SESSION_SECRET: ${SESSION_SECRET}
+  CM_MASTER_KEY_CURRENT: ${CM_MASTER_KEY_CURRENT}
+  CM_KEY_VERSION_CURRENT: "v2"
+  CM_KEY_VERSION: "v2"
+  CM_CREDENTIAL_KEY: ${CM_MASTER_KEY_CURRENT}
+  VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY}
+  VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY}
+  INSTANCE_ID: ${COMPOSE_PROJECT_NAME}
+  BACKUP_ENABLED: "false"
+
+x-logging: &logging
+  driver: local
+  options:
+    max-size: "20m"
+    max-file: "4"
+
+services:
+  mongo:
+    image: syroce-onprem-mongo:${APP_REVISION}
+    build:
+      context: .
+      dockerfile: Mongo.Dockerfile
+    command: ["/bin/bash", "/usr/local/bin/mongo-start"]
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: localadmin
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD}
+      MONGO_APP_PASSWORD: ${MONGO_APP_PASSWORD}
+      MONGO_REPLICA_KEY: ${MONGO_REPLICA_KEY}
+    volumes:
+      - mongo-data:/data/db
+      - mongo-config:/data/configdb
+    networks: [data]
+    restart: unless-stopped
+    logging: *logging
+    healthcheck:
+      test: ["CMD", "mongosh", "mongodb://127.0.0.1:27017/?directConnection=true", "--quiet", "--norc", "/usr/local/share/mongo-ready.js"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 10s
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "192mb", "--maxmemory-policy", "noeviction"]
+    volumes: [redis-data:/data]
+    networks: [data]
+    restart: unless-stopped
+    logging: *logging
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+  backend:
+    image: syroce-onprem-backend:${APP_REVISION}
+    build:
+      context: ../../backend
+      args: {COMMIT_SHA: "${APP_REVISION}"}
+    environment: *runtime
+    volumes: [uploads:/app/uploads]
+    networks: [data, ingress]
+    restart: unless-stopped
+    logging: *logging
+    depends_on:
+      mongo: {condition: service_healthy}
+      redis: {condition: service_healthy}
+  frontend:
+    image: syroce-onprem-frontend:${APP_REVISION}
+    build:
+      context: ../../frontend
+      args:
+        VITE_BACKEND_URL: ""
+        VITE_COMMIT_SHA: ${APP_REVISION}
+    networks: [ingress]
+    restart: unless-stopped
+    logging: *logging
+    depends_on:
+      backend: {condition: service_healthy}
+  gateway:
+    image: syroce-onprem-gateway:${APP_REVISION}
+    build:
+      context: .
+      dockerfile: Gateway.Dockerfile
+    environment:
+      HOTEL_HOST: ${HOTEL_HOST}
+    volumes: [gateway-data:/data]
+    networks: [ingress]
+    restart: unless-stopped
+    logging: *logging
+    depends_on:
+      frontend: {condition: service_healthy}
+  worker:
+    image: syroce-onprem-worker:${APP_REVISION}
+    build: {context: ../.., dockerfile: worker/Dockerfile}
+    environment: *runtime
+    command: ["celery", "-A", "celery_app", "worker", "--loglevel=info", "--concurrency=1", "-Q", "default,ml,analytics,messaging,pipeline,backup,pricing"]
+    networks: [data, ingress]
+    restart: unless-stopped
+    logging: *logging
+    depends_on:
+      backend: {condition: service_healthy}
+  beat:
+    image: syroce-onprem-worker:${APP_REVISION}
+    environment:
+      <<: *runtime
+      CELERY_PROCESS_ROLE: beat
+    command: ["celery", "-A", "celery_app", "beat", "--loglevel=info", "--schedule=/tmp/celerybeat-schedule", "--pidfile=/tmp/celerybeat.pid"]
+    healthcheck:
+      test: ["CMD-SHELL", "test -s /tmp/celerybeat.pid && kill -0 $$(cat /tmp/celerybeat.pid)"]
+      interval: 15s
+      timeout: 3s
+      retries: 8
+    networks: [data]
+    restart: unless-stopped
+    logging: *logging
+    depends_on: [worker]
+  tunnel:
+    profiles: [tunnel]
+    image: cloudflare/cloudflared:2026.11.2
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+    networks: [ingress]
+    restart: unless-stopped
+    logging: *logging
+    depends_on: [gateway]
+
+networks:
+  data: {internal: true}
+  ingress:
+
+volumes:
+  mongo-data:
+  mongo-config:
+  redis-data:
+  uploads:
+  gateway-data:

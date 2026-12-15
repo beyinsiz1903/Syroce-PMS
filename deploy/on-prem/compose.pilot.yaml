@@ -1,0 +1,4 @@
+services:
+  gateway:
+    ports:
+      - "127.0.0.1:${PILOT_PORT:?Configure pilot port}:8443"
