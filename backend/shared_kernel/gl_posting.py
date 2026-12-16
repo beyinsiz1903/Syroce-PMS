@@ -29,6 +29,7 @@ from pymongo.errors import DuplicateKeyError
 from pymongo.read_concern import ReadConcern
 from pymongo.write_concern import WriteConcern
 
+from shared_kernel.atomic_workflow import SessionDatabase
 from shared_kernel.gl_periods import GLPeriodError, assert_gl_period_open, normalize_posting_date, report_date_filter
 from shared_kernel.pos_idem import ensure_compound_unique
 
@@ -86,7 +87,7 @@ async def ensure_gl_idem_index(db) -> None:
     )
 
 
-async def _allocate_journal_sequence(db, tenant_id: str, fiscal_year: int, entry_id: str, now: str, **options) -> tuple[int, str]:
+async def _allocate_journal_sequence(db, tenant_id: str, fiscal_year: int, entry_id: str, now: str) -> tuple[int, str]:
     """Reserve a monotonic tenant/year journal ordinal with a durable trace.
 
     A reservation is written before the journal insert. If a concurrent
@@ -108,7 +109,6 @@ async def _allocate_journal_sequence(db, tenant_id: str, fiscal_year: int, entry
         },
         upsert=True,
         return_document=ReturnDocument.AFTER,
-        **options,
     )
     sequence = int(counter["value"])
     reservation_id = f"gl-journal-sequence:{tenant_id}:{fiscal_year}:{sequence:08d}"
@@ -123,21 +123,19 @@ async def _allocate_journal_sequence(db, tenant_id: str, fiscal_year: int, entry
             "status": "reserved",
             "created_at": now,
             "updated_at": now,
-        },
-        **options,
+        }
     )
     return sequence, reservation_id
 
 
-async def _mark_sequence_reservation(db, tenant_id: str, reservation_id: str, status: str, now: str, *, session=None, **extra) -> None:
+async def _mark_sequence_reservation(db, tenant_id: str, reservation_id: str, status: str, now: str, *, strict=False, **extra) -> None:
     try:
         await db.gl_sequence_reservations.update_one(
             {"_id": reservation_id, "tenant_id": tenant_id},
             {"$set": {"status": status, "updated_at": now, **extra}},
-            **({"session": session} if session is not None else {}),
         )
     except Exception as exc:
-        if session is not None:
+        if strict:
             raise
         # The reservation remains visibly ``reserved`` and can be reconciled;
         # never mask the journal insert result after money has been posted.
@@ -232,7 +230,7 @@ def sequence_void_hash(reservation: dict) -> str:
     return hashlib.sha256(encoded).hexdigest()
 
 
-async def _previous_integrity_hash(db, tenant_id: str, fiscal_year: int, sequence: int, **options) -> str:
+async def _previous_integrity_hash(db, tenant_id: str, fiscal_year: int, sequence: int, *, transactional=False) -> str:
     """Resolve the previous posted/void ordinal before sealing ``sequence``.
 
     Journal numbers are allocated atomically, so a concurrent predecessor may
@@ -244,7 +242,7 @@ async def _previous_integrity_hash(db, tenant_id: str, fiscal_year: int, sequenc
         return INTEGRITY_GENESIS
     previous_sequence = sequence - 1
     reservation = None
-    for _ in range(1 if options else 20):
+    for _ in range(1 if transactional else 20):
         reservation = await db.gl_sequence_reservations.find_one(
             {
                 "tenant_id": tenant_id,
@@ -252,7 +250,6 @@ async def _previous_integrity_hash(db, tenant_id: str, fiscal_year: int, sequenc
                 "sequence": previous_sequence,
             },
             {"_id": 0},
-            **options,
         )
         if reservation and reservation.get("status") in {"posted", "void"}:
             break
@@ -270,7 +267,6 @@ async def _previous_integrity_hash(db, tenant_id: str, fiscal_year: int, sequenc
             "posting_sequence": previous_sequence,
         },
         {"_id": 0},
-        **options,
     )
     if not previous:
         raise GLPostingError(f"Önceki yevmiye fişi bulunamadı: {previous_sequence}")
@@ -385,19 +381,18 @@ async def post_journal_entry(
     # An exact retry must remain idempotent even after its period is closed.
     # Return the already-posted entry before evaluating the current lock state.
     await ensure_gl_idem_index(db)
-    async def existing_entry(**options):
+    async def existing_entry(storage):
         if not idempotency_key:
             return None
-        existing = await db.gl_journal_entries.find_one(
+        existing = await storage.gl_journal_entries.find_one(
             {"tenant_id": tenant_id, "idempotency_key": idempotency_key},
             {"_id": 0},
-            **options,
         )
         if existing and existing.get("idempotency_fingerprint") not in (None, "", fingerprint):
             raise GLPostingError("Idempotency anahtarı farklı bir fiş içeriğiyle yeniden kullanılamaz")
         return existing
 
-    if existing := await existing_entry():
+    if existing := await existing_entry(db):
         return existing
 
     try:
@@ -416,17 +411,15 @@ async def post_journal_entry(
         if not a.get("active", True):
             raise GLPostingError(f"Hesap pasif: {code}")
 
-    async def write(session=None):
-        options = {"session": session} if session is not None else {}
-        if existing := await existing_entry(**options):
+    async def write(storage, *, transactional):
+        if existing := await existing_entry(storage):
             return existing
-        if session is not None:
+        if transactional:
             # Posting and month close both write this period row. A posting
             # either updates the closing snapshot revision or observes the lock.
-            period_write = await db.gl_periods.update_one(
+            period_write = await storage.gl_periods.update_one(
                 {"tenant_id": tenant_id, "id": period["id"], "status": "open"},
                 {"$inc": {"posting_revision": 1}},
-                **options,
             )
             if not period_write.matched_count:
                 raise GLPostingError(f"{period['name']} dönemi kapalı; bu tarihe muhasebe kaydı yapılamaz")
@@ -437,7 +430,7 @@ async def post_journal_entry(
         now = _now_iso()
         entry_id = str(uuid.uuid4())
         fiscal_year = int(period.get("fiscal_year") or posting_date[:4])
-        sequence, reservation_id = await _allocate_journal_sequence(db, tenant_id, fiscal_year, entry_id, now, **options)
+        sequence, reservation_id = await _allocate_journal_sequence(storage, tenant_id, fiscal_year, entry_id, now)
         doc = {
             "id": entry_id,
             "tenant_id": tenant_id,
@@ -471,32 +464,36 @@ async def post_journal_entry(
         try:
             doc["integrity_version"] = INTEGRITY_VERSION
             doc["previous_entry_hash"] = await _previous_integrity_hash(
-                db, tenant_id, fiscal_year, sequence, **options,
+                storage, tenant_id, fiscal_year, sequence, transactional=transactional,
             )
             doc["entry_hash"] = compute_journal_entry_hash(doc)
-            await db.gl_journal_entries.insert_one(dict(doc), **options)
+            await storage.gl_journal_entries.insert_one(dict(doc))
         except Exception:
-            if session is None:
+            if not transactional:
                 await _mark_sequence_reservation(
-                    db, tenant_id, reservation_id, "void", _now_iso(), void_reason="journal_insert_failed",
+                    storage, tenant_id, reservation_id, "void", _now_iso(), void_reason="journal_insert_failed",
                 )
             raise
         await _mark_sequence_reservation(
-            db, tenant_id, reservation_id, "posted", _now_iso(),
-            session=session, entry_no=doc["entry_no"], entry_hash=doc["entry_hash"],
+            storage, tenant_id, reservation_id, "posted", _now_iso(),
+            strict=transactional, entry_no=doc["entry_no"], entry_hash=doc["entry_hash"],
         )
         return doc
 
+    if isinstance(db, SessionDatabase):
+        return await write(db, transactional=True)
+    client = getattr(db, "client", None)
     try:
-        client = getattr(db, "client", None)
         if client is None:
-            return await write()
+            return await write(db, transactional=False)
         async with await client.start_session() as session:
             return await session.with_transaction(
-                write, read_concern=ReadConcern("snapshot"), write_concern=WriteConcern("majority"),
+                lambda active: write(SessionDatabase(db, active), transactional=True),
+                read_concern=ReadConcern("snapshot"),
+                write_concern=WriteConcern("majority"),
             )
     except DuplicateKeyError:
-        if existing := await existing_entry():
+        if existing := await existing_entry(db):
             return existing
         raise
 
