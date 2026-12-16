@@ -95,12 +95,36 @@ const POSWaiterTerminal = ({ user }) => {
   const [loyaltyPoints, setLoyaltyPoints] = useState('0');
   const [paymentCurrency, setPaymentCurrency] = useState('');
   useEffect(() => {
-    axios.get('/pos/v2/session').then(res => {
-      setQueueScope(res.data);
-      setPendingCheckout(checkoutReference(res.data) || '');
-    })
-      .catch(() => toast.error('Sipariş kuyruğu için oturum doğrulanamadı. Bağlantıyı kontrol edin.'));
-  }, []);
+    if (queueScope) return;
+    const controller = new AbortController();
+    let checking = false;
+    let reported = false;
+    const verify = async () => {
+      if (checking || controller.signal.aborted) return;
+      checking = true;
+      try {
+        const { data } = await axios.get('/pos/v2/session', { signal: controller.signal });
+        if (controller.signal.aborted) return;
+        setPendingCheckout(checkoutReference(data) || '');
+        setQueueScope(data);
+      } catch {
+        if (!controller.signal.aborted && !reported) {
+          reported = true;
+          toast.error('Sipariş kuyruğu için oturum doğrulanamadı. Bağlantı yeniden kontrol edilecek.');
+        }
+      } finally {
+        checking = false;
+      }
+    };
+    void verify();
+    const interval = window.setInterval(verify, 15000);
+    window.addEventListener('online', verify);
+    return () => {
+      controller.abort();
+      window.clearInterval(interval);
+      window.removeEventListener('online', verify);
+    };
+  }, [queueScope]);
   const [terminals, setTerminals] = useState([]);
   const [terminalId, setTerminalId] = useState('');
   const [terminalLookupFailed, setTerminalLookupFailed] = useState(false);

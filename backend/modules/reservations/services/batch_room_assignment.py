@@ -121,6 +121,29 @@ async def candidates(database, tenant_id, booking, include_not_ready, session=No
     ))
 
 
+def _place_arrival(booking_id, options_by_booking, assignments, owners, visited):
+    # Every arrival begins on the same night. A room may serve one of
+    # these stays, after eligibility has been checked for its entire stay.
+    options = [room for room in options_by_booking[booking_id] if room["id"] not in visited]
+    for room in options:
+        if room["id"] not in owners:
+            assignments[booking_id] = room
+            owners[room["id"]] = booking_id
+            return True
+    # Keep existing preferences unless a reassignment makes room for
+    # another arrival. Search alternative rooms before giving up.
+    for room in options:
+        room_id = room["id"]
+        if room_id in visited:
+            continue
+        visited.add(room_id)
+        if _place_arrival(owners[room_id], options_by_booking, assignments, owners, visited):
+            assignments[booking_id] = room
+            owners[room_id] = booking_id
+            return True
+    return False
+
+
 async def preview_assignments(
     database, tenant_id, day, include_not_ready, property_id=None, booking_id=None, *, offset=0, buffer_minutes=90,
 ):
@@ -134,17 +157,18 @@ async def preview_assignments(
                 "estimated_arrival_time": 1, "room_planning_preferences": 1, "adults": 1, "children": 1, "guests_count": 1},
     ).sort([("group_block_id", 1), ("group_id", 1), ("check_out", -1), ("check_out_date", -1), ("id", 1)]).skip(offset).limit(MAX_ARRIVALS + 1).to_list(None)
     profiles, online = await load_preference_inputs(database, tenant_id, bookings[:MAX_ARRIVALS])
-    reserved = set()
     shared_candidates = {}
     group_floors = {}
-    rows = []
+    options_by_booking = {}
+    assignments = {}
+    owners = {}
+    valid_stays = set()
     for booking in bookings[:MAX_ARRIVALS]:
         nights = stay_nights(booking)
-        room_type = booking.get("room_type") or booking.get("room_type_id") or ""
-        room = None
         if nights:
+            valid_stays.add(booking["id"])
             policy = preference_policy(booking, profiles.get(booking.get("guest_id")), online.get(booking["id"]))
-            cache_key = (booking.get("property_id"), normalize_room_type(room_type), nights[0], nights[-1],
+            cache_key = (booking.get("property_id"), normalize_room_type(booking.get("room_type") or booking.get("room_type_id")), nights[0], nights[-1],
                          booking.get("preferred_room_number"), booking.get("guests_count"),
                          booking.get("adults"), booking.get("children"), tuple(policy.values()))
             if cache_key not in shared_candidates:
@@ -157,16 +181,18 @@ async def preview_assignments(
                 options = sorted(options, key=lambda option: (
                     not room_ready(option), -len(option["matched_preferences"]), option.get("floor") != group_floors[group],
                 ))
-            for option in options:
-                keys = {(option["id"], night) for night in nights}
-                if reserved.isdisjoint(keys):
-                    reserved.update(keys)
-                    room = option
-                    if group and option.get("floor") is not None:
-                        group_floors.setdefault(group, option["floor"])
-                    break
+            booking_id = booking["id"]
+            options_by_booking[booking_id] = options
+            if _place_arrival(booking_id, options_by_booking, assignments, owners, set()):
+                room = assignments[booking_id]
+                if group and room.get("floor") is not None:
+                    group_floors.setdefault(group, room["floor"])
+    rows = []
+    for booking in bookings[:MAX_ARRIVALS]:
+        room = assignments.get(booking["id"])
+        room_type = booking.get("room_type") or booking.get("room_type_id") or ""
         rows.append({"booking_id": booking["id"], "room_type": room_type, "status": (
-            "proposed" if room else "no_available_room" if nights else "invalid_stay"
+            "proposed" if room else "no_available_room" if booking["id"] in valid_stays else "invalid_stay"
         ), "room_id": room["id"] if room else None, "room_number": (
             room.get("room_number") or room.get("name") or room["id"]
         ) if room else None, "room_ready": room_ready(room) if room else None,

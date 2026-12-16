@@ -26,7 +26,10 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from pymongo import ReturnDocument
 from pymongo.errors import DuplicateKeyError
+from pymongo.read_concern import ReadConcern
+from pymongo.write_concern import WriteConcern
 
+from shared_kernel.atomic_workflow import SessionDatabase
 from shared_kernel.gl_periods import GLPeriodError, assert_gl_period_open, normalize_posting_date, report_date_filter
 from shared_kernel.pos_idem import ensure_compound_unique
 
@@ -125,13 +128,15 @@ async def _allocate_journal_sequence(db, tenant_id: str, fiscal_year: int, entry
     return sequence, reservation_id
 
 
-async def _mark_sequence_reservation(db, tenant_id: str, reservation_id: str, status: str, now: str, **extra) -> None:
+async def _mark_sequence_reservation(db, tenant_id: str, reservation_id: str, status: str, now: str, *, strict=False, **extra) -> None:
     try:
         await db.gl_sequence_reservations.update_one(
             {"_id": reservation_id, "tenant_id": tenant_id},
             {"$set": {"status": status, "updated_at": now, **extra}},
         )
     except Exception as exc:
+        if strict:
+            raise
         # The reservation remains visibly ``reserved`` and can be reconciled;
         # never mask the journal insert result after money has been posted.
         logger.warning("GL sequence reservation status update failed: %s", exc)
@@ -225,7 +230,7 @@ def sequence_void_hash(reservation: dict) -> str:
     return hashlib.sha256(encoded).hexdigest()
 
 
-async def _previous_integrity_hash(db, tenant_id: str, fiscal_year: int, sequence: int) -> str:
+async def _previous_integrity_hash(db, tenant_id: str, fiscal_year: int, sequence: int, *, transactional=False) -> str:
     """Resolve the previous posted/void ordinal before sealing ``sequence``.
 
     Journal numbers are allocated atomically, so a concurrent predecessor may
@@ -237,7 +242,7 @@ async def _previous_integrity_hash(db, tenant_id: str, fiscal_year: int, sequenc
         return INTEGRITY_GENESIS
     previous_sequence = sequence - 1
     reservation = None
-    for _ in range(20):
+    for _ in range(1 if transactional else 20):
         reservation = await db.gl_sequence_reservations.find_one(
             {
                 "tenant_id": tenant_id,
@@ -376,16 +381,19 @@ async def post_journal_entry(
     # An exact retry must remain idempotent even after its period is closed.
     # Return the already-posted entry before evaluating the current lock state.
     await ensure_gl_idem_index(db)
-    if idempotency_key:
-        existing = await db.gl_journal_entries.find_one(
+    async def existing_entry(storage):
+        if not idempotency_key:
+            return None
+        existing = await storage.gl_journal_entries.find_one(
             {"tenant_id": tenant_id, "idempotency_key": idempotency_key},
             {"_id": 0},
         )
-        if existing:
-            existing_fingerprint = existing.get("idempotency_fingerprint")
-            if existing_fingerprint and existing_fingerprint != fingerprint:
-                raise GLPostingError("Idempotency anahtarı farklı bir fiş içeriğiyle yeniden kullanılamaz")
-            return existing
+        if existing and existing.get("idempotency_fingerprint") not in (None, "", fingerprint):
+            raise GLPostingError("Idempotency anahtarı farklı bir fiş içeriğiyle yeniden kullanılamaz")
+        return existing
+
+    if existing := await existing_entry(db):
+        return existing
 
     try:
         period = await assert_gl_period_open(db, tenant_id, posting_date, actor=actor)
@@ -402,105 +410,92 @@ async def post_journal_entry(
             raise GLPostingError(f"Hesap planında yok: {code}")
         if not a.get("active", True):
             raise GLPostingError(f"Hesap pasif: {code}")
-    for ln in norm_lines:
-        if not ln.get("account_name"):
-            ln["account_name"] = acct_by_code[ln["account_code"]].get("name")
 
-    now = _now_iso()
-    entry_id = str(uuid.uuid4())
-    fiscal_year = int(period.get("fiscal_year") or posting_date[:4])
-    sequence, reservation_id = await _allocate_journal_sequence(db, tenant_id, fiscal_year, entry_id, now)
-    doc = {
-        "id": entry_id,
-        "tenant_id": tenant_id,
-        "entry_no": f"YEV-{fiscal_year}-{sequence:08d}",
-        "posting_sequence": sequence,
-        "sequence_scope": f"{tenant_id}:{fiscal_year}",
-        "sequence_reservation_id": reservation_id,
-        "date": posting_date,
-        "period_id": period.get("id"),
-        "fiscal_year": period.get("fiscal_year"),
-        "period_no": period.get("period_no"),
-        "memo": memo,
-        "lines": norm_lines,
-        "total_debit": tot_debit,
-        "total_credit": tot_credit,
-        "total_debit_minor": _money_to_minor(tot_debit),
-        "total_credit_minor": _money_to_minor(tot_credit),
-        "source": source,
-        "source_ref": source_ref,
-        "status": "posted",
-        "idempotency_key": idempotency_key,
-        "idempotency_fingerprint": fingerprint if idempotency_key else None,
-        "created_at": now,
-        "created_by": actor,
-    }
-    if reverses_entry_id:
-        doc["reverses_entry_id"] = reverses_entry_id
-        doc["reversal_reason"] = (reversal_reason or "").strip() or None
-    if source_manifest is not None:
-        doc["source_manifest"] = source_manifest
-    try:
-        doc["integrity_version"] = INTEGRITY_VERSION
-        doc["previous_entry_hash"] = await _previous_integrity_hash(
-            db,
-            tenant_id,
-            fiscal_year,
-            sequence,
-        )
-        doc["entry_hash"] = compute_journal_entry_hash(doc)
-    except Exception:
-        await _mark_sequence_reservation(
-            db,
-            tenant_id,
-            reservation_id,
-            "void",
-            _now_iso(),
-            void_reason="integrity_predecessor_unavailable",
-        )
-        raise
-    try:
-        await db.gl_journal_entries.insert_one(dict(doc))
-    except DuplicateKeyError:
-        await _mark_sequence_reservation(
-            db,
-            tenant_id,
-            reservation_id,
-            "void",
-            _now_iso(),
-            void_reason="idempotency_race",
-        )
-        if idempotency_key:
-            existing = await db.gl_journal_entries.find_one(
-                {"tenant_id": tenant_id, "idempotency_key": idempotency_key},
-                {"_id": 0},
+    async def write(storage, *, transactional):
+        if existing := await existing_entry(storage):
+            return existing
+        if transactional:
+            # Posting and month close both write this period row. A posting
+            # either updates the closing snapshot revision or observes the lock.
+            period_write = await storage.gl_periods.update_one(
+                {"tenant_id": tenant_id, "id": period["id"], "status": "open"},
+                {"$inc": {"posting_revision": 1}},
             )
-            if existing:
-                if existing.get("idempotency_fingerprint") and existing["idempotency_fingerprint"] != fingerprint:
-                    raise GLPostingError("Idempotency anahtarı farklı bir fiş içeriğiyle yeniden kullanılamaz")
-                return existing
-        raise
-    except Exception:
+            if not period_write.matched_count:
+                raise GLPostingError(f"{period['name']} dönemi kapalı; bu tarihe muhasebe kaydı yapılamaz")
+        enriched_lines = [
+            {**line, "account_name": line["account_name"] or acct_by_code[line["account_code"]].get("name")}
+            for line in norm_lines
+        ]
+        now = _now_iso()
+        entry_id = str(uuid.uuid4())
+        fiscal_year = int(period.get("fiscal_year") or posting_date[:4])
+        sequence, reservation_id = await _allocate_journal_sequence(storage, tenant_id, fiscal_year, entry_id, now)
+        doc = {
+            "id": entry_id,
+            "tenant_id": tenant_id,
+            "entry_no": f"YEV-{fiscal_year}-{sequence:08d}",
+            "posting_sequence": sequence,
+            "sequence_scope": f"{tenant_id}:{fiscal_year}",
+            "sequence_reservation_id": reservation_id,
+            "date": posting_date,
+            "period_id": period.get("id"),
+            "fiscal_year": period.get("fiscal_year"),
+            "period_no": period.get("period_no"),
+            "memo": memo,
+            "lines": enriched_lines,
+            "total_debit": tot_debit,
+            "total_credit": tot_credit,
+            "total_debit_minor": _money_to_minor(tot_debit),
+            "total_credit_minor": _money_to_minor(tot_credit),
+            "source": source,
+            "source_ref": source_ref,
+            "status": "posted",
+            "idempotency_key": idempotency_key,
+            "idempotency_fingerprint": fingerprint if idempotency_key else None,
+            "created_at": now,
+            "created_by": actor,
+        }
+        if reverses_entry_id:
+            doc["reverses_entry_id"] = reverses_entry_id
+            doc["reversal_reason"] = (reversal_reason or "").strip() or None
+        if source_manifest is not None:
+            doc["source_manifest"] = source_manifest
+        try:
+            doc["integrity_version"] = INTEGRITY_VERSION
+            doc["previous_entry_hash"] = await _previous_integrity_hash(
+                storage, tenant_id, fiscal_year, sequence, transactional=transactional,
+            )
+            doc["entry_hash"] = compute_journal_entry_hash(doc)
+            await storage.gl_journal_entries.insert_one(dict(doc))
+        except Exception:
+            if not transactional:
+                await _mark_sequence_reservation(
+                    storage, tenant_id, reservation_id, "void", _now_iso(), void_reason="journal_insert_failed",
+                )
+            raise
         await _mark_sequence_reservation(
-            db,
-            tenant_id,
-            reservation_id,
-            "void",
-            _now_iso(),
-            void_reason="journal_insert_failed",
+            storage, tenant_id, reservation_id, "posted", _now_iso(),
+            strict=transactional, entry_no=doc["entry_no"], entry_hash=doc["entry_hash"],
         )
+        return doc
+
+    if isinstance(db, SessionDatabase):
+        return await write(db, transactional=True)
+    client = getattr(db, "client", None)
+    try:
+        if client is None:
+            return await write(db, transactional=False)
+        async with await client.start_session() as session:
+            return await session.with_transaction(
+                lambda active: write(SessionDatabase(db, active), transactional=True),
+                read_concern=ReadConcern("snapshot"),
+                write_concern=WriteConcern("majority"),
+            )
+    except DuplicateKeyError:
+        if existing := await existing_entry(db):
+            return existing
         raise
-    await _mark_sequence_reservation(
-        db,
-        tenant_id,
-        reservation_id,
-        "posted",
-        _now_iso(),
-        entry_no=doc["entry_no"],
-        entry_hash=doc["entry_hash"],
-    )
-    doc.pop("_id", None)
-    return doc
 
 
 async def compute_trial_balance(db, tenant_id: str, as_of: str | None = None) -> dict:
