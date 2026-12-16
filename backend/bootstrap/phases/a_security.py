@@ -2,6 +2,7 @@
 
 import logging
 
+from bootstrap.release_workers import start_when_active
 from core.database import _raw_db
 
 logger = logging.getLogger(__name__)
@@ -115,20 +116,14 @@ async def phase_a_security_and_core_indexes(app):
     except Exception as e:
         logger.warning(f"Webhook raw payload index creation error: {e}")
 
-    # Dashboard snapshot indexes + worker
+    # Dashboard snapshot indexes are required by the read path as well.
     try:
-        from controlplane.dashboard_aggregator import (
-            ensure_snapshot_indexes,
-            get_snapshot_worker,
-        )
+        from controlplane.dashboard_aggregator import ensure_snapshot_indexes
 
         await ensure_snapshot_indexes()
-        snapshot_worker = get_snapshot_worker()
-        await snapshot_worker.start()
-        app.state.dashboard_snapshot_worker = snapshot_worker
-        logger.info("Dashboard snapshot worker started (60s interval)")
     except Exception as e:
-        logger.warning(f"Dashboard snapshot worker startup error: {e}")
+        logger.warning("Dashboard snapshot index creation error: %s", e)
+    await start_when_active(app, _start_dashboard_worker)
 
     # Deploy event indexes
     try:
@@ -138,3 +133,15 @@ async def phase_a_security_and_core_indexes(app):
         logger.info("Deploy event indexes ensured")
     except Exception as e:
         logger.warning(f"Deploy event index creation error: {e}")
+
+
+async def _start_dashboard_worker(app):
+    try:
+        from controlplane.dashboard_aggregator import get_snapshot_worker
+
+        snapshot_worker = get_snapshot_worker()
+        await snapshot_worker.start()
+        app.state.dashboard_snapshot_worker = snapshot_worker
+        logger.info("Dashboard snapshot worker started (60s interval)")
+    except Exception as e:
+        logger.warning("Dashboard snapshot worker startup error: %s", e)
