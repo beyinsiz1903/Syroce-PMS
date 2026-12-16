@@ -140,7 +140,7 @@ jobs:
     needs: backend-lint
     services:
       mongodb:
-        image: mongo:7.0
+        image: mirror.gcr.io/library/mongo:7.0
         ports:
           - 27017:27017
         options: >-
@@ -149,7 +149,7 @@ jobs:
           --health-timeout 5s
           --health-retries 5
       redis:
-        image: redis:7-alpine
+        image: mirror.gcr.io/library/redis:7-alpine
         ports:
           - 6379:6379
         options: >-
@@ -452,7 +452,7 @@ jobs:
       TEST_API_URL: http://localhost:8001
     services:
       redis:
-        image: redis:7-alpine
+        image: mirror.gcr.io/library/redis:7-alpine
         ports:
           - 6379:6379
         options: >-
@@ -467,7 +467,7 @@ jobs:
       - name: Start transaction-capable MongoDB replica set
         run: |
           docker run --detach --name syroce-full-mongo --publish 27017:27017 \
-            mongo:7.0 --replSet rs0 --bind_ip_all
+            mirror.gcr.io/library/mongo:7.0 --replSet rs0 --bind_ip_all
           ready=0
           for i in $(seq 1 30); do
             # Keep mongosh state outside /data/db. Running mongosh while the
@@ -606,7 +606,7 @@ jobs:
       MONGO_URL: mongodb://localhost:27017/hotel_pms_test?replicaSet=rs0
     services:
       redis:
-        image: redis:7-alpine
+        image: mirror.gcr.io/library/redis:7-alpine
         ports:
           - 6379:6379
         options: >-
@@ -621,7 +621,7 @@ jobs:
       - name: Start transaction-capable MongoDB replica set
         run: |
           docker run --detach --name syroce-battle-mongo --publish 27017:27017 \
-            mongo:7.0 --replSet rs0 --bind_ip_all
+            mirror.gcr.io/library/mongo:7.0 --replSet rs0 --bind_ip_all
           ready=0
           for i in $(seq 1 30); do
             if docker exec --env HOME=/tmp syroce-battle-mongo mongosh --quiet \
@@ -768,7 +768,7 @@ jobs:
     timeout-minutes: 10
     services:
       mongodb:
-        image: mongo:7.0
+        image: mirror.gcr.io/library/mongo:7.0
         ports:
           - 27017:27017
         options: >-
@@ -777,7 +777,7 @@ jobs:
           --health-timeout 5s
           --health-retries 5
       redis:
-        image: redis:7-alpine
+        image: mirror.gcr.io/library/redis:7-alpine
         ports:
           - 6379:6379
         options: >-

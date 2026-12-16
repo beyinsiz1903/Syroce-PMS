@@ -121,7 +121,7 @@ jobs:
         # transactions even with a single member).
         services:
             redis:
-                image: redis:7-alpine
+                image: mirror.gcr.io/library/redis:7-alpine
                 ports: ['6379:6379']
                 options: >-
                     --health-cmd "redis-cli ping"
@@ -143,7 +143,7 @@ jobs:
               run: |
                   docker run -d --name mongo \
                       -p 27017:27017 \
-                      mongo:7.0 \
+                      mirror.gcr.io/library/mongo:7.0 \
                       --replSet rs0 --bind_ip_all
                   for i in $(seq 1 30); do
                       if docker exec mongo mongosh --quiet --eval "db.runCommand({ping:1}).ok" 2>/dev/null | grep -q 1; then
