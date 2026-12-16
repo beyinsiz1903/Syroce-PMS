@@ -53,6 +53,8 @@ def register_shutdown(fn):
 async def _lifespan(application: FastAPI):
     import logging as _logging
 
+    from bootstrap.release_workers import cancel_pending_handoff, start_release_handoff
+
     _log = _logging.getLogger(__name__)
 
     # Cloud autoscale (and similar PaaS) wait ~60s for the listening port
@@ -93,6 +95,7 @@ async def _lifespan(application: FastAPI):
             application.state.startup_failed = True
             _log.error("startup callbacks completed with failures — warm-up gate kept closed")
         else:
+            start_release_handoff(application)
             application.state.routes_ready = True
 
     if defer:
@@ -101,13 +104,22 @@ async def _lifespan(application: FastAPI):
     else:
         await _run_startup_callbacks()
 
-    yield
+    try:
+        yield
+    finally:
+        bootstrap = getattr(application.state, "_bootstrap_task", None)
+        if bootstrap and not bootstrap.done():
+            from contextlib import suppress
 
-    for cb in list(_shutdown_callbacks):
-        try:
-            await cb()
-        except Exception as _e:
-            _log.warning("shutdown callback %s failed: %s", getattr(cb, "__name__", cb), _e)
+            bootstrap.cancel()
+            with suppress(asyncio.CancelledError):
+                await bootstrap
+        await cancel_pending_handoff(application)
+        for cb in list(_shutdown_callbacks):
+            try:
+                await cb()
+            except Exception as _e:
+                _log.warning("shutdown callback %s failed: %s", getattr(cb, "__name__", cb), _e)
 
 
 def _unique_operation_id(route: "APIRoute") -> str:
@@ -326,7 +338,8 @@ Token almak icin `/api/auth/login` endpoint'ini kullanin.
             from bootstrap.phases.d_perf import BOOT_READY
         except Exception:
             BOOT_READY = False
-        if not BOOT_READY:
+        release = os.environ.get("SYROCE_RELEASE_ID")
+        if not BOOT_READY or (release and not getattr(application.state, "routes_ready", False)):
             return JSONResponse({"status": "starting"}, status_code=503)
         try:
             # Hızlı DB ping (~1-2 ms) — Atlas erişilemiyorsa 503
@@ -335,7 +348,11 @@ Token almak icin `/api/auth/login` endpoint'ini kullanin.
             await asyncio.wait_for(_raw_db.command("ping"), timeout=2.0)
         except Exception as e:
             return JSONResponse({"status": "db_unavailable", "error": str(e)[:120]}, status_code=503)
-        return {"status": "ready"}
+        headers = {}
+        if release:
+            headers["X-Syroce-Release"] = release
+            headers["X-Syroce-Workers"] = getattr(application.state, "release_worker_status", "standby")
+        return JSONResponse({"status": "ready"}, headers=headers)
 
     # ── Cosmetic favicon (kill noisy 404s in logs) ──────────────────
     # `/` is intentionally NOT registered here: when frontend/build exists

@@ -3,6 +3,7 @@
 import logging
 import os
 
+from bootstrap.release_workers import start_when_active
 from core.database import _raw_db
 
 logger = logging.getLogger(__name__)
@@ -103,10 +104,7 @@ async def phase_g_channels_and_audit(app):
             unique=True,
             name="uq_exely_scheduler_lease_tenant",
         )
-        from workers.ari_push_worker import start_push_worker
-
-        await start_push_worker()
-        logger.info("✅ ARI Push Engine initialized (HotelRunner + Exely adapters)")
+        logger.info("ARI adapters and indexes initialized")
     except Exception as e:
         logger.error("ARI Push Engine initialization failed: %s", type(e).__name__)
         raise
@@ -118,6 +116,30 @@ async def phase_g_channels_and_audit(app):
         await initialize_cache_warmer(_raw_db)
     except Exception:
         pass
+
+    # NA-001/NA-002: Night Audit Hardening indexes
+    try:
+        from core.night_audit_hardened import ensure_night_audit_indexes
+
+        await ensure_night_audit_indexes()
+        logger.info("✅ Night audit hardening indexes ensured (NA-001/NA-002)")
+    except Exception as e:
+        logger.warning(f"Night audit hardening indexes error: {e}")
+
+    # Night Audit Scheduler — Task #362: retired. The in-process asyncio loop is
+    # replaced by the per-tenant Celery flow (celery_tasks.night_audit_dispatch_task
+    # beat + night_audit_for_tenant worker task). Starting it here would
+    # double-trigger audits, so it is intentionally not started anymore.
+
+    await start_when_active(app, _start_channel_workers)
+    await start_when_active(app, _start_cleanup_workers)
+
+
+async def _start_channel_workers(app):
+    from workers.ari_push_worker import start_push_worker
+
+    await start_push_worker()
+    logger.info("ARI Push Engine worker started")
 
     # Monitoring Worker
     try:
@@ -193,20 +215,8 @@ async def phase_g_channels_and_audit(app):
     except Exception as e:
         logger.warning(f"Cockpit snapshot worker init warning: {e}")
 
-    # NA-001/NA-002: Night Audit Hardening indexes
-    try:
-        from core.night_audit_hardened import ensure_night_audit_indexes
 
-        await ensure_night_audit_indexes()
-        logger.info("✅ Night audit hardening indexes ensured (NA-001/NA-002)")
-    except Exception as e:
-        logger.warning(f"Night audit hardening indexes error: {e}")
-
-    # Night Audit Scheduler — Task #362: retired. The in-process asyncio loop is
-    # replaced by the per-tenant Celery flow (celery_tasks.night_audit_dispatch_task
-    # beat + night_audit_for_tenant worker task). Starting it here would
-    # double-trigger audits, so it is intentionally not started anymore.
-
+async def _start_cleanup_workers(app):
     # Web Push abonelik temizlik worker'ı
     try:
         from domains.guest.messaging.web_push_cleanup import (

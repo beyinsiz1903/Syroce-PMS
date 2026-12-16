@@ -2,15 +2,13 @@
 
 import logging
 
+from bootstrap.release_workers import start_when_active
 from core.database import _raw_db
 
 logger = logging.getLogger(__name__)
 
 
 async def phase_e_outbox_and_eventbus(app):
-    from core.agency_completion import worker as agency_completion_worker
-    await agency_completion_worker.start()
-    app.state.agency_completion_worker = agency_completion_worker
     # OTA-002: Outbox Pattern indexes
     try:
         from core.outbox_service import ensure_outbox_indexes
@@ -19,6 +17,49 @@ async def phase_e_outbox_and_eventbus(app):
         logger.info("Outbox pattern indexes ensured (OTA-002)")
     except Exception as e:
         logger.warning(f"Outbox index creation error: {e}")
+
+    # DATA-001: Import bridge indexes + worker
+    try:
+        from core.import_bridge_service import ensure_import_indexes
+
+        await ensure_import_indexes()
+        logger.info("Import bridge indexes ensured (DATA-001)")
+    except Exception as e:
+        logger.warning(f"Import bridge index creation error: {e}")
+
+    # Channel Manager v2 indexes
+    try:
+        from channel_manager.infrastructure.indexes import create_cm_indexes
+
+        await create_cm_indexes()
+        logger.info("✅ Channel Manager v2 indexes created")
+    except Exception as e:
+        logger.warning(f"Channel Manager v2 indexes warning: {e}")
+
+    # Event Bus
+    try:
+        from modules.event_bus.abstraction import event_bus
+
+        await event_bus.initialize()
+        logger.info(f"✅ Event Bus initialized in {event_bus.mode.upper()} mode")
+    except Exception as e:
+        logger.warning(f"Event Bus initialization warning: {e}")
+
+    # Persistence indexes
+    try:
+        from modules.persistence_repositories import ensure_all_indexes
+
+        await ensure_all_indexes()
+        logger.info("✅ Persistence repository indexes ensured")
+    except Exception as e:
+        logger.warning(f"Persistence indexes warning: {e}")
+    await start_when_active(app, _start_outbox_workers)
+
+
+async def _start_outbox_workers(app):
+    from core.agency_completion import worker as agency_completion_worker
+    await agency_completion_worker.start()
+    app.state.agency_completion_worker = agency_completion_worker
 
     # OTA-002: Start production outbox worker
     try:
@@ -29,15 +70,6 @@ async def phase_e_outbox_and_eventbus(app):
         logger.info("OTA Outbox Worker started (guaranteed delivery)")
     except Exception as e:
         logger.warning(f"OTA Outbox Worker startup warning: {e}")
-
-    # DATA-001: Import bridge indexes + worker
-    try:
-        from core.import_bridge_service import ensure_import_indexes
-
-        await ensure_import_indexes()
-        logger.info("Import bridge indexes ensured (DATA-001)")
-    except Exception as e:
-        logger.warning(f"Import bridge index creation error: {e}")
 
     try:
         from core.import_retry_worker import import_retry_worker
@@ -119,30 +151,3 @@ async def phase_e_outbox_and_eventbus(app):
         if type(e).__name__ != "ValueError":  # Config parsing error usually raises ValueError
             logger.error(f"❌ Failed to initialize Nilvera integration: {type(e).__name__}")
         raise
-
-    # Channel Manager v2 indexes
-    try:
-        from channel_manager.infrastructure.indexes import create_cm_indexes
-
-        await create_cm_indexes()
-        logger.info("✅ Channel Manager v2 indexes created")
-    except Exception as e:
-        logger.warning(f"Channel Manager v2 indexes warning: {e}")
-
-    # Event Bus
-    try:
-        from modules.event_bus.abstraction import event_bus
-
-        await event_bus.initialize()
-        logger.info(f"✅ Event Bus initialized in {event_bus.mode.upper()} mode")
-    except Exception as e:
-        logger.warning(f"Event Bus initialization warning: {e}")
-
-    # Persistence indexes
-    try:
-        from modules.persistence_repositories import ensure_all_indexes
-
-        await ensure_all_indexes()
-        logger.info("✅ Persistence repository indexes ensured")
-    except Exception as e:
-        logger.warning(f"Persistence indexes warning: {e}")

@@ -2,6 +2,8 @@
 
 import logging
 
+from bootstrap.release_workers import start_when_active
+
 logger = logging.getLogger(__name__)
 
 
@@ -25,138 +27,16 @@ async def phase_c_domain_indexes_and_workers(app):
     except Exception as e:
         logger.warning(f"Lock-bridge index creation error: {e}")
 
-    # Room-Type Inventory indexes + worker (ADR-003, Phase C.1)
-    try:
-        from core.room_type_inventory_service import (
-            ensure_room_type_inventory_indexes,
-            get_inventory_worker,
-        )
+    from core.room_type_inventory_service import ensure_room_type_inventory_indexes
+    from core.subscriptions import ensure_indexes as ensure_subscription_indexes
+    from core.tga_outbound import ensure_indexes as ensure_tga_indexes
 
-        await ensure_room_type_inventory_indexes()
-        inv_worker = get_inventory_worker()
-        await inv_worker.start()
-        app.state.room_type_inventory_worker = inv_worker
-        logger.info("Room-type inventory worker started (300s interval)")
-    except Exception as e:
-        logger.warning(f"Room-type inventory worker startup error: {e}")
-
-    # Booking hold sweeper (TTL auto-release)
-    try:
-        from core.booking_hold_service import start_hold_sweeper
-
-        start_hold_sweeper()
-        logger.info("Booking hold sweeper started")
-    except Exception as e:
-        logger.warning(f"Booking hold sweeper start error: {e}")
-
-    # Mailing automation worker
-    try:
-        from workers.mailing_automation import start as start_mailing_automation
-
-        start_mailing_automation()
-        logger.info("Mailing automation worker started (600s interval)")
-    except Exception as e:
-        logger.warning(f"Mailing automation worker start error: {e}")
-
-    # Marketplace subscription expiry worker (saatlik)
-    try:
-        import asyncio as _asyncio
-
-        from workers.subscription_expiry import run_loop as _sub_loop
-
-        _asyncio.create_task(_sub_loop(3600), name="subscription-expiry")
-        logger.info("Subscription expiry worker started (3600s interval)")
-    except Exception as e:
-        logger.warning(f"Subscription expiry worker start error: {e}")
-
-    # Task #105 — KVKK kimlik fotoğrafı görüntüleme uyarı işçisi.
-    # Resepsiyonun tek vardiyada olağandışı sayıda kimlik fotoğrafı
-    # açması durumunda yöneticiye yüksek-öncelikli audit + bildirim
-    # gönderir. Eşik/pencere `kvkk_id_photo_alert_config` ile kiracı
-    # bazında özelleştirilebilir.
-    try:
-        import asyncio as _asyncio
-
-        from workers.id_photo_view_alert import (
-            DEFAULT_INTERVAL_SECONDS as _IDP_INTERVAL,
-        )
-        from workers.id_photo_view_alert import (
-            run_loop as _idp_loop,
-        )
-
-        _asyncio.create_task(_idp_loop(_IDP_INTERVAL), name="kvkk-id-photo-alert")
-        logger.info(
-            "KVKK ID photo view alert worker started (%ss interval)",
-            _IDP_INTERVAL,
-        )
-    except Exception as e:
-        logger.warning(f"KVKK ID photo view alert worker start error: {e}")
-
-    # V3 — Syroce mobil push scheduler (VIP arrivals + no-show risk).
-    # Polling endpoints already surface these but only while the app is
-    # open; this worker fans them out as real OS-level push notifications.
-    try:
-        from workers.mobile_push_scheduler import start as _start_mobile_push
-
-        if _start_mobile_push():
-            logger.info("Mobile push scheduler started (VIP + no-show)")
-    except Exception as e:
-        logger.warning(f"Mobile push scheduler start error: {e}")
-
-    # TGA Tesis Entegrasyon scheduler — son 7 günü periyodik gönderir.
-    try:
-        from core.tga_outbound import ensure_indexes as _tga_indexes
-
-        await _tga_indexes()
-        from workers.tga_scheduler import start as _start_tga
-
-        if _start_tga():
-            logger.info("TGA scheduler started")
-    except Exception as e:
-        logger.warning(f"TGA scheduler start error: {e}")
-
-    # Report Scheduler — kullanıcı tanımlı periyodik rapor e-postaları.
-    try:
-        from workers.report_scheduler_worker import start as _start_report_sched
-
-        if _start_report_sched():
-            logger.info("Report scheduler worker started")
-    except Exception as e:
-        logger.warning(f"Report scheduler worker start error: {e}")
-
-    # Konaklama Vergisi Auto-Finalize + Email Scheduler (v95.9)
-    # Ay başında önceki ayın beyannamesini otomatik kilitler ve
-    # konfigüre edilmiş alıcılara PDF eki ile e-posta atar.
-    try:
-        from workers.konaklama_vergisi_scheduler import start as _start_kvb_sched
-
-        if _start_kvb_sched():
-            logger.info("Konaklama Vergisi scheduler started")
-    except Exception as e:
-        logger.warning(f"Konaklama Vergisi scheduler start error: {e}")
-
-    # Folio bakiye mutabakat backstop scheduler (Task #390)
-    # POS->folio (B) asenkron olduğundan kalan bakiye sapmasını periyodik
-    # tarar; dry-run default, FOLIO_RECON_ALLOW_APPLY=true ile onarır.
-    try:
-        from workers.folio_recon_scheduler import start as _start_folio_recon
-
-        if _start_folio_recon():
-            logger.info("Folio reconciliation backstop scheduler started")
-    except Exception as e:
-        logger.warning(f"Folio reconciliation scheduler start error: {e}")
-
-    # Marketplace indexes + product seed
-    try:
-        from core.subscriptions import ensure_indexes as _ms_indexes
-
-        await _ms_indexes()
-        from workers.marketplace_renewal_worker import start as _start_marketplace_renewals
-        if _start_marketplace_renewals():
-            logger.info("Marketplace automatic renewal worker started")
-        logger.info("Marketplace indexes ensured")
-    except Exception as e:
-        logger.warning(f"Marketplace index creation error: {e}")
+    for ensure in (ensure_room_type_inventory_indexes, ensure_tga_indexes, ensure_subscription_indexes):
+        try:
+            await ensure()
+        except Exception as e:
+            logger.warning("%s failed: %s", ensure.__module__, e)
+    await start_when_active(app, _start_domain_workers)
 
     # Check-in/Check-out transaction indexes
     try:
@@ -259,3 +139,126 @@ async def phase_c_domain_indexes_and_workers(app):
             logger.info(f"Ngram infix backfill: {ng_ran}")
     except Exception as e:
         logger.warning(f"Search-normalize setup error: {e}")
+
+
+async def _start_domain_workers(app):
+    # Room-Type Inventory indexes + worker (ADR-003, Phase C.1)
+    try:
+        from core.room_type_inventory_service import get_inventory_worker
+        inv_worker = get_inventory_worker()
+        await inv_worker.start()
+        app.state.room_type_inventory_worker = inv_worker
+        logger.info("Room-type inventory worker started (300s interval)")
+    except Exception as e:
+        logger.warning(f"Room-type inventory worker startup error: {e}")
+
+    # Booking hold sweeper (TTL auto-release)
+    try:
+        from core.booking_hold_service import start_hold_sweeper
+
+        start_hold_sweeper()
+        logger.info("Booking hold sweeper started")
+    except Exception as e:
+        logger.warning(f"Booking hold sweeper start error: {e}")
+
+    # Mailing automation worker
+    try:
+        from workers.mailing_automation import start as start_mailing_automation
+
+        start_mailing_automation()
+        logger.info("Mailing automation worker started (600s interval)")
+    except Exception as e:
+        logger.warning(f"Mailing automation worker start error: {e}")
+
+    # Marketplace subscription expiry worker (saatlik)
+    try:
+        import asyncio as _asyncio
+
+        from workers.subscription_expiry import run_loop as _sub_loop
+
+        _asyncio.create_task(_sub_loop(3600), name="subscription-expiry")
+        logger.info("Subscription expiry worker started (3600s interval)")
+    except Exception as e:
+        logger.warning(f"Subscription expiry worker start error: {e}")
+
+    # Task #105 — KVKK kimlik fotoğrafı görüntüleme uyarı işçisi.
+    # Resepsiyonun tek vardiyada olağandışı sayıda kimlik fotoğrafı
+    # açması durumunda yöneticiye yüksek-öncelikli audit + bildirim
+    # gönderir. Eşik/pencere `kvkk_id_photo_alert_config` ile kiracı
+    # bazında özelleştirilebilir.
+    try:
+        import asyncio as _asyncio
+
+        from workers.id_photo_view_alert import (
+            DEFAULT_INTERVAL_SECONDS as _IDP_INTERVAL,
+        )
+        from workers.id_photo_view_alert import (
+            run_loop as _idp_loop,
+        )
+
+        _asyncio.create_task(_idp_loop(_IDP_INTERVAL), name="kvkk-id-photo-alert")
+        logger.info(
+            "KVKK ID photo view alert worker started (%ss interval)",
+            _IDP_INTERVAL,
+        )
+    except Exception as e:
+        logger.warning(f"KVKK ID photo view alert worker start error: {e}")
+
+    # V3 — Syroce mobil push scheduler (VIP arrivals + no-show risk).
+    # Polling endpoints already surface these but only while the app is
+    # open; this worker fans them out as real OS-level push notifications.
+    try:
+        from workers.mobile_push_scheduler import start as _start_mobile_push
+
+        if _start_mobile_push():
+            logger.info("Mobile push scheduler started (VIP + no-show)")
+    except Exception as e:
+        logger.warning(f"Mobile push scheduler start error: {e}")
+
+    # TGA Tesis Entegrasyon scheduler — son 7 günü periyodik gönderir.
+    try:
+        from workers.tga_scheduler import start as _start_tga
+
+        if _start_tga():
+            logger.info("TGA scheduler started")
+    except Exception as e:
+        logger.warning(f"TGA scheduler start error: {e}")
+
+    # Report Scheduler — kullanıcı tanımlı periyodik rapor e-postaları.
+    try:
+        from workers.report_scheduler_worker import start as _start_report_sched
+
+        if _start_report_sched():
+            logger.info("Report scheduler worker started")
+    except Exception as e:
+        logger.warning(f"Report scheduler worker start error: {e}")
+
+    # Konaklama Vergisi Auto-Finalize + Email Scheduler (v95.9)
+    # Ay başında önceki ayın beyannamesini otomatik kilitler ve
+    # konfigüre edilmiş alıcılara PDF eki ile e-posta atar.
+    try:
+        from workers.konaklama_vergisi_scheduler import start as _start_kvb_sched
+
+        if _start_kvb_sched():
+            logger.info("Konaklama Vergisi scheduler started")
+    except Exception as e:
+        logger.warning(f"Konaklama Vergisi scheduler start error: {e}")
+
+    # Folio bakiye mutabakat backstop scheduler (Task #390)
+    # POS->folio (B) asenkron olduğundan kalan bakiye sapmasını periyodik
+    # tarar; dry-run default, FOLIO_RECON_ALLOW_APPLY=true ile onarır.
+    try:
+        from workers.folio_recon_scheduler import start as _start_folio_recon
+
+        if _start_folio_recon():
+            logger.info("Folio reconciliation backstop scheduler started")
+    except Exception as e:
+        logger.warning(f"Folio reconciliation scheduler start error: {e}")
+
+    # Marketplace renewals
+    try:
+        from workers.marketplace_renewal_worker import start as _start_marketplace_renewals
+        if _start_marketplace_renewals():
+            logger.info("Marketplace automatic renewal worker started")
+    except Exception as e:
+        logger.warning(f"Marketplace renewal worker start error: {e}")
