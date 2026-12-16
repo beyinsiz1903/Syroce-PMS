@@ -274,7 +274,8 @@ class FolioHardeningService:
 
         now = datetime.now(UTC)
         result = await db.payments.update_one(
-            {"id": payment_id, "tenant_id": tenant_id, "voided": {"$ne": True}, "local_refunded_minor": {"$in": [None, 0]}},
+            {"id": payment_id, "tenant_id": tenant_id, "voided": payment.get("voided"),
+             "local_refunded_minor": payment.get("local_refunded_minor")},
             {"$set": {"voided": True, "void_reason": reason, "voided_by": voided_by, "voided_at": now.isoformat()}},
         )
         if not result.matched_count:
