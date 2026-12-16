@@ -61,7 +61,7 @@ export function authHarness(sourceReader = (file: string) => readFileSync(file, 
       if (target === resolve(root, 'storage/secureStore.ts')) return secure;
       if (target === resolve(root, 'cache/queryClient.ts')) return { queryClient: cache };
       if (target === resolve(root, 'cache/persister.ts')) return { clearOfflineCache: async () => { cache.offlineClears++; } };
-      if (target === resolve(root, 'i18n/tr.ts')) return { tr: { auth: { twoFactorInvalid: 'Yeniden giriş yapın' } } };
+      if (target === resolve(root, 'i18n/tr.ts')) return { tr: { auth: { twoFactorInvalid: 'Yeniden giriş yapın', checkLoginInput: 'Giriş bilgilerinizi kontrol edin' } } };
       if (!name.startsWith('.')) throw new Error(`Unexpected native dependency: ${name}`);
       return load(target);
     };

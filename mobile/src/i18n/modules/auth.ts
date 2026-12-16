@@ -9,6 +9,7 @@ export const auth = {
   twoFactorInvalid: 'Kod doğrulanamadı. Güvenlik için e-posta ve şifrenizle yeniden giriş yapın.',
   backToPassword: 'E-posta ve şifreye dön',
   logout: 'Çıkış yap',
+  checkLoginInput: 'E-posta adresinizi ve şifrenizi kontrol edip tekrar deneyin.',
   invalid: 'E-posta veya şifre hatalı',
   networkError: 'Sunucuya ulaşılamıyor, tekrar dene',
 };
