@@ -3,6 +3,7 @@ import { ArrowRight, ExternalLink } from 'lucide-react';
 import MarketingContactForm from '@/components/marketing/MarketingContactForm';
 import MarketingConsent from '@/components/marketing/MarketingConsent';
 import PmsBuyingGuide from '@/components/marketing/PmsBuyingGuide';
+import { moduleLinks, productPaths } from '@/components/marketing/pmsPublicPages';
 
 const screens = [
   {
@@ -78,6 +79,7 @@ export default function HotelPmsLandingPage() {
           <nav aria-label="Ürün sayfası" className="flex items-center gap-4 text-sm sm:gap-6">
             <a href="#ekranlar" className="hidden text-slate-300 hover:text-white sm:inline">Ürün ekranları</a>
             <a href="/auth" className="hidden text-slate-300 hover:text-white sm:inline">Otel girişi</a>
+            <a href={productPaths.en} hrefLang="en" lang="en" className="text-slate-300 hover:text-white">English</a>
             <a href="#demo" className="rounded-full border border-cyan-400/30 px-4 py-2 font-semibold text-cyan-200 hover:bg-cyan-300/10">Demo talep et</a>
           </nav>
         </div>
@@ -144,6 +146,16 @@ export default function HotelPmsLandingPage() {
               </article>
             ))}
           </div>
+        </section>
+
+        <section className="mx-auto max-w-7xl px-5 pb-12 sm:px-8" aria-labelledby="module-guides-heading">
+          <h2 id="module-guides-heading" className="text-xl font-semibold text-white">Modüller ve karşılaştırma</h2>
+          <ul className="mt-4 flex flex-wrap gap-x-5 gap-y-3 text-sm">
+            {moduleLinks('tr').map(module => (
+              <li key={module.path}><a href={module.path} className="font-medium text-cyan-200 underline underline-offset-4">{module.title}</a></li>
+            ))}
+            <li><a href="/otel-programi/karsilastirma/" className="font-medium text-cyan-200 underline underline-offset-4">Otel PMS karşılaştırması</a></li>
+          </ul>
         </section>
 
         <PmsBuyingGuide />
