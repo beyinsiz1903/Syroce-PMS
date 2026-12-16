@@ -42,6 +42,11 @@ _FX_RECEIPT_RE = re.compile(
 )
 _SHIFT_INDEX_RETRY_BACKOFF_SEC = 60.0
 
+_CASH_DENOMINATIONS_MINOR = {
+    "cash_200": 20000, "cash_100": 10000, "cash_50": 5000, "cash_20": 2000, "cash_10": 1000, "cash_5": 500,
+    "cash_1": 100, "coin_1": 100, "coin_050": 50, "coin_025": 25, "coin_010": 10, "coin_005": 5, "coin_001": 1,
+}
+
 
 def _cashier_number(value, label, *, positive=False, money=True):
     """Reject malformed/non-finite money instead of silently substituting 0/1."""
@@ -196,61 +201,75 @@ async def close_shift(
 ):
     from domains.pms.cashier_service import reconcile_open_shift_payments
 
-    await reconcile_open_shift_payments(current_user.tenant_id)
-    shift = await db.cashier_shifts.find_one({"tenant_id": current_user.tenant_id, "status": "open"})
-    if not shift:
-        raise HTTPException(status_code=404, detail="Acik vardiya bulunamadi")
-    if shift.get("mice_pending_ids") or shift.get("spa_pending_ids"):
-        raise HTTPException(409, "Bekleyen banket veya SPA finans işlemi var; önce tamamlayıp yenileyin")
-    now = datetime.utcnow()
-    counted_amount = _cashier_number(body.get("counted_amount", 0), "Sayılan tutar")
-    expected = (
-        _safe_float(shift.get("opening_amount", 0))
-        + _safe_float(shift.get("cash_in", 0))
-        - _safe_float(shift.get("cash_out", 0))
-    )
-    difference = round(counted_amount - expected, 2)
+    tenant_scope = {"tenant_id": current_user.tenant_id}
+    shift_id = body.get("shift_id")
+    if shift_id is not None and (not isinstance(shift_id, str) or not shift_id or len(shift_id) > 120):
+        raise HTTPException(400, "Kasa vardiyası kimliği geçersiz.")
+    counted_amount = _cashier_number(body.get("counted_amount"), "Sayılan tutar")
     notes = body.get("notes", "")
     if not isinstance(notes, str) or len(notes) > 2000:
         raise HTTPException(400, "Kapanış açıklaması geçersiz (en fazla 2000 karakter).")
     notes = notes.strip()
-    # Match the existing cashier UI threshold; direct API calls must not drop
-    # the explanation or bypass the same difference control.
+    denominations = body.get("denomination_counts", body.get("denominations"))
+    if denominations is not None:
+        if not isinstance(denominations, dict) or not denominations.keys() <= _CASH_DENOMINATIONS_MINOR.keys():
+            raise HTTPException(400, "Kasa kupürleri geçersiz.")
+        if any(type(count) is not int or not 0 <= count <= 10**9 for count in denominations.values()):
+            raise HTTPException(400, "Kasa kupür adetleri negatif olmayan tam sayılar olmalıdır.")
+        counted_minor = sum(_CASH_DENOMINATIONS_MINOR[key] * count for key, count in denominations.items())
+        if counted_minor != round(counted_amount * 100):
+            raise HTTPException(409, "Kupür toplamı sayılan tutarla uyuşmuyor. Sayımı kontrol edin.")
+
+    await reconcile_open_shift_payments(current_user.tenant_id)
+    query = {**tenant_scope, "_id": shift_id} if shift_id else {**tenant_scope, "status": "open"}
+    shift = await db.cashier_shifts.find_one(query)
+    if not shift:
+        raise HTTPException(404, "Kasa vardiyası bulunamadı.")
+    if shift.get("status") == "closed" and shift_id and shift.get("closed_by_id") == current_user.id and (
+        shift.get("closing_amount"), shift.get("closing_notes"), shift.get("closing_denominations") or {}
+    ) == (counted_amount, notes, denominations or {}):
+        return _close_shift_response(shift)
+    if shift.get("status") != "open":
+        raise HTTPException(409, "Bu kasa vardiyası kapanmış. Vardiya raporunu kontrol edin.")
+    if shift.get("mice_pending_ids") or shift.get("spa_pending_ids"):
+        raise HTTPException(409, "Bekleyen banket veya SPA finans işlemi var; önce tamamlayıp yenileyin")
+    now = datetime.utcnow()
+    expected = round(
+        _safe_float(shift.get("opening_amount", 0))
+        + _safe_float(shift.get("cash_in", 0))
+        - _safe_float(shift.get("cash_out", 0)), 2,
+    )
+    if "expected_amount" in body and (type(body["expected_amount"]) not in {int, float} or body["expected_amount"] != expected):
+        raise HTTPException(409, "Sayım sırasında kasa hareketleri değişti. Güncel beklenen tutarı kontrol edin.")
+    difference = round(counted_amount - expected, 2)
     if abs(difference) >= 50 and not notes:
         raise HTTPException(400, "50 TL ve üzeri kasa farkında açıklama zorunludur.")
     close_business_date = (await ensure_business_date_initialized(db, current_user.tenant_id))["business_date"]
+    values = {
+        "status": "closed", "closed_at": now.isoformat(), "closing_amount": counted_amount,
+        "expected_amount": expected, "difference": difference, "closing_denominations": denominations or {},
+        "closed_by": current_user.email, "closed_by_name": getattr(current_user, "name", None) or current_user.email,
+        "closed_by_id": current_user.id, "closing_notes": notes, "closed_business_date": close_business_date,
+    }
     closed = await db.cashier_shifts.update_one(
-        {"_id": shift["_id"], "tenant_id": current_user.tenant_id, "status": "open", "cash_in": shift.get("cash_in"), "cash_out": shift.get("cash_out"), "$and": [
-            {"$or": [{"mice_pending_ids": {"$exists": False}}, {"mice_pending_ids": {"$size": 0}}]},
-            {"$or": [{"spa_pending_ids": {"$exists": False}}, {"spa_pending_ids": {"$size": 0}}]},
-        ]},
-        {
-            "$set": {
-                "status": "closed",
-                "closed_at": now.isoformat(),
-                "closing_amount": counted_amount,
-                "expected_amount": expected,
-                "difference": difference,
-                "closing_denominations": body.get("denomination_counts", body.get("denominations", {})),
-                "closed_by": current_user.email,
-                "closed_by_name": current_user.name if hasattr(current_user, "name") else current_user.email,
-                "closed_by_id": current_user.id,
-                "closing_notes": notes,
-                "closed_business_date": close_business_date,
-            }
-        },
+        {"_id": shift["_id"], **tenant_scope, "status": "open",
+         "opening_amount": shift.get("opening_amount"), "cash_in": shift.get("cash_in"), "cash_out": shift.get("cash_out"),
+         "$and": [
+             {"$or": [{"mice_pending_ids": {"$exists": False}}, {"mice_pending_ids": {"$size": 0}}]},
+             {"$or": [{"spa_pending_ids": {"$exists": False}}, {"spa_pending_ids": {"$size": 0}}]},
+         ]},
+        {"$set": values},
     )
     if closed.matched_count == 0:
-        raise HTTPException(409, "Vardiya değişti veya bekleyen banket finans işlemi var; önce tamamlayıp yenileyin")
+        raise HTTPException(409, "Vardiya değişti veya bekleyen işlem var. Sayımı yenileyip kontrol edin.")
+    return _close_shift_response(values)
+
+
+def _close_shift_response(shift: dict) -> dict:
     return {
-        "status": "closed",
-        "counted_amount": counted_amount,
-        "expected_amount": expected,
-        "difference": difference,
-        "closed_at": now.isoformat(),
-        "closed_by": current_user.email,
-        "closed_by_name": current_user.name if hasattr(current_user, "name") else current_user.email,
-        "closing_notes": notes,
+        "status": "closed", "counted_amount": shift["closing_amount"], "expected_amount": shift["expected_amount"],
+        "difference": shift["difference"], "closed_at": shift["closed_at"], "closed_by": shift["closed_by"],
+        "closed_by_name": shift.get("closed_by_name"), "closing_notes": shift["closing_notes"],
     }
 
 

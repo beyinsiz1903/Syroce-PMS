@@ -165,6 +165,7 @@ const CashierTab = ({ user }) => {
       setShift(res.data.shift || null);
       setTransactions(res.data.transactions || []);
       setShiftSummary(res.data.summary || null);
+      return res.data.shift || null;
     } catch (err) {
       setShift(null);
       setTransactions([]);
@@ -206,6 +207,8 @@ const CashierTab = ({ user }) => {
     setLoading(true);
     try {
       await axios.post('/cashier/close-shift', {
+        shift_id: shift?.id,
+        expected_amount: expectedCash,
         counted_amount: calcTotal(closingCounts),
         denomination_counts: closingCounts,
         notes: closingNote
@@ -216,7 +219,17 @@ const CashierTab = ({ user }) => {
       setClosingNote('');
       loadShift();
       loadHistory();
-    } catch (e) { toast.error(displayErrorMessage('İşlem Hatası: ' + (e.response?.data?.detail || e.message))); }
+    } catch (e) {
+      toast.error(displayErrorMessage(e.response?.data?.detail || e.message));
+      if (e.response?.status === 409) {
+        const refreshed = await loadShift();
+        if (refreshed?.id !== shift?.id) {
+          setShowCloseDialog(false);
+          setClosingCounts(emptyCounts());
+          setClosingNote('');
+        }
+      }
+    }
     setLoading(false);
   };
   const closeShift = () => {
@@ -430,8 +443,8 @@ const CashierTab = ({ user }) => {
   const bankSummary = methodSummary('bank_transfer') || methodFallback('bank_transfer');
   const onlineSummary = methodSummary('online') || methodFallback('online');
   const countedTotal = calcTotal(closingCounts);
-  const expectedCash = shift ? (shift.opening_amount || 0) + cashInTotal - cashOutTotal : 0;
-  const difference = countedTotal - expectedCash;
+  const expectedCash = shift ? Math.round((Number(shift.opening_amount || 0) + cashInTotal - cashOutTotal) * 100) / 100 : 0;
+  const difference = Math.round((countedTotal - expectedCash) * 100) / 100;
   const shiftBusinessDate = shift?.business_date ? String(shift.business_date).slice(0, 10) : (shift?.opened_at ? cashierCalendarDay(shift.opened_at) : '');
   const staleShift = Boolean(shiftBusinessDate && shiftBusinessDate < todayIso());
 

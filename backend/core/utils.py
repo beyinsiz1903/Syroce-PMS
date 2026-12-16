@@ -24,7 +24,7 @@ async def generate_folio_number(tenant_id: str) -> str:
     return f"F-{year}-{count:05d}"
 
 
-async def calculate_folio_balance(folio_id: str, tenant_id: str) -> float:
+async def calculate_folio_balance(folio_id: str, tenant_id: str, *, database=None) -> float:
     """Use the same uncapped effective ledger as receivable reports.
 
     Database failures propagate. Invalid payments do not settle a folio,
@@ -36,11 +36,12 @@ async def calculate_folio_balance(folio_id: str, tenant_id: str) -> float:
     from modules.pms_core.receivable_reporting import folio_snapshots
     from modules.pms_core.report_money import single_amount
 
-    folio = await db.folios.find_one({"id": folio_id, "tenant_id": tenant_id}, {"_id": 0})
+    storage = database if database is not None else db
+    folio = await storage.folios.find_one({"id": folio_id, "tenant_id": tenant_id}, {"_id": 0})
     if not folio:
         raise HTTPException(404, "Folio not found")
     currency, _ = await get_tenant_currency(tenant_id)
-    snapshots = await folio_snapshots(db, tenant_id, [folio], fallback_currency=currency, include_booking_extras=True)
+    snapshots = await folio_snapshots(storage, tenant_id, [folio], fallback_currency=currency, include_booking_extras=True)
     snapshot = snapshots[folio_id]
     if any(code != snapshot["currency"] and amount for code, amount in snapshot["balance_by_currency"].items()):
         raise HTTPException(409, "Folyo bakiyesinde farklı para birimleri var; önce döviz hareketlerini uzlaştırın.")

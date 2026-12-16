@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input';
 import { PageHeader } from '@/components/ui/page-header';
 import { formatCurrency } from '@/lib/currency';
+import { submitFinancialIntent } from '@/lib/depositIntent';
 import apiErrorText from '@/utils/apiErrorText';
 import { hasEffectivePermission } from '@/utils/moduleAccess';
 
@@ -120,6 +121,7 @@ export default function BankReconciliationModule({ user }) {
   const { t } = useTranslation();
   const tr = (key, options) => t(`bankStatement.${key}`, options);
   const canWrite = hasEffectivePermission(user, 'post_payment');
+  const canCorrect = canWrite && hasEffectivePermission(user, 'void_payment');
   const [transactions, setTransactions] = useState(null);
   const [invoices, setInvoices] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -128,9 +130,14 @@ export default function BankReconciliationModule({ user }) {
   const [confirmDialog, setConfirmDialog] = useState(false);
   const [reconciling, setReconciling] = useState(false);
   const [alert, setAlert] = useState(null);
+  const [correction, setCorrection] = useState(null);
+  const [correctionLoading, setCorrectionLoading] = useState(false);
+  const [correctionReason, setCorrectionReason] = useState('');
 
   const selectedTxn = transactions?.find(row => row.id === selectedTxnId);
-  const selectedInvoices = selectedInvoiceIds.map(id => invoices?.find(invoice => invoice.id === id)).filter(Boolean);
+  const invoiceOptions = new Map((invoices || []).map(invoice => [invoice.id, invoice]));
+  correction?.invoices.forEach(invoice => invoiceOptions.set(invoice.id, invoice));
+  const selectedInvoices = selectedInvoiceIds.map(id => invoiceOptions.get(id)).filter(Boolean);
   const distributing = selectedInvoices.length > 1;
   let unapplied = selectedTxn ? cents(selectedTxn) : 0;
   const allocationRows = selectedInvoices.map(invoice => {
@@ -141,6 +148,9 @@ export default function BankReconciliationModule({ user }) {
   const mismatch = selectedTxn && selectedInvoices.some(invoice => invoice.currency !== selectedTxn.currency);
   const foreign = selectedTxn && !mismatch && selectedTxn.currency !== 'TRY';
   const blocked = mismatch || foreign || unapplied > 0 || allocationRows.some(row => row.amount <= 0);
+  const candidateAllocations = allocationRows.map(({ invoice, amount }) => ({
+    invoice_id: invoice.id, amount_minor: amount, expected_outstanding_minor: cents(invoice),
+  }));
 
   function selectInvoice(id) {
     setSelectedInvoiceIds(ids => ids.includes(id) ? ids.filter(selected => selected !== id) : [...ids, id]);
@@ -161,33 +171,61 @@ export default function BankReconciliationModule({ user }) {
 
   useEffect(() => { fetchData(); }, [fetchData]);
 
+  function cancelCorrection() {
+    setCorrection(null);
+    setCorrectionReason('');
+    setSelectedInvoiceIds([]);
+    setSelectedTxnId('');
+  }
+
+  async function prepareCorrection(row) {
+    setCorrectionLoading(true);
+    setAlert(null);
+    try {
+      const { data } = await axios.get(`/banking/transactions/${encodeURIComponent(row.id)}/reallocation`);
+      setCorrection(data);
+      setCorrectionReason('');
+      setSelectedTxnId(row.id);
+      setSelectedInvoiceIds([]);
+    } catch (error) {
+      setAlert({ error: true, text: apiErrorText(error, tr('correctionError')) });
+    } finally {
+      setCorrectionLoading(false);
+    }
+  }
+
   async function reconcile() {
-    if (!selectedTxn || !selectedInvoices.length || blocked || reconciling || !canWrite) return;
+    if (!selectedTxn || !selectedInvoices.length || blocked || reconciling || !canWrite
+        || (correction && (!canCorrect || !correctionReason.trim()))) return;
     setReconciling(true);
     setAlert(null);
     try {
-      if (distributing) {
-        await axios.post('/banking/reconcile-distribution', {
-          transaction_id: selectedTxn.id,
-          allocations: allocationRows.map(({ invoice, amount }) => ({
-            invoice_id: invoice.id, amount_minor: amount, expected_outstanding_minor: cents(invoice),
-          })),
-        });
+      if (correction) {
+        await submitFinancialIntent(`pms:bank-reallocation:v1:${user?.tenant_id || ''}:${selectedTxn.id}`, {
+          transaction_id: selectedTxn.id, expected_revision: correction.revision,
+          allocations: candidateAllocations, reason: correctionReason.trim(),
+        }, body => axios.post('/banking/reallocate', body), { conflictRejectsWrite: true });
+        setAlert({ text: tr('corrected') });
+      } else if (distributing) {
+        await axios.post('/banking/reconcile-distribution', { transaction_id: selectedTxn.id, allocations: candidateAllocations });
+        setAlert({ text: tr('matchedDistribution', { count: selectedInvoices.length }) });
       } else {
         const [invoice] = selectedInvoices;
         await axios.post('/banking/reconcile', {
           transaction_id: selectedTxn.id, invoice_id: invoice.id, expected_outstanding_minor: cents(invoice),
         });
+        setAlert({ text: tr('matched', { number: invoice.number }) });
       }
-      setAlert({ text: distributing ? tr('matchedDistribution', { count: selectedInvoices.length })
-        : tr('matched', { number: selectedInvoices[0].number }) });
-      setSelectedTxnId('');
-      setSelectedInvoiceIds([]);
+      cancelCorrection();
       setConfirmDialog(false);
       await fetchData();
     } catch (error) {
-      setAlert({ error: true, text: apiErrorText(error, tr('matchError')) });
+      setAlert({ error: true, text: apiErrorText(error, tr(correction ? 'correctionError' : 'matchError')) });
       setConfirmDialog(false);
+      if (correction && error.response?.status === 409) {
+        cancelCorrection();
+        await fetchData();
+      }
       await fetchData();
     } finally {
       setReconciling(false);
@@ -210,8 +248,8 @@ export default function BankReconciliationModule({ user }) {
           <ul className="max-h-[34rem] divide-y overflow-auto">
             {transactions.map(row => <li key={row.id}>
               <button type="button" aria-pressed={selectedTxnId === row.id}
-                disabled={!canWrite || loading || row.status !== 'unmatched' || cents(row) <= 0}
-                onClick={() => { setSelectedTxnId(row.id); setSelectedInvoiceIds([]); }}
+                disabled={!canWrite || loading || correctionLoading || reconciling || row.status !== 'unmatched' || cents(row) <= 0}
+                onClick={() => { cancelCorrection(); setSelectedTxnId(row.id); }}
                 className="flex w-full flex-wrap justify-between gap-2 rounded-md p-3 text-left text-sm hover:bg-accent aria-pressed:bg-accent disabled:cursor-default">
                 <span className="min-w-0 break-words"><strong>{row.sender_name || row.reference || row.date}</strong>
                   <span className="block text-muted-foreground">{[row.date, row.description, row.sender_account_masked].filter(Boolean).join(' · ')}</span>
@@ -222,17 +260,24 @@ export default function BankReconciliationModule({ user }) {
                   }) : cents(row) < 0 ? tr('debitStatus') : tr('unmatched')}
                 </span></span>
               </button>
+              {canCorrect && row.can_reallocate && <Button type="button" variant="ghost" size="sm"
+                className="mb-2 ml-2" disabled={loading || correctionLoading || reconciling}
+                aria-label={[tr('correctMatch'), row.reference || row.date].filter(Boolean).join(' ')}
+                onClick={() => prepareCorrection(row)}>
+                {tr('correctMatch')}
+              </Button>}
             </li>)}
           </ul>
         </CardContent></Card>
       <Card><CardHeader><CardTitle className="text-lg">{tr('invoices')}</CardTitle></CardHeader>
         <CardContent className="space-y-2">
-          {!invoices.length && <p className="text-sm">{tr('noInvoices')}</p>}
-          {canWrite && selectedTxn && <p className="text-sm text-muted-foreground">{tr('distributionHint')}</p>}
+          {!invoiceOptions.size && <p className="text-sm">{tr('noInvoices')}</p>}
+          {correction && <p role="status" className="rounded-md border p-2 text-sm">{tr('correctionHint')}</p>}
+          {selectedTxn && <p className="text-sm text-muted-foreground">{tr('distributionHint')}</p>}
           <ul className="max-h-[34rem] divide-y overflow-auto">
-            {invoices.filter(row => cents(row) > 0).map(row => <li key={row.id}>
+            {[...invoiceOptions.values()].filter(row => cents(row) > 0).map(row => <li key={row.id}>
               <button type="button" aria-pressed={selectedInvoiceIds.includes(row.id)}
-                disabled={!canWrite || !selectedTxn || loading || (selectedInvoiceIds.length >= 25 && !selectedInvoiceIds.includes(row.id))}
+                disabled={!canWrite || !selectedTxn || loading || correctionLoading || reconciling || (selectedInvoiceIds.length >= 25 && !selectedInvoiceIds.includes(row.id))}
                 onClick={() => selectInvoice(row.id)}
                 className="flex w-full flex-wrap justify-between gap-2 rounded-md p-3 text-left text-sm hover:bg-accent aria-pressed:bg-accent disabled:cursor-default">
                 <span><strong>{row.client_name}</strong><span className="block text-muted-foreground">{row.number}</span></span>
@@ -242,13 +287,16 @@ export default function BankReconciliationModule({ user }) {
           </ul>
         </CardContent></Card>
     </div>}
-    {canWrite && <Button disabled={loading || !selectedTxn || !selectedInvoices.length || reconciling}
-      onClick={() => setConfirmDialog(true)}>{tr('reviewMatch')}</Button>}
+    {canWrite && <div className="flex flex-wrap gap-2">
+      <Button disabled={loading || !selectedTxn || !selectedInvoices.length || reconciling || correctionLoading}
+        onClick={() => setConfirmDialog(true)}>{tr(correction ? 'reviewCorrection' : 'reviewMatch')}</Button>
+      {correction && <Button variant="outline" disabled={reconciling} onClick={cancelCorrection}>{tr('cancel')}</Button>}
+    </div>}
     <Dialog open={confirmDialog} onOpenChange={open => { if (!reconciling) setConfirmDialog(open); }}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{tr('reviewMatch')}</DialogTitle>
-          <DialogDescription>{tr(distributing ? 'distributionHint' : 'matchDescription')}</DialogDescription>
+          <DialogTitle>{tr(correction ? 'reviewCorrection' : 'reviewMatch')}</DialogTitle>
+          <DialogDescription>{tr(correction ? 'correctionHint' : distributing ? 'distributionHint' : 'matchDescription')}</DialogDescription>
         </DialogHeader>
         {selectedTxn && selectedInvoices.length > 0 && <dl className="grid max-h-64 grid-cols-2 gap-2 overflow-y-auto text-sm">
           <dt>{tr('receiptAmount')}</dt><dd>{money(selectedTxn)}</dd>
@@ -260,9 +308,15 @@ export default function BankReconciliationModule({ user }) {
         </dl>}
         {blocked && <p role="alert" className="text-sm text-destructive">{tr(mismatch ? 'currencyMismatch' : foreign
           ? 'rateNeeded' : unapplied > 0 ? 'overpayment' : 'unusedInvoice')}</p>}
+        {correction && <label className="space-y-1 text-sm">
+          {tr('correctionReason')}
+          <Input value={correctionReason} onChange={event => setCorrectionReason(event.target.value)} maxLength={500} />
+        </label>}
         <DialogFooter>
           <Button variant="outline" disabled={reconciling} onClick={() => setConfirmDialog(false)}>{tr('cancel')}</Button>
-          <Button disabled={blocked || reconciling} onClick={reconcile}>{tr('confirm')}</Button>
+          <Button disabled={blocked || reconciling || (correction && !correctionReason.trim())} onClick={reconcile}>
+            {tr(correction ? 'confirmCorrection' : 'confirm')}
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

@@ -190,6 +190,15 @@ class ChannelManagerRepository:
         updates["updated_at"] = datetime.now(UTC).isoformat()
         await db[SYNC_JOBS].update_one({"id": job_id}, {"$set": updates})
 
+    async def claim_sync_retry(self, tenant_id: str, job_id: str, retry_count: int) -> bool:
+        now = datetime.now(UTC).isoformat()
+        result = await db[SYNC_JOBS].update_one(
+            {"id": job_id, "tenant_id": tenant_id, "status": {"$in": ["failed", "manual_review"]},
+             "retry_count": retry_count if retry_count else {"$in": [0, None]}},
+            {"$set": {"status": "retrying", "updated_at": now}, "$inc": {"retry_count": 1}},
+        )
+        return result.matched_count == 1
+
     async def get_sync_jobs(self, tenant_id: str, connector_id: str | None = None, limit: int = 50) -> list[dict]:
         q: dict[str, Any] = {"tenant_id": tenant_id}
         if connector_id:
@@ -211,8 +220,11 @@ class ChannelManagerRepository:
     async def update_sync_event(self, event_id: str, updates: dict) -> None:
         await db[SYNC_EVENTS].update_one({"id": event_id}, {"$set": updates})
 
-    async def get_sync_events(self, job_id: str, limit: int = 200) -> list[dict]:
-        return await db[SYNC_EVENTS].find({"job_id": job_id}, _NO_ID).to_list(limit)
+    async def get_sync_events(self, job_id: str, limit: int = 200, *, tenant_id: str | None = None) -> list[dict]:
+        query = {"job_id": job_id}
+        if tenant_id is not None:
+            query["tenant_id"] = tenant_id
+        return await db[SYNC_EVENTS].find(query, _NO_ID).to_list(limit)
 
     async def get_sync_events_by_status(self, job_id: str, status: str) -> list[dict]:
         return await db[SYNC_EVENTS].find({"job_id": job_id, "status": status}, _NO_ID).to_list(500)

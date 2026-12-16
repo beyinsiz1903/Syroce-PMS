@@ -73,8 +73,8 @@ export async function getHousekeepingOccupancy(): Promise<string[]> {
   return result.occupied_room_ids;
 }
 
-export function offerTaskHandoff(taskId: string, recipientId: string, reason: string): Promise<unknown> {
+export function offerTaskHandoff(taskId: string, recipientId: string, reason: string, expectedRevision: number): Promise<unknown> {
   return api.post(`/api/housekeeping/tasks/${encodeURIComponent(taskId)}/handoff`, {
-    target_user_id: recipientId, reason,
+    target_user_id: recipientId, reason, expected_revision: expectedRevision,
   });
 }

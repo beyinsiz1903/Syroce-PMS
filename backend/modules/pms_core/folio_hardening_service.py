@@ -261,6 +261,8 @@ class FolioHardeningService:
             return {"success": False, "error": "Ödeme kuruluşu iade/iptal akışı gerekli"}
         if payment.get("mice_event_id"):
             return {"success": False, "error": "Banket tahsilatını etkinliğin kısmi/tam iade akışından düzeltin"}
+        if payment.get("local_refunded_minor") or payment.get("local_cash_refund"):
+            return {"success": False, "error": "Kısmi iadeli tahsilatı bağlı nakit iade ekranından düzeltin"}
         if payment.get("voided"):
             return {"success": False, "error": "Payment already voided"}
         if not reason:
@@ -271,7 +273,12 @@ class FolioHardeningService:
             return {"success": False, "error": f"Folio is {folio.get('status')}, cannot void payment"}
 
         now = datetime.now(UTC)
-        await db.payments.update_one({"id": payment_id, "tenant_id": tenant_id}, {"$set": {"voided": True, "void_reason": reason, "voided_by": voided_by, "voided_at": now.isoformat()}})
+        result = await db.payments.update_one(
+            {"id": payment_id, "tenant_id": tenant_id, "voided": {"$ne": True}, "local_refunded_minor": {"$in": [None, 0]}},
+            {"$set": {"voided": True, "void_reason": reason, "voided_by": voided_by, "voided_at": now.isoformat()}},
+        )
+        if not result.matched_count:
+            return {"success": False, "error": "Ödeme eşzamanlı değişti. Folyoyu yenileyin."}
 
         await self._recalculate_folio_balance(tenant_id, payment["folio_id"])
 

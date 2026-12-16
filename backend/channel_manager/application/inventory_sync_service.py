@@ -16,6 +16,7 @@ Supported change types:
 """
 
 import logging
+import re
 import time
 from collections import defaultdict
 from datetime import UTC, datetime, timedelta
@@ -141,27 +142,22 @@ class InventorySyncService:
     ) -> dict[str, Any]:
         """Retry a failed/manual_review job's failed events."""
         job_doc = await self._repo.get_sync_job(job_id)
-        if not job_doc:
-            raise ValueError("Sync job not found")
-        if job_doc["tenant_id"] != tenant_id:
-            raise ValueError("Unauthorized")
+        if not job_doc or job_doc.get("tenant_id") != tenant_id:
+            raise ValueError("Gönderim kaydı bulunamadı.")
         if job_doc["status"] not in ("failed", "manual_review"):
-            raise ValueError(f"Job status '{job_doc['status']}' is not retryable")
+            raise ValueError("Gönderim yeniden denenebilir durumda değil. Geçmişi yenileyin.")
 
         connector = await self._load_connector(tenant_id, job_doc["connector_id"])
-        failed_events = await self._repo.get_failed_events_for_job(job_id)
-
+        failed_events = [
+            event for event in await self._repo.get_failed_events_for_job(job_id)
+            if event.get("tenant_id") == tenant_id and event.get("connector_id") == connector.id
+        ]
         if not failed_events:
-            return {"job_id": job_id, "status": "succeeded", "message": "No failed events to retry"}
+            raise ValueError("Yeniden gönderilecek kayıt yok. Güncel fiyat veya müsaitlik gönderimi başlatın.")
 
-        # Update job status to retrying
-        await self._repo.update_sync_job(
-            job_id,
-            {
-                "status": SyncJobStatus.RETRYING.value,
-                "retry_count": job_doc.get("retry_count", 0) + 1,
-            },
-        )
+        retry_count = job_doc.get("retry_count") or 0
+        if not await self._repo.claim_sync_retry(tenant_id, job_id, retry_count):
+            raise ValueError("Gönderim başka bir oturumda değişti. Sonucu geçmişten kontrol edin.")
         await self._audit_job_by_id(
             tenant_id,
             job_doc.get("property_id", ""),
@@ -188,7 +184,7 @@ class InventorySyncService:
         total_failed = still_failed
         if total_failed == 0:
             final_status = SyncJobStatus.SUCCEEDED
-        elif total_failed > 0 and job_doc.get("retry_count", 0) + 1 >= MAX_RETRIES:
+        elif retry_count + 1 >= MAX_RETRIES:
             final_status = SyncJobStatus.MANUAL_REVIEW
         else:
             final_status = SyncJobStatus.FAILED
@@ -199,6 +195,7 @@ class InventorySyncService:
                 "status": final_status.value,
                 "completed_events": total_completed,
                 "failed_events": total_failed,
+                "last_error": f"{still_failed} paket yeniden gönderilemedi." if still_failed else None,
                 "completed_at": datetime.now(UTC).isoformat(),
             },
         )
@@ -988,7 +985,12 @@ class InventorySyncService:
                     raise ValueError(f"Unsupported provider: {connector.provider}")
 
                 if result.get("success") is not True or result.get("errors"):
-                    raise ValidationError("Kanal, gönderilen paketin tamamını onaylamadı.")
+                    codes = [
+                        str(error.get("code")) for error in result.get("errors") or []
+                        if isinstance(error, dict) and re.fullmatch(r"[A-Za-z0-9_-]{1,24}", str(error.get("code") or ""))
+                    ][:5]
+                    detail = f" Kanal hata kodları: {', '.join(codes)}." if codes else ""
+                    raise ValidationError(f"Kanal, gönderilen paketin tamamını onaylamadı.{detail}")
                 await self._update_snapshots(connector.tenant_id, connector.id, updates)
                 latency_ms = int((time.monotonic() - event_start) * 1000)
 
@@ -998,6 +1000,9 @@ class InventorySyncService:
                     {
                         "status": SyncJobStatus.SUCCEEDED.value,
                         "response_payload": result,
+                        "error_message": None,
+                        "error_code": None,
+                        "next_retry_at": None,
                         "completed_at": datetime.now(UTC).isoformat(),
                         "duration_ms": latency_ms,
                         "latency_ms": latency_ms,

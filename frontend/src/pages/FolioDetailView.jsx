@@ -15,6 +15,7 @@ import { toast } from "sonner";
 import FolioWindowsPanel from "@/components/folio/FolioWindowsPanel";
 import { cachedTenantCurrency, formatCurrency } from "@/lib/currency";
 import { moneyInputProps, parseMoneyInput } from '@/lib/moneyInput';
+import { submitFinancialIntent } from '@/lib/depositIntent';
 import { canVoidFolioEvent, folioEventBalanceEffect, folioEventCategoryLabel, folioEventTitle, isNonCashPayment } from '@/lib/folioPayments';
 const API = "";
 
@@ -32,6 +33,7 @@ const AUDIT_ACTION_LABELS = {
   payment_added: "Tahsilat kaydedildi",
   payment_voided: "Tahsilat iade edildi",
   folio_payment_voided: "Tahsilat iade edildi",
+  folio_cash_payment_refunded: "Nakit iade kaydedildi",
   folio_split: "Folyo paylaştırıldı",
   folio_allocation: "Mevcut folyo hesapları arasında paylaştırıldı",
   city_ledger_transfer: "Cari hesaba aktarıldı",
@@ -270,6 +272,7 @@ export default function FolioDetailView({
   const [chargeLoading, setChargeLoading] = useState(false);
   const [voidTarget, setVoidTarget] = useState(null);
   const [voidReason, setVoidReason] = useState("");
+  const [refundAmount, setRefundAmount] = useState("");
   const [supervisorPin, setSupervisorPin] = useState("");
   const [voidLoading, setVoidLoading] = useState(false);
   const fetchDetail = useCallback(async id => {
@@ -457,7 +460,10 @@ export default function FolioDetailView({
                 <CardHeader className="border-b border-gray-50 bg-slate-50/50 px-5 py-4"><CardTitle className="text-sm font-semibold text-gray-700">Hesap hareketleri <span className="ml-1 font-normal text-gray-400">· {data?.timeline?.length || 0} işlem</span></CardTitle></CardHeader>
                 <CardContent className="px-4 pb-4">
                   <div className="mt-4 space-y-3 max-h-[600px] overflow-y-auto pr-1">
-                    {data?.timeline?.length ? data.timeline.map(e => <TimelineItem key={e.id} event={e} t={t} currency={currency} onVoidPayment={folio?.status === 'open' ? setVoidTarget : undefined} />) : <p className="text-sm text-gray-400 py-4">{t("folio.noTransactions")}</p>}
+                    {data?.timeline?.length ? data.timeline.map(e => <TimelineItem key={e.id} event={e} t={t} currency={currency} onVoidPayment={folio?.status === 'open' ? event => {
+                      setVoidTarget(event);
+                      setRefundAmount(event.cash_refundable_minor == null ? "" : String(event.cash_refundable_minor / 100).replace(".", ","));
+                    } : undefined} />) : <p className="text-sm text-gray-400 py-4">{t("folio.noTransactions")}</p>}
                   </div>
                 </CardContent>
               </Card>
@@ -631,13 +637,18 @@ export default function FolioDetailView({
   const closeVoidPanel = () => {
     setVoidTarget(null);
     setVoidReason("");
+    setRefundAmount("");
     setSupervisorPin("");
   };
+  const cashRefund = voidTarget?.cash_refundable_minor != null;
+  const refundMinor = Math.round(parseMoneyInput(refundAmount) * 100);
+  const validRefund = !cashRefund || (refundMinor > 0 && refundMinor <= voidTarget.cash_refundable_minor);
   const voidPayment = async () => {
     if (!folio?.id || !voidTarget?.id || !voidReason.trim() || !supervisorPin.trim()) {
       toast.error("İade nedeni ve yetkili PIN'i zorunludur");
       return;
     }
+    if (!validRefund) return;
     setVoidLoading(true);
     try {
       await axios.post(
@@ -645,9 +656,15 @@ export default function FolioDetailView({
         { pin: supervisorPin.trim() },
         { _skipAuthRetry: true },
       );
-      await axios.post(`/folio/${folio.id}/payment/${voidTarget.id}/void`, {
-        reason: voidReason.trim()
-      });
+      const paymentUrl = `/folio/${folio.id}/payment/${voidTarget.id}`;
+      if (cashRefund) {
+        await submitFinancialIntent(
+          `pms:cash-refund:v1:${folio.id}:${voidTarget.id}`, { amount_minor: refundMinor, reason: voidReason.trim() },
+          payload => axios.post(`${paymentUrl}/cash-refund`, payload), { conflictRejectsWrite: true },
+        );
+      } else {
+        await axios.post(`${paymentUrl}/void`, { reason: voidReason.trim() });
+      }
       toast.success("Ödeme iade edildi");
       closeVoidPanel();
       await fetchDetail(propFolioId || folioId);
@@ -669,10 +686,16 @@ export default function FolioDetailView({
         <div>
           <h3 className="text-lg font-semibold text-gray-900">Ödeme İadesi</h3>
           <p className="mt-1 text-sm text-gray-500">
-            {voidTarget.method?.toUpperCase()} ödemesi {formatCurrency(Math.abs(voidTarget.amount || 0), voidTarget.currency || currency)} iade edilecek.
+            {cashRefund ? `İade edilebilir tutar ${formatCurrency(voidTarget.cash_refundable_minor / 100, 'TRY')}`
+              : `${voidTarget.method?.toUpperCase()} ödemesi ${formatCurrency(Math.abs(voidTarget.amount || 0), voidTarget.currency || currency)} iade edilecek.`}
             {voidTarget.method === "cash" && " Nakit iadesi için açık vardiya gerekir."}
           </p>
         </div>
+        {cashRefund && <div>
+          <label htmlFor="folio-refund-amount" className="text-xs text-gray-600">İade tutarı (TL)</label>
+          <input id="folio-refund-amount" {...moneyInputProps} value={refundAmount} onChange={e => setRefundAmount(e.target.value)}
+            className="mt-1 w-full rounded-md border p-2 text-sm" />
+        </div>}
         <div>
           <label htmlFor="folio-void-reason" className="text-xs text-gray-600">İade Nedeni *</label>
           <textarea id="folio-void-reason" rows={3} className="mt-1 w-full rounded-md border p-2 text-sm" value={voidReason} onChange={e => setVoidReason(e.target.value)} placeholder="Ör: yanlış tutar" />
@@ -683,7 +706,7 @@ export default function FolioDetailView({
         </div>
         <div className="flex justify-end gap-2">
           <Button type="button" variant="outline" onClick={closeVoidPanel} disabled={voidLoading}>Vazgeç</Button>
-          <Button type="button" className="bg-red-600 text-white hover:bg-red-700" onClick={voidPayment} disabled={voidLoading || !voidReason.trim() || !supervisorPin.trim()}>
+          <Button type="button" className="bg-red-600 text-white hover:bg-red-700" onClick={voidPayment} disabled={voidLoading || !validRefund || !voidReason.trim() || !supervisorPin.trim()}>
             {voidLoading ? "İşleniyor..." : "İadeyi Onayla"}
           </Button>
         </div>
