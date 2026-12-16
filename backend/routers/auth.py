@@ -303,6 +303,16 @@ def _derive_username(email: str, name: str | None = None) -> str:
     return base
 
 
+def _populate_access_context(user: User) -> User:
+    from modules.pms_core.module_scope_service import effective_module_scopes
+    from modules.pms_core.user_access_policy import PAGES, can_access_page, effective_permissions
+
+    user.effective_permissions = effective_permissions(user)
+    user.module_scopes = sorted(effective_module_scopes(user))
+    user.page_access = {key: can_access_page(user, key) for key in PAGES}
+    return user
+
+
 def _build_token_response(user: User, tenant, response: Response = None) -> TokenResponse:
     """Single source of truth for the V3 login/refresh response shape.
 
@@ -321,14 +331,7 @@ def _build_token_response(user: User, tenant, response: Response = None) -> Toke
     # The mobile client receives this object before its first /auth/me refresh.
     # Populate the same server-authoritative entitlement summary used by that
     # endpoint so initial navigation cannot fall back to a divergent role map.
-    from modules.pms_core.module_scope_service import effective_module_scopes
-    from modules.pms_core.user_access_policy import PAGES, can_access_page, effective_permissions
-
-    user.effective_permissions = effective_permissions(user)
-    user.module_scopes = sorted(effective_module_scopes(user))
-    # Only booleans computed by the server travel to the handset.  This is a
-    # navigation hint, not an authorization grant; every API still verifies it.
-    user.page_access = {key: can_access_page(user, key) for key in PAGES}
+    _populate_access_context(user)
 
     # One login == one device session. Both token types carry the same sid so
     # a normal logout closes only this browser, never another computer.
@@ -1144,7 +1147,7 @@ async def get_me(current_user: User = Depends(get_current_user)):
     # User modeli extra="allow" oldugu icin hashed_password gibi sizinti riski tasiyan
     # alanlari kasten ayikla — sadece bilinen guvenli field'lari geri don.
     safe = {k: v for k, v in current_user.model_dump().items() if k in _USER_RESPONSE_SAFE}
-    return User(**safe)
+    return _populate_access_context(User(**safe))
 
 
 class UpdateMeRequest(BaseModel):

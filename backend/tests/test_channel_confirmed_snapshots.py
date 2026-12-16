@@ -2,9 +2,9 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 from channel_manager.application import inventory_sync_service as sync
+from channel_manager.connectors.hotelrunner_v2.xml_parser import parse_response_status
 from channel_manager.domain.models.connector_account import ConnectorProvider
 from channel_manager.domain.models.sync import SyncDirection, SyncEvent, SyncJobStatus, SyncType
-from channel_manager.connectors.hotelrunner_v2.xml_parser import parse_response_status
 
 
 def test_channel_xml_requires_an_explicit_success_without_errors():
