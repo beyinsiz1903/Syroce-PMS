@@ -372,6 +372,7 @@ async def list_room_open_tasks(
                 "assigned_to": t.get("assigned_to"),
                 "assigned_to_user_id": t.get("assigned_to_user_id"),
                 "handoff": t.get("handoff"),
+                "assignment_revision": t.get("assignment_revision") or 0,
                 "priority": t.get("priority", "normal"),
                 "status": t.get("status", "new"),
                 "notes": t.get("notes"),

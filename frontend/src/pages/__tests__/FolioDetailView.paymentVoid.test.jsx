@@ -101,6 +101,27 @@ describe('FolioDetailView payment void', () => {
     );
   });
 
+  it('submits only the entered cash refund and preserves the retry ID after losing the response', async () => {
+    get.mockResolvedValue({ data: { ...detail, timeline: [{ ...detail.timeline[0], cash_refundable_minor: 3500 }] } });
+    post.mockResolvedValueOnce({}).mockRejectedValueOnce(new Error('network interrupted'));
+    render(<MemoryRouter><FolioDetailView folioId={folioId} /></MemoryRouter>);
+    fireEvent.click(await screen.findByRole('button', { name: 'İade' }));
+    fireEvent.change(screen.getByLabelText('İade tutarı (TL)'), { target: { value: '12,45' } });
+    fireEvent.change(screen.getByLabelText('İade Nedeni *'), { target: { value: 'Kısmi iade' } });
+    fireEvent.change(screen.getByLabelText('Yetkili PIN *'), { target: { value: 'pin' } });
+    fireEvent.click(screen.getByRole('button', { name: 'İadeyi Onayla' }));
+    await waitFor(() => expect(screen.getByLabelText('Yetkili PIN *')).toHaveValue(''));
+    const refundUrl = `/folio/${folioId}/payment/${paymentId}/cash-refund`;
+    expect(post).toHaveBeenNthCalledWith(2, refundUrl, {
+      amount_minor: 1245, reason: 'Kısmi iade', request_id: expect.any(String),
+    });
+    fireEvent.change(screen.getByLabelText('Yetkili PIN *'), { target: { value: 'pin' } });
+    fireEvent.click(screen.getByRole('button', { name: 'İadeyi Onayla' }));
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(4));
+    expect(post.mock.calls[3]).toEqual(post.mock.calls[1]);
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Ödeme İadesi' })).not.toBeInTheDocument());
+  });
+
   it('does not offer a second void action for an already voided payment', async () => {
     get.mockResolvedValue({
       data: {

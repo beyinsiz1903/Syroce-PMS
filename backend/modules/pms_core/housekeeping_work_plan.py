@@ -228,39 +228,74 @@ class HandoffRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     target_user_id: str = Field(min_length=1, max_length=120)
     reason: str = Field(min_length=3, max_length=400)
+    expected_revision: int | None = Field(default=None, ge=0, strict=True)
+
+
+def _matching_handoff_offer(task, actor_id, body):
+    if not task or body.expected_revision is None:
+        return None
+    for receipt in (task.get("handoff"), task.get("last_handoff")):
+        if receipt and (receipt.get("offer_revision"), receipt.get("offered_by"), receipt.get("to_user_id"),
+                        receipt.get("reason")) == (body.expected_revision, actor_id, body.target_user_id, body.reason):
+            return receipt
+    return None
 
 
 async def offer_handoff(database, tenant, task_id, actor, body):
     from fastapi import HTTPException
 
+    task_scope = {"tenant_id": tenant, "id": task_id}
+    if body.expected_revision is not None:
+        previous = _matching_handoff_offer(await database.housekeeping_tasks.find_one(task_scope), actor.id, body)
+        if previous:
+            return previous
     target = await database.users.find_one({"tenant_id": tenant, "id": body.target_user_id,
                                             "role": {"$in": HOUSEKEEPING_ROLES}, "is_active": {"$ne": False}})
     if not target:
         raise HTTPException(404, "Görevi devralacak aktif kat hizmetleri personeli bulunamadı")
     allowed_owner = await owned_task_filter(database, tenant, actor) if actor.role not in MANAGER_ROLES else {}
-    scope = {"tenant_id": tenant, "id": task_id, "status": {"$in": OPEN_TASKS}, "handoff": None, **allowed_owner}
+    scope = {**task_scope, "status": {"$in": OPEN_TASKS}, "handoff": None, **allowed_owner}
     task = await database.housekeeping_tasks.find_one(scope)
     if not task or not (task.get("assigned_to_user_id") or task.get("assigned_to")):
+        previous = _matching_handoff_offer(await database.housekeeping_tasks.find_one(task_scope), actor.id, body)
+        if previous:
+            return previous
         raise HTTPException(409, "Görev devredilemiyor. Atamayı ve mevcut devirleri kontrol edin.")
+    revision = task.get("assignment_revision") or 0
+    if body.expected_revision is not None and revision != body.expected_revision:
+        raise HTTPException(409, "Görev başka bir cihazda değişti. Listeyi yenileyin.")
     if task.get("assigned_to_user_id") == target["id"] or (not task.get("assigned_to_user_id") and task.get("assigned_to") == target.get("name")):
         raise HTTPException(409, "Görev zaten seçilen personele atanmış")
     now = datetime.now(UTC).isoformat()
     handoff = {"id": str(uuid4()), "to_user_id": target["id"], "to_name": target.get("name") or target.get("username"),
                "from_user_id": task.get("assigned_to_user_id") or (actor.id if allowed_owner else None),
                "from_name": task.get("assigned_to"),
-               "offered_by": actor.id, "offered_at": now, "reason": body.reason.strip()}
+               "offered_by": actor.id, "offered_at": now, "reason": body.reason.strip(), "offer_revision": revision}
     result = await database.housekeeping_tasks.update_one(
         {**scope, "status": task["status"], "assigned_to_user_id": task.get("assigned_to_user_id"),
          "assigned_to": task.get("assigned_to"), "assignment_revision": task.get("assignment_revision")},
         {"$set": {"handoff": handoff}, "$inc": {"assignment_revision": 1}},
     )
     if result.modified_count != 1:
+        previous = _matching_handoff_offer(await database.housekeeping_tasks.find_one(task_scope), actor.id, body)
+        if previous:
+            return previous
         raise HTTPException(409, "Görev başka bir cihazda değişti. Listeyi yenileyin.")
     return handoff
 
 
 async def settle_handoff(database, tenant, task_id, actor, accept, offer_id=None):
     from fastapi import HTTPException
+
+    async def replay():
+        if not offer_id:
+            return None
+        previous = await database.housekeeping_tasks.find_one({
+            "tenant_id": tenant, "id": task_id, "last_handoff.id": offer_id, "last_handoff.resolved_by": actor.id,
+            "last_handoff.status": {"$in": ["accepted"] if accept else ["declined", "cancelled"]},
+        }, {"_id": 0, "last_handoff.status": 1})
+        if previous:
+            return {"status": previous["last_handoff"]["status"], "task_id": task_id}
 
     scope = {"tenant_id": tenant, "id": task_id, "status": {"$in": OPEN_TASKS}}
     if accept:
@@ -272,6 +307,8 @@ async def settle_handoff(database, tenant, task_id, actor, accept, offer_id=None
         scope["handoff.id"] = offer_id
     task = await database.housekeeping_tasks.find_one(scope)
     if not task:
+        if original := await replay():
+            return original
         raise HTTPException(409, "Bekleyen devir bulunamadı veya işlem bu hesaba ait değil")
     status = "accepted" if accept else ("declined" if task["handoff"]["to_user_id"] == actor.id else "cancelled")
     handoff = {**task["handoff"], "resolved_by": actor.id, "resolved_at": datetime.now(UTC).isoformat(), "status": status}
@@ -283,6 +320,8 @@ async def settle_handoff(database, tenant, task_id, actor, accept, offer_id=None
         {"$set": updates, "$unset": {"handoff": ""}, "$inc": {"assignment_revision": 1}},
     )
     if changed.modified_count != 1:
+        if original := await replay():
+            return original
         raise HTTPException(409, "Devir başka bir cihazda sonuçlandı. Listeyi yenileyin.")
     return {"status": handoff["status"], "task_id": task_id}
 

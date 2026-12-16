@@ -52,3 +52,22 @@ def cashier_values(payment):
         "extra": {"ledger_currency": ledger, "ledger_amount": float(amount),
             "received_currency": received, "received_amount": float(original),
             "ledger_exchange_rate": float(rate), "exchange_rate_date": payment.get("business_date")}}
+
+
+def cash_refundable_minor(payment):
+    """Remaining amount eligible for an internal TRY cash refund."""
+    from modules.pms_core.reporting_financials import effective_folio_payment
+
+    if str(payment.get("payment_type") or "").strip().lower() in {"deposit", "refund"} or any(payment.get(field) for field in (
+        "deposit_id", "billing_settlement_id", "security_fund_id", "concession_id", "provider_ref",
+        "mice_event_id", "spa_appointment_id", "pos_order_id", "legacy_received_only",
+    )):
+        return None
+    if str(payment.get("method") or payment.get("payment_method") or "").lower() != "cash":
+        return None
+    if currency_code(payment.get("currency"), "TRY") != "TRY" or currency_code(payment.get("received_currency"), "TRY") != "TRY":
+        return None
+    amount = money(effective_folio_payment(payment))
+    if amount <= 0 or amount != money(rounded(amount)):
+        return None
+    return max(0, int(amount * 100) - int(payment.get("local_refunded_minor") or 0))

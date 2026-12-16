@@ -38,6 +38,7 @@ export const housekeeping = {
   handoffRecipient: 'Devralacak personel',
   handoffReason: 'Devir nedeni',
   handoffSend: 'Devir isteğini gönder',
+  handoffConnectionLost: 'Bağlantı kesildi. Yeniden bağlandığınızda devir durumunu kontrol edin.',
   handoffUnavailable: 'Görev devri bilgileri yüklenemedi.',
   handoffReceipts: 'Son devir sonuçları',
   handoffReceiptStatus: { accepted: 'Devralındı', declined: 'Reddedildi', cancelled: 'Geri çekildi' },

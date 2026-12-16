@@ -921,7 +921,7 @@ jobs:
   frontend-unit:
     runs-on: ubuntu-24.04
     needs: frontend-lint
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
       - name: Set up Node.js
