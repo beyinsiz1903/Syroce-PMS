@@ -75,28 +75,33 @@ const kpis = [{
 const modules = [{
   n: '01',
   icon: Calendar,
-  title: 'Rezervasyonları Kolayca Yönetin',
+  href: '/otel-programi/on-buro/',
+  title: 'Rezervasyon ve ön büro',
   desc: 'Tüm satış kanallarınızı tek yerden yönetin, doluluğu anlık takip edin.'
 }, {
   n: '02',
   icon: Users,
-  title: 'Misafir Memnuniyetini Artırın',
-  desc: 'Kişiselleştirilmiş hizmetlerle misafir sadakatini ve tekrar konaklamaları artırın.'
+  href: '/otel-programi/misafir-crm/',
+  title: 'Misafir deneyimi',
+  desc: 'Misafir kartlarını, tercihlerini ve konaklama sırasındaki talepleri takip edin.'
 }, {
   n: '03',
   icon: Handshake,
-  title: 'Tedarik Süreçlerini Tek Yerden Yönetin',
+  href: '/otel-programi/stok-satin-alma/',
+  title: 'Stok ve satın alma',
   desc: 'Teklif, sipariş ve ödemeyi tek panelde toplayın, tedarik süreçlerinizi kolayca yönetin.'
 }, {
   n: '04',
   icon: BarChart3,
-  title: 'Gelirinizi ve Performansınızı Görün',
-  desc: 'Anlık raporlar ve analizlerle daha doğru kararlar alın, gelirinizi artırın.'
+  href: '/otel-programi/gelir-yonetimi/',
+  title: 'Gelir ve performans',
+  desc: 'Doluluk, ortalama oda fiyatı ve oda gelirini dönem bazında izleyin.'
 }, {
   n: '05',
   icon: Headphones,
-  title: 'Destek ve Hızlı İşlemler',
-  desc: 'Destek taleplerinizi uygulama içinden iletin ve takip edin.'
+  href: '/otel-programi/yardim/',
+  title: 'Yardım merkezi',
+  desc: 'Kurulum, kanal yönetimi ve günlük otel operasyonu rehberlerini inceleyin.'
 }];
 
 // Çözüm kartı ikonları — içerik super_admin panelinden düzenlenebildiği için
@@ -428,6 +433,8 @@ const LandingPage = () => {
               <button onClick={goSupplier} className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full border border-white/15 bg-white/[0.04] px-4 py-3 text-[13px] font-semibold text-white transition hover:bg-white/[0.08] sm:px-6 sm:text-sm"><Users className="h-4 w-4" />{t("cm.pages_LandingPage.tedarik\xE7i_giri\u015Fi")}</button>
             </div>
 
+            <a href="/otel-programi/fiyatlar/" className="mt-4 inline-flex min-h-[44px] items-center gap-2 text-sm font-medium text-cyan-200 underline underline-offset-4">Paketleri inceleyin<ArrowRight className="h-4 w-4" /></a>
+
             <div className="mt-5 grid grid-cols-2 gap-2.5 sm:mt-7 sm:flex sm:flex-wrap sm:gap-5">
               {heroBadges.map(b => <div key={b.label} className="inline-flex items-center gap-2 text-[12px] text-slate-300 sm:text-sm">
                   <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-cyan-400/15 text-cyan-300 sm:h-6 sm:w-6">
@@ -729,7 +736,7 @@ const LandingPage = () => {
             <div className="lg:col-span-8">
               <div className="mb-8 flex items-end justify-between gap-4">
                 <h2 className="text-2xl font-semibold text-white sm:text-3xl">{t("cm.pages_LandingPage.t\xFCm_i_htiya\xE7lar\u0131n\u0131z_i_\xE7in_ak\u0131l")}</h2>
-                <a href="#cozumler" className="hidden items-center gap-1 text-sm text-cyan-300 hover:text-cyan-200 sm:inline-flex">{t("cm.pages_LandingPage.t\xFCm_mod\xFClleri_g\xF6r")}<ArrowRight className="h-4 w-4" />
+                <a href="/otel-programi/moduller/" className="inline-flex shrink-0 items-center gap-1 text-sm text-cyan-300 hover:text-cyan-200">{t("cm.pages_LandingPage.t\xFCm_mod\xFClleri_g\xF6r")}<ArrowRight className="h-4 w-4" />
                 </a>
               </div>
 
@@ -756,7 +763,7 @@ const LandingPage = () => {
                       </div>
                       <h3 className="text-base font-semibold leading-tight text-white">{m.title}</h3>
                       <p className="mt-2 text-sm leading-relaxed text-slate-400">{m.desc}</p>
-                      <a href="#cozumler" className="mt-5 inline-flex items-center gap-1.5 text-xs font-medium text-cyan-300 hover:text-cyan-200">{t("cm.pages_LandingPage.detaylar")}<ArrowRight className="h-3.5 w-3.5" />
+                      <a href={m.href} aria-label={m.title} className="mt-5 inline-flex items-center gap-1.5 text-xs font-medium text-cyan-300 hover:text-cyan-200">{t("cm.pages_LandingPage.detaylar")}<ArrowRight className="h-3.5 w-3.5" />
                       </a>
                     </GlassCard>
                   </motion.div>)}
