@@ -390,33 +390,38 @@ class Release:
         revision = release["revision"]
         if self.active != slot or not self.verify_public(slot, revision):
             raise RuntimeError("Candidate is not healthy through the gateway")
-        # Existing HTTP requests and WebSockets continue to use the old
-        # upstream until they close. Keep it running if there is active work.
-        old_port = self.ports[old]
-        previous_release = json.loads(self.slot_file(old).read_text())
-        timeout = self.config.get("drain_timeout", 120)
-        previous_headers, _ = request(self.local_api(old), "/health/ready")
-        if previous_release.get("managed_revision") and "X-Syroce-In-Flight-HTTP" in previous_headers:
-            # Once the grace window ends, let Uvicorn close any remaining
-            # realtime sockets normally. Plain HTTP traffic must still drain.
-            try:
-                wait_for(lambda: not self.established_connections(old_port),
-                         min(10, timeout), "Previous realtime connections")
-            except RuntimeError:
-                print("Realtime clients may reconnect when the previous process exits.", flush=True)
-            wait_for(lambda: self.http_drained(old), timeout, "Previous HTTP requests draining")
-        else:
-            wait_for(lambda: not self.established_connections(old_port), timeout,
-                     "Previous connections draining; retry finish after they clear")
-        if not self.verify_public(slot, revision):
-            raise RuntimeError("Candidate lost readiness while the previous API was draining")
-        self.stop(old)
         signal_file = Path(release["directory"]) / "workers.enabled"
-        write_atomic(signal_file, b"active\n")
+        if not signal_file.exists():
+            if port_open(self.ports[old]):
+                self.drain(old)
+            if not self.verify_public(slot, revision):
+                raise RuntimeError("Candidate lost readiness while the previous API was draining")
+            self.stop(old)
+            write_atomic(signal_file, b"active\n")
         wait_for(lambda: self.ready(self.local_api(slot), revision=revision, workers="active"),
                  60, "Background worker handoff")
         self.pending_file.unlink()
         print(f"Release {revision[:12]} verified; previous API retired and scheduled work moved.")
+
+    def drain(self, slot):
+        # Existing HTTP requests and WebSockets continue to use the old
+        # upstream until they close. Keep it running if there is active work.
+        port = self.ports[slot]
+        previous_release = json.loads(self.slot_file(slot).read_text())
+        timeout = self.config.get("drain_timeout", 120)
+        previous_headers, _ = request(self.local_api(slot), "/health/ready")
+        if previous_release.get("managed_revision") and "X-Syroce-In-Flight-HTTP" in previous_headers:
+            # Once the grace window ends, let Uvicorn close any remaining
+            # realtime sockets normally. Plain HTTP traffic must still drain.
+            try:
+                wait_for(lambda: not self.established_connections(port),
+                         min(10, timeout), "Previous realtime connections")
+            except RuntimeError:
+                print("Realtime clients may reconnect when the previous process exits.", flush=True)
+            wait_for(lambda: self.http_drained(slot), timeout, "Previous HTTP requests draining")
+        else:
+            wait_for(lambda: not self.established_connections(port), timeout,
+                     "Previous connections draining; retry finish after they clear")
 
     def http_drained(self, slot):
         for pause in (0, 0.5):
