@@ -38,7 +38,11 @@ export function getLeadAttribution() {
     const value = params.get(key);
     if (value) metadata[key] = value.slice(0, 120);
   });
-  metadata.landing_path = window.location.pathname.slice(0, 200);
+  const sourcePath = params.get('landing_path');
+  // Only accept a relative path for an internal Turkish product resource.
+  const isProductResource = sourcePath && sourcePath.length <= 200
+    && /^\/otel-programi(?:\/[a-z0-9-]+)+\/?$/.test(sourcePath);
+  metadata.landing_path = isProductResource ? sourcePath : window.location.pathname.slice(0, 200);
   return metadata;
 }
 

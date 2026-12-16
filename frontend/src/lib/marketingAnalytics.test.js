@@ -23,6 +23,12 @@ describe('marketing analytics consent and attribution', () => {
     });
   });
 
+  it.each(['https://example.com/otel-programi/fiyatlar/', '//example.com', '/login', '/otel-programi/fiyatlar/?email=private'])
+  ('falls back to the current path for an invalid landing path: %s', landingPath => {
+    window.history.replaceState({}, '', '/otel-programi?landing_path=' + encodeURIComponent(landingPath));
+    expect(getLeadAttribution()).toEqual({ landing_path: '/otel-programi' });
+  });
+
   it('records a revocable choice', () => {
     setMarketingConsent(true);
     expect(getMarketingConsent()).toBe(true);
