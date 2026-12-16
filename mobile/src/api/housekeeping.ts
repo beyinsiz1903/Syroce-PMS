@@ -65,6 +65,14 @@ export function getHousekeepingWorkInbox(): Promise<HousekeepingWorkInbox> {
   return apiRequest('/api/housekeeping/mobile/work-inbox');
 }
 
+export async function getHousekeepingOccupancy(): Promise<string[]> {
+  const result = await api.get<{ occupied_room_ids: string[] }>('/api/housekeeping/mobile/occupancy');
+  if (!Array.isArray(result?.occupied_room_ids) || result.occupied_room_ids.some(id => typeof id !== 'string' || !id)) {
+    throw new Error('Oda doluluk bilgisi doğrulanamadı.');
+  }
+  return result.occupied_room_ids;
+}
+
 export function offerTaskHandoff(taskId: string, recipientId: string, reason: string): Promise<unknown> {
   return api.post(`/api/housekeeping/tasks/${encodeURIComponent(taskId)}/handoff`, {
     target_user_id: recipientId, reason,
