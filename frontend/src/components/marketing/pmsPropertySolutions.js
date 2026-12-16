@@ -1,6 +1,6 @@
-const calendar = ['/landing/urun-takvim.webp', 'Syroce PMS rezervasyon ve müsaitlik takvimi'];
-const frontDesk = ['/landing/urun-on-buro.webp', 'Syroce PMS ön büro demo ekranı'];
-const housekeeping = ['/landing/urun-kat-hizmetleri.webp', 'Syroce PMS oda hazırlığı ekranı'];
+const calendar = ['/landing/urun-takvim.webp', 'Syroce PMS rezervasyon ve müsaitlik takvimi', 1440, 692];
+const frontDesk = ['/landing/urun-on-buro.webp', 'Syroce PMS ön büro demo ekranı', 1150, 442];
+const housekeeping = ['/landing/urun-kat-hizmetleri.webp', 'Syroce PMS oda hazırlığı ekranı', 1170, 446];
 
 export const propertySolutions = [
   {

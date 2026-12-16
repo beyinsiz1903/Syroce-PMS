@@ -116,7 +116,7 @@ export default function PmsPublicPage({ page }) {
         )}
         {image && (
           <figure className="mt-8 max-w-4xl">
-            <img src={image[0]} alt={image[1]} className="w-full rounded-2xl border border-white/10" loading="lazy" />
+            <img src={image[0]} alt={image[1]} width={image[2]} height={image[3]} className="h-auto w-full rounded-2xl border border-white/10" loading="lazy" />
             <figcaption className="mt-2 text-sm text-slate-400">{english ? 'Syroce PMS demo screen' : 'Syroce PMS demo ekranı'}</figcaption>
           </figure>
         )}
