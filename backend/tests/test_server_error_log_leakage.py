@@ -66,3 +66,18 @@ def test_production_app_log_leakage(client_with_error, caplog):
 
     # Verify no full request URL is logged containing query string
     assert "?t=fake_token_in_query" not in log_text
+
+
+@pytest.mark.parametrize(("language", "message"), [
+    ("tr-TR", "Giriş bilgilerinizi kontrol edip tekrar deneyin."),
+    ("en-US,en;q=0.9", "Check your sign-in details and try again."),
+])
+def test_login_validation_returns_only_a_localized_prompt(language, message):
+    response = TestClient(app).post(
+        "/api/auth/login",
+        headers={"Origin": "http://localhost:3000", "Accept-Language": language},
+        json={"email": "invalid-demo-address", "password": "synthetic-test-only"},
+    )
+
+    assert response.status_code == 422
+    assert response.json() == {"detail": message}

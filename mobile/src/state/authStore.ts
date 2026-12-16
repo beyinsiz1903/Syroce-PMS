@@ -211,6 +211,8 @@ export const useAuthStore = create<AuthState>((set) => ({
         msg =
           e.status === 401 || e.status === 400
             ? 'E-posta veya şifre hatalı'
+            : e.status === 422
+            ? tr.auth.checkLoginInput
             : e.status === 0
             ? 'Sunucuya ulaşılamıyor, tekrar dene'
             : e.message || 'Giriş başarısız';
