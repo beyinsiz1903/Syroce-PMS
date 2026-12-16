@@ -11456,6 +11456,28 @@
     }
   },
   "hkWorkPlan": {
+    "rules": {
+      "title": "Görev süreleri (dakika)",
+      "loading": "Görev süreleri yükleniyor.",
+      "defaults": "Tesis varsayılanları",
+      "byRoomType": "Oda tipine özel süreler",
+      "roomType": "Oda tipi",
+      "roomHelp": "Boş alanlar tesis varsayılanını kullanır. Göreve veya odaya kaydedilmiş süre önceliklidir.",
+      "roomMinutes": "{{room}} · {{task}} (dakika)",
+      "save": "Süreleri kaydet",
+      "saved": "Görev süreleri kaydedildi. Çizelgeyi yeniden önizleyin.",
+      "reload": "Güncel süreleri yükle",
+      "failed": "Görev süreleri işlemi tamamlanamadı.",
+      "stale": "Bu ayarlar başka bir oturumda değişti. Güncel süreleri yükleyip tekrar deneyin.",
+      "task": {
+        "cleaning": "Günlük temizlik",
+        "checkout_cleaning": "Çıkış temizliği",
+        "inspection": "Oda kontrolü",
+        "deep_cleaning": "Detaylı temizlik",
+        "turndown": "Akşam oda hazırlığı",
+        "linen_change": "Çarşaf değişimi"
+      }
+    },
     "handoffCapacity": "Devir bekleyen iş {{minutes}} dk",
     "overbooked": "Mevcut kapasite aşımı {{minutes}} dk",
     "uncoveredBreakdown": "Hazır görevler {{ready}} dk · Çıkış tahmini {{forecast}} dk",
