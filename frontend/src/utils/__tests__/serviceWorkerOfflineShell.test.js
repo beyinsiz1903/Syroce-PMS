@@ -22,6 +22,14 @@ describe('complete offline application shell contract', () => {
     expect(source).toContain("cache.match('/index.html')");
   });
 
+  test('the rendered homepage cannot be cached as the SPA by an older service worker', () => {
+    const nginx = readProjectFile('../../../nginx.conf');
+    const homepageLocation = nginx.match(/location = \/ \{([^}]+)\}/)?.[1];
+
+    expect(homepageLocation).toContain('try_files /home.html =404');
+    expect(homepageLocation).toContain('Cache-Control "no-store"');
+  });
+
   test('build and service worker share the generated offline asset inventory', () => {
     const worker = readProjectFile('../../../public/service-worker.js');
     const viteConfig = readProjectFile('../../../vite.config.js');

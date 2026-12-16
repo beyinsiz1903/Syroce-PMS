@@ -1,6 +1,8 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import i18n from 'i18next';
 import { createElement } from 'react';
 import { renderToStaticMarkup, renderToString } from 'react-dom/server';
+import { MemoryRouter } from 'react-router-dom';
 import { createServer } from 'vite';
 
 const output = new URL('../build/otel-programi.html', import.meta.url);
@@ -100,6 +102,30 @@ ${styles.join('\n')}
 `;
 }
 
+async function renderHome(server) {
+  const input = new URL('index.html', output);
+  const [template, assetInventory, { default: LandingPage }, { default: translations }] = await Promise.all([
+    readFile(input, 'utf8'),
+    readFile(new URL('offline-assets.json', output), 'utf8'),
+    server.ssrLoadModule('/src/pages/LandingPage.jsx'),
+    server.ssrLoadModule('/src/locales/tr.json'),
+  ]);
+  const root = '<div id="root"></div>';
+  const styles = JSON.parse(assetInventory).assets.filter(asset => /^\/assets\/LandingPage-[\w-]+\.css$/.test(asset));
+  if (!template.includes(root) || styles.length !== 1) {
+    throw new Error('Public homepage is missing its application root or compiled landing stylesheet.');
+  }
+
+  await i18n.init({ lng: 'tr', resources: { tr: { translation: translations } } });
+  const markup = renderToStaticMarkup(createElement(MemoryRouter, { initialEntries: ['/'] },
+    createElement(LandingPage, { staticPreview: true })));
+  const style = `<link rel="stylesheet" crossorigin href="${styles[0]}">
+<style>#public-home-preview + #root { display: none; }</style>`;
+  await writeFile(new URL('home.html', output), template
+    .replace('</head>', () => style + '\n</head>')
+    .replace(root, () => `<div id="public-home-preview">${markup}</div>\n${root}`));
+}
+
 const server = await createServer({
   mode: 'production',
   server: { middlewareMode: true, watch: null, ws: false },
@@ -128,6 +154,7 @@ try {
   const index = await readFile(sitemap, 'utf8');
   const entries = pmsPublicPages.map(page => `  <url><loc>${origin}${page.path}</loc></url>`).join('\n');
   await writeFile(sitemap, index.replace('</urlset>', `${entries}\n</urlset>`));
+  await renderHome(server);
 } finally {
   await server.close();
 }
