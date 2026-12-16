@@ -29,7 +29,7 @@ from ..domain.models.reconciliation import (
     ReconciliationSeverity,
     SuggestedAction,
 )
-from ..infrastructure.repository import ChannelManagerRepository
+from ..infrastructure.repository import ChannelManagerRepository, rate_snapshot_key
 
 logger = logging.getLogger("channel_manager.application.reconciliation_service")
 
@@ -640,9 +640,10 @@ class ReconciliationService:
             date = r.get("date", "")
             current_rate = r.get("sell_rate", 0.0)
             snapshot = await self._repo.get_sync_snapshot(tenant_id, connector_id, rt_id, date)
-            if snapshot and snapshot.get("sell_rate") is not None:
-                if abs(current_rate - snapshot["sell_rate"]) > 0.01:
-                    mismatches += 1
+            key = rate_snapshot_key(room_lookup[rt_id], rate_lookup[rp_id], r.get("currency") or "TRY")
+            confirmed = ((snapshot or {}).get("confirmed_rates") or {}).get(key)
+            if confirmed is not None and abs(current_rate - confirmed) > 0.01:
+                mismatches += 1
 
         if mismatches > 0:
             severity = ReconciliationSeverity.HIGH if mismatches > 5 else ReconciliationSeverity.MEDIUM

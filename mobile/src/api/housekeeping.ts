@@ -54,3 +54,19 @@ export async function resolveTaskHandoff(taskId: string, accept: boolean, offerI
     query: { accept: accept ? 'true' : 'false', ...(offerId ? { offer_id: offerId } : {}) },
   });
 }
+
+export type HousekeepingWorkInbox = {
+  recipients: { id: string; name?: string | null; username?: string | null }[];
+  receipts: { id: string; room_number?: string | null;
+    last_handoff: { to_name: string; status: 'accepted' | 'declined' | 'cancelled' } }[];
+};
+
+export function getHousekeepingWorkInbox(): Promise<HousekeepingWorkInbox> {
+  return apiRequest('/api/housekeeping/mobile/work-inbox');
+}
+
+export function offerTaskHandoff(taskId: string, recipientId: string, reason: string): Promise<unknown> {
+  return api.post(`/api/housekeeping/tasks/${encodeURIComponent(taskId)}/handoff`, {
+    target_user_id: recipientId, reason,
+  });
+}

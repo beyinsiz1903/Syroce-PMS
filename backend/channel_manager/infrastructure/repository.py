@@ -3,6 +3,8 @@ Channel Manager Repository - MongoDB persistence for all channel manager entitie
 Centralized data access layer with tenant isolation enforced at every query.
 """
 
+import hashlib
+import json
 import logging
 from datetime import UTC, datetime
 from typing import Any
@@ -28,6 +30,10 @@ RECONCILIATION_ISSUES = "cm_reconciliation_issues"
 INTEGRATION_AUDIT = "cm_integration_audit"
 
 _NO_ID = {"_id": 0}
+
+
+def rate_snapshot_key(room_code: str, rate_code: str, currency: str) -> str:
+    return hashlib.sha256(json.dumps([room_code, rate_code, currency]).encode()).hexdigest()
 
 
 class ChannelManagerRepository:
@@ -249,9 +255,9 @@ class ChannelManagerRepository:
         )
 
     async def upsert_sync_snapshot(self, doc: dict) -> None:
-        await db[SYNC_SNAPSHOTS].replace_one(
+        await db[SYNC_SNAPSHOTS].update_one(
             {"tenant_id": doc["tenant_id"], "connector_id": doc["connector_id"], "room_type_id": doc["room_type_id"], "date": doc["date"]},
-            doc,
+            {"$set": doc},
             upsert=True,
         )
 

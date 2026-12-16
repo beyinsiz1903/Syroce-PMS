@@ -19,6 +19,7 @@ import {
   Button,
   Card,
   EmptyState,
+  Field,
   H1,
   H2,
   Muted,
@@ -42,7 +43,7 @@ import {
   RoomTask,
   updateRoomStatus,
 } from '../../src/api/rooms';
-import { completeTask, reportIssue, resolveTaskHandoff, startTask } from '../../src/api/housekeeping';
+import { completeTask, getHousekeepingWorkInbox, offerTaskHandoff, reportIssue, resolveTaskHandoff, startTask } from '../../src/api/housekeeping';
 import { getInHouse } from '../../src/api/bookings';
 import { haptic } from '../../src/hooks/useHaptic';
 import { errorMessage, isOffline } from '../../src/utils/errors';
@@ -460,15 +461,25 @@ export default function RoomsScreen() {
   const [floor, setFloor] = useState<string>('all');
   const rooms = useQuery({ queryKey: ['rooms'], queryFn: listRooms });
   const roomTasks = useQuery({ queryKey: ['room-tasks'], queryFn: listRoomTasks, refetchInterval: online ? 15000 : false });
+  const inboxKey = ['hk-work-inbox', user?.id];
+  const workInbox = useQuery({
+    queryKey: inboxKey, queryFn: getHousekeepingWorkInbox, enabled: !!user?.id && canUpdate,
+    refetchInterval: online ? 15000 : false,
+  });
+  const [handoffDraft, setHandoffDraft] = useState<{ taskId: string; recipientId: string; reason: string } | null>(null);
   const ownsTask = (task: RoomTask) => task.assigned_to_user_id
     ? task.assigned_to_user_id === user?.id
     : !!userName && task.assigned_to === userName;
   const handoffMutation = useMutation({
-    mutationFn: (change: { id: string; accept: boolean; offerId?: string }) =>
-      resolveTaskHandoff(change.id, change.accept, change.offerId),
+    mutationFn: (change: { id: string; accept: boolean; offerId?: string }
+      | { id: string; recipientId: string; reason: string }) => 'recipientId' in change
+        ? offerTaskHandoff(change.id, change.recipientId, change.reason)
+        : resolveTaskHandoff(change.id, change.accept, change.offerId),
+    onSuccess: () => setHandoffDraft(null),
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: ['room-tasks'] });
       void qc.invalidateQueries({ queryKey: ['hub-my-tasks'] });
+      void qc.invalidateQueries({ queryKey: inboxKey });
     },
   });
   const inhouse = useQuery({ queryKey: ['hk-inhouse'], queryFn: getInHouse });
@@ -809,6 +820,12 @@ export default function RoomsScreen() {
           title={`${room?.room_number || task.room_number} · ${taskTypeText(task.task_type)}`}
           variant="secondary" onPress={() => { if (room) setTasksRoom(room); }} />)}
       </Card>}
+      {!!workInbox.data?.receipts.length && <Card style={{ marginBottom: spacing.sm }}>
+        <H2>{tr.housekeeping.handoffReceipts}</H2>
+        {workInbox.data.receipts.slice(0, 3).map(item => <Muted key={item.id}>
+          {[item.room_number, item.last_handoff.to_name, tr.housekeeping.handoffReceiptStatus[item.last_handoff.status]].filter(Boolean).join(' · ')}
+        </Muted>)}
+      </Card>}
 
       {totalCount > 0 && occupancyKnown && roomTasks.isSuccess ? (
         <Card accent={c.primary} style={{ marginBottom: spacing.sm }}>
@@ -968,7 +985,7 @@ export default function RoomsScreen() {
       {/* ── Open-tasks viewer + one-tap start/complete ────────────────────── */}
       <ActionSheet
         visible={tasksRoom !== null}
-        onClose={() => setTasksRoom(null)}
+        onClose={() => { setTasksRoom(null); setHandoffDraft(null); }}
         title={
           tr.housekeeping.openTasksTitle + (tasksRoom ? ` · Oda ${tasksRoom.room_number}` : '')
         }
@@ -1020,6 +1037,38 @@ export default function RoomsScreen() {
                     bg={c.primary} fg={c.primaryText} disabled={offline || handoffMutation.isPending}
                     onPress={() => handoffMutation.mutate({ id: t.id, accept: false, offerId: t.handoff?.id })} />
                 </SegmentedActions>}
+                {t.handoff?.id && t.handoff.offered_by === user?.id && <Button
+                  title={tr.housekeeping.handoffWithdraw} variant="outline"
+                  disabled={!!offline || handoffMutation.isPending}
+                  onPress={() => handoffMutation.mutate({ id: t.id, accept: false, offerId: t.handoff?.id })} />}
+                {owned && !t.handoff && canUpdate && workInbox.isError && <Muted>
+                  {tr.housekeeping.handoffUnavailable}
+                </Muted>}
+                {owned && !t.handoff && canUpdate && workInbox.isSuccess && !!workInbox.data.recipients.length &&
+                  handoffDraft?.taskId !== t.id && <Button
+                    testID={`hk-task-offer-${t.id}`}
+                    title={tr.housekeeping.handoffOffer} variant="outline"
+                    disabled={!!offline || handoffMutation.isPending}
+                    onPress={() => {
+                      handoffMutation.reset();
+                      setHandoffDraft({ taskId: t.id, recipientId: '', reason: '' });
+                    }} />}
+                {owned && !t.handoff && canUpdate && workInbox.isSuccess && handoffDraft?.taskId === t.id &&
+                  <View style={{ gap: spacing.sm, marginTop: spacing.sm }}>
+                    <Muted>{tr.housekeeping.handoffRecipient}</Muted>
+                    <FilterChips options={workInbox.data.recipients.map(person => ({
+                      value: person.id, label: person.name || person.username || person.id,
+                    }))} value={handoffDraft.recipientId}
+                    onChange={recipientId => setHandoffDraft({ ...handoffDraft, recipientId })} />
+                    <Field label={tr.housekeeping.handoffReason} maxLength={400} value={handoffDraft.reason}
+                      editable={!handoffMutation.isPending}
+                      onChangeText={reason => setHandoffDraft({ ...handoffDraft, reason })} />
+                    <Button title={tr.housekeeping.handoffSend} testID={`hk-task-send-offer-${t.id}`}
+                      disabled={!!offline || handoffMutation.isPending || handoffDraft.reason.trim().length < 3
+                        || !workInbox.data.recipients.some(person => person.id === handoffDraft.recipientId)}
+                      onPress={() => handoffMutation.mutate({ id: t.id, recipientId: handoffDraft.recipientId,
+                        reason: handoffDraft.reason.trim() })} />
+                  </View>}
                 {!owned && !incoming ? <Muted style={{ marginTop: spacing.sm }}>{tr.housekeeping.onlyOwnTasks}</Muted> : null}
                 <View style={{ marginTop: spacing.sm }}>
                   <SegmentedActions>
