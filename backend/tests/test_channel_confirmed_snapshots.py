@@ -4,6 +4,15 @@ from unittest.mock import AsyncMock
 from channel_manager.application import inventory_sync_service as sync
 from channel_manager.domain.models.connector_account import ConnectorProvider
 from channel_manager.domain.models.sync import SyncDirection, SyncEvent, SyncJobStatus, SyncType
+from channel_manager.connectors.hotelrunner_v2.xml_parser import parse_response_status
+
+
+def test_channel_xml_requires_an_explicit_success_without_errors():
+    assert parse_response_status("<OTA_HotelAvailNotifRS/>")["success"] is False
+    assert parse_response_status("<OTA_HotelAvailNotifRS><Success/><Errors/></OTA_HotelAvailNotifRS>")["success"] is False
+    assert parse_response_status(
+        '<OTA_HotelAvailNotifRS xmlns="http://www.opentravel.org/OTA/2003/05"><Success/></OTA_HotelAvailNotifRS>',
+    )["success"] is True
 
 
 async def test_only_confirmed_channel_batches_update_snapshots(monkeypatch):
