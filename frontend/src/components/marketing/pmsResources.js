@@ -1,6 +1,16 @@
 export const pricingPaths = { tr: '/otel-programi/fiyatlar/', en: '/en/hotel-pms/pricing/' };
 export const helpPath = '/otel-programi/yardim/';
 export const moduleDirectoryPath = '/otel-programi/moduller/';
+export const publicProductLinks = {
+  modules: moduleDirectoryPath,
+  about: '/otel-programi/hakkimizda/',
+  distribution: '/otel-programi/kanal-yonetimi/',
+  integrations: '/otel-programi/entegrasyonlar/',
+  multiProperty: '/otel-programi/coklu-tesis/',
+  propertyTypes: '/otel-programi/tesis-turleri/',
+  guestExperience: '/otel-programi/misafir-crm/',
+  procurement: '/otel-programi/stok-satin-alma/',
+};
 
 const guides = [
   {
@@ -82,7 +92,7 @@ export const turkishModulePages = [
     ],
   },
   {
-    path: '/otel-programi/misafir-crm/',
+    path: publicProductLinks.guestExperience,
     title: 'Misafir kartları ve CRM',
     intro: 'Misafir bilgilerini, konaklama geçmişini ve talepleri ön büro ile operasyonun iş akışlarına bağlayın.',
     sections: [
@@ -92,7 +102,7 @@ export const turkishModulePages = [
     ],
   },
   {
-    path: '/otel-programi/stok-satin-alma/',
+    path: publicProductLinks.procurement,
     title: 'Otel stok ve satın alma yönetimi',
     intro: 'Stok hareketlerini, satın alma taleplerini ve teslim alınan miktarları aynı tedarik sürecinde izleyin.',
     sections: [
@@ -132,7 +142,7 @@ export const turkishModulePages = [
     ],
   },
   {
-    path: '/otel-programi/coklu-tesis/',
+    path: publicProductLinks.multiProperty,
     title: 'Çoklu tesis ve otel zinciri yönetimi',
     intro: 'Tesis bazlı personel yetkilerini, operasyonları ve merkezi raporları büyük tesisler ve otel grupları için değerlendirin.',
     sections: [
@@ -144,6 +154,25 @@ export const turkishModulePages = [
 ];
 
 export const resourcePages = [
+  {
+    path: publicProductLinks.about,
+    locale: 'tr',
+    title: 'Syroce PMS hakkında',
+    intro: 'Syroce, rezervasyon, ön büro ve otel operasyonlarını bir arada yönetmek için geliştirilen bir otel yönetim sistemidir.',
+    kind: 'about',
+    organization: {
+      name: 'Syroce',
+      logo: '/syroce-circle-256.webp',
+      email: 'info@syroce.com',
+      linkedin: 'https://www.linkedin.com/company/syroce-pms/',
+    },
+    sections: [
+      ['Ön büro ve otel operasyonu', 'Rezervasyonun alınmasından oda atamasına, misafir girişinden folyo kapanışına kadar günlük işlemler PMS üzerinden yürütülür. Kat hizmetleri ekibi hazırlanan odaları işaretler, resepsiyon teslim durumunu takip eder.'],
+      ['Farklı tesislerin ihtiyaçları', 'Butik oteller ve apart tesisler, rezervasyon takvimi ve oda durumuna odaklanabilir. Daha büyük oteller ve zincirler için tesis bazlı yetkiler, merkezi raporlama ve departmanların ortak iş akışları tesisin kullanımına göre planlanır.'],
+      ['Kurulum, eğitim ve veri geçişi', 'Kurulumda oda tipleri, tarifeler, kullanıcı rolleri ve entegrasyon kapsamı belirlenir. Mevcut sistemden alınan örnek rezervasyonlar ve açık hesaplar, ekip eğitiminden ve canlı geçişten önce kontrol edilir.'],
+      ['Demo ve iletişim', 'Demo görüşmesinde tesisinize benzer bir operasyonu inceleyebilir, kullandığınız entegrasyonları ve paket kapsamını sorabilirsiniz. Syroce ekibine e-posta ve resmî LinkedIn sayfası üzerinden ulaşabilirsiniz.'],
+    ],
+  },
   {
     path: pricingPaths.tr,
     locale: 'tr',
@@ -180,7 +209,7 @@ export const resourcePages = [
     ],
   },
   {
-    path: '/otel-programi/tesis-turleri/',
+    path: publicProductLinks.propertyTypes,
     locale: 'tr',
     title: 'Tesis türlerine göre otel PMS çözümleri',
     intro: 'Butik otel, bungalov, apart, şehir oteli, tatil köyü ve zincir için PMS seçiminde farklılaşan iş akışları.',
@@ -202,7 +231,7 @@ export const resourcePages = [
     ],
   },
   {
-    path: '/otel-programi/entegrasyonlar/',
+    path: publicProductLinks.integrations,
     locale: 'tr',
     title: 'Syroce PMS entegrasyonları',
     intro: 'Exely, HotelRunner, KBS ve Nilvera bağlantılarında tesis kurulumu ve test kapsamı.',

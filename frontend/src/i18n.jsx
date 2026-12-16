@@ -33,9 +33,11 @@ async function loadLanguage(lng) {
   }
 }
 
-function applyDir(lng) {
-  document.documentElement.dir = lng === 'ar' ? 'rtl' : 'ltr';
-  document.documentElement.lang = lng || FALLBACK;
+export function syncDocumentLanguage(pathname = window.location.pathname) {
+  const publicHome = pathname === '/' || /^\/landing\/?$/i.test(pathname);
+  const language = publicHome ? 'tr' : i18n.language || FALLBACK;
+  document.documentElement.lang = language;
+  document.documentElement.dir = language === 'ar' ? 'rtl' : 'ltr';
 }
 
 let initPromise = null;
@@ -93,13 +95,13 @@ export function initI18n() {
     await loadLanguage(initialLng);
     if (initialLng !== FALLBACK) scheduleFallbackLanguageLoad();
 
-    applyDir(i18n.language);
+    syncDocumentLanguage();
 
     // Güvenlik ağı: i18n.changeLanguage doğrudan başka yerden çağrılırsa
     // (changeLanguage helper'ı atlayarak), eksik paketi arka planda indir.
     // Re-emit ile react-i18next'in re-render tetiklemesini sağla.
     i18n.on('languageChanged', async (lng) => {
-      applyDir(lng);
+      syncDocumentLanguage();
       if (lng && !i18n.hasResourceBundle(lng, 'translation')) {
         await loadLanguage(lng);
         // Bundle eklendi, react-i18next bileşenleri yeniden render etsin.
