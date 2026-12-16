@@ -251,7 +251,10 @@ class FolioDetailService:
                 }
             )
 
+        from modules.pms_core.payment_cashier_snapshot import cash_refundable_minor
+
         for p in payments:
+            refundable_minor = cash_refundable_minor(p)
             ts = p.get("processed_at") or ""
             method = str(p.get("payment_method") or p.get("method") or "cash").strip().lower()
             refund = str(p.get("payment_type") or "").lower() == "refund" or effective_folio_payment(p) < 0
@@ -268,7 +271,8 @@ class FolioDetailService:
                     "status": p.get("status", "paid"),
                     "balance_effect": -effective_folio_payment(p),
                     "is_non_cash_settlement": method in NON_CASH_PAYMENT_METHODS,
-                    "can_void": is_valid_payment(p) and effective_folio_payment(p) > 0 and not refund and not protected and method not in NON_CASH_PAYMENT_METHODS,
+                    "can_void": refundable_minor != 0 and is_valid_payment(p) and effective_folio_payment(p) > 0 and not refund and not protected and method not in NON_CASH_PAYMENT_METHODS,
+                    "cash_refundable_minor": refundable_minor,
                     "billing_settlement_id": p.get("billing_settlement_id"),
                     "original_payment_id": p.get("original_payment_id"),
                     "amount": p.get("amount", 0),

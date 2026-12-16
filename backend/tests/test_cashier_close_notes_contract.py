@@ -48,3 +48,20 @@ async def test_small_difference_without_note_remains_allowed_at_existing_ui_boun
     result = await cashier.close_shift({"counted_amount": 50.01}, current_user=USER)
     assert result["difference"] == -49.99
     assert shifts.update_one.await_args.args[1]["$set"]["closing_notes"] == ""
+
+
+@pytest.mark.asyncio
+async def test_count_is_bound_to_the_shift_and_snapshot_and_requires_matching_denominations(monkeypatch):
+    _, shifts = wired(monkeypatch)
+    body = {"shift_id": "shift", "counted_amount": 100, "denomination_counts": {"cash_100": 1}}
+    for changes in ({"expected_amount": 90}, {"denomination_counts": {"cash_50": 1}}, {"denomination_counts": {"cash_100": True}}):
+        with pytest.raises(HTTPException) as error:
+            await cashier.close_shift({**body, **changes}, current_user=USER)
+        assert error.value.status_code in {400, 409}
+    assert shifts.update_one.await_count == 0
+    result = await cashier.close_shift({**body, "expected_amount": 100}, current_user=USER)
+    assert shifts.find_one.await_args.args[0] == {"_id": "shift", "tenant_id": "qa"}
+    closed = shifts.update_one.await_args.args[1]["$set"]
+    shifts.find_one.return_value = closed
+    assert await cashier.close_shift({**body, "expected_amount": 100}, current_user=USER) == result
+    assert shifts.update_one.await_count == 1

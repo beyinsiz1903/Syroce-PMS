@@ -110,6 +110,8 @@ export default function SyncTab(props) {
     handleViewJobDetail,
     handleRetryJob,
     handleDismissJob,
+    retryingJob,
+    canRetryDelivery,
     hs
   } = props;
   return (
@@ -136,10 +138,10 @@ export default function SyncTab(props) {
                           </div>
                         </div>
                         <div className="flex items-center gap-2">
-                          <Button size="sm" className="text-xs h-7 bg-amber-600 hover:bg-amber-700"
-                            onClick={() => handleRetryJob(j.id)} data-testid={`retry-job-${j.id?.slice(0, 8)}`}>
-                            <RotateCcw className="w-3 h-3 mr-1" /> {interfaceLabel("interfaceCopy.Retry", "Retry")}
-                          </Button>
+                          {canRetryDelivery && <Button size="sm" className="text-xs h-7 bg-amber-600 hover:bg-amber-700"
+                            onClick={() => handleRetryJob(j.id)} disabled={Boolean(retryingJob)} data-testid={`retry-job-${j.id?.slice(0, 8)}`}>
+                            <RotateCcw className="w-3 h-3 mr-1" /> {t(retryingJob === j.id ? 'channelDelivery.retrying' : 'channelDelivery.retry')}
+                          </Button>}
                           <Button size="sm" variant="outline" className="text-xs h-7 border-slate-200 text-slate-500"
                             onClick={() => handleDismissJob(j.id)} data-testid={`dismiss-job-${j.id?.slice(0, 8)}`}>
                             {interfaceLabel("interfaceCopy.Dismiss", "Dismiss")}
@@ -158,7 +160,7 @@ export default function SyncTab(props) {
               {/* Sync History */}
               <Card className="bg-white shadow-sm border-slate-200">
                 <CardHeader className="pb-2">
-                  <CardTitle className="text-base text-slate-900">Sync History</CardTitle>
+                  <CardTitle className="text-base text-slate-900">{t('channelDelivery.history')}</CardTitle>
                 </CardHeader>
                 <CardContent>
                   {syncJobs.length > 0 ? (

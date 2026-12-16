@@ -93,4 +93,34 @@ describe('BankReconciliationModule', () => {
       ],
     });
   });
+
+  it('requires a reason to fix the matching invoice without posting a second receipt', async () => {
+    axios.get.mockImplementation(async url => ({
+      data: url === '/banking/transactions'
+        ? [{ id: 'matched', status: 'matched', reference: 'BANK-X', amount: 20, currency: 'TRY', can_reallocate: true }]
+        : url === '/banking/open-invoices'
+          ? [{ id: 'invoice-b', number: 'INV-B', client_name: 'Firma', amount: 60, currency: 'TRY' }]
+          : url.endsWith('/reallocation')
+            ? { revision: 2, invoices: [{ id: 'invoice-a', number: 'INV-A', client_name: 'Firma', amount: 20, currency: 'TRY' }] }
+            : [],
+    }));
+    axios.post.mockResolvedValue({ data: { revision: 3 } });
+    render(<BankReconciliationModule user={{ effective_permissions: ['post_payment', 'void_payment'] }} />);
+    fireEvent.click(await screen.findByRole('button', { name: /Fatura eşleşmesini düzelt BANK-X/ }));
+    expect(await screen.findByRole('button', { name: /INV-A/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /INV-B/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Düzeltmeyi incele' }));
+    const save = screen.getByRole('button', { name: 'Düzeltmeyi kaydet' });
+    expect(save).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Düzeltme nedeni'), { target: { value: 'Yanlış fatura' } });
+    fireEvent.click(save);
+    await screen.findByText('Tahsilatın fatura eşleşmesi düzeltildi.');
+    expect(axios.post).toHaveBeenCalledOnce();
+    expect(axios.post).toHaveBeenCalledWith('/banking/reallocate', {
+      transaction_id: 'matched', expected_revision: 2,
+      allocations: [{ invoice_id: 'invoice-b', amount_minor: 2000, expected_outstanding_minor: 6000 }],
+      reason: 'Yanlış fatura', request_id: expect.any(String),
+    });
+  });
+
 });
