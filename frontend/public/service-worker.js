@@ -287,9 +287,11 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // The server renders its own public product document for this URL.
-  // Keep it out of the shared offline application shell.
-  if (request.mode === 'navigate' && /^\/otel-programi(?:\/|\.html)?$/.test(url.pathname)) {
+  // Public guides and the homepage alias have separate server documents.
+  if (request.mode === 'navigate' && (
+    url.pathname === '/home.html' ||
+    /^\/(?:otel-programi(?:\.html)?|en\/hotel-pms)(?:\/|$)/.test(url.pathname)
+  )) {
     return;
   }
 
@@ -297,7 +299,8 @@ self.addEventListener('fetch', (event) => {
   // fiziksel bir dosya değildir. Çevrimdışı yenilemede o rota daha önce hiç
   // açılmamış olsa bile önceden yüklenen SPA kabuğunu döndür.
   if (request.mode === 'navigate') {
-    event.respondWith(navigationNetworkFirst(request));
+    const shellPath = url.pathname === '/' ? '/' : '/index.html';
+    event.respondWith(navigationNetworkFirst(request, shellPath));
     return;
   }
 
@@ -477,18 +480,18 @@ function isCacheableResponse(response) {
   return !cacheControl.includes('no-store') && !cacheControl.includes('private');
 }
 
-async function navigationNetworkFirst(request) {
+async function navigationNetworkFirst(request, shellPath) {
   const cache = await caches.open(STATIC_CACHE_NAME);
   try {
     const response = await fetch(request);
     if (isCacheableResponse(response)) {
-      cache.put('/index.html', response.clone()).catch(() => {});
+      cache.put(shellPath, response.clone()).catch(() => {});
     }
     return response;
   } catch (error) {
     return (
-      (await cache.match('/index.html')) ||
-      (await cache.match('/')) ||
+      (await cache.match(shellPath)) ||
+      (shellPath === '/' && (await cache.match('/index.html'))) ||
       new Response('Syroce PMS çevrimdışı kabuğu henüz hazırlanmamış.', {
         status: 503,
         headers: new Headers({ 'Content-Type': 'text/plain; charset=utf-8' }),

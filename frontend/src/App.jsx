@@ -128,6 +128,14 @@ function CanonicalRedirect({ to }) {
   return <Navigate replace to={{ pathname: to, search: location.search, hash: location.hash }} />;
 }
 
+function HomeDashboardRedirect() {
+  useEffect(() => {
+    document.getElementById("public-home-preview")?.remove();
+  }, []);
+
+  return <Navigate to="/app/dashboard" replace />;
+}
+
 function notifyServiceWorkerAuthChanged() {
   // SW v1.1.0+ AUTH_CHANGED mesajına karşılık tüm `hotel-pms-*` cache'leri
   // siler. Login/logout/clearAuthStorage akışlarından çağrılır → cross-user
@@ -586,7 +594,7 @@ function App() {
                   <Route path="/login" element={<Navigate to="/auth" replace />} />
                   <Route path="/auth" element={!isAuthenticated ? <AuthPage onLogin={handleLogin} /> : <PostAuthRedirect />} />
                   <Route path="/tedarikci/giris" element={<SupplierAuthPage />} />
-                  <Route path="/" element={isAuthenticated ? <Navigate to="/app/dashboard" replace /> : <LandingPage />} />
+                  <Route path="/" element={isAuthenticated ? <HomeDashboardRedirect /> : <LandingPage />} />
 
                   {/* Dynamic routes from config */}
                   {routeConfigs.map((rc) => {

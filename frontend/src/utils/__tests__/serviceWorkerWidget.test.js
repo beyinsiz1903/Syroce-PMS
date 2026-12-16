@@ -51,3 +51,31 @@ describe('widget must not use the shared offline shell', () => {
     expect(sw.cache.match).toHaveBeenCalledWith('/index.html');
   });
 });
+
+describe('public homepage and app shell use separate navigation caches', () => {
+  it('keeps the rendered homepage out of the shared PMS cache entry', async () => {
+    const sw = worker();
+    const clone = { renderedHome: true };
+    const networkResponse = { ok: true, headers: { get: () => null }, clone: () => clone };
+    sw.fetch.mockResolvedValue(networkResponse);
+    expect(await sw.request('/?utm_source=demo').response).toBe(networkResponse);
+    expect(sw.cache.put).toHaveBeenCalledExactlyOnceWith('/', clone);
+  });
+
+  it('can reopen the cached homepage without using it to serve PMS routes', async () => {
+    const sw = worker();
+    const home = { type: 'public-home' };
+    const shell = { type: 'spa' };
+    sw.fetch.mockRejectedValue(new Error('offline'));
+    sw.cache.match.mockImplementation(async path => path === '/' ? home : shell);
+    expect(await sw.request('/').response).toBe(home);
+    expect(await sw.request('/app/dashboard').response).toBe(shell);
+    expect(sw.cache.match.mock.calls).toEqual([['/'], ['/index.html']]);
+  });
+
+  it.each(['/home.html', '/otel-programi/fiyatlar/', '/en/hotel-pms/'])('leaves the public document %s to the browser', path => {
+    const sw = worker();
+    expect(sw.request(path).response).toBeUndefined();
+    expect(sw.caches.open).not.toHaveBeenCalled();
+  });
+});
