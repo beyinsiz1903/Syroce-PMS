@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { motion, useReducedMotion, useScroll, useTransform } from 'framer-motion';
 import { ArrowRight, Check, Calendar, Users, Handshake, BarChart3, LayoutGrid, Headphones, ShieldCheck, Plane, Sparkles, ChevronDown, Phone, Mail, MapPin, Hotel, Building2, Coffee, Truck, Compass, Send, LogIn, Boxes, Layers, Zap, Globe, Lock, RefreshCw, ArrowUpRight, Star } from 'lucide-react';
@@ -9,10 +9,17 @@ import { publicProductLinks } from '@/components/marketing/pmsResources';
 import './LandingPage.css';
 const HERO_IMG = '/landing/hero-hotel.png';
 
-function usesTouchWebKit() {
+function shouldSimplifyEffects() {
   const { userAgent, platform, maxTouchPoints } = navigator;
-  return /AppleWebKit/.test(userAgent)
+  const touchWebKit = /AppleWebKit/.test(userAgent)
     && (/iPhone|iPad|iPod/.test(userAgent) || (platform === 'MacIntel' && maxTouchPoints > 1));
+  return touchWebKit || window.matchMedia('(max-width: 639px)').matches;
+}
+
+function subscribeToViewport(onChange) {
+  const query = window.matchMedia('(max-width: 639px)');
+  query.addEventListener('change', onChange);
+  return () => query.removeEventListener('change', onChange);
 }
 
 // Marketing lead form is shared with the hotel-focused ads landing page.
@@ -240,11 +247,12 @@ const SectionTitle = ({
 /* ---------- Page ---------- */
 const LandingPage = ({ staticPreview = false }) => {
   const { search } = useLocation();
-  const ios = staticPreview || usesTouchWebKit();
+  const lightweightEffects = useSyncExternalStore(subscribeToViewport, shouldSimplifyEffects, () => true);
+  const simplifyEffects = staticPreview || lightweightEffects;
   const [hasPreview] = useState(() => typeof document !== 'undefined' && Boolean(document.getElementById('public-home-preview')));
-  const skipEntrance = ios || hasPreview;
+  const skipEntrance = simplifyEffects || hasPreview;
   const prefersReducedMotion = useReducedMotion();
-  const reduce = ios || prefersReducedMotion;
+  const reduce = simplifyEffects || prefersReducedMotion;
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [openFaq, setOpenFaq] = useState(0);
@@ -303,7 +311,7 @@ const LandingPage = ({ staticPreview = false }) => {
   }, []);
 
   const demoHref = `/otel-programi${search}#demo`;
-  return <div id="top" className={`relative min-h-screen bg-[#05070f] text-slate-100 antialiased ${ios ? 'landing-ios' : 'overflow-x-hidden'}`}>
+  return <div id="top" className={`relative min-h-screen bg-[#05070f] text-slate-100 antialiased ${simplifyEffects ? 'landing-lightweight-effects' : 'overflow-x-hidden'}`}>
       <MarketingConsent />
       {/* Global ambient background */}
       <div aria-hidden className="landing-ambient-viewport pointer-events-none fixed inset-0 -z-10">
@@ -462,7 +470,7 @@ const LandingPage = ({ staticPreview = false }) => {
 
           {/* Right hero visual */}
           <motion.div style={{
-          y: ios ? 0 : heroParallax
+          y: simplifyEffects ? 0 : heroParallax
         }} initial={skipEntrance ? false : {
           opacity: 0,
           scale: reduce ? 1 : 0.96
@@ -492,10 +500,10 @@ const LandingPage = ({ staticPreview = false }) => {
                   Responsive: mobil/tablet/desktop için ayrı WebP variant'ları,
                   PNG orijinal fallback olarak. */}
               <picture>
-                <source type="image/webp" srcSet={`/landing/hero-hotel-640.webp 640w, /landing/hero-hotel-960.webp 960w, /landing/hero-hotel-1280.webp 1280w`} sizes="(max-width: 639px) 100vw, (max-width: 1023px) 80vw, 860px" />
-                <img src={HERO_IMG} alt="Syroce 3D Otel Görünümü" className="landing-hotel-image relative z-[1] block h-auto w-full max-h-[300px] object-contain sm:max-h-[420px] lg:max-h-[680px]" style={ios ? undefined : {
+                <source type="image/webp" srcSet="/landing/hero-hotel-640.webp 640w, /landing/hero-hotel-960.webp 960w, /landing/hero-hotel-1280.webp 1280w" sizes="(max-width: 639px) calc(100vw - 2rem), (max-width: 1023px) calc(100vw - 3rem), (max-width: 1279px) 56vw, 700px" />
+                <img src={HERO_IMG} alt="Syroce 3D Otel Görünümü" className="landing-hotel-image relative z-[1] block h-auto w-full max-h-[300px] object-contain sm:max-h-[420px] lg:max-h-[680px]" style={simplifyEffects ? undefined : {
                 filter: 'drop-shadow(0 25px 50px rgba(0, 220, 220, 0.28)) drop-shadow(0 8px 18px rgba(99, 102, 241, 0.18))'
-              }} loading="eager" decoding="async" width="1280" height="896" />
+              }} loading="eager" fetchPriority="high" decoding="async" width="1280" height="896" />
               </picture>
 
               {/* Connection lines — otel merkezinden floating kartlara doğru ince
@@ -753,7 +761,7 @@ const LandingPage = ({ staticPreview = false }) => {
                 {modules.map((m, i) => <motion.div key={m.n} initial={skipEntrance ? false : {
                 opacity: 0,
                 y: reduce ? 0 : 16
-              }} whileInView={ios ? undefined : {
+              }} whileInView={simplifyEffects ? undefined : {
                 opacity: 1,
                 y: 0
               }} viewport={{
@@ -832,7 +840,7 @@ const LandingPage = ({ staticPreview = false }) => {
             return <motion.div key={s.title || i} initial={skipEntrance ? false : {
               opacity: 0,
               y: reduce ? 0 : 16
-            }} whileInView={ios ? undefined : {
+            }} whileInView={simplifyEffects ? undefined : {
               opacity: 1,
               y: 0
             }} viewport={{
@@ -867,7 +875,7 @@ const LandingPage = ({ staticPreview = false }) => {
               {steps.map((s, i) => <motion.div key={s.n} initial={skipEntrance ? false : {
               opacity: 0,
               y: reduce ? 0 : 16
-            }} whileInView={ios ? undefined : {
+            }} whileInView={simplifyEffects ? undefined : {
               opacity: 1,
               y: 0
             }} viewport={{
@@ -903,7 +911,7 @@ const LandingPage = ({ staticPreview = false }) => {
             {reasons.map((r, i) => <motion.div key={r.title} initial={skipEntrance ? false : {
             opacity: 0,
             y: reduce ? 0 : 16
-          }} whileInView={ios ? undefined : {
+          }} whileInView={simplifyEffects ? undefined : {
             opacity: 1,
             y: 0
           }} viewport={{
