@@ -23,6 +23,7 @@ def test_github_workflows_do_not_target_retired_digitalocean_services():
         definition = workflow.read_text(encoding="utf-8").lower()
         violations.extend((workflow.name, target) for target in retired_targets if target in definition)
     assert not violations, f"DigitalOcean deployment references in active workflows: {violations}"
+    assert not (REPO_ROOT / ".do/app.yaml").exists()
 
 
 def test_frontend_waits_for_backend_health_before_static_nginx_dns_resolution():
