@@ -105,7 +105,7 @@ describe('BankReconciliationModule', () => {
             : [],
     }));
     axios.post.mockResolvedValue({ data: { revision: 3 } });
-    render(<BankReconciliationModule user={{ effective_permissions: ['post_payment', 'void_payment'] }} />);
+    render(<BankReconciliationModule user={{ effective_permissions: ['post_payment', 'void_charge'] }} />);
     fireEvent.click(await screen.findByRole('button', { name: /Fatura eşleşmesini düzelt BANK-X/ }));
     expect(await screen.findByRole('button', { name: /INV-A/ })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /INV-B/ }));
