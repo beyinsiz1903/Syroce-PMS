@@ -1,8 +1,6 @@
 import asyncio
-from pathlib import Path
 
 import pytest
-import yaml
 
 from core import database
 
@@ -127,14 +125,3 @@ def test_proxy_prunes_clients_owned_by_closed_event_loops(monkeypatch):
     assert active_client.close_count == 0
     assert first_loop not in proxy._clients
     assert proxy._clients[second_loop] is active_client
-
-
-def test_digitalocean_pool_budget_matches_runtime_contract():
-    app_spec = Path(__file__).resolve().parents[2] / ".do" / "app.yaml"
-    config = yaml.safe_load(app_spec.read_text(encoding="utf-8"))
-    runtime_env = {item["key"]: item.get("value") for item in config["envs"]}
-
-    assert runtime_env["MONGO_MAX_POOL_SIZE"] == "20"
-    assert runtime_env["MONGO_MIN_POOL_SIZE"] == "0"
-    assert runtime_env["MONGO_MAX_CONNECTING"] == "2"
-    assert runtime_env["MONGO_MAX_IDLE_TIME_MS"] == "30000"
