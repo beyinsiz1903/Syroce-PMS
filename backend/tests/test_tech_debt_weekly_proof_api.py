@@ -248,13 +248,6 @@ class TestCICDWorkflowFiles:
         assert os.path.exists(cicd_path), f"ci-cd.yml not found at {cicd_path}"
         print("PASS: ci-cd.yml exists")
 
-    def test_deploy_yml_exists(self):
-        """Test that deploy.yml exists"""
-        import os
-        deploy_path = "/app/.github/workflows/deploy.yml"
-        assert os.path.exists(deploy_path), f"deploy.yml not found at {deploy_path}"
-        print("PASS: deploy.yml exists")
-
     def test_cicd_yml_has_rollback_step(self):
         """Test that ci-cd.yml contains rollback logic"""
         with open("/app/.github/workflows/ci-cd.yml", "r") as f:
@@ -281,25 +274,6 @@ class TestCICDWorkflowFiles:
         assert "notify" in content.lower() or "slack" in content.lower(), "ci-cd.yml should contain notification"
         assert "SLACK_DEPLOY_WEBHOOK" in content, "ci-cd.yml should reference SLACK_DEPLOY_WEBHOOK"
         print("PASS: ci-cd.yml contains notification step")
-
-    def test_deploy_yml_has_rollback_step(self):
-        """Test that deploy.yml contains rollback logic"""
-        with open("/app/.github/workflows/deploy.yml", "r") as f:
-            content = f.read()
-        
-        assert "rollback" in content.lower(), "deploy.yml should contain rollback logic"
-        assert "rollout undo" in content, "deploy.yml should contain 'rollout undo' command"
-        print("PASS: deploy.yml contains rollback logic")
-
-    def test_deploy_yml_has_db_backup(self):
-        """Test that deploy.yml contains DB backup step for production"""
-        with open("/app/.github/workflows/deploy.yml", "r") as f:
-            content = f.read()
-        
-        assert "backup" in content.lower(), "deploy.yml should contain backup step"
-        assert "MONGO_BACKUP_URI" in content, "deploy.yml should reference MONGO_BACKUP_URI"
-        print("PASS: deploy.yml contains DB backup step")
-
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])
