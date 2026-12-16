@@ -233,8 +233,7 @@ jobs:
             tests/test_safety_rebinding.py \
             tests/test_image_retention.py \
             tests/test_healthwatch_disk_capacity.py \
-            tests/test_droplet_deploy_continuity.py \
-            tests/test_deploy_exely_preflight_guard.py \
+            tests/test_compose_deploy_continuity.py \
             tests/test_egress_ci_guard.py \
             tests/test_production_blockers.py \
             tests/test_route_shadowing.py \
@@ -298,7 +297,6 @@ jobs:
             tests/test_exely_legacy_duplicate_fencing.py \
             tests/test_exely_pilot_contract.py \
             tests/test_exely_pilot_import.py \
-            tests/test_exely_production_cutover_workflow.py \
             tests/test_safe_startup_log_diagnosis.py \
             tests/unit/test_exely_provider.py \
             tests/integration/test_exely_provider_flows.py \
@@ -384,7 +382,6 @@ jobs:
             tests/test_hotelrunner_ari_pilot_contract.py \
             tests/test_hotelrunner_reservation_ack_pilot_contract.py \
             tests/test_hotelrunner_production_safety.py \
-            tests/test_hotelrunner_production_cutover_workflow.py \
             tests/test_ws_bridge_health.py \
             tests/test_scheduler_concurrency.py \
             tests/test_channel_event_dedup_claim.py \
@@ -1309,8 +1306,8 @@ jobs:
   deploy-production:
     runs-on: ubuntu-24.04
     needs: [docker-build]
-    # Production currently runs on DigitalOcean App Platform. Keep this
-    # Kubernetes path dormant unless the repository explicitly selects it.
+    # The public Mac deployment runs outside GitHub Actions. Kubernetes is
+    # available only when explicitly selected as the repository deploy target.
     if: github.ref == 'refs/heads/main' && vars.PRODUCTION_DEPLOY_TARGET == 'kubernetes'
     environment: production
     steps:

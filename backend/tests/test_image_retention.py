@@ -312,15 +312,6 @@ def test_cli_is_dry_run_by_default(monkeypatch):
     assert calls[0][3] is False and calls[0][2] == "pre"
 
 
-def test_workflow_retention_runs_under_existing_lock_before_pull_and_after_health():
-    workflow = (ROOT / ".github/workflows/deploy.yml").read_text()
-    pre = workflow.index('--candidate "$DEPLOY_SHA" --phase pre --apply --lock-fd 9')
-    post = workflow.index('--candidate "$DEPLOY_SHA" --phase post --apply --lock-fd 9')
-    pull = workflow.index("bash deploy/pull-ci-images.sh")
-    up = workflow.index("up -d --no-build --pull never")
-    assert workflow.index("flock -n 9") < pre < pull < up < workflow.index("/usr/local/sbin/syroce-healthwatch", up) < post
-
-
 def test_no_broad_destructive_command_or_cache_cleanup_fallback_is_introduced():
     source = (ROOT / "deploy/image-retention.py").read_text()
     assert '["docker", "image", "rm", "--no-prune", target["reference"]]' in source

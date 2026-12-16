@@ -1,5 +1,8 @@
 # Pre-Deploy Quick Checklist (v107)
 
+Historical checklist for the retired hosting setup. See the
+[current deployment guide](../deploy/DEPLOYMENT_GUIDE.md) for the live PMS.
+
 Last updated: 24 Apr 2026 — after v106 round-9 closure + v107 P0 mini-batch.
 
 ## Sistem Sağlık Özeti
