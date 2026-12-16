@@ -1,5 +1,6 @@
-import { useState, useEffect, useMemo, Suspense, lazy } from "react";
+import { useState, useEffect, useLayoutEffect, useMemo, Suspense, lazy } from "react";
 import "@/App.css";
+import { syncDocumentLanguage } from "@/i18n";
 import { keepActiveSessionAlive } from "@/config/axiosConfig";
 import { clearAxiosCache } from "@/lib/axios-cache";
 import axios from "axios";
@@ -126,6 +127,16 @@ function DeferredCommunicationTools({ user }) {
 function CanonicalRedirect({ to }) {
   const location = useLocation();
   return <Navigate replace to={{ pathname: to, search: location.search, hash: location.hash }} />;
+}
+
+function RouteDocumentLanguage() {
+  const { pathname } = useLocation();
+
+  useLayoutEffect(() => {
+    syncDocumentLanguage(pathname);
+  }, [pathname]);
+
+  return null;
 }
 
 function HomeDashboardRedirect() {
@@ -539,6 +550,7 @@ function App() {
             <Toaster position="top-right" />
             <DialogHost />
             <BrowserRouter>
+              <RouteDocumentLanguage />
               <Suspense fallback={<LoadingFallback />}>
                 <Routes>
                   <Route path="/" element={<LandingPage />} />
@@ -582,6 +594,7 @@ function App() {
           <DialogHost />
           {isAuthenticated && <OfflineStatusBar />}
           <BrowserRouter>
+            <RouteDocumentLanguage />
             <SimulationProvider>
               <AppNavigationBridge />
               <RouteRumReporter />

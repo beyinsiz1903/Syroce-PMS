@@ -137,8 +137,27 @@ test('the rendered homepage remains readable without JavaScript', async ({ brows
         const preview = page.locator('#public-home-preview');
         await expect(preview.getByRole('heading', { level: 1 })).toContainText('otel yönetimi');
         await expect(preview.getByRole('link', { name: 'Paketleri inceleyin' })).toHaveAttribute('href', '/otel-programi/fiyatlar/');
+        await expect(preview.locator('footer').getByRole('link', { name: 'Channel Manager' })).toHaveAttribute('href', '/otel-programi/kanal-yonetimi/');
+        await expect(preview.locator('footer').getByRole('link', { name: 'Entegrasyonlar' })).toHaveAttribute('href', '/otel-programi/entegrasyonlar/');
+        await expect(preview.locator('footer').getByRole('link', { name: 'Çoklu Tesis', exact: true })).toHaveAttribute('href', '/otel-programi/coklu-tesis/');
         await expect(page.locator('link[rel=canonical]')).toHaveAttribute('href', 'https://pms.syroce.com/');
     } finally {
         await context.close();
     }
+});
+
+test('the Turkish landing page keeps its language while the PMS uses the selected language', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('language', 'ar'));
+    await page.goto('/landing');
+    const html = page.locator('html');
+    await expect(page.locator('#root h1')).toContainText('otel yönetimi');
+    await expect(html).toHaveAttribute('lang', 'tr');
+    await expect(html).toHaveAttribute('dir', 'ltr');
+    const signIn = page.getByRole('link', { name: 'Giriş Yap', exact: true }).filter({ visible: true }).first();
+    await signIn.click();
+    await expect(page).toHaveURL(/\/auth$/);
+    await expect(html).toHaveAttribute('lang', 'ar');
+    await expect(html).toHaveAttribute('dir', 'rtl');
+    await page.goBack();
+    await expect(html).toHaveAttribute('lang', 'tr');
 });

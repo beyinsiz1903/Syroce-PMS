@@ -1,5 +1,4 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import i18n from 'i18next';
 import { createElement } from 'react';
 import { renderToStaticMarkup, renderToString } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
@@ -29,6 +28,7 @@ function productSchema(json, plans) {
   const schema = JSON.parse(json);
   schema.publisher = {
     ...schema.publisher,
+    '@id': origin + '/#organization',
     logo: origin + '/syroce-circle-256.webp',
     email: 'info@syroce.com',
     sameAs: ['https://www.linkedin.com/company/syroce-pms/'],
@@ -78,6 +78,16 @@ function publicDocument(page, markup) {
   const title = escapeHtml(page.title + ' | Syroce PMS');
   const description = escapeHtml(page.intro);
   const alternate = page.alternate && origin + page.alternate;
+  const organization = page.organization && jsonLd({
+    '@context': 'https://schema.org',
+    '@type': 'Organization',
+    '@id': origin + '/#organization',
+    name: page.organization.name,
+    url: origin + '/',
+    logo: origin + page.organization.logo,
+    email: page.organization.email,
+    sameAs: [page.organization.linkedin],
+  });
   return `<!doctype html>
 <html lang="${page.locale}">
 <head>
@@ -95,6 +105,7 @@ ${alternate ? `<link rel="alternate" hreflang="${page.locale}" href="${url}">
 <meta property="og:description" content="${description}">
 <meta property="og:url" content="${url}">
 ${breadcrumbs(page)}
+${organization || ''}
 ${styles.join('\n')}
 </head>
 <body>${markup}</body>
@@ -104,11 +115,10 @@ ${styles.join('\n')}
 
 async function renderHome(server) {
   const input = new URL('index.html', output);
-  const [template, assetInventory, { default: LandingPage }, { default: translations }] = await Promise.all([
+  const [template, assetInventory, { default: LandingPage }] = await Promise.all([
     readFile(input, 'utf8'),
     readFile(new URL('offline-assets.json', output), 'utf8'),
     server.ssrLoadModule('/src/pages/LandingPage.jsx'),
-    server.ssrLoadModule('/src/locales/tr.json'),
   ]);
   const root = '<div id="root"></div>';
   const styles = JSON.parse(assetInventory).assets.filter(asset => /^\/assets\/LandingPage-[\w-]+\.css$/.test(asset));
@@ -116,7 +126,6 @@ async function renderHome(server) {
     throw new Error('Public homepage is missing its application root or compiled landing stylesheet.');
   }
 
-  await i18n.init({ lng: 'tr', resources: { tr: { translation: translations } } });
   const markup = renderToStaticMarkup(createElement(MemoryRouter, { initialEntries: ['/'] },
     createElement(LandingPage, { staticPreview: true })));
   const style = `<link rel="stylesheet" crossorigin href="${styles[0]}">
