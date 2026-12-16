@@ -1,12 +1,19 @@
 import { t } from "i18next";
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, useReducedMotion, useScroll, useTransform } from 'framer-motion';
 import { ArrowRight, Check, Calendar, Users, Handshake, BarChart3, LayoutGrid, Headphones, ShieldCheck, Plane, Sparkles, ChevronDown, Phone, Mail, MapPin, Hotel, Building2, Coffee, Truck, Compass, Send, LogIn, Boxes, Layers, Zap, Globe, Lock, RefreshCw, ArrowUpRight, Star } from 'lucide-react';
 import { mergeLandingContent } from '@/config/landingContentDefaults';
 import MarketingContactForm from '@/components/marketing/MarketingContactForm';
 import MarketingConsent from '@/components/marketing/MarketingConsent';
+import './LandingPage.css';
 const HERO_IMG = '/landing/hero-hotel.png';
+
+function usesTouchWebKit() {
+  const { userAgent, platform, maxTouchPoints } = navigator;
+  return /AppleWebKit/.test(userAgent)
+    && (/iPhone|iPad|iPod/.test(userAgent) || (platform === 'MacIntel' && maxTouchPoints > 1));
+}
 
 // Marketing lead form is shared with the hotel-focused ads landing page.
 const navLinks = [{
@@ -203,12 +210,12 @@ const GlassCard = ({
   className = '',
   children,
   ...rest
-}) => <div className={'rounded-2xl border border-white/10 bg-white/[0.04] backdrop-blur-xl ' + 'shadow-[0_10px_40px_-15px_rgba(8,18,46,0.6)] ' + className} {...rest}>
+}) => <div className={'rounded-2xl border border-white/10 bg-white/[0.04] landing-glass backdrop-blur-xl ' + 'shadow-[0_10px_40px_-15px_rgba(8,18,46,0.6)] ' + className} {...rest}>
     {children}
   </div>;
 const NeonBlob = ({
   className = ''
-}) => <div aria-hidden className={'pointer-events-none absolute rounded-full blur-3xl opacity-60 ' + className} />;
+}) => <div aria-hidden className={'pointer-events-none absolute rounded-full landing-glow blur-3xl opacity-60 ' + className} />;
 const SectionTitle = ({
   eyebrow,
   title,
@@ -228,13 +235,14 @@ const SectionTitle = ({
 /* ---------- Page ---------- */
 const LandingPage = () => {
   const navigate = useNavigate();
-  const reduce = useReducedMotion();
+  const ios = usesTouchWebKit();
+  const prefersReducedMotion = useReducedMotion();
+  const reduce = ios || prefersReducedMotion;
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [openFaq, setOpenFaq] = useState(0);
   const [activeTab, setActiveTab] = useState('rez');
   const [content, setContent] = useState(() => mergeLandingContent(null));
-  const heroRef = useRef(null);
   const {
     scrollY
   } = useScroll();
@@ -263,14 +271,38 @@ const LandingPage = () => {
       active = false;
     };
   }, []);
-  const goLogin = () => navigate('/auth');
-  const goAgency = () => navigate('/acente-girisi');
-  const goSupplier = () => navigate('/tedarikci/giris');
+  useEffect(() => {
+    const fragment = window.location.hash;
+    if (fragment.length <= 1) return undefined;
+    // The lazily mounted homepage can appear after WebKit's native fragment scroll.
+    const frame = requestAnimationFrame(() => {
+      document.getElementById(fragment.slice(1))?.scrollIntoView();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, []);
+
+  useEffect(() => {
+    const closeMenu = () => setMobileOpen(false);
+    window.addEventListener('hashchange', closeMenu);
+    window.addEventListener('pageshow', closeMenu);
+    return () => {
+      window.removeEventListener('hashchange', closeMenu);
+      window.removeEventListener('pageshow', closeMenu);
+    };
+  }, []);
+
+  const goTo = path => {
+    setMobileOpen(false);
+    navigate(path);
+  };
+  const goLogin = () => goTo('/auth');
+  const goAgency = () => goTo('/acente-girisi');
+  const goSupplier = () => goTo('/tedarikci/giris');
   const demoHref = `/otel-programi${window.location.search}#demo`;
-  return <div id="top" className="relative min-h-screen overflow-x-hidden bg-[#05070f] text-slate-100 antialiased">
+  return <div id="top" className={`relative min-h-screen bg-[#05070f] text-slate-100 antialiased ${ios ? 'landing-ios' : 'overflow-x-hidden'}`}>
       <MarketingConsent />
       {/* Global ambient background */}
-      <div aria-hidden className="pointer-events-none fixed inset-0 -z-10">
+      <div aria-hidden className="landing-ambient-viewport pointer-events-none fixed inset-0 -z-10">
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_rgba(34,211,238,0.10),_transparent_60%),radial-gradient(ellipse_at_bottom,_rgba(99,102,241,0.10),_transparent_60%)]" />
         <div className="absolute inset-0 opacity-[0.07]" style={{
         backgroundImage: 'linear-gradient(rgba(255,255,255,0.6) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.6) 1px, transparent 1px)',
@@ -281,7 +313,7 @@ const LandingPage = () => {
       </div>
 
       {/* ---------- NAV ---------- */}
-      <header className={'fixed inset-x-0 top-0 z-50 transition-all duration-300 ' + (scrolled ? 'border-b border-white/10 bg-[#05070f]/80 backdrop-blur-xl' : 'bg-transparent')}>
+      <header className={'fixed inset-x-0 top-0 z-50 transition-all duration-300 ' + (scrolled ? 'border-b border-white/10 bg-[#05070f]/80 landing-glass backdrop-blur-xl' : 'bg-transparent')}>
         <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-4 sm:px-6 lg:px-10">
           <a href="#top" className="group flex items-center gap-2.5">
             <img src="/syroce-circle-256.webp" srcSet="/syroce-circle-256.webp 1x, /syroce-circle-512.webp 2x" alt="Syroce" width={40} height={40} loading="eager" decoding="async" className="h-10 w-10 rounded-full shadow-[0_0_32px_rgba(34,211,238,0.45)] ring-1 ring-white/15 transition group-hover:shadow-[0_0_44px_rgba(34,211,238,0.7)]" />
@@ -308,14 +340,14 @@ const LandingPage = () => {
             </button>
           </div>
 
-          <button className="lg:hidden" onClick={() => setMobileOpen(v => !v)} aria-label="Menü">
+          <button type="button" className="lg:hidden" onClick={() => setMobileOpen(v => !v)} aria-label="Menü" aria-expanded={mobileOpen} aria-controls="landing-mobile-menu">
             <div className="rounded-lg border border-white/10 bg-white/[0.04] p-2">
               <LayoutGrid className="h-5 w-5 text-white" />
             </div>
           </button>
         </div>
 
-        {mobileOpen && <div className="border-t border-white/10 bg-[#05070f]/95 backdrop-blur-xl lg:hidden">
+        {mobileOpen && <div id="landing-mobile-menu" className="border-t border-white/10 bg-[#05070f]/95 landing-glass backdrop-blur-xl lg:hidden">
             <div className="mx-auto flex max-w-7xl flex-col gap-2 px-4 py-4 sm:px-6">
               {navLinks.map(l => <a key={l.href} href={l.href} className="rounded-lg px-3 py-2 text-sm text-slate-200 hover:bg-white/[0.06]" onClick={() => setMobileOpen(false)}>
                   {l.label}
@@ -331,9 +363,9 @@ const LandingPage = () => {
       </header>
 
       {/* ---------- HERO ---------- */}
-      <section ref={heroRef} className="relative flex flex-col justify-center pt-28 sm:pt-32 lg:min-h-[90vh] lg:pt-36">
+      <section className="relative flex flex-col justify-center pt-28 sm:pt-32 lg:min-h-[90vh] lg:pt-36">
         {/* Breathing ambient blobs — sürekli scale/opacity döngüsü ile hero canlı hisset */}
-        <motion.div aria-hidden className="pointer-events-none absolute left-[-10%] top-[5%] h-[420px] w-[420px] rounded-full bg-cyan-500/30 blur-3xl" animate={reduce ? {} : {
+        <motion.div aria-hidden className="pointer-events-none absolute left-[-10%] top-[5%] h-[420px] w-[420px] rounded-full bg-cyan-500/30 landing-glow landing-glow-cyan blur-3xl" animate={reduce ? undefined : {
         scale: [1, 1.08, 1],
         opacity: [0.7, 1, 0.7]
       }} transition={{
@@ -341,7 +373,7 @@ const LandingPage = () => {
         repeat: Infinity,
         ease: 'easeInOut'
       }} />
-        <motion.div aria-hidden className="pointer-events-none absolute right-[-8%] top-[20%] h-[520px] w-[520px] rounded-full bg-indigo-500/35 blur-3xl" animate={reduce ? {} : {
+        <motion.div aria-hidden className="pointer-events-none absolute right-[-8%] top-[20%] h-[520px] w-[520px] rounded-full bg-indigo-500/35 landing-glow landing-glow-indigo blur-3xl" animate={reduce ? undefined : {
         scale: [1, 1.06, 1],
         opacity: [0.75, 1, 0.75]
       }} transition={{
@@ -350,7 +382,7 @@ const LandingPage = () => {
         ease: 'easeInOut',
         delay: 1
       }} />
-        <motion.div aria-hidden className="pointer-events-none absolute right-[15%] bottom-[5%] h-[380px] w-[380px] rounded-full bg-teal-400/25 blur-3xl" animate={reduce ? {} : {
+        <motion.div aria-hidden className="pointer-events-none absolute right-[15%] bottom-[5%] h-[380px] w-[380px] rounded-full bg-teal-400/25 landing-glow landing-glow-teal blur-3xl" animate={reduce ? undefined : {
         scale: [1, 1.1, 1],
         opacity: [0.65, 0.95, 0.65]
       }} transition={{
@@ -362,7 +394,7 @@ const LandingPage = () => {
 
         <div className="mx-auto grid w-full max-w-7xl items-center gap-12 px-4 sm:px-6 lg:grid-cols-[0.78fr_1.22fr] lg:gap-8 lg:px-10">
           {/* Left copy */}
-          <motion.div initial={{
+          <motion.div initial={ios ? false : {
           opacity: 0,
           y: reduce ? 0 : 18
         }} animate={{
@@ -406,7 +438,7 @@ const LandingPage = () => {
             </div>
 
             {/* Mobile-only pill — moved out of hero image area to prevent clipping */}
-            <div className="mt-5 inline-flex max-w-full items-center gap-2 rounded-2xl border border-cyan-400/40 bg-[#0a1424]/80 px-3.5 py-2 text-[11px] leading-snug text-cyan-100 shadow-[0_8px_30px_-8px_rgba(34,211,238,0.55)] backdrop-blur-xl lg:hidden">
+            <div className="mt-5 inline-flex max-w-full items-center gap-2 rounded-2xl border border-cyan-400/40 bg-[#0a1424]/80 px-3.5 py-2 text-[11px] leading-snug text-cyan-100 shadow-[0_8px_30px_-8px_rgba(34,211,238,0.55)] landing-glass backdrop-blur-xl lg:hidden">
               <Sparkles className="h-3.5 w-3.5 shrink-0 text-cyan-300" />
               <span>{t("cm.pages_LandingPage.oteliniz_i\xE7in_ak\u0131ll\u0131_g\xFCvenli_v")}</span>
             </div>
@@ -414,8 +446,8 @@ const LandingPage = () => {
 
           {/* Right hero visual */}
           <motion.div style={{
-          y: heroParallax
-        }} initial={{
+          y: ios ? 0 : heroParallax
+        }} initial={ios ? false : {
           opacity: 0,
           scale: reduce ? 1 : 0.96
         }} animate={{
@@ -434,18 +466,18 @@ const LandingPage = () => {
              */}
             <div className="relative mx-auto flex min-h-[300px] w-full max-w-[860px] items-center justify-center sm:min-h-[420px] lg:min-h-[680px] lg:-translate-y-4 lg:translate-x-3">
               {/* Arka katman 1 — geniş cyan/teal ambient halo (otelin arka aydınlatması) */}
-              <div aria-hidden className="pointer-events-none absolute inset-x-8 top-4 bottom-6 rounded-[2rem] bg-[radial-gradient(ellipse_at_center,_rgba(45,232,222,0.32),_rgba(34,211,238,0.12)_38%,_transparent_70%)] blur-2xl sm:inset-x-4 sm:top-6 sm:bottom-10 sm:rounded-[3rem] sm:bg-[radial-gradient(ellipse_at_center,_rgba(45,232,222,0.42),_rgba(34,211,238,0.18)_38%,_transparent_70%)] sm:blur-3xl" />
+              <div aria-hidden className="pointer-events-none absolute inset-x-8 top-4 bottom-6 rounded-[2rem] bg-[radial-gradient(ellipse_at_center,_rgba(45,232,222,0.32),_rgba(34,211,238,0.12)_38%,_transparent_70%)] landing-glow blur-2xl sm:inset-x-4 sm:top-6 sm:bottom-10 sm:rounded-[3rem] sm:bg-[radial-gradient(ellipse_at_center,_rgba(45,232,222,0.42),_rgba(34,211,238,0.18)_38%,_transparent_70%)] sm:blur-3xl" />
               {/* Arka katman 2 — derin mavi/mor atmosfer (üst kısım) */}
-              <div aria-hidden className="pointer-events-none absolute inset-x-16 top-0 h-[55%] rounded-full bg-[radial-gradient(ellipse_at_top,_rgba(99,102,241,0.22),_transparent_70%)] blur-2xl sm:inset-x-12 sm:bg-[radial-gradient(ellipse_at_top,_rgba(99,102,241,0.32),_transparent_70%)] sm:blur-3xl" />
+              <div aria-hidden className="pointer-events-none absolute inset-x-16 top-0 h-[55%] rounded-full bg-[radial-gradient(ellipse_at_top,_rgba(99,102,241,0.22),_transparent_70%)] landing-glow blur-2xl sm:inset-x-12 sm:bg-[radial-gradient(ellipse_at_top,_rgba(99,102,241,0.32),_transparent_70%)] sm:blur-3xl" />
               {/* Arka katman 3 — alt neon zemin parıltısı (otelin altı) */}
-              <div aria-hidden className="pointer-events-none absolute inset-x-24 bottom-2 h-16 rounded-[100%] bg-[radial-gradient(ellipse_at_center,_rgba(56,242,232,0.4),_transparent_75%)] blur-xl sm:inset-x-20 sm:h-24 sm:bg-[radial-gradient(ellipse_at_center,_rgba(56,242,232,0.55),_transparent_75%)] sm:blur-2xl" />
+              <div aria-hidden className="pointer-events-none absolute inset-x-24 bottom-2 h-16 rounded-[100%] bg-[radial-gradient(ellipse_at_center,_rgba(56,242,232,0.4),_transparent_75%)] landing-glow blur-xl sm:inset-x-20 sm:h-24 sm:bg-[radial-gradient(ellipse_at_center,_rgba(56,242,232,0.55),_transparent_75%)] sm:blur-2xl" />
 
               {/* 3D otel görseli — bağımsız asset (frame YOK), büyütüldü.
                   Responsive: mobil/tablet/desktop için ayrı WebP variant'ları,
                   PNG orijinal fallback olarak. */}
               <picture>
                 <source type="image/webp" srcSet={`/landing/hero-hotel-640.webp 640w, /landing/hero-hotel-960.webp 960w, /landing/hero-hotel-1280.webp 1280w`} sizes="(max-width: 639px) 100vw, (max-width: 1023px) 80vw, 860px" />
-                <img src={HERO_IMG} alt="Syroce 3D Otel Görünümü" className="relative z-[1] block h-auto w-full max-h-[300px] object-contain sm:max-h-[420px] lg:max-h-[680px]" style={{
+                <img src={HERO_IMG} alt="Syroce 3D Otel Görünümü" className="landing-hotel-image relative z-[1] block h-auto w-full max-h-[300px] object-contain sm:max-h-[420px] lg:max-h-[680px]" style={ios ? undefined : {
                 filter: 'drop-shadow(0 25px 50px rgba(0, 220, 220, 0.28)) drop-shadow(0 8px 18px rgba(99, 102, 241, 0.18))'
               }} loading="eager" decoding="async" width="1280" height="896" />
               </picture>
@@ -500,7 +532,7 @@ const LandingPage = () => {
               </svg>
 
               {/* Alt orta neon pill — sadece lg+ görselin altında; mobilde sol kolona taşındı */}
-              <div className="absolute bottom-1 left-1/2 z-[2] hidden -translate-x-1/2 whitespace-nowrap rounded-full border border-cyan-400/45 bg-[#0a1424]/90 px-4 py-2 text-xs text-cyan-100 shadow-[0_12px_40px_-6px_rgba(34,211,238,0.65)] backdrop-blur-xl lg:block">
+              <div className="absolute bottom-1 left-1/2 z-[2] hidden -translate-x-1/2 whitespace-nowrap rounded-full border border-cyan-400/45 bg-[#0a1424]/90 px-4 py-2 text-xs text-cyan-100 shadow-[0_12px_40px_-6px_rgba(34,211,238,0.65)] landing-glass backdrop-blur-xl lg:block">
                 <Sparkles className="mr-1.5 inline h-3.5 w-3.5 text-cyan-300" />{t("cm.pages_LandingPage.oteliniz_i\xE7in_ak\u0131ll\u0131_g\xFCvenli_v")}</div>
 
               {/*
@@ -571,14 +603,14 @@ const LandingPage = () => {
               desc: 'Taleplerinizi uygulamadan takip edin',
               side: 'R',
               i: 2
-            }].map(c => <motion.div key={`${c.side}${c.i}`} animate={reduce ? {} : {
+            }].map(c => <motion.div key={`${c.side}${c.i}`} animate={reduce ? undefined : {
               y: [0, c.i % 2 ? 6 : -6, 0]
             }} transition={{
               duration: 5 + c.i,
               repeat: Infinity,
               ease: 'easeInOut'
             }} style={c.pos} className="group/card absolute z-[3] hidden w-[230px] lg:block">
-                  <div className="rounded-[20px] border border-[rgba(75,235,230,0.4)] bg-[rgba(8,26,42,0.58)] p-[18px] text-white shadow-[0_24px_70px_rgba(0,220,220,0.18),inset_0_1px_0_rgba(255,255,255,0.08)] backdrop-blur-[22px] transition duration-300 group-hover/card:border-[rgba(94,234,212,0.7)] group-hover/card:shadow-[0_30px_90px_rgba(45,232,222,0.32),inset_0_1px_0_rgba(255,255,255,0.12)]">
+                  <div className="rounded-[20px] border border-[rgba(75,235,230,0.4)] bg-[rgba(8,26,42,0.58)] p-[18px] text-white shadow-[0_24px_70px_rgba(0,220,220,0.18),inset_0_1px_0_rgba(255,255,255,0.08)] landing-glass backdrop-blur-[22px] transition duration-300 group-hover/card:border-[rgba(94,234,212,0.7)] group-hover/card:shadow-[0_30px_90px_rgba(45,232,222,0.32),inset_0_1px_0_rgba(255,255,255,0.12)]">
                     <div className="flex items-start gap-2.5">
                       <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-cyan-400/20 text-cyan-200 ring-1 ring-cyan-400/35 shadow-[inset_0_0_12px_rgba(34,211,238,0.25)]">
                         <c.icon className="h-4 w-4" />
@@ -624,7 +656,7 @@ const LandingPage = () => {
               icon: Headphones,
               title: 'Destek Talepleri',
               desc: 'Talepleri takip edin'
-            }].map(c => <div key={c.title} className="flex h-full flex-col rounded-2xl border border-[rgba(75,235,230,0.22)] bg-[rgba(8,26,42,0.55)] p-3 backdrop-blur-lg shadow-[0_8px_24px_-12px_rgba(34,211,238,0.35)]">
+            }].map(c => <div key={c.title} className="flex h-full flex-col rounded-2xl border border-[rgba(75,235,230,0.22)] bg-[rgba(8,26,42,0.55)] p-3 landing-glass backdrop-blur-lg shadow-[0_8px_24px_-12px_rgba(34,211,238,0.35)]">
                   <div className="flex items-center gap-2">
                     <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-cyan-400/15 text-cyan-300 ring-1 ring-cyan-400/25">
                       <c.icon className="h-3.5 w-3.5" />
@@ -654,7 +686,7 @@ const LandingPage = () => {
           {/* Trust strip — enterprise/SaaS güven sinyalleri (uptime / multi-property /
               KVKK / API / channel integrations). Hero altı boşluğu kapatır ve
               hospitality OS hissi verir. */}
-          <div className="mt-5 flex flex-wrap items-center justify-center gap-x-6 gap-y-3 rounded-2xl border border-white/10 bg-white/[0.025] px-5 py-4 text-[12px] text-slate-300 backdrop-blur-xl sm:gap-x-8 sm:text-[13px]">
+          <div className="mt-5 flex flex-wrap items-center justify-center gap-x-6 gap-y-3 rounded-2xl border border-white/10 bg-white/[0.025] px-5 py-4 text-[12px] text-slate-300 landing-glass backdrop-blur-xl sm:gap-x-8 sm:text-[13px]">
             <div className="inline-flex items-center gap-2">
               <Calendar className="h-4 w-4 text-cyan-300" />
               <span>Rezervasyon takvimi</span>
@@ -690,7 +722,7 @@ const LandingPage = () => {
 
       {/* ---------- MODÜLLER + SİZ HANGİSİSİNİZ ---------- */}
       <section id="moduller" className="relative py-24 sm:py-28">
-        <NeonBlob className="left-[10%] top-[20%] h-[300px] w-[300px] bg-cyan-500/20" />
+        <NeonBlob className="left-[10%] top-[20%] h-[300px] w-[300px] bg-cyan-500/20 landing-glow-cyan" />
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-10">
           <div className="grid gap-10 lg:grid-cols-12">
             {/* Modules grid */}
@@ -702,10 +734,10 @@ const LandingPage = () => {
               </div>
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {modules.map((m, i) => <motion.div key={m.n} initial={{
+                {modules.map((m, i) => <motion.div key={m.n} initial={ios ? false : {
                 opacity: 0,
                 y: reduce ? 0 : 16
-              }} whileInView={{
+              }} whileInView={ios ? undefined : {
                 opacity: 1,
                 y: 0
               }} viewport={{
@@ -774,17 +806,17 @@ const LandingPage = () => {
 
       {/* ---------- ÇÖZÜMLER ---------- */}
       <section id="cozumler" className="relative py-24 sm:py-28">
-        <NeonBlob className="right-[5%] top-[10%] h-[360px] w-[360px] bg-indigo-500/20" />
+        <NeonBlob className="right-[5%] top-[10%] h-[360px] w-[360px] bg-indigo-500/20 landing-glow-indigo" />
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-10">
           <SectionTitle eyebrow="ÇÖZÜMLER" title={t("cm.pages_LandingPage.operasyonun_her_ad\u0131m\u0131_i\xE7in_ak\u0131")} sub="İşletmenize değer katan, kullanımı kolay ve büyümenize hazır modüllerle tanışın." />
 
           <div className="mt-12 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {content.solutions.map((s, i) => {
             const Icon = solutionIcons[i] || Layers;
-            return <motion.div key={s.title || i} initial={{
+            return <motion.div key={s.title || i} initial={ios ? false : {
               opacity: 0,
               y: reduce ? 0 : 16
-            }} whileInView={{
+            }} whileInView={ios ? undefined : {
               opacity: 1,
               y: 0
             }} viewport={{
@@ -816,10 +848,10 @@ const LandingPage = () => {
           <div className="relative mt-14">
             <div aria-hidden className="absolute left-0 right-0 top-9 hidden h-px bg-gradient-to-r from-transparent via-cyan-400/40 to-transparent lg:block" />
             <div className="grid gap-5 lg:grid-cols-4">
-              {steps.map((s, i) => <motion.div key={s.n} initial={{
+              {steps.map((s, i) => <motion.div key={s.n} initial={ios ? false : {
               opacity: 0,
               y: reduce ? 0 : 16
-            }} whileInView={{
+            }} whileInView={ios ? undefined : {
               opacity: 1,
               y: 0
             }} viewport={{
@@ -846,16 +878,16 @@ const LandingPage = () => {
 
       {/* ---------- NEDEN SYROCE ---------- */}
       <section id="neden" className="relative py-24 sm:py-28">
-        <NeonBlob className="left-[20%] top-[10%] h-[340px] w-[340px] bg-cyan-500/20" />
-        <NeonBlob className="right-[5%] bottom-[10%] h-[340px] w-[340px] bg-indigo-500/20" />
+        <NeonBlob className="left-[20%] top-[10%] h-[340px] w-[340px] bg-cyan-500/20 landing-glow-cyan" />
+        <NeonBlob className="right-[5%] bottom-[10%] h-[340px] w-[340px] bg-indigo-500/20 landing-glow-indigo" />
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-10">
           <SectionTitle eyebrow="NEDEN SYROCE" title={t("cm.pages_LandingPage.\xE7\xFCnk\xFC_karma\u015F\u0131k_i\u015Fleri_basitle\u015F")} sub="Premium görünüm değil, premium hissiyat. Operasyonun her parçası ekibinizi güçlendirsin." />
 
           <div className="mt-14 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-            {reasons.map((r, i) => <motion.div key={r.title} initial={{
+            {reasons.map((r, i) => <motion.div key={r.title} initial={ios ? false : {
             opacity: 0,
             y: reduce ? 0 : 16
-          }} whileInView={{
+          }} whileInView={ios ? undefined : {
             opacity: 1,
             y: 0
           }} viewport={{
@@ -894,7 +926,7 @@ const LandingPage = () => {
 
       {/* ---------- DASHBOARD ÖNİZLEME ---------- */}
       <section id="deneyim" className="relative py-24 sm:py-28">
-        <NeonBlob className="left-[5%] top-[20%] h-[360px] w-[360px] bg-indigo-500/25" />
+        <NeonBlob className="left-[5%] top-[20%] h-[360px] w-[360px] bg-indigo-500/25 landing-glow-indigo" />
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-10">
           <SectionTitle eyebrow="MİSAFİR DENEYİMİ & PANEL" title={t("cm.pages_LandingPage.t\xFCm_operasyon_tek_bir_ak\u0131ll\u0131_e")} sub="Aşağıdaki temsili arayüz, gerçek tesis verisi veya performans sonucu göstermez. Ürünü canlı demoda inceleyebilirsiniz." />
 
@@ -912,7 +944,7 @@ const LandingPage = () => {
             (sticky topbar + KPI cards + bar chart + son aktiviteler)
             kullanılıyor. Sekme değiştikçe KPI değerleri/etiketler değişir.
            */}
-          <motion.div key={activeTab} initial={{
+          <motion.div key={activeTab} initial={ios ? false : {
           opacity: 0,
           y: reduce ? 0 : 14
         }} animate={{
@@ -1108,7 +1140,7 @@ const LandingPage = () => {
 
       {/* ---------- TEDARİKÇİ ---------- */}
       <section id="tedarikci" className="relative py-24 sm:py-28">
-        <NeonBlob className="right-[10%] top-[10%] h-[360px] w-[360px] bg-indigo-500/15" />
+        <NeonBlob className="right-[10%] top-[10%] h-[360px] w-[360px] bg-indigo-500/15 landing-glow-indigo" />
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-10">
           <div className="grid items-center gap-12 lg:grid-cols-12">
             <div className="lg:col-span-6">
@@ -1132,7 +1164,7 @@ const LandingPage = () => {
 
             <div className="lg:col-span-6">
               <div className="relative">
-                <div className="absolute -inset-4 rounded-[2rem] bg-gradient-to-br from-indigo-500/30 via-fuchsia-500/15 to-cyan-500/20 blur-2xl" aria-hidden />
+                <div className="absolute -inset-4 rounded-[2rem] bg-gradient-to-br from-indigo-500/30 via-fuchsia-500/15 to-cyan-500/20 landing-glow blur-2xl" aria-hidden />
                 <GlassCard className="relative grid grid-cols-2 gap-3 p-5">
                   {[{
                   icon: Send,
@@ -1220,8 +1252,8 @@ const LandingPage = () => {
 
       {/* ---------- İLETİŞİM ---------- */}
       <section id="iletisim" className="relative py-24 sm:py-28">
-        <NeonBlob className="left-[10%] top-[10%] h-[360px] w-[360px] bg-cyan-500/20" />
-        <NeonBlob className="right-[10%] bottom-[10%] h-[360px] w-[360px] bg-indigo-500/20" />
+        <NeonBlob className="left-[10%] top-[10%] h-[360px] w-[360px] bg-cyan-500/20 landing-glow-cyan" />
+        <NeonBlob className="right-[10%] bottom-[10%] h-[360px] w-[360px] bg-indigo-500/20 landing-glow-indigo" />
 
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-10">
           <div className="grid gap-10 lg:grid-cols-12">
