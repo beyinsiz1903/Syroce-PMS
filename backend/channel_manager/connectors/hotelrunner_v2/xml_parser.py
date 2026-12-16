@@ -146,10 +146,10 @@ def parse_response_status(xml_str: str) -> dict[str, Any]:
         raise InvalidXmlError(f"Invalid XML: {e}", raw_xml=xml_str[:500], parse_error=str(e))
 
     # Check for errors
-    errors_elem = root.find(".//Errors") or root.find(".//ota:Errors", NS)
+    errors_elem = root.find(".//{*}Errors")
     if errors_elem is not None:
         error_list = []
-        for err in errors_elem.findall("Error") + errors_elem.findall("ota:Error", NS):
+        for err in errors_elem.findall("{*}Error"):
             error_list.append(
                 {
                     "code": err.get("Code", ""),
@@ -159,11 +159,14 @@ def parse_response_status(xml_str: str) -> dict[str, Any]:
             )
         return {"success": False, "errors": error_list}
 
+    if root.find(".//{*}Success") is None:
+        return {"success": False, "errors": [], "warnings": []}
+
     # Check for warnings
     warnings = []
-    warnings_elem = root.find(".//Warnings") or root.find(".//ota:Warnings", NS)
+    warnings_elem = root.find(".//{*}Warnings")
     if warnings_elem is not None:
-        for w in warnings_elem.findall("Warning") + warnings_elem.findall("ota:Warning", NS):
+        for w in warnings_elem.findall("{*}Warning"):
             warnings.append(w.text.strip() if w.text else w.get("ShortText", ""))
 
     return {"success": True, "errors": [], "warnings": warnings}
