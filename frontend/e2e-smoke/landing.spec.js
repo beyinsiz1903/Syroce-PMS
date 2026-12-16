@@ -8,7 +8,7 @@
 //   1) `document.documentElement.scrollWidth <= window.innerWidth` (no
 //      horizontal scroll / overflow).
 //   2) The hero `<h1>` is visible inside the viewport.
-//   3) The primary CTA buttons ("Giriş Yap", "Tedarikçi Girişi",
+//   3) The primary CTA links ("Giriş Yap", "Tedarikçi Girişi",
 //      "Demo Talep Et") are visible inside the viewport.
 //
 // No login required — `/landing` is a public route. Spec is intentionally
@@ -115,12 +115,29 @@ test('iPhone menu can revisit modules after navigating to sign-in', async ({ bro
         }
 
         await menu.click();
-        await navigation.getByRole('button', { name: /giriş yap/i }).click();
+        await navigation.getByRole('link', { name: /giriş yap/i }).click();
         await expect(page.getByTestId('hotel-login-email')).toBeVisible();
         await page.goBack();
         await expect(page).toHaveURL(/#moduller$/);
         await expect(heading).toBeInViewport();
         await expect(menu).toHaveAttribute('aria-expanded', 'false');
+    } finally {
+        await context.close();
+    }
+});
+
+test('the rendered homepage remains readable without JavaScript', async ({ browser }, testInfo) => {
+    const context = await browser.newContext({ baseURL: testInfo.project.use.baseURL, javaScriptEnabled: false });
+    try {
+        const page = await context.newPage();
+        // Vite preview serves the rendered file directly. The live server
+        // redirects this alias to the canonical homepage.
+        const response = await page.goto('/home.html');
+        expect(response.status()).toBe(200);
+        const preview = page.locator('#public-home-preview');
+        await expect(preview.getByRole('heading', { level: 1 })).toContainText('otel yönetimi');
+        await expect(preview.getByRole('link', { name: 'Paketleri inceleyin' })).toHaveAttribute('href', '/otel-programi/fiyatlar/');
+        await expect(page.locator('link[rel=canonical]')).toHaveAttribute('href', 'https://pms.syroce.com/');
     } finally {
         await context.close();
     }

@@ -86,6 +86,11 @@ if (import.meta.env.DEV) {
   };
 }
 
+// An older service worker may have cached the homepage as the SPA shell.
+if (window.location.pathname !== "/") {
+  document.getElementById("public-home-preview")?.remove();
+}
+
 // i18n init: ilk render için yalnızca kullanıcının seçtiği dil indirilir.
 // İngilizce fallback, ilk ekran kullanılabilir olduktan sonra idle'da ısınır.
 initI18n().finally(() => {

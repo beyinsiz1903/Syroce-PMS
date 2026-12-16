@@ -1,6 +1,6 @@
 import { t } from "i18next";
-import React, { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useEffect, useLayoutEffect, useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
 import { motion, useReducedMotion, useScroll, useTransform } from 'framer-motion';
 import { ArrowRight, Check, Calendar, Users, Handshake, BarChart3, LayoutGrid, Headphones, ShieldCheck, Plane, Sparkles, ChevronDown, Phone, Mail, MapPin, Hotel, Building2, Coffee, Truck, Compass, Send, LogIn, Boxes, Layers, Zap, Globe, Lock, RefreshCw, ArrowUpRight, Star } from 'lucide-react';
 import { mergeLandingContent } from '@/config/landingContentDefaults';
@@ -238,9 +238,11 @@ const SectionTitle = ({
   </div>;
 
 /* ---------- Page ---------- */
-const LandingPage = () => {
-  const navigate = useNavigate();
-  const ios = usesTouchWebKit();
+const LandingPage = ({ staticPreview = false }) => {
+  const { search } = useLocation();
+  const ios = staticPreview || usesTouchWebKit();
+  const [hasPreview] = useState(() => typeof document !== 'undefined' && Boolean(document.getElementById('public-home-preview')));
+  const skipEntrance = ios || hasPreview;
   const prefersReducedMotion = useReducedMotion();
   const reduce = ios || prefersReducedMotion;
   const [scrolled, setScrolled] = useState(false);
@@ -252,6 +254,10 @@ const LandingPage = () => {
     scrollY
   } = useScroll();
   const heroParallax = useTransform(scrollY, [0, 600], [0, reduce ? 0 : -60]);
+  useLayoutEffect(() => {
+    document.getElementById('public-home-preview')?.remove();
+  }, []);
+
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 30);
     onScroll();
@@ -296,14 +302,7 @@ const LandingPage = () => {
     };
   }, []);
 
-  const goTo = path => {
-    setMobileOpen(false);
-    navigate(path);
-  };
-  const goLogin = () => goTo('/auth');
-  const goAgency = () => goTo('/acente-girisi');
-  const goSupplier = () => goTo('/tedarikci/giris');
-  const demoHref = `/otel-programi${window.location.search}#demo`;
+  const demoHref = `/otel-programi${search}#demo`;
   return <div id="top" className={`relative min-h-screen bg-[#05070f] text-slate-100 antialiased ${ios ? 'landing-ios' : 'overflow-x-hidden'}`}>
       <MarketingConsent />
       {/* Global ambient background */}
@@ -318,7 +317,7 @@ const LandingPage = () => {
       </div>
 
       {/* ---------- NAV ---------- */}
-      <header className={'fixed inset-x-0 top-0 z-50 transition-all duration-300 ' + (scrolled ? 'border-b border-white/10 bg-[#05070f]/80 landing-glass backdrop-blur-xl' : 'bg-transparent')}>
+      <header className={'fixed inset-x-0 top-0 z-50 transition-all duration-300 ' + (scrolled || staticPreview ? 'border-b border-white/10 bg-[#05070f]/80 landing-glass backdrop-blur-xl' : 'bg-transparent')}>
         <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-4 sm:px-6 lg:px-10">
           <a href="#top" className="group flex items-center gap-2.5">
             <img src="/syroce-circle-256.webp" srcSet="/syroce-circle-256.webp 1x, /syroce-circle-512.webp 2x" alt="Syroce" width={40} height={40} loading="eager" decoding="async" className="h-10 w-10 rounded-full shadow-[0_0_32px_rgba(34,211,238,0.45)] ring-1 ring-white/15 transition group-hover:shadow-[0_0_44px_rgba(34,211,238,0.7)]" />
@@ -334,22 +333,32 @@ const LandingPage = () => {
 
           <div className="hidden items-center gap-2.5 md:flex">
             <a href={demoHref} className="inline-flex items-center gap-2 rounded-full bg-cyan-400 px-3.5 py-1.5 text-[13px] font-semibold text-[#05070f] hover:bg-cyan-300">Demo Talep Et <ArrowRight className="h-3.5 w-3.5" /></a>
-            <button onClick={goLogin} className="inline-flex items-center gap-2 rounded-full border border-white/12 bg-white/[0.03] px-3.5 py-1.5 text-[13px] font-medium text-slate-200 transition hover:border-white/20 hover:bg-white/[0.06] hover:text-white">
-              <LogIn className="h-3.5 w-3.5" />{t("cm.pages_LandingPage.giri\u015F_yap")}</button>
-            <button onClick={goAgency} className="inline-flex items-center gap-2 rounded-full border border-white/12 bg-white/[0.03] px-3.5 py-1.5 text-[13px] font-medium text-slate-200 transition hover:border-white/20 hover:bg-white/[0.06] hover:text-white">
-              <Users className="h-3.5 w-3.5" />Acente</button>
-            <button onClick={goSupplier} className="group relative inline-flex items-center gap-2 overflow-hidden rounded-full border border-cyan-300/40 bg-gradient-to-r from-cyan-400/15 via-teal-300/10 to-indigo-400/15 px-3.5 py-1.5 text-[13px] font-semibold text-cyan-100 shadow-[0_0_22px_-6px_rgba(34,211,238,0.55),inset_0_1px_0_rgba(255,255,255,0.08)] transition hover:border-cyan-200/70 hover:text-white hover:shadow-[0_0_30px_-4px_rgba(34,211,238,0.85),inset_0_1px_0_rgba(255,255,255,0.12)]">
+            <Link to="/auth" onClick={() => setMobileOpen(false)} className="inline-flex items-center gap-2 rounded-full border border-white/12 bg-white/[0.03] px-3.5 py-1.5 text-[13px] font-medium text-slate-200 transition hover:border-white/20 hover:bg-white/[0.06] hover:text-white">
+              <LogIn className="h-3.5 w-3.5" />{t("cm.pages_LandingPage.giri\u015F_yap")}</Link>
+            <Link to="/acente-girisi" onClick={() => setMobileOpen(false)} className="inline-flex items-center gap-2 rounded-full border border-white/12 bg-white/[0.03] px-3.5 py-1.5 text-[13px] font-medium text-slate-200 transition hover:border-white/20 hover:bg-white/[0.06] hover:text-white">
+              <Users className="h-3.5 w-3.5" />Acente</Link>
+            <Link to="/tedarikci/giris" onClick={() => setMobileOpen(false)} className="group relative inline-flex items-center gap-2 overflow-hidden rounded-full border border-cyan-300/40 bg-gradient-to-r from-cyan-400/15 via-teal-300/10 to-indigo-400/15 px-3.5 py-1.5 text-[13px] font-semibold text-cyan-100 shadow-[0_0_22px_-6px_rgba(34,211,238,0.55),inset_0_1px_0_rgba(255,255,255,0.08)] transition hover:border-cyan-200/70 hover:text-white hover:shadow-[0_0_30px_-4px_rgba(34,211,238,0.85),inset_0_1px_0_rgba(255,255,255,0.12)]">
               <span aria-hidden className="absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/15 to-transparent transition-transform duration-700 group-hover:translate-x-full" />
               <Users className="relative h-3.5 w-3.5" />
               <span className="relative">{t("cm.pages_LandingPage.tedarik\xE7i_giri\u015Fi")}</span>
-            </button>
+            </Link>
           </div>
 
-          <button type="button" className="lg:hidden" onClick={() => setMobileOpen(v => !v)} aria-label="Menü" aria-expanded={mobileOpen} aria-controls="landing-mobile-menu">
-            <div className="rounded-lg border border-white/10 bg-white/[0.04] p-2">
-              <LayoutGrid className="h-5 w-5 text-white" />
-            </div>
-          </button>
+          {staticPreview ? (
+            <details className="relative lg:hidden">
+              <summary className="cursor-pointer rounded-lg border border-white/10 bg-[#05070f] p-2 text-sm text-white">Menü</summary>
+              <nav aria-label="Mobil menü" className="absolute right-0 top-full mt-2 w-48 rounded-lg border border-white/10 bg-[#05070f] p-2 text-sm text-white">
+                {navLinks.map(link => <a key={link.href} href={link.href} className="block rounded-md px-3 py-2">{link.label}</a>)}
+                <a href={demoHref} className="block rounded-md px-3 py-2">Demo Talep Et</a>
+              </nav>
+            </details>
+          ) : (
+            <button type="button" className="lg:hidden" onClick={() => setMobileOpen(v => !v)} aria-label="Menü" aria-expanded={mobileOpen} aria-controls="landing-mobile-menu">
+              <div className="rounded-lg border border-white/10 bg-white/[0.04] p-2">
+                <LayoutGrid className="h-5 w-5 text-white" />
+              </div>
+            </button>
+          )}
         </div>
 
         {mobileOpen && <div id="landing-mobile-menu" className="border-t border-white/10 bg-[#05070f]/95 landing-glass backdrop-blur-xl lg:hidden">
@@ -359,9 +368,9 @@ const LandingPage = () => {
                 </a>)}
               <div className="mt-2 flex flex-col gap-2 sm:flex-row">
                 <a href={demoHref} onClick={() => setMobileOpen(false)} className="flex-1 rounded-full bg-cyan-400 px-4 py-2 text-center text-sm font-semibold text-[#05070f]">Demo Talep Et</a>
-                <button onClick={goLogin} className="flex-1 rounded-full border border-white/15 px-4 py-2 text-sm text-white">{t("cm.pages_LandingPage.giri\u015F_yap")}</button>
-                <button onClick={goAgency} className="flex-1 rounded-full border border-white/15 px-4 py-2 text-sm text-white">Acente Girişi</button>
-                <button onClick={goSupplier} className="flex-1 rounded-full border border-white/15 px-4 py-2 text-sm text-white">{t("cm.pages_LandingPage.tedarik\xE7i_giri\u015Fi")}</button>
+                <Link to="/auth" onClick={() => setMobileOpen(false)} className="flex-1 rounded-full border border-white/15 px-4 py-2 text-sm text-white">{t("cm.pages_LandingPage.giri\u015F_yap")}</Link>
+                <Link to="/acente-girisi" onClick={() => setMobileOpen(false)} className="flex-1 rounded-full border border-white/15 px-4 py-2 text-sm text-white">Acente Girişi</Link>
+                <Link to="/tedarikci/giris" onClick={() => setMobileOpen(false)} className="flex-1 rounded-full border border-white/15 px-4 py-2 text-sm text-white">{t("cm.pages_LandingPage.tedarik\xE7i_giri\u015Fi")}</Link>
               </div>
             </div>
           </div>}
@@ -399,7 +408,7 @@ const LandingPage = () => {
 
         <div className="mx-auto grid w-full max-w-7xl items-center gap-12 px-4 sm:px-6 lg:grid-cols-[0.78fr_1.22fr] lg:gap-8 lg:px-10">
           {/* Left copy */}
-          <motion.div initial={ios ? false : {
+          <motion.div initial={skipEntrance ? false : {
           opacity: 0,
           y: reduce ? 0 : 18
         }} animate={{
@@ -429,8 +438,8 @@ const LandingPage = () => {
 
             <div className="mt-5 grid grid-cols-2 gap-2.5 sm:mt-7 sm:flex sm:flex-wrap sm:items-center sm:gap-3">
               <a href={demoHref} className="group col-span-2 inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full bg-gradient-to-r from-cyan-400 to-teal-300 px-5 py-3 text-[13px] font-semibold text-[#05070f] shadow-[0_12px_40px_-10px_rgba(34,211,238,0.7)] transition hover:translate-y-[-1px] sm:col-span-1 sm:px-6 sm:text-sm">Demo Talep Et<ArrowRight className="h-4 w-4 transition group-hover:translate-x-0.5" /></a>
-              <button onClick={goLogin} className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full border border-white/15 bg-white/[0.04] px-4 py-3 text-[13px] font-semibold text-white transition hover:bg-white/[0.08] sm:px-6 sm:text-sm"><LogIn className="h-4 w-4" />{t("cm.pages_LandingPage.giri\u015F_yap")}</button>
-              <button onClick={goSupplier} className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full border border-white/15 bg-white/[0.04] px-4 py-3 text-[13px] font-semibold text-white transition hover:bg-white/[0.08] sm:px-6 sm:text-sm"><Users className="h-4 w-4" />{t("cm.pages_LandingPage.tedarik\xE7i_giri\u015Fi")}</button>
+              <Link to="/auth" onClick={() => setMobileOpen(false)} className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full border border-white/15 bg-white/[0.04] px-4 py-3 text-[13px] font-semibold text-white transition hover:bg-white/[0.08] sm:px-6 sm:text-sm"><LogIn className="h-4 w-4" />{t("cm.pages_LandingPage.giri\u015F_yap")}</Link>
+              <Link to="/tedarikci/giris" onClick={() => setMobileOpen(false)} className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full border border-white/15 bg-white/[0.04] px-4 py-3 text-[13px] font-semibold text-white transition hover:bg-white/[0.08] sm:px-6 sm:text-sm"><Users className="h-4 w-4" />{t("cm.pages_LandingPage.tedarik\xE7i_giri\u015Fi")}</Link>
             </div>
 
             <a href="/otel-programi/fiyatlar/" className="mt-4 inline-flex min-h-[44px] items-center gap-2 text-sm font-medium text-cyan-200 underline underline-offset-4">Paketleri inceleyin<ArrowRight className="h-4 w-4" /></a>
@@ -454,7 +463,7 @@ const LandingPage = () => {
           {/* Right hero visual */}
           <motion.div style={{
           y: ios ? 0 : heroParallax
-        }} initial={ios ? false : {
+        }} initial={skipEntrance ? false : {
           opacity: 0,
           scale: reduce ? 1 : 0.96
         }} animate={{
@@ -741,7 +750,7 @@ const LandingPage = () => {
               </div>
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {modules.map((m, i) => <motion.div key={m.n} initial={ios ? false : {
+                {modules.map((m, i) => <motion.div key={m.n} initial={skipEntrance ? false : {
                 opacity: 0,
                 y: reduce ? 0 : 16
               }} whileInView={ios ? undefined : {
@@ -776,7 +785,7 @@ const LandingPage = () => {
               <p className="mt-2 text-sm text-slate-400">{t("cm.pages_LandingPage.size_\xF6zel_deneyime_hemen_ba\u015Fla")}</p>
 
               <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-1">
-                <button onClick={goLogin} className="group relative overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-br from-cyan-500/15 via-sky-500/10 to-indigo-500/15 p-5 text-left transition hover:border-cyan-400/40">
+                <Link to="/auth" onClick={() => setMobileOpen(false)} className="group relative overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-br from-cyan-500/15 via-sky-500/10 to-indigo-500/15 p-5 text-left transition hover:border-cyan-400/40">
                   <div className="flex items-start gap-4">
                     <span className="grid h-12 w-12 place-items-center rounded-xl bg-cyan-400/15 text-cyan-300 ring-1 ring-cyan-400/30">
                       <Hotel className="h-6 w-6" />
@@ -789,9 +798,9 @@ const LandingPage = () => {
                       </span>
                     </div>
                   </div>
-                </button>
+                </Link>
 
-                <button onClick={goSupplier} className="group relative overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-br from-indigo-500/15 via-indigo-400/10 to-cyan-500/15 p-5 text-left transition hover:border-indigo-400/40">
+                <Link to="/tedarikci/giris" onClick={() => setMobileOpen(false)} className="group relative overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-br from-indigo-500/15 via-indigo-400/10 to-cyan-500/15 p-5 text-left transition hover:border-indigo-400/40">
                   <div className="flex items-start gap-4">
                     <span className="grid h-12 w-12 place-items-center rounded-xl bg-indigo-400/15 text-indigo-300 ring-1 ring-indigo-400/30">
                       <Truck className="h-6 w-6" />
@@ -804,7 +813,7 @@ const LandingPage = () => {
                       </span>
                     </div>
                   </div>
-                </button>
+                </Link>
               </div>
             </div>
           </div>
@@ -820,7 +829,7 @@ const LandingPage = () => {
           <div className="mt-12 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {content.solutions.map((s, i) => {
             const Icon = solutionIcons[i] || Layers;
-            return <motion.div key={s.title || i} initial={ios ? false : {
+            return <motion.div key={s.title || i} initial={skipEntrance ? false : {
               opacity: 0,
               y: reduce ? 0 : 16
             }} whileInView={ios ? undefined : {
@@ -855,7 +864,7 @@ const LandingPage = () => {
           <div className="relative mt-14">
             <div aria-hidden className="absolute left-0 right-0 top-9 hidden h-px bg-gradient-to-r from-transparent via-cyan-400/40 to-transparent lg:block" />
             <div className="grid gap-5 lg:grid-cols-4">
-              {steps.map((s, i) => <motion.div key={s.n} initial={ios ? false : {
+              {steps.map((s, i) => <motion.div key={s.n} initial={skipEntrance ? false : {
               opacity: 0,
               y: reduce ? 0 : 16
             }} whileInView={ios ? undefined : {
@@ -891,7 +900,7 @@ const LandingPage = () => {
           <SectionTitle eyebrow="NEDEN SYROCE" title={t("cm.pages_LandingPage.\xE7\xFCnk\xFC_karma\u015F\u0131k_i\u015Fleri_basitle\u015F")} sub="Premium görünüm değil, premium hissiyat. Operasyonun her parçası ekibinizi güçlendirsin." />
 
           <div className="mt-14 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-            {reasons.map((r, i) => <motion.div key={r.title} initial={ios ? false : {
+            {reasons.map((r, i) => <motion.div key={r.title} initial={skipEntrance ? false : {
             opacity: 0,
             y: reduce ? 0 : 16
           }} whileInView={ios ? undefined : {
@@ -937,11 +946,11 @@ const LandingPage = () => {
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-10">
           <SectionTitle eyebrow="MİSAFİR DENEYİMİ & PANEL" title={t("cm.pages_LandingPage.t\xFCm_operasyon_tek_bir_ak\u0131ll\u0131_e")} sub="Aşağıdaki temsili arayüz, gerçek tesis verisi veya performans sonucu göstermez. Ürünü canlı demoda inceleyebilirsiniz." />
 
-          <div className="mt-12 flex flex-wrap items-center justify-center gap-2">
+          {!staticPreview && <div className="mt-12 flex flex-wrap items-center justify-center gap-2">
             {dashboardTabs.map(t => <button key={t.key} onClick={() => setActiveTab(t.key)} className={'rounded-full px-4 py-2 text-sm transition ' + (activeTab === t.key ? 'bg-gradient-to-r from-cyan-400 to-teal-300 text-[#05070f] shadow-[0_8px_30px_-10px_rgba(34,211,238,0.7)]' : 'border border-white/10 bg-white/[0.04] text-slate-300 hover:bg-white/[0.08]')}>
                 {t.label}
               </button>)}
-          </div>
+          </div>}
 
           {/*
             Panel önizleme (redesign 2026-05-16):
@@ -951,7 +960,7 @@ const LandingPage = () => {
             (sticky topbar + KPI cards + bar chart + son aktiviteler)
             kullanılıyor. Sekme değiştikçe KPI değerleri/etiketler değişir.
            */}
-          <motion.div key={activeTab} initial={ios ? false : {
+          <motion.div key={activeTab} initial={skipEntrance ? false : {
           opacity: 0,
           y: reduce ? 0 : 14
         }} animate={{
@@ -1137,8 +1146,8 @@ const LandingPage = () => {
                 <p className="text-sm text-slate-300">
                   {dashboardTabs.find(t => t.key === activeTab)?.desc}
                 </p>
-                <button onClick={goLogin} className="hidden items-center gap-1 text-sm font-medium text-cyan-300 hover:text-cyan-200 sm:inline-flex">{t("cm.pages_LandingPage.paneli_a\xE7")}<ArrowRight className="h-4 w-4" />
-                </button>
+                <Link to="/auth" onClick={() => setMobileOpen(false)} className="hidden items-center gap-1 text-sm font-medium text-cyan-300 hover:text-cyan-200 sm:inline-flex">{t("cm.pages_LandingPage.paneli_a\xE7")}<ArrowRight className="h-4 w-4" />
+                </Link>
               </div>
             </GlassCard>
           </motion.div>
@@ -1163,8 +1172,8 @@ const LandingPage = () => {
               </ul>
 
               <div className="mt-8 flex flex-wrap gap-3">
-                <button onClick={goSupplier} className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-indigo-400 to-cyan-400 px-5 py-3 text-sm font-semibold text-[#05070f] shadow-[0_10px_30px_-10px_rgba(99,102,241,0.7)] transition hover:translate-y-[-1px]">{t("cm.pages_LandingPage.tedarik\xE7i_giri\u015Fi")}<ArrowRight className="h-4 w-4" />
-                </button>
+                <Link to="/tedarikci/giris" onClick={() => setMobileOpen(false)} className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-indigo-400 to-cyan-400 px-5 py-3 text-sm font-semibold text-[#05070f] shadow-[0_10px_30px_-10px_rgba(99,102,241,0.7)] transition hover:translate-y-[-1px]">{t("cm.pages_LandingPage.tedarik\xE7i_giri\u015Fi")}<ArrowRight className="h-4 w-4" />
+                </Link>
                 <a href="#iletisim" className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.04] px-5 py-3 text-sm font-semibold text-white transition hover:bg-white/[0.08]">{t("cm.pages_LandingPage.tedarik\xE7i_olarak_ba\u015Fvur")}</a>
               </div>
             </div>
@@ -1235,6 +1244,14 @@ const LandingPage = () => {
           <SectionTitle eyebrow="SIK SORULAN SORULAR" title={t("cm.pages_LandingPage.akl\u0131n\u0131zdaki_ilk_sorulara_h\u0131zl\u0131")} />
           <div className="mt-10 space-y-3">
             {content.faqs.map((f, i) => {
+            if (staticPreview) {
+              return <GlassCard key={f.q} className="overflow-hidden">
+                <details open={i === 0}>
+                  <summary className="cursor-pointer px-5 py-4 text-sm font-medium text-white sm:text-base">{f.q}</summary>
+                  <p className="px-5 pb-5 text-sm leading-relaxed text-slate-300">{f.a}</p>
+                </details>
+              </GlassCard>;
+            }
             const open = openFaq === i;
             return <GlassCard key={f.q} className="overflow-hidden">
                   <button onClick={() => setOpenFaq(open ? -1 : i)} className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left">
@@ -1287,16 +1304,18 @@ const LandingPage = () => {
                 </div>
               </div>
               <div className="mt-8 flex flex-wrap gap-3">
-                <button onClick={goLogin} className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-cyan-400 to-teal-300 px-5 py-3 text-sm font-semibold text-[#05070f]">
-                  <LogIn className="h-4 w-4" />{t("cm.pages_LandingPage.m\xFC\u015Fteri_giri\u015Fi")}</button>
-                <button onClick={goSupplier} className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.04] px-5 py-3 text-sm font-semibold text-white">
-                  <Users className="h-4 w-4" />{t("cm.pages_LandingPage.tedarik\xE7i_giri\u015Fi")}</button>
+                <Link to="/auth" onClick={() => setMobileOpen(false)} className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-cyan-400 to-teal-300 px-5 py-3 text-sm font-semibold text-[#05070f]">
+                  <LogIn className="h-4 w-4" />{t("cm.pages_LandingPage.m\xFC\u015Fteri_giri\u015Fi")}</Link>
+                <Link to="/tedarikci/giris" onClick={() => setMobileOpen(false)} className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.04] px-5 py-3 text-sm font-semibold text-white">
+                  <Users className="h-4 w-4" />{t("cm.pages_LandingPage.tedarik\xE7i_giri\u015Fi")}</Link>
               </div>
             </div>
 
             <div className="lg:col-span-7">
               <GlassCard className="p-6 sm:p-8">
-                <MarketingContactForm />
+                {staticPreview
+                  ? <a href={demoHref} className="font-semibold text-cyan-200 underline underline-offset-4">Demo Talep Et</a>
+                  : <MarketingContactForm />}
               </GlassCard>
             </div>
           </div>
@@ -1383,7 +1402,7 @@ const LandingPage = () => {
             <div>© {new Date().getFullYear()} {content.brandName}{t("cm.pages_LandingPage._t\xFCm_haklar\u0131_sakl\u0131d\u0131r")}</div>
             <div className="flex items-center gap-4">
               <a href="/privacy-policy" className="hover:text-slate-300">{t("cm.pages_LandingPage.gizlilik")}</a>
-              <button type="button" onClick={() => window.dispatchEvent(new Event('syroce:marketing-preferences'))} className="hover:text-slate-300">Analitik Tercihi</button>
+              {!staticPreview && <button type="button" onClick={() => window.dispatchEvent(new Event('syroce:marketing-preferences'))} className="hover:text-slate-300">Analitik Tercihi</button>}
               <a href="#iletisim" className="hover:text-slate-300">{t("cm.pages_LandingPage.i_leti\u015Fim")}</a>
             </div>
           </div>
