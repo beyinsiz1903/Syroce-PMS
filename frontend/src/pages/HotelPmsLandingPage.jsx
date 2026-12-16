@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { ArrowRight, ExternalLink } from 'lucide-react';
 import MarketingContactForm from '@/components/marketing/MarketingContactForm';
 import MarketingConsent from '@/components/marketing/MarketingConsent';
+import PmsBuyingGuide from '@/components/marketing/PmsBuyingGuide';
 
 const screens = [
   {
@@ -31,6 +32,10 @@ const screens = [
 
 const questions = [
   {
+    title: 'Oteller için PMS nedir?',
+    answer: 'PMS, otelin rezervasyon takvimini, oda atamalarını, misafir giriş ve çıkışlarını, oda hesaplarını ve kat hizmetlerini yönetmek için kullandığı yazılımdır.',
+  },
+  {
     title: 'Syroce hangi tesisler için uygun?',
     answer: 'Rezervasyon, ön büro, misafir hesabı ve oda hazırlığını birlikte yürütmek isteyen butik oteller ve bağımsız konaklama tesisleri için bu akışları demoda değerlendirebilirsiniz.',
   },
@@ -39,8 +44,8 @@ const questions = [
     answer: 'Örnek bir rezervasyonun takvimde oluşturulmasını, misafir girişini, folyo ve tahsilat işlemlerini, ardından odanın kat hizmetleri ekranında takibini gösterebiliriz.',
   },
   {
-    title: 'Fiyat, kurulum ve entegrasyon kapsamı nasıl belirleniyor?',
-    answer: 'Tesisin oda sayısı, kullanılacak modüller ve bağlantı ihtiyaçları üzerinden teklif hazırlanır. Mevcut kanal yöneticinizi ve diğer sağlayıcılarınızı formda belirtebilirsiniz.',
+    title: 'Demo talebinde hangi bilgileri paylaşmalıyım?',
+    answer: 'Oda sayınızı, kullandığınız PMS veya kanal yöneticisini ve incelemek istediğiniz işlemleri belirtin. Görüşmeyi tesisinizin senaryosuna göre hazırlayalım.',
   },
 ];
 
@@ -51,7 +56,7 @@ export default function HotelPmsLandingPage() {
     const previousTitle = document.title;
     const canonical = document.querySelector('link[rel="canonical"]');
     const previousCanonical = canonical?.href;
-    document.title = 'Otel Yönetim Programı (PMS) ve Canlı Demo | Syroce';
+    document.title = 'Syroce PMS | Otel Yönetim Programı, Paketler ve Demo';
     if (canonical) canonical.href = 'https://pms.syroce.com/otel-programi';
     if (window.location.hash === '#demo') {
       requestAnimationFrame(() => document.getElementById('demo')?.scrollIntoView());
@@ -86,8 +91,7 @@ export default function HotelPmsLandingPage() {
                 Otel yönetim programı
               </h1>
               <p className="mt-5 max-w-lg text-base leading-7 text-slate-300 sm:text-lg">
-                Syroce ile rezervasyonları, ön büroyu, misafir hesaplarını ve kat hizmetlerini tek panelden yönetin.
-                Kendi otelinizin günlük akışını canlı demoda birlikte inceleyelim.
+                Syroce PMS, Türkiye’deki butik ve bağımsız oteller için rezervasyon, ön büro, misafir hesabı ve kat hizmetleri yönetimini bir araya getirir. Otelinizin günlük akışını canlı demoda inceleyelim.
               </p>
               <div className="mt-7 flex flex-wrap items-center gap-4">
                 <a href="#demo" className={primaryLink}>Demo talep et <ArrowRight size={16} aria-hidden /></a>
@@ -112,6 +116,11 @@ export default function HotelPmsLandingPage() {
 
         <section id="ekranlar" aria-labelledby="screens-heading" className="mx-auto max-w-7xl scroll-mt-4 px-5 py-14 sm:px-8 sm:py-20">
           <h2 id="screens-heading" className="text-3xl font-semibold tracking-tight text-white sm:text-4xl">Syroce’yi gerçek ekranlarda inceleyin</h2>
+          <nav aria-label="Ürün bilgileri" className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm">
+            <a href="#paketler" className="font-medium text-cyan-200 underline underline-offset-4">Paketler</a>
+            <a href="#kurulum" className="font-medium text-cyan-200 underline underline-offset-4">Kurulum</a>
+            <a href="#entegrasyonlar" className="font-medium text-cyan-200 underline underline-offset-4">Entegrasyonlar</a>
+          </nav>
           <div className="mt-7 grid gap-5 md:grid-cols-2">
             {screens.slice(1).map(screen => (
               <article key={screen.title} className="min-w-0 overflow-hidden rounded-2xl border border-white/10 bg-[#0d1a2a]">
@@ -135,6 +144,8 @@ export default function HotelPmsLandingPage() {
             ))}
           </div>
         </section>
+
+        <PmsBuyingGuide />
 
         <section id="demo" aria-labelledby="demo-heading" className="scroll-mt-4 border-y border-white/10 bg-[#0b1828]">
           <div className="mx-auto grid max-w-7xl gap-7 px-5 py-14 sm:px-8 sm:py-20 lg:grid-cols-[0.8fr_1.2fr] lg:gap-16">
