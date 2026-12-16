@@ -297,3 +297,30 @@ async def test_arrival_queue_coordinates_reception_and_housekeeping_without_fals
     assert (await queue.add_to_room_queue(payload, east))["queue_id"] == queue_id
     await store.bookings.update_one({"id": "waiting"}, {"$set": {"status": "checked_in"}})
     assert [row["booking_id"] for row in (await queue.get_room_queue(user=east))["queue"]] == ["without-room"]
+
+
+@pytest.mark.asyncio
+async def test_preview_moves_flexible_stay_to_preserve_the_only_accessible_turnover_room(store):
+    await store.rooms.insert_many([
+        room("accessible", "101", status="occupied", amenities=["wheelchair"]),
+        room("standard", "102", housekeeping_status="dirty"),
+    ])
+    await store.bookings.insert_many([
+        booking("a-flexible", preferred_room_number="101", estimated_arrival_time="15:30"),
+        booking("b-accessible", room_planning_preferences={
+            "required_amenities": ["wheelchair"], "estimated_arrival_time": "15:30",
+        }),
+        booking("departing", status="checked_in", room_id="accessible", check_in="2026-12-08",
+                check_out="2026-12-12", estimated_departure_time="14:00"),
+    ])
+    plan = await preview_assignments(store, "hotel", DAY, True, "east")
+    assert [(row["booking_id"], row["room_id"]) for row in plan["rows"]] == [
+        ("a-flexible", "standard"), ("b-accessible", "accessible"),
+    ]
+    assert plan["rows"][1]["planned_turnover"]
+    assert plan["rows"][1]["matched_preferences"] == ["requiredAmenities"]
+    await store.bookings.update_one({"id": "departing"}, {"$set": {"estimated_departure_time": "14:01"}})
+    changed = await commit_assignment(store, store.client, "hotel", DAY,
+        RoomSelection(booking_id="b-accessible", room_id="accessible"), "operator", True, "east")
+    assert changed["status"] == "room_unavailable"
+    assert await store.room_night_locks.count_documents({}) == 0

@@ -972,3 +972,64 @@ async def test_package_gl_accounts_authorization_mapping_and_unique_day_entry(le
     assert previous["manifest"]["mapping"]["spa_package_dining_account_code"] == "600.02"
     replay = await post_night_audit_daily_to_gl(db, "hotel", sale_day, run_id="new-close")
     assert replay["entry"]["id"] == posted["id"]
+
+
+async def test_month_close_rejects_stale_trial_balance_and_preserves_closed_period(ledger_db, monkeypatch):
+    from domains.accounting import gl_router
+    from shared_kernel.gl_periods import ensure_calendar_year_periods
+
+    db = ledger_db
+    tenant = "month-close-hotel"
+    actor = SimpleNamespace(tenant_id=tenant, role="admin", id="controller")
+    monkeypatch.setattr(gl_router, "db", db)
+    monkeypatch.setattr(gl_router, "log_audit_event", AsyncMock())
+    await ensure_calendar_year_periods(db, tenant, 2027)
+    await db.gl_accounts.insert_many([
+        {"tenant_id": tenant, "code": "120", "type": "asset", "active": True},
+        {"tenant_id": tenant, "code": "102", "type": "asset", "active": True},
+    ])
+    payload = {"date": "2027-01-31", "memo": "EUR tahsilat", "idempotency_key": "receipt",
+                   "lines": [{"account_code": "102", "debit": 550, "currency": "EUR",
+                           "foreign_amount": 10, "exchange_rate": 55},
+                          {"account_code": "120", "credit": 550, "currency": "EUR",
+                           "foreign_amount": 10, "exchange_rate": 55}]}
+    period_id = f"{tenant}:2027:01"
+    action = gl_router.PeriodActionIn(reason="Ay kapanışı")
+    original_trial = gl_router.compute_trial_balance
+    trial_observed, journal_posted = asyncio.Event(), asyncio.Event()
+    calls = 0
+
+    async def intercept_trial(*args, **kwargs):
+        nonlocal calls
+        balance = await original_trial(*args, **kwargs)
+        calls += 1
+        if calls == 2:
+            trial_observed.set()
+            await asyncio.wait_for(journal_posted.wait(), timeout=10)
+        return balance
+
+    monkeypatch.setattr(gl_router, "compute_trial_balance", intercept_trial)
+    close = asyncio.create_task(gl_router.close_period(period_id, action, actor))
+    try:
+        await asyncio.wait_for(trial_observed.wait(), timeout=10)
+        receipt = await post_journal_entry(db, tenant, **payload)
+    finally:
+        journal_posted.set()
+    with pytest.raises(HTTPException) as changed:
+        await close
+    assert changed.value.status_code == 409
+    closed = (await gl_router.close_period(period_id, action, actor))["period"]
+    assert closed["closing_trial_balance"] == (await original_trial(db, tenant, as_of="2027-01-31"))["totals"]
+    assert (await post_journal_entry(db, tenant, **payload))["id"] == receipt["id"]
+    late = {**payload, "idempotency_key": "refund", "memo": "EUR kısmi iade",
+            "lines": [{"account_code": line["account_code"], "debit" if line.get("credit") else "credit": 220,
+                       "currency": "EUR", "foreign_amount": 4, "exchange_rate": 55} for line in payload["lines"]]}
+    with pytest.raises(GLPostingError, match="dönemi kapalı"):
+        await post_journal_entry(db, tenant, **late)
+    await post_journal_entry(db, tenant, **{**late, "date": "2027-02-01"})
+    balance = await original_trial(db, tenant, as_of="2027-02-28")
+    assert balance["totals"]["balanced"]
+    assert {row["account_code"]: row["debit_balance_minor"] - row["credit_balance_minor"] for row in balance["rows"]} == {
+        "102": 33000, "120": -33000,
+    }
+    assert (await gl_router.journal_integrity_audit(2027, actor))["healthy"]
