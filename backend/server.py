@@ -446,6 +446,16 @@ async def _validation_handler(request: Request, exc: RequestValidationError):
 
     if is_agency_path(request):
         return agency_validation_response()
+    if request.url.path.startswith("/api/auth/"):
+        # An invalid scalar can contain a credential entered in the wrong field.
+        # Authentication clients only need a localized prompt to correct the form.
+        preferred = request.headers.get("accept-language", "").split(",", 1)[0].split(";", 1)[0]
+        language = preferred.strip().lower().split("-", 1)[0]
+        detail = (
+            "Check your sign-in details and try again."
+            if language == "en" else "Giriş bilgilerinizi kontrol edip tekrar deneyin."
+        )
+        return JSONResponse(status_code=422, content={"detail": detail})
     # Strip echoed `input` (which contains raw request body, often with PII like
     # credit cards, passwords, tokens). Replace with a redacted summary so debugging
     # is still possible without leaking sensitive data.

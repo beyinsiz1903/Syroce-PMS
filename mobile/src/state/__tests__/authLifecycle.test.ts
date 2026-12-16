@@ -167,3 +167,14 @@ test('proactive refresh outage stops a payment before submission without signing
   assert.equal(h.store.getState().user.id, 'a');
   assert.equal(writes, 0);
 });
+
+
+test('invalid login displays an instruction instead of raw validation details from older servers', async () => {
+  const h = authHarness();
+  h.setFetch(async () => reply({ detail: [{ loc: ['body', 'email'], input: 'invalid-demo-address' }] }, 422));
+  await assert.rejects(h.store.getState().login('invalid-demo-address', 'synthetic'), {
+    message: 'Giriş bilgilerinizi kontrol edin',
+  });
+  assert.equal(h.store.getState().error, 'Giriş bilgilerinizi kontrol edin');
+  assert.equal(h.store.getState().loading, false);
+});
