@@ -51,3 +51,26 @@ async def test_standby_and_single_background_owner(tmp_path, monkeypatch):
             lock_handle = getattr(app.state, "release_worker_lock", None)
             if lock_handle is not None:
                 lock_handle.close()
+
+
+async def test_drain_counts_http_until_response_finishes():
+    from bootstrap.release_workers import ReleaseDrainMiddleware
+
+    state = SimpleNamespace()
+    entered, finish = asyncio.Event(), asyncio.Event()
+
+    async def response(scope, receive, send):
+        if scope["path"] == "/api/report":
+            entered.set()
+            await finish.wait()
+
+    app = ReleaseDrainMiddleware(response, state=state)
+    task = asyncio.create_task(app({"type": "http", "path": "/api/report"}, None, None))
+    await entered.wait()
+    await app({"type": "http", "path": "/health/ready"}, None, None)
+    await app({"type": "http", "path": "/ws/socket.io"}, None, None)
+    await app({"type": "websocket", "path": "/ws/live"}, None, None)
+    assert state.release_http_requests == 1
+    finish.set()
+    await task
+    assert state.release_http_requests == 0
