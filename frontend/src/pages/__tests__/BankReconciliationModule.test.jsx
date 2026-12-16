@@ -64,4 +64,33 @@ describe('BankReconciliationModule', () => {
     expect(form.get('preview_token')).toBe('server-token');
     expect(form.get('file').name).toBe('ekstre.csv');
   });
+
+  it('shows the split before posting one receipt against two invoices', async () => {
+    axios.get.mockImplementation(async url => ({
+      data: url === '/banking/transactions' ? [{
+        id: 'receipt', status: 'unmatched', reference: 'BANK-001', amount: 125.25, currency: 'TRY',
+      }] : url === '/banking/open-invoices' ? [
+        { id: 'first', number: 'INV-A', client_name: 'Firma', amount: 100, currency: 'TRY' },
+        { id: 'second', number: 'INV-B', client_name: 'Firma', amount: 80, currency: 'TRY' },
+      ] : [],
+    }));
+    axios.post.mockResolvedValue({ data: { status: 'success' } });
+    render(<BankReconciliationModule user={{ effective_permissions: ['post_payment'] }} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: /BANK-001/ }));
+    fireEvent.click(screen.getByRole('button', { name: /INV-A/ }));
+    fireEvent.click(screen.getByRole('button', { name: /INV-B/ }));
+    fireEvent.click(screen.getByRole('button', { name: tr.bankStatement.reviewMatch }));
+    expect(screen.getAllByText(tr.bankStatement.appliedAmount)).toHaveLength(2);
+    expect(screen.queryByText(/54[.,]75/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: tr.bankStatement.confirm }));
+    await screen.findByText('Tahsilat 2 faturaya dağıtıldı.');
+    expect(axios.post).toHaveBeenCalledWith('/banking/reconcile-distribution', {
+      transaction_id: 'receipt',
+      allocations: [
+        { invoice_id: 'first', amount_minor: 10000, expected_outstanding_minor: 10000 },
+        { invoice_id: 'second', amount_minor: 2525, expected_outstanding_minor: 8000 },
+      ],
+    });
+  });
 });

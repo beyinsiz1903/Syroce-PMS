@@ -162,6 +162,17 @@ async def get_hk_work_inbox(current_user: User = Depends(get_current_user),
     return {"mine": mine, "incoming": incoming, "receipts": receipts, "recipients": recipients}
 
 
+@router.get("/housekeeping/mobile/occupancy")
+async def get_hk_occupancy(current_user: User = Depends(get_current_user),
+                           _perm=Depends(require_module_role("housekeeping"))):
+    """Return the occupied room IDs needed by the housekeeping board."""
+    rows = await db.bookings.distinct("room_id", {
+        "tenant_id": current_user.tenant_id, "status": {"$in": ["checked_in", "in_house"]},
+        "room_id": {"$type": "string", "$ne": ""},
+    })
+    return {"occupied_room_ids": sorted(room_id for room_id in rows if isinstance(room_id, str) and room_id)}
+
+
 # ============= HOUSEKEEPING =============
 
 

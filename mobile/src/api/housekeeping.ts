@@ -54,3 +54,27 @@ export async function resolveTaskHandoff(taskId: string, accept: boolean, offerI
     query: { accept: accept ? 'true' : 'false', ...(offerId ? { offer_id: offerId } : {}) },
   });
 }
+
+export type HousekeepingWorkInbox = {
+  recipients: { id: string; name?: string | null; username?: string | null }[];
+  receipts: { id: string; room_number?: string | null;
+    last_handoff: { to_name: string; status: 'accepted' | 'declined' | 'cancelled' } }[];
+};
+
+export function getHousekeepingWorkInbox(): Promise<HousekeepingWorkInbox> {
+  return apiRequest('/api/housekeeping/mobile/work-inbox');
+}
+
+export async function getHousekeepingOccupancy(): Promise<string[]> {
+  const result = await api.get<{ occupied_room_ids: string[] }>('/api/housekeeping/mobile/occupancy');
+  if (!Array.isArray(result?.occupied_room_ids) || result.occupied_room_ids.some(id => typeof id !== 'string' || !id)) {
+    throw new Error('Oda doluluk bilgisi doğrulanamadı.');
+  }
+  return result.occupied_room_ids;
+}
+
+export function offerTaskHandoff(taskId: string, recipientId: string, reason: string): Promise<unknown> {
+  return api.post(`/api/housekeeping/tasks/${encodeURIComponent(taskId)}/handoff`, {
+    target_user_id: recipientId, reason,
+  });
+}

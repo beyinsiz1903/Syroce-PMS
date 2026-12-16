@@ -44,7 +44,7 @@ from ..domain.models.sync import (
     SyncJobStatus,
     SyncType,
 )
-from ..infrastructure.repository import ChannelManagerRepository
+from ..infrastructure.repository import ChannelManagerRepository, rate_snapshot_key
 
 logger = logging.getLogger("channel_manager.inventory_sync_engine")
 
@@ -388,11 +388,7 @@ class InventorySyncService:
 
         completed, failed, retried = await self._dispatch_events(connector, events)
 
-        # 7. Update snapshots for succeeded items
-        if completed > 0:
-            await self._update_snapshots(job.tenant_id, job.connector_id, coalesced)
-
-        # 8. Finalize job
+        # Finalize job
         duration_ms = int((time.monotonic() - pipeline_start) * 1000)
         final_status = self._determine_final_status(completed, failed, retried, job.retry_count)
 
@@ -836,9 +832,11 @@ class InventorySyncService:
 
             date = r.get("date", "")
             current_rate = r.get("sell_rate", 0.0)
+            currency = r.get("currency") or "TRY"
 
             snapshot = await self._repo.get_sync_snapshot(tenant_id, connector_id, room_type_id, date)
-            last_rate = snapshot.get("sell_rate") if snapshot else None
+            key = rate_snapshot_key(ext_room, ext_rate, currency)
+            last_rate = ((snapshot or {}).get("confirmed_rates") or {}).get(key)
 
             if last_rate is None or abs(current_rate - (last_rate or 0)) > 0.01:
                 changes.append(
@@ -853,7 +851,7 @@ class InventorySyncService:
                         "old_value": last_rate,
                         "new_value": current_rate,
                         "amount_after_tax": current_rate,
-                        "currency": r.get("currency", "TRY"),
+                        "currency": currency,
                     }
                 )
 
@@ -869,14 +867,14 @@ class InventorySyncService:
         if not changes:
             return []
 
-        # Group by (room_type_code, rate_plan_code, change_type)
-        groups: dict[str, list[dict]] = defaultdict(list)
+        groups: dict[tuple, list[dict]] = defaultdict(list)
         for c in changes:
-            key = f"{c.get('room_type_code', '')}|{c.get('rate_plan_code', c.get('rate_plan_id', ''))}|{c['change_type']}"
+            key = (c.get("room_type_code"), c.get("rate_plan_code", c.get("rate_plan_id")),
+                   c.get("currency"), c["change_type"])
             groups[key].append(c)
 
         coalesced = []
-        for key, group in groups.items():
+        for group in groups.values():
             # Sort by date
             group.sort(key=lambda x: x["date_start"])
 
@@ -989,6 +987,9 @@ class InventorySyncService:
                 else:
                     raise ValueError(f"Unsupported provider: {connector.provider}")
 
+                if result.get("success") is not True or result.get("errors"):
+                    raise ValidationError("Kanal, gönderilen paketin tamamını onaylamadı.")
+                await self._update_snapshots(connector.tenant_id, connector.id, updates)
                 latency_ms = int((time.monotonic() - event_start) * 1000)
 
                 # Success
@@ -1168,7 +1169,8 @@ class InventorySyncService:
                 elif ct == ChangeType.MINIMUM_STAY_CHANGED.value:
                     snapshot["minimum_stay"] = change.get("new_value")
                 elif ct == ChangeType.RATE_CHANGED.value:
-                    snapshot["sell_rate"] = change.get("new_value")
+                    key = rate_snapshot_key(change["room_type_code"], change["rate_plan_code"], change.get("currency") or "TRY")
+                    snapshot[f"confirmed_rates.{key}"] = change.get("new_value")
 
                 await self._repo.upsert_sync_snapshot(snapshot)
                 current += timedelta(days=1)
