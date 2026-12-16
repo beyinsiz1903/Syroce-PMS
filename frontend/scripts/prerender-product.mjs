@@ -83,6 +83,7 @@ function publicDocument(page, markup) {
     '@type': 'Organization',
     '@id': origin + '/#organization',
     name: page.organization.name,
+    ...(page.organization.founder && { founder: { '@type': 'Person', name: page.organization.founder } }),
     url: origin + '/',
     logo: origin + page.organization.logo,
     email: page.organization.email,

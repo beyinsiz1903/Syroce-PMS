@@ -39,16 +39,19 @@
         <meta name="twitter:card" content="summary_large_image" />
         
         <!-- Favicon & Icons -->
-        <!-- Tab favicon: clean icon-only mark (crisp at 16px). The circle PNG
-             carries baked-in "Syroce" text that turns into an illegible blob at
-             tab size, so it stays only as PNG fallback + apple-touch (large). -->
+        <link rel="icon" type="image/webp" sizes="64x64" href="/syroce-circle-64.webp" />
         <link rel="icon" type="image/svg+xml" href="/syroce-icon.svg" />
-        <link rel="icon" type="image/png" href="/syroce-circle.png" />
         <link rel="apple-touch-icon" href="/syroce-circle.png" />
         <link rel="manifest" href="/manifest.webmanifest" />
         
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+        <link
+            rel="preload"
+            as="style"
+            href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&amp;family=Space+Grotesk:wght@400;500;600;700&amp;display=swap"
+            onload="this.onload=null;this.rel='stylesheet'"
+        />
         <!-- Lighthouse: critical-path font CSS preload + async swap (FCP/LCP iyileştirmesi) -->
         <link
             rel="preload"
@@ -57,6 +60,7 @@
             onload="this.onload=null;this.rel='stylesheet'"
         />
         <noscript>
+            <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&amp;family=Space+Grotesk:wght@400;500;600;700&amp;display=swap" />
             <link
                 href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&display=swap"
                 rel="stylesheet"

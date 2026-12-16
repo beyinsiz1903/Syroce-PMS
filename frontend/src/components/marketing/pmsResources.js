@@ -162,14 +162,17 @@ export const resourcePages = [
     kind: 'about',
     organization: {
       name: 'Syroce',
+      founder: 'Murat Sutay',
       logo: '/syroce-circle-256.webp',
       email: 'info@syroce.com',
       linkedin: 'https://www.linkedin.com/company/syroce-pms/',
     },
     sections: [
+      ['Syroce nasıl doğdu?', 'Syroce, otellerde rezervasyon, resepsiyon ve kat hizmetleri ekiplerinin aynı konaklamaya dair farklı bilgilerle çalışması sorununa odaklanarak geliştirildi. Rezervasyon, oda hazırlığı ve oda hesabı aynı konaklama kaydı üzerinden izlenebildiğinde vardiya devrinde hangi işin kimde olduğu görülebilir.'],
       ['Ön büro ve otel operasyonu', 'Rezervasyonun alınmasından oda atamasına, misafir girişinden folyo kapanışına kadar günlük işlemler PMS üzerinden yürütülür. Kat hizmetleri ekibi hazırlanan odaları işaretler, resepsiyon teslim durumunu takip eder.'],
       ['Farklı tesislerin ihtiyaçları', 'Butik oteller ve apart tesisler, rezervasyon takvimi ve oda durumuna odaklanabilir. Daha büyük oteller ve zincirler için tesis bazlı yetkiler, merkezi raporlama ve departmanların ortak iş akışları tesisin kullanımına göre planlanır.'],
       ['Kurulum, eğitim ve veri geçişi', 'Kurulumda oda tipleri, tarifeler, kullanıcı rolleri ve entegrasyon kapsamı belirlenir. Mevcut sistemden alınan örnek rezervasyonlar ve açık hesaplar, ekip eğitiminden ve canlı geçişten önce kontrol edilir.'],
+      ['Exely bağlantısının kapsamı', 'Exely bağlantısı tesis hesabı, oda tipi ve tarife eşlemeleri üzerinden yapılandırılır. Devreye alma sırasında rezervasyon, değişiklik ve iptal alımı ile fiyat ve müsaitlik iletimi tesisin kullanacağı akışlara göre kontrol edilir.'],
       ['Demo ve iletişim', 'Demo görüşmesinde tesisinize benzer bir operasyonu inceleyebilir, kullandığınız entegrasyonları ve paket kapsamını sorabilirsiniz. Syroce ekibine e-posta ve resmî LinkedIn sayfası üzerinden ulaşabilirsiniz.'],
     ],
   },
