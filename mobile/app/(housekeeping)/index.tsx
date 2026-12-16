@@ -465,14 +465,16 @@ export default function RoomsScreen() {
     queryKey: inboxKey, queryFn: getHousekeepingWorkInbox, enabled: !!user?.id && canUpdate,
     refetchInterval: online ? 15000 : false,
   });
-  const [handoffDraft, setHandoffDraft] = useState<{ taskId: string; recipientId: string; reason: string } | null>(null);
+  const [handoffDraft, setHandoffDraft] = useState<{ taskId: string; recipientId: string; reason: string; revision: number } | null>(null);
   const ownsTask = (task: RoomTask) => task.assigned_to_user_id
     ? task.assigned_to_user_id === user?.id
     : !!userName && task.assigned_to === userName;
   const handoffMutation = useMutation({
+    networkMode: 'always',
+    retry: false,
     mutationFn: (change: { id: string; accept: boolean; offerId?: string }
-      | { id: string; recipientId: string; reason: string }) => 'recipientId' in change
-        ? offerTaskHandoff(change.id, change.recipientId, change.reason)
+      | { id: string; recipientId: string; reason: string; revision: number }) => 'recipientId' in change
+        ? offerTaskHandoff(change.id, change.recipientId, change.reason, change.revision)
         : resolveTaskHandoff(change.id, change.accept, change.offerId),
     onSuccess: () => setHandoffDraft(null),
     onSettled: () => {
@@ -1049,7 +1051,7 @@ export default function RoomsScreen() {
                     disabled={!!offline || handoffMutation.isPending}
                     onPress={() => {
                       handoffMutation.reset();
-                      setHandoffDraft({ taskId: t.id, recipientId: '', reason: '' });
+                      setHandoffDraft({ taskId: t.id, recipientId: '', reason: '', revision: t.assignment_revision || 0 });
                     }} />}
                 {owned && !t.handoff && canUpdate && workInbox.isSuccess && handoffDraft?.taskId === t.id &&
                   <View style={{ gap: spacing.sm, marginTop: spacing.sm }}>
@@ -1065,7 +1067,7 @@ export default function RoomsScreen() {
                       disabled={!!offline || handoffMutation.isPending || handoffDraft.reason.trim().length < 3
                         || !workInbox.data.recipients.some(person => person.id === handoffDraft.recipientId)}
                       onPress={() => handoffMutation.mutate({ id: t.id, recipientId: handoffDraft.recipientId,
-                        reason: handoffDraft.reason.trim() })} />
+                        reason: handoffDraft.reason.trim(), revision: handoffDraft.revision })} />
                   </View>}
                 {!owned && !incoming ? <Muted style={{ marginTop: spacing.sm }}>{tr.housekeeping.onlyOwnTasks}</Muted> : null}
                 <View style={{ marginTop: spacing.sm }}>
@@ -1098,7 +1100,12 @@ export default function RoomsScreen() {
             );
           })
         )}
-        {handoffMutation.isError ? <Text accessibilityRole="alert" style={{ color: c.danger }}>{tr.housekeeping.taskActionError}</Text> : null}
+        {handoffMutation.isError ? (
+          <Text accessibilityRole="alert" style={{ color: c.danger }}>
+            {isOffline(handoffMutation.error) ? tr.housekeeping.handoffConnectionLost
+              : errorMessage(handoffMutation.error, tr.housekeeping.taskActionError)}
+          </Text>
+        ) : null}
         {startMut.isError ? <Text accessibilityRole="alert" style={{ color: c.danger }}>{tr.housekeeping.taskActionError}</Text> : null}
 
         <View style={{ marginTop: spacing.sm }}>

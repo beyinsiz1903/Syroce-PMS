@@ -161,3 +161,20 @@ async def test_handoff_decision_binds_to_the_offer_seen_by_the_receiver(db):  # 
         await settle_handoff(db, "t", "k0", receiver, True, first["id"])
     assert stale.value.status_code == 409
     assert (await settle_handoff(db, "t", "k0", receiver, True, second["id"]))["status"] == "accepted"
+
+
+@pytest.mark.asyncio
+async def test_handoff_replays_on_connection_loss_without_reopening_a_resolved_offer(db):  # noqa: F811
+    await room_tasks(db, 1)
+    sender, recipient = actor("a", "Aynı Ad"), actor("b", "Aynı Ad")
+    await db.housekeeping_tasks.update_one({"id": "k0"}, {"$set": {"assigned_to_user_id": sender.id, "assigned_to": sender.name}})
+    original = HandoffRequest(target_user_id=recipient.id, reason="Vardiya devri", expected_revision=0)
+    offer = await offer_handoff(db, "t", "k0", sender, original)
+    assert await offer_handoff(db, "t", "k0", sender, original) == offer
+    result = await settle_handoff(db, "t", "k0", recipient, True, offer["id"])
+    assert await settle_handoff(db, "t", "k0", recipient, True, offer["id"]) == result
+    assert (await offer_handoff(db, "t", "k0", sender, original))["status"] == "accepted"
+    with pytest.raises(HTTPException):
+        await settle_handoff(db, "t", "k0", recipient, False, offer["id"])
+    task = await db.housekeeping_tasks.find_one({"tenant_id": "t", "id": "k0"})
+    assert task["assignment_revision"] == 2 and task["assigned_to_user_id"] == recipient.id and "handoff" not in task

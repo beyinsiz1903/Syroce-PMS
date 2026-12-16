@@ -236,9 +236,9 @@ async def get_sync_job(
 
     repo = ChannelManagerRepository()
     job = await repo.get_sync_job(job_id)
-    if not job:
-        raise HTTPException(status_code=404, detail="Sync job not found")
-    events = await repo.get_sync_events(job_id)
+    if not job or job.get("tenant_id") != current_user.tenant_id:
+        raise HTTPException(status_code=404, detail="Gönderim kaydı bulunamadı.")
+    events = await repo.get_sync_events(job_id, tenant_id=current_user.tenant_id)
     return {"job": job, "events": events, "event_count": len(events)}
 
 
@@ -251,9 +251,9 @@ async def get_sync_job_events(
 
     repo = ChannelManagerRepository()
     job = await repo.get_sync_job(job_id)
-    if not job:
-        raise HTTPException(status_code=404, detail="Sync job not found")
-    events = await repo.get_sync_events(job_id, limit=500)
+    if not job or job.get("tenant_id") != current_user.tenant_id:
+        raise HTTPException(status_code=404, detail="Gönderim kaydı bulunamadı.")
+    events = await repo.get_sync_events(job_id, limit=500, tenant_id=current_user.tenant_id)
     return {"events": events, "count": len(events)}
 
 

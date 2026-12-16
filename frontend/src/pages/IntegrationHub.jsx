@@ -1,4 +1,5 @@
 import { interfaceLabel } from '@/utils/interfaceLabel';
+import { hasEffectivePermission } from '@/utils/moduleAccess';
 import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useTranslation } from 'react-i18next';
 import { useState, useEffect, useCallback, useRef } from 'react';
@@ -24,6 +25,15 @@ import {
 } from 'lucide-react';
 
 const API_BASE = '/channel-manager/v2';
+
+const deliveryChangeKeys = {
+  availability_changed: 'availability',
+  rate_changed: 'rate',
+  stop_sell_changed: 'stopSell',
+  closed_to_arrival_changed: 'closedArrival',
+  closed_to_departure_changed: 'closedDeparture',
+  minimum_stay_changed: 'minimumStay',
+};
 
 const PROVIDER_SETTINGS = [
   {
@@ -93,6 +103,10 @@ const IntegrationHub = ({ user, tenant, onLogout }) => {
   const [jobEvents, setJobEvents] = useState([]);
   const [showJobDetail, setShowJobDetail] = useState(false);
   const [jobDetailLoading, setJobDetailLoading] = useState(false);
+  const [retryingJob, setRetryingJob] = useState(null);
+  const retryingJobRef = useRef(null);
+  const jobDetailRequest = useRef(0);
+  const canRetryDelivery = hasEffectivePermission(user, 'system_settings');
   const [manualReviewQueue, setManualReviewQueue] = useState([]);
   const [importBatches, setImportBatches] = useState([]);
   const [reservationReviewQueue, setReservationReviewQueue] = useState([]);
@@ -395,24 +409,43 @@ const IntegrationHub = ({ user, tenant, onLogout }) => {
   };
 
   const handleViewJobDetail = async (jobId) => {
+    const request = ++jobDetailRequest.current;
     setJobDetailLoading(true);
     setShowJobDetail(true);
+    setSelectedJob(null);
     setJobEvents([]);
     try {
-      const { data } = await axios.get(`${API_BASE}/sync/jobs/${jobId}`);
+      const { data } = await axios.get(`${API_BASE}/sync/jobs/${encodeURIComponent(jobId)}`);
+      if (request !== jobDetailRequest.current) return;
       setSelectedJob(data.job || null);
       setJobEvents(data.events || []);
-    } catch { toast.error('Job detayları yüklenemedi'); }
-    setJobDetailLoading(false);
+    } catch {
+      if (request === jobDetailRequest.current) toast.error(t('channelDelivery.detailError'));
+    } finally {
+      if (request === jobDetailRequest.current) setJobDetailLoading(false);
+    }
   };
 
   const handleRetryJob = async (jobId) => {
+    if (!canRetryDelivery || retryingJobRef.current) return;
+    const currentDetail = jobDetailRequest.current;
+    retryingJobRef.current = jobId;
+    setRetryingJob(jobId);
     try {
-      const { data } = await axios.post(`${API_BASE}/sync/manual-review/${jobId}/retry`);
-      toast.success(`Retry tamamlandı: ${data.succeeded || 0} başarılı, ${data.still_failed || 0} hala başarısız`);
-      fetchData();
-      if (showJobDetail) handleViewJobDetail(jobId);
-    } catch (e) { toast.error(displayErrorMessage(e.response?.data?.detail || 'Retry başarısız')); }
+      const { data } = await axios.post(`${API_BASE}/sync/manual-review/${encodeURIComponent(jobId)}/retry`);
+      const summary = t('channelDelivery.retryResult', { succeeded: data.succeeded || 0, failed: data.still_failed || 0 });
+      if (data.status === 'succeeded') toast.success(summary);
+      else toast.error(summary);
+      await fetchData();
+      if (showJobDetail && currentDetail === jobDetailRequest.current) await handleViewJobDetail(jobId);
+    } catch (e) {
+      toast.error(displayErrorMessage(e.response?.data?.detail || t('channelDelivery.retryError')));
+      await fetchData();
+      if (showJobDetail && currentDetail === jobDetailRequest.current) await handleViewJobDetail(jobId);
+    } finally {
+      retryingJobRef.current = null;
+      setRetryingJob(null);
+    }
   };
 
   const handleDismissJob = async (jobId) => {
@@ -426,7 +459,7 @@ const IntegrationHub = ({ user, tenant, onLogout }) => {
 
   const hs = dashboard?.health_summary || {};
 
-  const ctx = { t, activeTab, setActiveTab, dashboard, setDashboard, connectors, setConnectors, mappings, setMappings, syncJobs, setSyncJobs, importedReservations, setImportedReservations, issues, setIssues, auditLogs, setAuditLogs, loading, setLoading, showNewConnector, setShowNewConnector, showNewMapping, setShowNewMapping, selectedConnector, setSelectedConnector, newConnector, setNewConnector, newMapping, setNewMapping, testResult, setTestResult, showTestResult, setShowTestResult, testLoading, setTestLoading, selectedJob, setSelectedJob, jobEvents, setJobEvents, showJobDetail, setShowJobDetail, jobDetailLoading, setJobDetailLoading, manualReviewQueue, setManualReviewQueue, importBatches, setImportBatches, reservationReviewQueue, setReservationReviewQueue, selectedReservation, setSelectedReservation, showReservationDetail, setShowReservationDetail, selectedBatch, setSelectedBatch, showBatchDetail, setShowBatchDetail, batchReservations, setBatchReservations, batchDetailLoading, setBatchDetailLoading, mappingReadiness, setMappingReadiness, mappingFilter, setMappingFilter, pullLoading, setPullLoading, fetchDashboard, fetchConnectors, fetchData, handleCreateConnector, handleActivate, handlePause, handleTestConnection, handleCreateMapping, fetchMappings, fetchMappingReadiness, handleValidateAllMappings, handleValidateMapping, handleDeactivateMapping, handleSyncInventory, handleSyncRates, handlePullReservations, handleViewBatchDetail, handleViewReservationDetail, handleReprocessReview, handleDismissReview, handleRunReconciliation, handleResolveIssue, handleViewJobDetail, handleRetryJob, handleDismissJob, hs };
+  const ctx = { t, activeTab, setActiveTab, dashboard, setDashboard, connectors, setConnectors, mappings, setMappings, syncJobs, setSyncJobs, importedReservations, setImportedReservations, issues, setIssues, auditLogs, setAuditLogs, loading, setLoading, showNewConnector, setShowNewConnector, showNewMapping, setShowNewMapping, selectedConnector, setSelectedConnector, newConnector, setNewConnector, newMapping, setNewMapping, testResult, setTestResult, showTestResult, setShowTestResult, testLoading, setTestLoading, selectedJob, setSelectedJob, jobEvents, setJobEvents, showJobDetail, setShowJobDetail, jobDetailLoading, setJobDetailLoading, manualReviewQueue, setManualReviewQueue, importBatches, setImportBatches, reservationReviewQueue, setReservationReviewQueue, selectedReservation, setSelectedReservation, showReservationDetail, setShowReservationDetail, selectedBatch, setSelectedBatch, showBatchDetail, setShowBatchDetail, batchReservations, setBatchReservations, batchDetailLoading, setBatchDetailLoading, mappingReadiness, setMappingReadiness, mappingFilter, setMappingFilter, pullLoading, setPullLoading, fetchDashboard, fetchConnectors, fetchData, handleCreateConnector, handleActivate, handlePause, handleTestConnection, handleCreateMapping, fetchMappings, fetchMappingReadiness, handleValidateAllMappings, handleValidateMapping, handleDeactivateMapping, handleSyncInventory, handleSyncRates, handlePullReservations, handleViewBatchDetail, handleViewReservationDetail, handleReprocessReview, handleDismissReview, handleRunReconciliation, handleResolveIssue, handleViewJobDetail, handleRetryJob, handleDismissJob, retryingJob, canRetryDelivery, hs };
 
   return (
     <>
@@ -874,7 +907,10 @@ const IntegrationHub = ({ user, tenant, onLogout }) => {
         </Dialog>
 
         {/* Sync Job Detail Dialog */}
-        <Dialog open={showJobDetail} onOpenChange={setShowJobDetail}>
+        <Dialog open={showJobDetail} onOpenChange={open => {
+        if (!open) jobDetailRequest.current += 1;
+        setShowJobDetail(open);
+      }}>
           <DialogContent className="bg-white border-slate-200 text-slate-900 sm:max-w-2xl max-h-[85vh] overflow-y-auto" data-testid="job-detail-dialog" aria-describedby="job-detail-desc">
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2">
@@ -979,15 +1015,15 @@ const IntegrationHub = ({ user, tenant, onLogout }) => {
                 )}
 
                 {/* Action Buttons for failed/manual_review */}
-                {(selectedJob.status === 'failed' || selectedJob.status === 'manual_review') && (
+                {canRetryDelivery && (selectedJob.status === 'failed' || selectedJob.status === 'manual_review') && (
                   <div className="flex gap-2">
                     <Button size="sm" className="bg-amber-600 hover:bg-amber-700 text-xs"
-                      onClick={() => handleRetryJob(selectedJob.id)} data-testid="detail-retry-btn">
-                      <RotateCcw className="w-3 h-3 mr-1" /> Yeniden Dene
+                      onClick={() => handleRetryJob(selectedJob.id)} disabled={Boolean(retryingJob)} data-testid="detail-retry-btn">
+                      <RotateCcw className="w-3 h-3 mr-1" /> {retryingJob ? t('channelDelivery.retrying') : t('channelDelivery.retry')}
                     </Button>
                     {selectedJob.status === 'manual_review' && (
                       <Button size="sm" variant="outline" className="text-xs border-slate-200 text-slate-500"
-                        onClick={() => handleDismissJob(selectedJob.id)} data-testid="detail-dismiss-btn">
+                        onClick={() => handleDismissJob(selectedJob.id)} disabled={Boolean(retryingJob)} data-testid="detail-dismiss-btn">
                         {interfaceLabel("interfaceCopy.Dismiss", "Dismiss")}
                       </Button>
                     )}
@@ -997,11 +1033,11 @@ const IntegrationHub = ({ user, tenant, onLogout }) => {
                 {/* Event List */}
                 {jobEvents.length > 0 && (
                   <div>
-                    <p className="text-xs text-slate-500 mb-2">Sync Events ({jobEvents.length})</p>
-                    <div className="space-y-1.5 max-h-60 overflow-y-auto">
+                    <p className="text-xs text-slate-500 mb-2">{t('channelDelivery.batches', { count: jobEvents.length })}</p>
+                    <div className="space-y-2 max-h-72 overflow-y-auto">
                       {jobEvents.map((evt) => (
-                        <div key={evt.id} className="flex items-center justify-between p-2.5 rounded bg-slate-50 border border-slate-100" data-testid={`event-row-${evt.id?.slice(0, 8)}`}>
-                          <div className="flex items-center gap-2 min-w-0">
+                        <div key={evt.id} className="grid gap-2 p-2.5 rounded bg-slate-50 border border-slate-100" data-testid={`event-row-${evt.id?.slice(0, 8)}`}>
+                          <div className="flex items-start gap-2 min-w-0">
                             <StatusBadge status={evt.status} />
                             <div className="min-w-0">
                               <div className="flex items-center gap-1.5">
@@ -1014,10 +1050,29 @@ const IntegrationHub = ({ user, tenant, onLogout }) => {
                                 <span className="text-[10px] text-slate-600">batch #{evt.batch_index}</span>
                               </div>
                               {evt.error_message && (
-                                <p className="text-[10px] text-red-400 truncate mt-0.5">{evt.error_message}</p>
+                                <p className="text-xs text-red-700 break-words mt-0.5">{evt.error_message}</p>
                               )}
                             </div>
                           </div>
+                          {!!evt.request_payload?.updates?.length && (
+                            <details className="text-xs text-slate-700">
+                              <summary className="cursor-pointer font-medium">{t('channelDelivery.changes', { count: evt.request_payload.updates.length })}</summary>
+                              <ul className="mt-1 divide-y">
+                                {evt.request_payload.updates.map((change, index) => {
+                                  const changeType = deliveryChangeKeys[change.change_type];
+                                  const value = typeof change.new_value === 'boolean'
+                                    ? t(change.new_value ? 'channelDelivery.yes' : 'channelDelivery.no')
+                                    : [change.new_value, change.currency].filter(value => value != null && value !== '').join(' ');
+                                  return <li key={index} className="flex flex-wrap gap-x-3 gap-y-1 py-1.5">
+                                    <span>{t('channelDelivery.room', { room: change.room_type_code || change.room_type_id || '—' })}</span>
+                                    {change.rate_plan_code && <span>{t('channelDelivery.plan', { plan: change.rate_plan_code })}</span>}
+                                    <span>{change.date_start}{change.date_end !== change.date_start && ` – ${change.date_end}`}</span>
+                                    <strong>{changeType ? t(`channelDelivery.${changeType}`) : t('channelDelivery.change')} {value || '—'}</strong>
+                                  </li>;
+                                })}
+                              </ul>
+                            </details>
+                          )}
                           <div className="flex items-center gap-3 shrink-0">
                             {evt.coalesced_count > 1 && (
                               <span className="text-[10px] text-slate-500">{evt.coalesced_count} merged</span>

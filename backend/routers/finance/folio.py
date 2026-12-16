@@ -11,6 +11,7 @@ from typing import Any
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
 from fastapi.security import HTTPBearer
+from pydantic import BaseModel, Field, field_validator
 
 try:
     from openpyxl import Workbook
@@ -20,7 +21,7 @@ except ImportError:
     Workbook = None
 
 from core.business_date_service import ensure_business_date_initialized, stamp_open_business_date
-from core.database import db
+from core.database import client, db
 from core.helpers import create_audit_log
 from core.pagination import PaginationParams, paginate
 from core.security import get_current_user
@@ -39,11 +40,12 @@ from models.schemas import (
 )
 from modules.folio.services.folio_balance_read_service import FolioBalanceReadService
 from modules.folio.services.open_folio_service import OpenFolioService
-from modules.pms_core.payment_cashier_snapshot import cashier_values
+from modules.pms_core.payment_cashier_snapshot import cash_refundable_minor, cashier_values
 from modules.pms_core.receivable_reporting import folio_snapshots, receivable_rows, report_day, row_totals
 from modules.pms_core.report_money import add_amount, amounts_text, rounded_totals, single_amount
 from modules.pms_core.reporting_financials import deduplicate_report_payments, is_valid_payment, stamp_reporting_values
 from modules.pms_core.role_permission_service import require_op
+from shared_kernel.atomic_workflow import run_atomic
 from shared_kernel.idempotency import (
     build_request_hash,
     claim_idempotency,
@@ -196,12 +198,13 @@ async def _increment_booking_paid_amount(tenant_id: str, booking_id: str, amount
     )
 
 
-async def _decrement_booking_paid_amount(tenant_id: str, booking_id: str, amount: float, currency: str | None = None) -> float:
+async def _decrement_booking_paid_amount(tenant_id: str, booking_id: str, amount: float, currency: str | None = None, *, database=None) -> float:
     """Reverse only the amount previously credited to a booking payment total."""
+    storage = database if database is not None else db
     projection = {"_id": 0, "paid_amount": 1}
     if currency:
         projection["currency"] = 1
-    booking = await db.bookings.find_one(
+    booking = await storage.bookings.find_one(
         {"id": booking_id, "tenant_id": tenant_id},
         projection,
     )
@@ -212,7 +215,7 @@ async def _decrement_booking_paid_amount(tenant_id: str, booking_id: str, amount
         return 0.0
     adjustment = min(float(booking.get("paid_amount") or 0), float(amount or 0))
     if adjustment:
-        await db.bookings.update_one(
+        await storage.bookings.update_one(
             {"id": booking_id, "tenant_id": tenant_id},
             {"$inc": {"paid_amount": -adjustment}},
         )
@@ -1305,6 +1308,105 @@ async def void_charge(folio_id: str, charge_id: str, void_reason: str, current_u
     return {"message": "Charge voided successfully"}
 
 
+class CashFolioRefund(BaseModel):
+    amount_minor: int = Field(gt=0, le=100_000_000_000, strict=True)
+    reason: str = Field(min_length=1, max_length=500)
+    request_id: uuid.UUID
+
+    @field_validator("reason", mode="before")
+    @classmethod
+    def strip_reason(cls, value):
+        return value.strip() if isinstance(value, str) else value
+
+
+@router.post("/folio/{folio_id}/payment/{payment_id}/cash-refund")
+async def refund_cash_payment(
+    folio_id: str,
+    payment_id: str,
+    body: CashFolioRefund,
+    current_user: User = Depends(get_current_user),
+    _perm=Depends(require_op("void_payment")),
+):
+    """Keep the cash receipt and post a linked refund, drawer movement and audit together."""
+    from core.audit import log_audit_event
+    from core.booking_payment_state import refresh_booking_payment_state
+    from domains.pms.cashier_service import record_cash_transaction
+
+    tenant_id = current_user.tenant_id
+    refund_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"cash-refund:{tenant_id}:{folio_id}:{payment_id}:{body.request_id}"))
+    scope = {"tenant_id": tenant_id, "folio_id": folio_id}
+    amount = body.amount_minor / 100
+
+    async def commit(storage):
+        prior = await storage.payments.find_one({**scope, "id": refund_id, "original_payment_id": payment_id})
+        if prior:
+            if prior["amount"] != -amount or prior["notes"] != body.reason:
+                raise HTTPException(409, "Bu iade isteği farklı bilgilerle daha önce kullanılmış.")
+            return {"refund_id": refund_id, "amount": amount, "new_balance": prior["balance_after_refund"]}
+
+        payment = await storage.payments.find_one({**scope, "id": payment_id})
+        if not payment:
+            raise HTTPException(404, "Ödeme bulunamadı.")
+        open_folio = await storage.folios.find_one(
+            {"tenant_id": tenant_id, "id": folio_id, "status": "open"}, {"_id": 0, "currency": 1, "booking_id": 1},
+        )
+        if not open_folio:
+            raise HTTPException(409, "İade için folyo açık olmalıdır.")
+        if not payment.get("currency"):
+            booking = await storage.bookings.find_one({"tenant_id": tenant_id, "id": open_folio.get("booking_id")}, {"currency": 1})
+            settings = await storage.hotel_settings.find_one({"tenant_id": tenant_id}, {"currency": 1})
+            payment["currency"] = _normalize_currency(
+                open_folio.get("currency") or (booking or {}).get("currency"), (settings or {}).get("currency", "TRY"),
+            )
+        remaining = cash_refundable_minor(payment)
+        if remaining is None:
+            raise HTTPException(409, "Bu işlem yalnızca TL nakit folyo tahsilatı için kullanılabilir.")
+        if body.amount_minor > remaining:
+            raise HTTPException(409, "İade tutarı tahsilattan kalan tutarı aşıyor. Folyoyu yenileyin.")
+        if await storage.payments.find_one({
+            **scope, "original_payment_id": payment_id, "payment_type": "refund", "local_cash_refund": {"$ne": True},
+        }, {"_id": 1}):
+            raise HTTPException(409, "Tahsilatın önceden işlenmiş iadesi var. Bağlı kayıtları kontrol edin.")
+        cashier_values(dict(payment))
+        now = datetime.now(UTC).isoformat()
+        refund = {
+            **scope, "id": refund_id, "original_payment_id": payment_id, "booking_id": payment.get("booking_id"),
+            "amount": -amount, "currency": "TRY", "method": "cash", "payment_type": "refund", "status": "paid",
+            "notes": body.reason, "processed_by": current_user.id, "processed_by_name": current_user.name,
+            "processed_at": now, "payment_date": now, "created_at": now, "local_cash_refund": True,
+        }
+        movement = await record_cash_transaction(
+            tenant_id=tenant_id, amount=amount, method="cash", direction="out", txn_type="refund",
+            description=f"Folyo nakit iadesi · {body.reason}", ref_type="payment", ref_id=refund_id,
+            created_by=current_user.email, created_by_name=current_user.name,
+            idempotency_key=f"payment:{refund_id}", require_open_shift=True, session=storage.session,
+        )
+        refund["business_date"] = movement["business_date"]
+        await storage.payments.update_one({**scope, "id": payment_id}, {"$inc": {"local_refunded_minor": body.amount_minor}})
+        await storage.payments.insert_one(stamp_reporting_values(refund))
+        new_balance = await calculate_folio_balance(folio_id, tenant_id, database=storage)
+        updated = await storage.folios.update_one(
+            {"tenant_id": tenant_id, "id": folio_id, "status": "open"}, {"$set": {"balance": new_balance}},
+        )
+        if updated.matched_count != 1:
+            raise HTTPException(409, "Folyo işlem sırasında kapandı. Folyoyu yenileyin.")
+        if payment.get("booking_id"):
+            await _decrement_booking_paid_amount(tenant_id, payment["booking_id"], amount, currency="TRY", database=storage)
+            await refresh_booking_payment_state(storage, tenant_id, payment["booking_id"], strict=True)
+        await storage.payments.update_one({**scope, "id": refund_id}, {"$set": {"balance_after_refund": new_balance}})
+        await log_audit_event(
+            tenant_id=tenant_id, user_id=current_user.id, action="folio_cash_payment_refunded",
+            entity_type="payment", entity_id=refund_id, details=body.reason,
+            before_value={"refundable_minor": remaining},
+            after_value={"original_payment_id": payment_id, "amount_minor": body.amount_minor,
+                         "cashier_transaction_id": movement["id"], "new_balance": new_balance},
+            db=db, session=storage.session, severity="warning",
+        )
+        return {"refund_id": refund_id, "amount": amount, "new_balance": new_balance}
+
+    return await run_atomic(db, client, tenant_id, f"cash-refund:{payment_id}", commit)
+
+
 @router.post("/folio/{folio_id}/payment/{payment_id}/void")
 async def void_payment(
     folio_id: str,
@@ -1348,6 +1450,8 @@ async def void_payment(
         raise HTTPException(409, "Bu kayıt tahsilat değildir; güvence/ikram mutabakatı üzerinden düzeltme gerekir")
     if payment.get("provider_ref"):
         raise HTTPException(409, "Entegre kart tahsilatı yalnız ödeme kuruluşunun doğrulanmış iade/iptal akışında düzeltilebilir")
+    if payment.get("local_refunded_minor") or payment.get("local_cash_refund"):
+        raise HTTPException(409, "Kısmi iadeli tahsilatta yalnızca kalan tutarı nakit iade ekranından iade edin.")
     if payment.get("voided"):
         raise HTTPException(status_code=400, detail="Ödeme zaten iade edilmiş")
 
@@ -1385,6 +1489,7 @@ async def void_payment(
             "id": payment_id,
             "tenant_id": current_user.tenant_id,
             "$or": [{"voided": {"$exists": False}}, {"voided": False}],
+            "local_refunded_minor": {"$in": [None, 0]},
         },
         {
             "$set": {

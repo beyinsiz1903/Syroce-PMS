@@ -1,10 +1,13 @@
 import asyncio
 from io import BytesIO
 from types import SimpleNamespace
+from uuid import uuid4
 
 import pytest
 from fastapi import HTTPException, UploadFile
 
+from core import audit_chain
+from domains.accounting.gl_router import _journal_reversal_blocker
 from routers.finance import open_banking
 from shared_kernel.bank_statement import BankStatementError, parse_bank_statement
 from tests.test_pos_final_consistency_replica import db  # noqa: F401, F811
@@ -149,3 +152,48 @@ async def test_one_receipt_distributes_to_two_invoices_once(db, monkeypatch):  #
     assert (second["amount_paid"], second["payment_status"]) == (25.25, "partial")
     transaction = await db.bank_transactions.find_one({"id": "receipt"})
     assert [item["amount_minor"] for item in transaction["receipt_allocations"]] == [10000, 2525]
+
+@pytest.mark.asyncio
+async def test_corrected_receipt_reopens_only_paid_amount_and_keeps_original_journal(db, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(open_banking, "db", db)
+    monkeypatch.setattr(open_banking, "client", db.client)
+    monkeypatch.setattr(audit_chain, "_system_db", lambda: db)
+    user = SimpleNamespace(id="operator", tenant_id="t")
+    await db.gl_accounts.insert_many([
+        {"tenant_id": "t", "code": code, "name": code, "type": "asset"} for code in ("102", "120")
+    ])
+    await db.bank_transactions.insert_one({
+        "tenant_id": "t", "id": "receipt", "currency": "TRY", "date": "2026-10-18", "status": "unmatched", "amount": 50,
+    })
+    await db.invoices.insert_many([
+        {"tenant_id": tenant, "id": key, "invoice_number": key, "status": status, "currency": "TRY", "total": 100, "amount_paid": paid}
+        for tenant, key, status, paid in (("t", "original", "overdue", 50), ("t", "correct", "sent", 0), ("other", "foreign", "sent", 0))
+    ])
+    await open_banking.reconcile_transaction(open_banking.ReconcileRequest(
+        transaction_id="receipt", invoice_id="original", expected_outstanding_minor=5000), user, None)
+    initial_journal = await db.gl_journal_entries.find_one({"source_ref": "receipt"})
+    assert _journal_reversal_blocker(initial_journal, False)
+    preview = await open_banking.preview_receipt_reallocation("receipt", user, None, None)
+    assert preview["revision"] == 0 and preview["invoices"][0]["amount"] == 50
+
+    intent = open_banking.ReceiptReallocation(transaction_id="receipt", expected_revision=0, reason="Yanlış fatura",
+        request_id=uuid4(), allocations=[{"invoice_id": "correct", "amount_minor": 5000, "expected_outstanding_minor": 10000}])
+    invalid = intent.model_copy(deep=True)
+    invalid.allocations[0].invoice_id = "foreign"
+    with pytest.raises(HTTPException) as foreign:
+        await open_banking.reallocate_receipt(invalid, user, None, None)
+    assert foreign.value.status_code == 404
+
+    result, retry = await asyncio.gather(*(open_banking.reallocate_receipt(intent, user, None, None) for _ in range(2)))
+    assert result == retry == {"revision": 1, "journal_entry_id": initial_journal["id"]}
+    assert await db.gl_journal_entries.count_documents({}) == 1
+    assert await db.gl_journal_entries.find_one({"source_ref": "receipt"}) == initial_journal
+    original = await db.invoices.find_one({"id": "original"})
+    corrected = await db.invoices.find_one({"id": "correct"})
+    assert (original["amount_paid"], original["status"], original["payment_status"]) == (50, "overdue", "partial")
+    assert "receipt" not in original["reconciled_bank_transaction_ids"]
+    assert corrected["amount_paid"] == 50 and corrected["reconciled_bank_transaction_ids"] == ["receipt"]
+    assert await db.audit_logs.count_documents({"actor_id": user.id, "action": "bank_receipt_reallocated"}) == 1
+    with pytest.raises(HTTPException) as stale:
+        await open_banking.reallocate_receipt(intent.model_copy(update={"request_id": uuid4()}), user, None, None)
+    assert stale.value.status_code == 409
