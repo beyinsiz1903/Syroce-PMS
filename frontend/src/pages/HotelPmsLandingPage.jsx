@@ -91,7 +91,7 @@ export default function HotelPmsLandingPage() {
                 Otel yönetim programı
               </h1>
               <p className="mt-5 max-w-lg text-base leading-7 text-slate-300 sm:text-lg">
-                Syroce PMS, Türkiye’deki butik ve bağımsız oteller için rezervasyon, ön büro, misafir hesabı ve kat hizmetleri yönetimini bir araya getirir. Otelinizin günlük akışını canlı demoda inceleyelim.
+                Syroce PMS, Türkiye’deki butik tesislerden büyük otellere ve zincirlere kadar rezervasyon, ön büro, misafir hesabı ve kat hizmetlerini bir araya getirir.
               </p>
               <div className="mt-7 flex flex-wrap items-center gap-4">
                 <a href="#demo" className={primaryLink}>Demo talep et <ArrowRight size={16} aria-hidden /></a>
@@ -117,6 +117,7 @@ export default function HotelPmsLandingPage() {
         <section id="ekranlar" aria-labelledby="screens-heading" className="mx-auto max-w-7xl scroll-mt-4 px-5 py-14 sm:px-8 sm:py-20">
           <h2 id="screens-heading" className="text-3xl font-semibold tracking-tight text-white sm:text-4xl">Syroce’yi gerçek ekranlarda inceleyin</h2>
           <nav aria-label="Ürün bilgileri" className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm">
+            <a href="#oda-sayisina-gore-pms" className="font-medium text-cyan-200 underline underline-offset-4">Oda sayısına göre seçim</a>
             <a href="#paketler" className="font-medium text-cyan-200 underline underline-offset-4">Paketler</a>
             <a href="#kurulum" className="font-medium text-cyan-200 underline underline-offset-4">Kurulum</a>
             <a href="#entegrasyonlar" className="font-medium text-cyan-200 underline underline-offset-4">Entegrasyonlar</a>
