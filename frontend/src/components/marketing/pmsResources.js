@@ -184,7 +184,7 @@ export const resourcePages = [
       ['Ön büro ve otel operasyonu', 'Rezervasyonun alınmasından oda atamasına, misafir girişinden folyo kapanışına kadar günlük işlemler PMS üzerinden yürütülür. Kat hizmetleri ekibi hazırlanan odaları işaretler, resepsiyon teslim durumunu takip eder.'],
       ['Farklı tesislerin ihtiyaçları', 'Butik oteller ve apart tesisler, rezervasyon takvimi ve oda durumuna odaklanabilir. Daha büyük oteller ve zincirler için tesis bazlı yetkiler, merkezi raporlama ve departmanların ortak iş akışları tesisin kullanımına göre planlanır.'],
       ['Kurulum, eğitim ve veri geçişi', 'Kurulumda oda tipleri, tarifeler, kullanıcı rolleri ve entegrasyon kapsamı belirlenir. Mevcut sistemden alınan örnek rezervasyonlar ve açık hesaplar, ekip eğitiminden ve canlı geçişten önce kontrol edilir.'],
-      ['Exely bağlantısının kapsamı', 'Exely bağlantısı tesis hesabı, oda tipi ve tarife eşlemeleri üzerinden yapılandırılır. Devreye alma sırasında rezervasyon, değişiklik ve iptal alımı ile fiyat ve müsaitlik iletimi tesisin kullanacağı akışlara göre kontrol edilir.'],
+      ['Exely bağlantısının kapsamı', 'Exely entegrasyonunun sertifikasyon süreci tamamlandı. Bağlantı tesis hesabı, oda tipi ve tarife eşlemeleri üzerinden yapılandırılır. Devreye alma sırasında rezervasyon, değişiklik ve iptal alımı ile fiyat ve müsaitlik iletimi tesisin kullanacağı akışlara göre kontrol edilir.'],
       ['Eğitim ve teknik destek', 'Kurulumda eğitim alacak ekipler ve ilk canlı iş gününün sorumluları belirlenir. Destek kanalı, çalışma saatleri ve müdahale süreleri satış teklifinde ve hizmet sözleşmesinde teyit edilir.'],
       ['Demo ve iletişim', 'Demo görüşmesinde tesisinize benzer bir operasyonu inceleyebilir, kullandığınız entegrasyonları ve paket kapsamını sorabilirsiniz. Syroce ekibine e-posta ve resmî LinkedIn sayfası üzerinden ulaşabilirsiniz.'],
     ],
@@ -254,7 +254,7 @@ export const resourcePages = [
     title: 'Syroce PMS entegrasyonları',
     intro: 'Exely, HotelRunner, KBS ve Nilvera bağlantılarında tesis kurulumu ve test kapsamı.',
     integrationStatuses: [
-      ['Exely', 'Sertifikasyon sürecinde', 'Tesis, oda tipi ve tarife eşlemeleriyle sınırlı testler yürütüldü. Sağlayıcıyla birlikte test ödemesi ve kanal kaynaklı rezervasyon senaryoları doğrulanır.'],
+      ['Exely', 'Sertifikasyon tamamlandı', 'Bağlantı tesisin hesabı, oda tipleri ve tarifeleriyle kurulur.'],
       ['HotelRunner', 'Tesis bazında kurulum ve kabul', 'Sağlayıcı hesabının yetkisi ile rezervasyon, değişiklik ve iptal akışları test edilir. Fiyat ve müsaitlik yönü bağlantı kapsamına göre teyit edilir.'],
       ['KBS', 'Tesis bazında yetki ve bildirim testi', 'Tesisin bildirim yöntemi ve yetkileri kurulumda doğrulanır. Canlı geçişten önce bildirimin sonucu ve hata takibi kontrol edilir.'],
       ['Nilvera', 'Sağlayıcı hesabı ve belge kurulumu', 'Etkin sağlayıcı hesabı, belge türü ve fatura ayarları eşleştirilir. Test belgesinin durumu ve hata akışı kontrol edilir.'],
