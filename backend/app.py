@@ -330,6 +330,11 @@ Token almak icin `/api/auth/login` endpoint'ini kullanin.
     async def liveness_check():
         return {"status": "alive"}
 
+    if os.environ.get("SYROCE_RELEASE_ID"):
+        from bootstrap.release_workers import ReleaseDrainMiddleware
+
+        application.add_middleware(ReleaseDrainMiddleware, state=application.state)
+
     @application.get("/health/ready", include_in_schema=False)
     async def readiness_check():
         from fastapi.responses import JSONResponse
@@ -352,6 +357,7 @@ Token almak icin `/api/auth/login` endpoint'ini kullanin.
         if release:
             headers["X-Syroce-Release"] = release
             headers["X-Syroce-Workers"] = getattr(application.state, "release_worker_status", "standby")
+            headers["X-Syroce-In-Flight-HTTP"] = str(getattr(application.state, "release_http_requests", 0))
         return JSONResponse({"status": "ready"}, headers=headers)
 
     # ── Cosmetic favicon (kill noisy 404s in logs) ──────────────────

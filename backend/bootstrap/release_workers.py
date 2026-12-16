@@ -64,3 +64,23 @@ async def cancel_pending_handoff(app):
         task.cancel()
         with suppress(asyncio.CancelledError):
             await task
+
+
+class ReleaseDrainMiddleware:
+    """Count complete HTTP exchanges separately from realtime connections."""
+
+    def __init__(self, app, *, state):
+        self.app = app
+        self.state = state
+        self.state.release_http_requests = 0
+
+    async def __call__(self, scope, receive, send):
+        path = scope.get("path", "")
+        if scope["type"] != "http" or path == "/health/ready" or path == "/ws" or path.startswith("/ws/"):
+            await self.app(scope, receive, send)
+            return
+        self.state.release_http_requests += 1
+        try:
+            await self.app(scope, receive, send)
+        finally:
+            self.state.release_http_requests -= 1
