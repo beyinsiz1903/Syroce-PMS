@@ -154,6 +154,8 @@ export default function HotelPmsLandingPage() {
             {moduleLinks('tr').map(module => (
               <li key={module.path}><a href={module.path} className="font-medium text-cyan-200 underline underline-offset-4">{module.title}</a></li>
             ))}
+            <li><a href="/otel-programi/fiyatlar/" className="font-medium text-cyan-200 underline underline-offset-4">Paket fiyatları</a></li>
+            <li><a href="/otel-programi/yardim/" className="font-medium text-cyan-200 underline underline-offset-4">Yardım merkezi</a></li>
             <li><a href="/otel-programi/karsilastirma/" className="font-medium text-cyan-200 underline underline-offset-4">Otel PMS karşılaştırması</a></li>
           </ul>
         </section>

@@ -1,8 +1,11 @@
+import { resourcePages, turkishModulePages } from './pmsResources';
+
 const modules = [
   {
     tr: {
       path: '/otel-programi/on-buro/',
       title: 'Ön büro ve rezervasyon yönetimi',
+      image: ['/landing/urun-takvim.webp', 'Syroce PMS rezervasyon takvimi'],
       intro: 'Rezervasyon takviminde müsaitliği görün, beklenen varışları takip edin ve misafir hesabını konaklama boyunca yönetin.',
       sections: [
         ['Rezervasyon ve varış', 'Rezervasyonun tarihini, oda tipini ve ücretini görüntüleyin. Varış kuyruğundan odanın hazırlık durumuna bakıp uygun oda atamasını yapın.'],
@@ -13,6 +16,7 @@ const modules = [
     en: {
       path: '/en/hotel-pms/front-desk/',
       title: 'Front desk and reservations',
+      image: ['/landing/urun-takvim.webp', 'Syroce PMS reservation calendar'],
       intro: 'See room availability, track expected arrivals and manage the guest folio throughout the stay.',
       sections: [
         ['Reservations and arrivals', 'Review dates, room types and rates on the booking calendar. Check room readiness in the arrivals queue before assigning a room.'],
@@ -25,6 +29,7 @@ const modules = [
     tr: {
       path: '/otel-programi/kat-hizmetleri/',
       title: 'Kat hizmetleri ve oda hazırlığı',
+      image: ['/landing/urun-kat-hizmetleri.webp', 'Syroce PMS kat hizmetleri ekranı'],
       intro: 'Çıkış yapan odaların temizlik ve kontrol durumunu kat hizmetleriyle ön büro aynı sistemden izlesin.',
       sections: [
         ['Oda durumu', 'Odaları temizlik, kontrol ve bakım durumuna göre inceleyin. Ön büro, yeni bir odayı teslim etmeden önce odanın güncel durumunu kontrol edebilir.'],
@@ -35,6 +40,7 @@ const modules = [
     en: {
       path: '/en/hotel-pms/housekeeping/',
       title: 'Housekeeping and room readiness',
+      image: ['/landing/urun-kat-hizmetleri.webp', 'Syroce PMS housekeeping view'],
       intro: 'Give the front desk and housekeeping teams a shared view of rooms after checkout, through cleaning and inspection.',
       sections: [
         ['Room status', 'Review cleaning, inspection and maintenance status by room. The front desk can check readiness before handing over a room.'],
@@ -90,9 +96,14 @@ const modules = [
 ];
 
 export const productPaths = { tr: '/otel-programi', en: '/en/hotel-pms/' };
-export const moduleLinks = locale => modules.map(module => module[locale]);
+export const moduleLinks = locale => [
+  ...modules.map(module => module[locale]),
+  ...(locale === 'tr' ? turkishModulePages : []),
+];
 
 export const pmsPublicPages = [
+  ...resourcePages,
+  ...turkishModulePages.map(page => ({ ...page, locale: 'tr', kind: 'module' })),
   ...modules.flatMap(module => ['tr', 'en'].map(locale => ({
     ...module[locale],
     locale,

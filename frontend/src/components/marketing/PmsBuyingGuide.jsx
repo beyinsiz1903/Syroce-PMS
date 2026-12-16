@@ -1,51 +1,6 @@
 import React, { useState } from 'react';
 
-const plans = [
-  {
-    id: 'mini',
-    name: 'Mini',
-    maxRooms: 15,
-    maxUsers: 2,
-    fit: '15 odaya ve 2 kullanıcıya kadar',
-    monthlyPrice: 35,
-    yearlyPrice: 350,
-    description: 'Küçük oteller, pansiyonlar ve butik tesisler için temel operasyon.',
-    features: ['Rezervasyon takvimi ve ön büro', 'Misafir kayıtları ve temel folyo', 'Oda ve temizlik durumu'],
-  },
-  {
-    id: 'basic',
-    name: 'Basic',
-    maxRooms: 30,
-    maxUsers: 4,
-    fit: '30 odaya ve 4 kullanıcıya kadar',
-    monthlyPrice: 79,
-    yearlyPrice: 790,
-    description: 'Ön büro, kat hizmetleri ve satış kanallarını birlikte yöneten oteller için.',
-    features: ['Kanal yönetimi modülü', 'Gelişmiş kat hizmetleri', 'Misafir yönetimi ve raporlar'],
-  },
-  {
-    id: 'profesyonel',
-    name: 'Profesyonel',
-    maxRooms: 80,
-    maxUsers: 15,
-    fit: '80 odaya ve 15 kullanıcıya kadar',
-    monthlyPrice: 299,
-    yearlyPrice: 2990,
-    description: 'Daha ayrıntılı fiyat, satış ve operasyon araçlarına ihtiyaç duyan tesisler için.',
-    features: ['Fiyat yönetimi ve rezervasyon motoru', 'Gelişmiş folyo ve gün sonu', 'Mobil kat hizmetleri ve teknik bakım'],
-  },
-  {
-    id: 'kurumsal',
-    name: 'Kurumsal',
-    maxRooms: Infinity,
-    maxUsers: Infinity,
-    fit: 'Büyük oteller ve zincirler',
-    monthlyPrice: 799,
-    yearlyPrice: 7990,
-    description: 'Birden fazla tesisi veya departmanı ortak bir operasyon yapısında yönetmek için.',
-    features: ['Çoklu tesis ve merkezi raporlama', 'Tesis bazlı kullanıcı yetkileri', 'Operasyon ve finans modülleri'],
-  },
-];
+import { plans } from './pmsCatalogue';
 
 const propertyExamples = [
   {

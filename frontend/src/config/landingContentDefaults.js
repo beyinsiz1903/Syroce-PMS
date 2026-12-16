@@ -18,11 +18,11 @@ export const landingDefaults = {
   brandName: 'Syroce',
   hero: {
     badge: 'OTELLER İÇİN YÖNETİM PLATFORMU',
-    titlePre: 'Otelinizin',
-    titleAccent: 'rezervasyonlarını',
-    titlePost: 'tek yerden yönetin',
+    titlePre: 'Syroce ile',
+    titleAccent: 'otel yönetimi',
+    titlePost: 'tek panelde',
     description:
-      'Rezervasyon takvimi, ön büro, oda işlemleri ve folyo takibini tek panelde görün. İş akışınızın Syroce ile nasıl çalışacağını',
+      'Rezervasyon, ön büro, kat hizmetleri, folyo ve satış kanallarını aynı sistemde yönetin. Tesisinizin ihtiyaçlarına uygun iş akışlarını',
     descriptionAccent: ' canlı demoda birlikte inceleyelim.',
   },
   contact: {
