@@ -76,6 +76,7 @@ export default function PmsPublicPage({ page }) {
         <div className="max-w-4xl">
           <h1 className="text-4xl font-semibold tracking-tight text-white sm:text-5xl">{title}</h1>
           <p className="mt-5 max-w-3xl text-lg leading-7 text-slate-300">{intro}</p>
+          {organization?.founder && <p className="mt-4 text-slate-300">Syroce’nin kurucusu <strong className="font-semibold text-white">{organization.founder}</strong>.</p>}
         </div>
         {image && (
           <figure className="mt-8 max-w-4xl">

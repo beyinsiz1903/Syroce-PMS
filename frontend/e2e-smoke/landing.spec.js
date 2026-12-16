@@ -136,11 +136,15 @@ test('the rendered homepage remains readable without JavaScript', async ({ brows
         expect(response.status()).toBe(200);
         const preview = page.locator('#public-home-preview');
         await expect(preview.getByRole('heading', { level: 1 })).toContainText('otel yönetimi');
+        await expect(preview.locator('img.landing-hotel-image')).toHaveAttribute('fetchpriority', 'high');
         await expect(preview.getByRole('link', { name: 'Paketleri inceleyin' })).toHaveAttribute('href', '/otel-programi/fiyatlar/');
         await expect(preview.locator('footer').getByRole('link', { name: 'Channel Manager' })).toHaveAttribute('href', '/otel-programi/kanal-yonetimi/');
         await expect(preview.locator('footer').getByRole('link', { name: 'Entegrasyonlar' })).toHaveAttribute('href', '/otel-programi/entegrasyonlar/');
         await expect(preview.locator('footer').getByRole('link', { name: 'Çoklu Tesis', exact: true })).toHaveAttribute('href', '/otel-programi/coklu-tesis/');
         await expect(page.locator('link[rel=canonical]')).toHaveAttribute('href', 'https://pms.syroce.com/');
+        await preview.locator('footer').getByRole('link', { name: 'Hakkımızda', exact: true }).click();
+        await expect(page.getByRole('heading', { level: 1 })).toHaveText('Syroce PMS hakkında');
+        await expect(page.getByText('Murat Sutay', { exact: true })).toBeVisible();
     } finally {
         await context.close();
     }
