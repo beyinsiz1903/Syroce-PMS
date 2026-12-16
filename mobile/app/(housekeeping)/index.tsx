@@ -43,14 +43,13 @@ import {
   RoomTask,
   updateRoomStatus,
 } from '../../src/api/rooms';
-import { completeTask, getHousekeepingWorkInbox, offerTaskHandoff, reportIssue, resolveTaskHandoff, startTask } from '../../src/api/housekeeping';
-import { getInHouse } from '../../src/api/bookings';
+import { completeTask, getHousekeepingOccupancy, getHousekeepingWorkInbox, offerTaskHandoff, reportIssue, resolveTaskHandoff, startTask } from '../../src/api/housekeeping';
 import { haptic } from '../../src/hooks/useHaptic';
 import { errorMessage, isOffline } from '../../src/utils/errors';
 import { useAuthStore } from '../../src/state/authStore';
 import { mobileOperationAllowed } from '../../src/state/roleAccess';
 import { useOnline } from '../../src/hooks/useOnline';
-import { canConfirmRoomInspection, cleaningElapsedMinutes, indexBookingsByRoomNumber, roomNumberKey, roomPresentation, RoomPresentation } from '../../src/utils/roomPresentation';
+import { canConfirmRoomInspection, cleaningElapsedMinutes, roomPresentation, RoomPresentation } from '../../src/utils/roomPresentation';
 
 // Animasyon native driver yalniz native'de; Expo Web'de false (RN web kurali).
 const USE_NATIVE_DRIVER = Platform.OS !== 'web';
@@ -482,8 +481,8 @@ export default function RoomsScreen() {
       void qc.invalidateQueries({ queryKey: inboxKey });
     },
   });
-  const inhouse = useQuery({ queryKey: ['hk-inhouse'], queryFn: getInHouse });
-  const bookingByRoomNo = useMemo(() => indexBookingsByRoomNumber(inhouse.data || []), [inhouse.data]);
+  const inhouse = useQuery({ queryKey: ['hk-inhouse'], queryFn: getHousekeepingOccupancy });
+  const occupiedRoomIds = useMemo(() => new Set(inhouse.data || []), [inhouse.data]);
   const occupancyKnown = inhouse.isSuccess && !inhouse.isError;
 
   // Open tasks grouped by room_id → powers the per-card badge + detail sheet.
@@ -653,7 +652,7 @@ export default function RoomsScreen() {
   const sections = useMemo(() => {
     const buckets: Record<SectionKey, Room[]> = { todo: [], progress: [], done: [], blocked: [] };
     for (const r of filtered) {
-      const state = roomPresentation(r, !!bookingByRoomNo[roomNumberKey(r.room_number)], tasksByRoom.get(r.id) || []);
+      const state = roomPresentation(r, occupiedRoomIds.has(r.id), tasksByRoom.get(r.id) || []);
       const bucket = (!occupancyKnown || !roomTasks.isSuccess) && state.isReady ? 'todo' : bucketForRoom(state);
       buckets[bucket].push(r);
     }
@@ -664,15 +663,15 @@ export default function RoomsScreen() {
       { key: 'blocked' as const, title: tr.housekeeping.sectionBlocked, data: buckets.blocked },
       { key: 'done' as const, title: tr.housekeeping.sectionDone, data: buckets.done },
     ];
-  }, [filtered, sortByUrgency, bookingByRoomNo, tasksByRoom, occupancyKnown, roomTasks.isSuccess]);
+  }, [filtered, sortByUrgency, occupiedRoomIds, tasksByRoom, occupancyKnown, roomTasks.isSuccess]);
 
   // Ready requires a completed inspection, known vacancy, and no open task.
   const readyCount = useMemo(
     () =>
       occupancyKnown && roomTasks.isSuccess ? (rooms.data || []).filter((r) =>
-        roomPresentation(r, !!bookingByRoomNo[roomNumberKey(r.room_number)], tasksByRoom.get(r.id) || []).isReady,
+        roomPresentation(r, occupiedRoomIds.has(r.id), tasksByRoom.get(r.id) || []).isReady,
       ).length : 0,
-    [rooms.data, bookingByRoomNo, tasksByRoom, occupancyKnown, roomTasks.isSuccess],
+    [rooms.data, occupiedRoomIds, tasksByRoom, occupancyKnown, roomTasks.isSuccess],
   );
   const totalCount = (rooms.data || []).length;
   const readyPct = totalCount > 0 ? Math.round((readyCount / totalCount) * 100) : 0;
@@ -683,7 +682,7 @@ export default function RoomsScreen() {
   // directly to inspected or overwrite the room's occupancy status.
   const markClean = async (r: Room): Promise<boolean> => {
     if (!canUpdate) return false;
-    const presentation = roomPresentation(r, !!bookingByRoomNo[roomNumberKey(r.room_number)], tasksByRoom.get(r.id) || []);
+    const presentation = roomPresentation(r, occupiedRoomIds.has(r.id), tasksByRoom.get(r.id) || []);
     const task = (tasksByRoom.get(r.id) || []).find((item) => isCleaningTask(item) && item.status === 'in_progress' && ownsTask(item) && !item.handoff);
     if (!task || presentation.blockedStatus || !occupancyKnown || !online) return false;
     try {
@@ -738,7 +737,7 @@ export default function RoomsScreen() {
   const allowedStatuses = (room: Room): StatusOption[] => {
     if (!canUpdate || !occupancyKnown || !roomTasks.isSuccess || !online) return [];
     const current = (rooms.data || []).find((item) => item.id === room.id);
-    return current ? statusesForRoom(current, !!bookingByRoomNo[roomNumberKey(current.room_number)], tasksByRoom.get(current.id) || []) : [];
+    return current ? statusesForRoom(current, occupiedRoomIds.has(current.id), tasksByRoom.get(current.id) || []) : [];
   };
 
   // Only commit after confirmation and the server response; a failed update
@@ -751,13 +750,12 @@ export default function RoomsScreen() {
     try {
       // The room may have been occupied or blocked while the confirmation
       // sheet was open. Validate fresh room, occupancy and task data together.
-      const [currentRooms, currentBookings, currentTasks] = await Promise.all([listRooms(), getInHouse(), listRoomTasks()]);
+      const [currentRooms, currentOccupiedRoomIds, currentTasks] = await Promise.all([listRooms(), getHousekeepingOccupancy(), listRoomTasks()]);
       qc.setQueryData(['rooms'], currentRooms);
-      qc.setQueryData(['hk-inhouse'], currentBookings);
+      qc.setQueryData(['hk-inhouse'], currentOccupiedRoomIds);
       qc.setQueryData(['room-tasks'], currentTasks);
       const current = currentRooms.find((item) => item.id === r.id);
-      const currentBookingByRoom = indexBookingsByRoomNumber(currentBookings);
-      if (!current || !statusesForRoom(current, !!currentBookingByRoom[roomNumberKey(current.room_number)], currentTasks.filter((task) => task.room_id === r.id)).includes(s)) {
+      if (!current || !statusesForRoom(current, currentOccupiedRoomIds.includes(current.id), currentTasks.filter((task) => task.room_id === r.id)).includes(s)) {
         throw new Error(tr.housekeeping.roomActionBlocked);
       }
       await updateRoomStatus(r.id, s);
@@ -940,7 +938,7 @@ export default function RoomsScreen() {
           }
           renderItem={({ item, section }) => {
             const tasks = tasksByRoom.get(item.id) || [];
-            const presentation = roomPresentation(item, !!bookingByRoomNo[roomNumberKey(item.room_number)], tasks);
+            const presentation = roomPresentation(item, occupiedRoomIds.has(item.id), tasks);
             const assignee = item.housekeeping?.assigned_to_name || Array.from(new Set(tasks.map((task) => task.assigned_to).filter(Boolean))).join(', ');
             return (
             <RoomCard
