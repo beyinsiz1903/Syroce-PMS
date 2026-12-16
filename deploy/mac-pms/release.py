@@ -10,19 +10,15 @@ import re
 import shutil
 import signal
 import socket
-import ssl
 import subprocess
 import tempfile
 import time
 from contextlib import contextmanager
+from email import message_from_bytes
 from pathlib import Path
-from urllib.request import HTTPSHandler, ProxyHandler, Request, build_opener
+from urllib.request import ProxyHandler, Request, build_opener
 
-SYSTEM_CA = Path("/etc/ssl/cert.pem")
-HTTP = build_opener(
-    ProxyHandler({}),
-    HTTPSHandler(context=ssl.create_default_context(cafile=str(SYSTEM_CA) if SYSTEM_CA.exists() else None)),
-)
+HTTP = build_opener(ProxyHandler({}))
 DOMAIN = f"gui/{os.getuid()}"
 SCRIPT = Path(__file__).with_name("start-api.sh")
 ARCHIVE = re.compile(r"^[0-9a-f]{40}$")
@@ -76,6 +72,17 @@ def port_open(port):
 
 
 def request(base, path, headers=None):
+    if base.startswith("https://"):
+        # Use the same system trust store and HTTP client as the Mac's
+        # public monitoring. Local readiness stays on the isolated HTTP port.
+        options = ["/usr/bin/curl", "--noproxy", "*", "--proto", "=https",
+                   "--fail", "--silent", "--show-error", "--max-time", "5",
+                   "--dump-header", "-", base + path]
+        result = subprocess.run(options, capture_output=True, timeout=7)
+        if result.returncode:
+            raise OSError(result.stderr.decode(errors="replace")[:200])
+        head, body = result.stdout.split(b"\r\n\r\n", 1)
+        return message_from_bytes(head.split(b"\r\n", 1)[1]), body
     with HTTP.open(Request(base + path, headers=headers or {}), timeout=4) as response:
         return response.headers, response.read()
 
