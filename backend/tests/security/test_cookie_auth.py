@@ -3,6 +3,25 @@ from unittest.mock import patch, MagicMock, AsyncMock
 
 from models.schemas import User
 
+
+@pytest.mark.asyncio
+async def test_auth_me_keeps_mobile_page_access_in_sync_with_login():
+    from routers.auth import _build_token_response, get_me
+
+    staff = User(
+        id="housekeeper", tenant_id="test-hotel", email="housekeeper@example.com",
+        name="Housekeeper", role="housekeeping", module_scopes=["housekeeping"],
+        hashed_password="must-not-appear",
+    )
+    login = _build_token_response(staff.model_copy(), None).user
+    current = await get_me(staff)
+    assert current.page_access == login.page_access
+    assert current.module_scopes == login.module_scopes == ["housekeeping"]
+    assert current.effective_permissions == login.effective_permissions
+    assert current.page_access["housekeeping"] is True
+    assert current.page_access["finance"] is False
+    assert "hashed_password" not in current.model_dump()
+
 def test_login_cookie_attributes():
     from routers.auth import COOKIE_SECURE, _build_token_response
     from fastapi import Response

@@ -14,9 +14,25 @@ from modules.pms_core.housekeeping_work_plan import (
     settle_handoff,
     transition_owned_task,
 )
+from routers import housekeeping
 from tests.test_pos_final_consistency_replica import db  # noqa: F401, F811
 
 DAY = "2026-10-18"
+
+
+@pytest.mark.asyncio
+async def test_mobile_occupancy_only_exposes_current_room_ids_for_the_tenant(db, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(housekeeping, "db", db)
+    await db.bookings.insert_many([
+        {"tenant_id": tenant, "room_id": room_id, "status": status, "guest_name": "Kayıt bilgisi"}
+        for tenant, room_id, status in [
+            ("t", "r2", "checked_in"), ("t", "r1", "in_house"), ("t", "r1", "checked_in"),
+            ("t", "r3", "checked_out"), ("t", "r4", "confirmed"), ("other", "r5", "checked_in"),
+        ]
+    ])
+    assert await housekeeping.get_hk_occupancy(SimpleNamespace(tenant_id="t"), None) == {
+        "occupied_room_ids": ["r1", "r2"],
+    }
 
 
 def actor(key, name, role="housekeeping"):
