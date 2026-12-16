@@ -69,7 +69,7 @@ export default function PmsPublicPage({ page }) {
           {kind !== 'pricing' && <a href={pricingPaths[locale]} className={link}>{english ? 'Pricing' : 'Fiyatlar'}</a>}
           {!english && kind !== 'help' && <a href={helpPath} className={link}>Yardım merkezi</a>}
           {alternate && <a href={alternate} hrefLang={english ? 'tr' : 'en'} className={link}>{english ? 'Türkçe' : 'English'}</a>}
-          <a href={english ? 'mailto:info@syroce.com' : '/otel-programi#demo'} className={link}>{english ? 'Request a demo by email' : 'Demo talep et'}</a>
+          <a href={english ? 'mailto:info@syroce.com' : '/otel-programi#demo'} data-demo-attribution={english ? undefined : ''} className={link}>{english ? 'Request a demo by email' : 'Demo talep et'}</a>
         </nav>
       </header>
       <main className="mx-auto max-w-7xl px-5 py-12 sm:px-8 sm:py-16">

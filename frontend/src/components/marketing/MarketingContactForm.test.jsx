@@ -1,15 +1,22 @@
 import React from 'react';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { runInNewContext } from 'node:vm';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { apiPost, trackLead } = vi.hoisted(() => ({ apiPost: vi.fn(), trackLead: vi.fn() }));
 vi.mock('axios', () => ({ default: { post: (...args) => apiPost(...args) } }));
-vi.mock('@/lib/marketingAnalytics', () => ({
-  getLeadAttribution: () => ({ utm_source: 'google', landing_path: '/otel-programi' }),
+vi.mock('@/lib/marketingAnalytics', async importOriginal => ({
+  ...await importOriginal(),
   trackDemoLeadSuccess: () => trackLead(),
 }));
 
 import MarketingContactForm from './MarketingContactForm';
+import PmsPublicPage from './PmsPublicPage';
+import { pmsPublicPages } from './pmsPublicPages';
+
+const publicAttributionScript = readFileSync(resolve('public/js/syroce-demo-attribution.js'), 'utf8');
 
 function submitForm() {
   fireEvent.change(screen.getByRole('textbox', { name: /Ad Soyad/ }), { target: { value: 'Ada Test' } });
@@ -21,10 +28,14 @@ function submitForm() {
 
 describe('MarketingContactForm', () => {
   beforeEach(() => { apiPost.mockReset(); trackLead.mockReset(); });
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    window.history.replaceState({}, '', '/');
+  });
 
   it('sends the lead with attribution and tracks only a new successful submission', async () => {
     apiPost.mockResolvedValue({ data: { ok: true, deduped: false } });
+    window.history.replaceState({}, '', '/otel-programi?utm_source=google#demo');
     render(<MarketingContactForm />);
     submitForm();
     await waitFor(() => expect(trackLead).toHaveBeenCalledTimes(1));
@@ -32,6 +43,34 @@ describe('MarketingContactForm', () => {
       full_name: 'Ada Test', company: 'Örnek Otel', metadata: { utm_source: 'google', landing_path: '/otel-programi' },
     }), { baseURL: '/api', timeout: 15000 });
     expect(screen.getByRole('status')).toHaveTextContent('Demo talebiniz alındı');
+  });
+
+  it.each([
+    ['/otel-programi/fiyatlar/', '?utm_source=chatgpt.com&utm_medium=referral&utm_campaign=seo_check&email=private', {
+      utm_source: 'chatgpt.com', utm_medium: 'referral', utm_campaign: 'seo_check',
+    }],
+    ['/otel-programi/yardim/pms-secimi-ve-gecis/', '', {}],
+  ])('preserves attribution from %s to the submitted demo request', async (path, search, expectedUtm) => {
+    window.history.replaceState({}, '', path + search);
+    const page = pmsPublicPages.find(item => item.path === path);
+    const source = render(<PmsPublicPage page={page} />);
+    const link = screen.getByRole('link', { name: 'Demo talep et' });
+    expect(link).toHaveAttribute('href', '/otel-programi#demo');
+    runInNewContext(publicAttributionScript, { document, window, URLSearchParams });
+    const target = new URL(link.href);
+    expect(target.pathname).toBe('/otel-programi');
+    expect(target.hash).toBe('#demo');
+    expect(target.searchParams.has('email')).toBe(false);
+    source.unmount();
+
+    window.history.replaceState({}, '', target.pathname + target.search + target.hash);
+    apiPost.mockResolvedValue({ data: { ok: true, deduped: false } });
+    render(<MarketingContactForm />);
+    submitForm();
+    await screen.findByRole('status');
+    expect(apiPost).toHaveBeenCalledWith('/leads/contact', expect.objectContaining({
+      metadata: { ...expectedUtm, landing_path: path },
+    }), { baseURL: '/api', timeout: 15000 });
   });
 
   it('does not count a deduplicated lead as a new conversion', async () => {
