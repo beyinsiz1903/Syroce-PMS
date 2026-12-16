@@ -3,16 +3,46 @@ from collections import Counter
 from datetime import UTC, date, datetime, timedelta
 from hashlib import sha256
 from json import dumps
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import uuid4
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 HOUSEKEEPING_ROLES = ["housekeeping", "supervisor"]
 OPEN_TASKS = ["pending", "new", "assigned", "in_progress"]
 MANAGER_ROLES = {"admin", "super_admin", "supervisor"}
 SCHEDULED_STAYS = ["confirmed", "guaranteed", "checked_in", "in_house"]
 ROOM_STATUS_TASKS = {"cleaning", "checkout_cleaning", "deep_cleaning", "inspection"}
+DEFAULT_TASK_MINUTES = {
+    "cleaning": 25,
+    "checkout_cleaning": 35,
+    "inspection": 10,
+    "deep_cleaning": 25,
+    "turndown": 12,
+    "linen_change": 25,
+}
+WorkloadTaskType = Literal["cleaning", "checkout_cleaning", "inspection", "deep_cleaning", "turndown", "linen_change"]
+WorkloadMinutes = Annotated[int, Field(ge=5, le=180, strict=True)]
+
+
+class WorkloadRoomTypeRule(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    room_type: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+    minutes: dict[WorkloadTaskType, WorkloadMinutes]
+
+
+class WorkloadRulesUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    revision: int = Field(ge=0, strict=True)
+    defaults: dict[WorkloadTaskType, WorkloadMinutes] = Field(default_factory=dict)
+    room_types: list[WorkloadRoomTypeRule] = Field(default_factory=list, max_length=200)
+
+
+async def read_workload_rules(database, tenant, session=None):
+    settings = await database.tenant_settings.find_one(
+        {"tenant_id": tenant}, {"_id": 0, "housekeeping_workload": 1}, session=session,
+    )
+    return (settings or {}).get("housekeeping_workload") or {}
 
 
 class WorkPlanRequest(BaseModel):
@@ -22,8 +52,10 @@ class WorkPlanRequest(BaseModel):
     plan_token: str | None = Field(default=None, min_length=64, max_length=64)
 
 
-def task_minutes(task, room):
-    default = {"checkout_cleaning": 35, "inspection": 10, "turndown": 12}.get(task.get("task_type"), 25)
+def task_minutes(task, room, defaults, by_room_type):
+    task_type = task.get("task_type") or "cleaning"
+    configured = by_room_type.get(str(room.get("room_type") or "").strip().casefold(), {})
+    default = configured.get(task_type, defaults.get(task_type, DEFAULT_TASK_MINUTES["cleaning"]))
     try:
         return max(5, min(180, int(task.get("estimated_minutes") or room.get("housekeeping_minutes") or default)))
     except (ValueError, TypeError):
@@ -98,6 +130,9 @@ def distribute(items, staff):
 async def build_plan(database, tenant, request, active_day, session=None):
     scope = {"tenant_id": tenant}
     args = {"session": session} if session is not None else {}
+    rules = await read_workload_rules(database, tenant, session)
+    defaults = {**DEFAULT_TASK_MINUTES, **rules.get("defaults", {})}
+    by_room_type = {rule["room_type"].casefold(): rule["minutes"] for rule in rules.get("room_types", [])}
     day = request.business_date.isoformat()
     previous_day = (request.business_date - timedelta(days=1)).isoformat()
     next_day = (request.business_date + timedelta(days=1)).isoformat()
@@ -125,7 +160,7 @@ async def build_plan(database, tenant, request, active_day, session=None):
     rooms = {row["id"]: row async for row in database.rooms.find({
         **scope, "is_active": {"$ne": False}, "is_virtual": {"$ne": True},
         "status": {"$nin": ["out_of_order", "out_of_service", "maintenance", "blocked"]},
-    }, {"id": 1, "room_number": 1, "floor": 1, "housekeeping_minutes": 1}, **args)}
+    }, {"id": 1, "room_number": 1, "room_type": 1, "floor": 1, "housekeeping_minutes": 1}, **args)}
     tasks = await database.housekeeping_tasks.find({**scope, "status": {"$in": OPEN_TASKS}}, {"_id": 0}, **args).to_list(None)
     candidates = []
     assigned_tasks = []
@@ -143,7 +178,7 @@ async def build_plan(database, tenant, request, active_day, session=None):
         if not room:
             continue
         owner = task.get("assigned_to_user_id") or names.get(task.get("assigned_to"))
-        minutes = task_minutes(task, room)
+        minutes = task_minutes(task, room, defaults, by_room_type)
         if owner in capacity:
             capacity[owner]["work_minutes"] += minutes
         receiver = (task.get("handoff") or {}).get("to_user_id")
@@ -174,20 +209,23 @@ async def build_plan(database, tenant, request, active_day, session=None):
         if not room or booking["id"] in departure_tasks:
             continue
         candidates.append({"id": booking["id"], "room_number": room.get("room_number"), "floor": str(room.get("floor") or ""),
-                           "task_type": "checkout_cleaning", "minutes": task_minutes({"task_type": "checkout_cleaning"}, room),
+                           "task_type": "checkout_cleaning", "minutes": task_minutes({"task_type": "checkout_cleaning"}, room, defaults, by_room_type),
                            "forecast": True, "urgent": True,
                            "same_day_arrival": bool(arrivals_by_room.get(booking["room_id"], set()) - {booking["id"]})})
     candidates.sort(key=lambda item: (item["task_type"] != "checkout_cleaning", item["forecast"],
                                       not item["same_day_arrival"], not item["urgent"], -item["minutes"], item["id"]))
     distribute(candidates, staff)
-    facts = dumps([day, staff, candidates], sort_keys=True, default=str)
+    facts = [day, staff, candidates]
+    if rules.get("revision"):
+        facts.append(rules["revision"])
+    fingerprint = dumps(facts, sort_keys=True, default=str)
     uncovered = [item for item in candidates if not item["staff_id"]]
     return {"business_date": day, "can_apply": day == active_day, "staff": staff, "items": candidates,
             "assigned_tasks": assigned_tasks,
             "uncovered_minutes": sum(item["minutes"] for item in uncovered),
             "uncovered_ready_minutes": sum(item["minutes"] for item in uncovered if not item["forecast"]),
             "uncovered_forecast_minutes": sum(item["minutes"] for item in uncovered if item["forecast"]),
-            "plan_token": sha256(facts.encode()).hexdigest()}
+            "plan_token": sha256(fingerprint.encode()).hexdigest()}
 
 
 async def save_plan(database, client, tenant, actor, request, active_day):
@@ -201,6 +239,10 @@ async def save_plan(database, client, tenant, actor, request, active_day):
             await database.housekeeping_plan_writes.update_one(
                 {"_id": f"{tenant}:{active_day}", "tenant_id": tenant}, {"$set": {"updated_at": now}},
                 upsert=True, session=s,
+            )
+            # Serialize applying a preview with changes to the same hotel's workload rules.
+            await database.tenant_settings.update_one(
+                {"tenant_id": tenant}, {"$set": {"housekeeping_workload_plan_at": now}}, session=s,
             )
             plan = await build_plan(database, tenant, request, active_day, s)
             if not request.plan_token or plan["plan_token"] != request.plan_token:

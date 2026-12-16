@@ -11421,6 +11421,28 @@
     }
   },
   "hkWorkPlan": {
+    "rules": {
+      "title": "Task durations (minutes)",
+      "loading": "Loading task durations.",
+      "defaults": "Property defaults",
+      "byRoomType": "Room type overrides",
+      "roomType": "Room type",
+      "roomHelp": "Empty fields use the property default. Durations saved on a task or room take priority.",
+      "roomMinutes": "{{room}} · {{task}} (minutes)",
+      "save": "Save durations",
+      "saved": "Task durations saved. Preview the work plan again.",
+      "reload": "Load latest durations",
+      "failed": "Could not complete the task duration request.",
+      "stale": "These settings changed in another session. Load the latest durations and try again.",
+      "task": {
+        "cleaning": "Daily cleaning",
+        "checkout_cleaning": "Departure cleaning",
+        "inspection": "Room inspection",
+        "deep_cleaning": "Deep cleaning",
+        "turndown": "Turndown",
+        "linen_change": "Linen change"
+      }
+    },
     "handoffCapacity": "Pending handoffs {{minutes}} min",
     "overbooked": "Already over capacity by {{minutes}} min",
     "uncoveredBreakdown": "Ready tasks {{ready}} min · Departure forecast {{forecast}} min",

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import axios from 'axios';
 import apiErrorText from '@/utils/apiErrorText';
+import HousekeepingWorkloadSettings from '@/components/HousekeepingWorkloadSettings';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -41,6 +42,7 @@ export default function HousekeepingWorkPlan() {
       <CardHeader><CardTitle>{tr('title')}</CardTitle></CardHeader>
       <CardContent className="space-y-4">
         <p className="text-sm text-muted-foreground">{tr('description')}</p>
+        <HousekeepingWorkloadSettings onSaved={() => setDirty(true)} />
         <form className="flex flex-wrap items-end gap-3" onSubmit={e => { e.preventDefault(); run(preview); }}>
           <label className="text-sm">
             {tr('date')}
