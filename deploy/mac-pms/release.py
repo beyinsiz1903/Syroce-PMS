@@ -10,14 +10,19 @@ import re
 import shutil
 import signal
 import socket
+import ssl
 import subprocess
 import tempfile
 import time
 from contextlib import contextmanager
 from pathlib import Path
-from urllib.request import ProxyHandler, Request, build_opener
+from urllib.request import HTTPSHandler, ProxyHandler, Request, build_opener
 
-HTTP = build_opener(ProxyHandler({}))
+SYSTEM_CA = Path("/etc/ssl/cert.pem")
+HTTP = build_opener(
+    ProxyHandler({}),
+    HTTPSHandler(context=ssl.create_default_context(cafile=str(SYSTEM_CA) if SYSTEM_CA.exists() else None)),
+)
 DOMAIN = f"gui/{os.getuid()}"
 SCRIPT = Path(__file__).with_name("start-api.sh")
 ARCHIVE = re.compile(r"^[0-9a-f]{40}$")
@@ -256,6 +261,11 @@ class Release:
             raise RuntimeError("Another release awaits finish or rollback")
         if not ARCHIVE.fullmatch(revision):
             raise ValueError("Use the full checked commit SHA")
+        checked_out = subprocess.check_output(
+            ["git", "-C", str(checkout), "rev-parse", "HEAD"], text=True, timeout=10,
+        ).strip()
+        if checked_out != revision:
+            raise ValueError("The checkout does not match the release SHA")
         previous, candidate = self.active, "a" if self.active == "b" else "b"
         old_slot = json.loads(self.slot_file(previous).read_text())
         if not self.verify_public(previous, old_slot.get("managed_revision")):
