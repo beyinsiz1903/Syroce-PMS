@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Landmark, RefreshCw } from 'lucide-react';
 import axios from 'axios';
@@ -124,44 +124,65 @@ export default function BankReconciliationModule({ user }) {
   const [invoices, setInvoices] = useState(null);
   const [loading, setLoading] = useState(true);
   const [selectedTxnId, setSelectedTxnId] = useState('');
-  const [selectedInvoiceId, setSelectedInvoiceId] = useState('');
+  const [selectedInvoiceIds, setSelectedInvoiceIds] = useState([]);
   const [confirmDialog, setConfirmDialog] = useState(false);
   const [reconciling, setReconciling] = useState(false);
   const [alert, setAlert] = useState(null);
 
   const selectedTxn = transactions?.find(row => row.id === selectedTxnId);
-  const selectedInvoice = invoices?.find(row => row.id === selectedInvoiceId);
-  const remaining = cents(selectedInvoice) - cents(selectedTxn);
-  const mismatch = selectedTxn && selectedInvoice && selectedTxn.currency !== selectedInvoice.currency;
-  const foreign = selectedTxn && selectedInvoice && !mismatch && selectedInvoice.currency !== 'TRY';
-  const blocked = mismatch || foreign || remaining < 0;
+  const selectedInvoices = selectedInvoiceIds.map(id => invoices?.find(invoice => invoice.id === id)).filter(Boolean);
+  const distributing = selectedInvoices.length > 1;
+  let unapplied = selectedTxn ? cents(selectedTxn) : 0;
+  const allocationRows = selectedInvoices.map(invoice => {
+    const amount = Math.min(unapplied, cents(invoice));
+    unapplied -= amount;
+    return { invoice, amount };
+  });
+  const mismatch = selectedTxn && selectedInvoices.some(invoice => invoice.currency !== selectedTxn.currency);
+  const foreign = selectedTxn && !mismatch && selectedTxn.currency !== 'TRY';
+  const blocked = mismatch || foreign || unapplied > 0 || allocationRows.some(row => row.amount <= 0);
 
-  async function fetchData() {
+  function selectInvoice(id) {
+    setSelectedInvoiceIds(ids => ids.includes(id) ? ids.filter(selected => selected !== id) : [...ids, id]);
+  }
+
+  const fetchData = useCallback(async () => {
     setLoading(true);
     try {
       const [bank, open] = await Promise.all([axios.get('/banking/transactions'), axios.get('/banking/open-invoices')]);
       setTransactions(bank.data);
       setInvoices(open.data);
     } catch (error) {
-      setAlert({ error: true, text: apiErrorText(error, tr('loadError')) });
+      setAlert({ error: true, text: apiErrorText(error, t('bankStatement.loadError')) });
     } finally {
       setLoading(false);
     }
-  }
+  }, [t]);
 
-  useEffect(() => { fetchData(); }, []);
+  useEffect(() => { fetchData(); }, [fetchData]);
 
   async function reconcile() {
-    if (!selectedTxn || !selectedInvoice || blocked || reconciling || !canWrite) return;
+    if (!selectedTxn || !selectedInvoices.length || blocked || reconciling || !canWrite) return;
     setReconciling(true);
     setAlert(null);
     try {
-      await axios.post('/banking/reconcile', {
-        transaction_id: selectedTxn.id, invoice_id: selectedInvoice.id, expected_outstanding_minor: cents(selectedInvoice),
-      });
-      setAlert({ text: tr('matched', { number: selectedInvoice.number }) });
+      if (distributing) {
+        await axios.post('/banking/reconcile-distribution', {
+          transaction_id: selectedTxn.id,
+          allocations: allocationRows.map(({ invoice, amount }) => ({
+            invoice_id: invoice.id, amount_minor: amount, expected_outstanding_minor: cents(invoice),
+          })),
+        });
+      } else {
+        const [invoice] = selectedInvoices;
+        await axios.post('/banking/reconcile', {
+          transaction_id: selectedTxn.id, invoice_id: invoice.id, expected_outstanding_minor: cents(invoice),
+        });
+      }
+      setAlert({ text: distributing ? tr('matchedDistribution', { count: selectedInvoices.length })
+        : tr('matched', { number: selectedInvoices[0].number }) });
       setSelectedTxnId('');
-      setSelectedInvoiceId('');
+      setSelectedInvoiceIds([]);
       setConfirmDialog(false);
       await fetchData();
     } catch (error) {
@@ -190,13 +211,15 @@ export default function BankReconciliationModule({ user }) {
             {transactions.map(row => <li key={row.id}>
               <button type="button" aria-pressed={selectedTxnId === row.id}
                 disabled={!canWrite || loading || row.status !== 'unmatched' || cents(row) <= 0}
-                onClick={() => setSelectedTxnId(row.id)}
+                onClick={() => { setSelectedTxnId(row.id); setSelectedInvoiceIds([]); }}
                 className="flex w-full flex-wrap justify-between gap-2 rounded-md p-3 text-left text-sm hover:bg-accent aria-pressed:bg-accent disabled:cursor-default">
                 <span className="min-w-0 break-words"><strong>{row.sender_name || row.reference || row.date}</strong>
                   <span className="block text-muted-foreground">{[row.date, row.description, row.sender_account_masked].filter(Boolean).join(' · ')}</span>
                 </span>
                 <span className="text-right"><strong>{money(row)}</strong><span className="block text-xs">
-                  {row.status === 'matched' ? tr('matchedStatus', { number: row.matched_with }) : cents(row) < 0 ? tr('debitStatus') : tr('unmatched')}
+                  {row.status === 'matched' ? tr('matchedStatus', {
+                    number: row.allocations?.length ? row.allocations.map(item => item.invoice_number).join(', ') : row.matched_with,
+                  }) : cents(row) < 0 ? tr('debitStatus') : tr('unmatched')}
                 </span></span>
               </button>
             </li>)}
@@ -205,10 +228,12 @@ export default function BankReconciliationModule({ user }) {
       <Card><CardHeader><CardTitle className="text-lg">{tr('invoices')}</CardTitle></CardHeader>
         <CardContent className="space-y-2">
           {!invoices.length && <p className="text-sm">{tr('noInvoices')}</p>}
+          {canWrite && selectedTxn && <p className="text-sm text-muted-foreground">{tr('distributionHint')}</p>}
           <ul className="max-h-[34rem] divide-y overflow-auto">
             {invoices.filter(row => cents(row) > 0).map(row => <li key={row.id}>
-              <button type="button" aria-pressed={selectedInvoiceId === row.id}
-                disabled={!canWrite || loading} onClick={() => setSelectedInvoiceId(row.id)}
+              <button type="button" aria-pressed={selectedInvoiceIds.includes(row.id)}
+                disabled={!canWrite || !selectedTxn || loading || (selectedInvoiceIds.length >= 25 && !selectedInvoiceIds.includes(row.id))}
+                onClick={() => selectInvoice(row.id)}
                 className="flex w-full flex-wrap justify-between gap-2 rounded-md p-3 text-left text-sm hover:bg-accent aria-pressed:bg-accent disabled:cursor-default">
                 <span><strong>{row.client_name}</strong><span className="block text-muted-foreground">{row.number}</span></span>
                 <strong>{money(row)}</strong>
@@ -217,20 +242,24 @@ export default function BankReconciliationModule({ user }) {
           </ul>
         </CardContent></Card>
     </div>}
-    {canWrite && <Button disabled={loading || !selectedTxn || !selectedInvoice || reconciling}
+    {canWrite && <Button disabled={loading || !selectedTxn || !selectedInvoices.length || reconciling}
       onClick={() => setConfirmDialog(true)}>{tr('reviewMatch')}</Button>}
     <Dialog open={confirmDialog} onOpenChange={open => { if (!reconciling) setConfirmDialog(open); }}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{tr('reviewMatch')}</DialogTitle>
-          <DialogDescription>{tr('matchDescription')}</DialogDescription>
+          <DialogDescription>{tr(distributing ? 'distributionHint' : 'matchDescription')}</DialogDescription>
         </DialogHeader>
-        {selectedTxn && selectedInvoice && <dl className="grid grid-cols-2 gap-2 text-sm">
+        {selectedTxn && selectedInvoices.length > 0 && <dl className="grid max-h-64 grid-cols-2 gap-2 overflow-y-auto text-sm">
           <dt>{tr('receiptAmount')}</dt><dd>{money(selectedTxn)}</dd>
-          <dt>{tr('outstanding')}</dt><dd>{selectedInvoice.number} · {money(selectedInvoice)}</dd>
-          {!blocked && <><dt>{tr('remaining')}</dt><dd>{formatCurrency(remaining / 100, selectedInvoice.currency)}</dd></>}
+          {allocationRows.map(({ invoice, amount }) => <div key={invoice.id} className="contents">
+            <dt>{tr('outstanding')} · {invoice.number}</dt><dd>{money(invoice)}</dd>
+            {!blocked && distributing && <><dt>{tr('appliedAmount')}</dt><dd>{formatCurrency(amount / 100, invoice.currency)}</dd></>}
+            {!blocked && <><dt>{tr('remaining')}</dt><dd>{formatCurrency((cents(invoice) - amount) / 100, invoice.currency)}</dd></>}
+          </div>)}
         </dl>}
-        {blocked && <p role="alert" className="text-sm text-destructive">{tr(mismatch ? 'currencyMismatch' : foreign ? 'rateNeeded' : 'overpayment')}</p>}
+        {blocked && <p role="alert" className="text-sm text-destructive">{tr(mismatch ? 'currencyMismatch' : foreign
+          ? 'rateNeeded' : unapplied > 0 ? 'overpayment' : 'unusedInvoice')}</p>}
         <DialogFooter>
           <Button variant="outline" disabled={reconciling} onClick={() => setConfirmDialog(false)}>{tr('cancel')}</Button>
           <Button disabled={blocked || reconciling} onClick={reconcile}>{tr('confirm')}</Button>

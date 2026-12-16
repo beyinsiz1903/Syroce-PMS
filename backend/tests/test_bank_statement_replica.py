@@ -102,3 +102,50 @@ async def test_customer_receipt_rollback_and_concurrent_partial_application(db, 
     assert (invoice["amount_paid"], invoice["status"], invoice["payment_status"]) == (100, "paid", "paid")
     assert await db.gl_journal_entries.count_documents({"source": "bank_reconciliation"}) == 2
     assert await db.bank_transactions.count_documents({"status": "matched"}) == 2
+
+
+@pytest.mark.asyncio
+async def test_one_receipt_distributes_to_two_invoices_once(db, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(open_banking, "db", db)
+    monkeypatch.setattr(open_banking, "client", db.client)
+    user = SimpleNamespace(id="operator", tenant_id="t")
+    await db.gl_accounts.insert_many([
+        {"tenant_id": "t", "code": code, "name": code, "type": "asset"} for code in ("102", "120")
+    ])
+    await db.bank_transactions.insert_one({
+        "tenant_id": "t", "id": "receipt", "currency": "TRY", "date": "2026-10-18",
+        "status": "unmatched", "amount": 125.25,
+    })
+    await db.invoices.insert_many([
+        {"tenant_id": tenant, "id": key, "invoice_number": key.upper(), "status": "sent",
+         "currency": "TRY", "total": total, "amount_paid": 0}
+        for tenant, key, total in (("t", "first", 100), ("t", "second", 80), ("other", "third", 100))
+    ])
+    request = open_banking.ReceiptDistribution(transaction_id="receipt", allocations=[
+        {"invoice_id": "first", "amount_minor": 10000, "expected_outstanding_minor": 10000},
+        {"invoice_id": "second", "amount_minor": 2525, "expected_outstanding_minor": 8000},
+    ])
+    invalid = request.model_copy(deep=True)
+    invalid.allocations[1].invoice_id = "third"
+    with pytest.raises(HTTPException) as other_property:
+        await open_banking.reconcile_distribution(invalid, user, None)
+    assert other_property.value.status_code == 404
+    invalid.allocations[1].invoice_id = "second"
+    invalid.allocations[1].expected_outstanding_minor = 7900
+    with pytest.raises(HTTPException) as stale:
+        await open_banking.reconcile_distribution(invalid, user, None)
+    assert stale.value.status_code == 409
+    assert await db.gl_journal_entries.count_documents({}) == 0
+    assert (await db.invoices.find_one({"id": "first"}))["amount_paid"] == 0
+
+    results = await asyncio.gather(
+        open_banking.reconcile_distribution(request, user, None),
+        open_banking.reconcile_distribution(request, user, None),
+    )
+    assert sorted(result["already_reconciled"] for result in results) == [False, True]
+    assert await db.gl_journal_entries.count_documents({"source_ref": "receipt"}) == 1
+    first, second = await db.invoices.find({"tenant_id": "t"}).sort("id", 1).to_list(2)
+    assert (first["amount_paid"], first["payment_status"]) == (100, "paid")
+    assert (second["amount_paid"], second["payment_status"]) == (25.25, "partial")
+    transaction = await db.bank_transactions.find_one({"id": "receipt"})
+    assert [item["amount_minor"] for item in transaction["receipt_allocations"]] == [10000, 2525]
