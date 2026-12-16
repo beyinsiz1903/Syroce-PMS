@@ -1,6 +1,24 @@
-# Syroce PMS - Production Deployment Rehberi
+# Syroce PMS dağıtım rehberi
 
-## Sunucu Bilgileri
+## Canlı PMS
+
+Canlı PMS, Mac üzerindeki yerel kurulumdan Cloudflare Tunnel üzerinden
+`https://pms.syroce.com` adresinde sunulur. GitHub Actions, `main` üzerindeki
+sürümün kontrollerini ve derlemesini yürütür. Canlı yayın, Mac üzerindeki
+mevcut dağıtım süreci üzerinden uygulanır.
+
+Yayın sonrası canlı sürümü, dışarıdan erişimi ve servis sağlığını doğrulayın.
+
+```sh
+curl -fsS https://pms.syroce.com/health/ready
+```
+
+## Önceki Ubuntu kurulumu
+
+Aşağıdaki bölüm, eski Ubuntu kurulumunun arşiv kaydıdır. Sunucu ve DNS
+değerleri o kuruluma aittir.
+
+### Sunucu bilgileri
 
 | Bilgi | Deger |
 |-------|-------|

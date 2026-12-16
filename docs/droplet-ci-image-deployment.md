@@ -1,4 +1,7 @@
-# Droplet: deploy the images built by CI
+# Retired Droplet deployment
+
+This document records the previous production deployment. For the live PMS, see
+the [current deployment guide](../deploy/DEPLOYMENT_GUIDE.md).
 
 The 4 GiB production host must not run Vite or install the ML dependency tree
 during deployment. The failed 2026-10-23 rollout reached Vite's `rendering chunks`
