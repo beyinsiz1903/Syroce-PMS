@@ -7,6 +7,7 @@ from fastapi import HTTPException
 
 from modules.pms_core.housekeeping_work_plan import (
     HandoffRequest,
+    WorkloadRulesUpdate,
     WorkPlanRequest,
     build_plan,
     offer_handoff,
@@ -75,6 +76,55 @@ async def test_busy_departures_forecast_capacity_and_reject_stale_plan(db):  # n
     with pytest.raises(HTTPException) as exc:
         await save_plan(db, db.client, "t", "manager", request, DAY)
     assert exc.value.status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_workload_rules_scope_minutes_and_invalidate_older_plan(db, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(housekeeping, "db", db)
+    manager = SimpleNamespace(id="manager", tenant_id="t", role="admin")
+    await room_tasks(db, 4)
+    await db.rooms.update_many({"id": {"$in": ["r1", "r2", "r3"]}}, {"$set": {"room_type": "Suite"}})
+    await db.rooms.update_one({"id": "r0"}, {"$set": {"room_type": "Standard"}})
+    await db.rooms.update_one({"id": "r3"}, {"$set": {"housekeeping_minutes": 65}})
+    await db.housekeeping_tasks.update_one({"id": "k2"}, {"$set": {"estimated_minutes": 20}})
+    await db.bookings.insert_one({"tenant_id": "t", "id": "forecast", "status": "checked_in",
+                                  "room_id": "r1", "check_out": DAY})
+    await db.rooms.insert_one({"tenant_id": "other", "id": "other-room", "room_type": "Private category"})
+    await db.tenant_settings.insert_one({"tenant_id": "other", "business_date": DAY})
+    request = WorkPlanRequest(business_date=date.fromisoformat(DAY), staff_minutes={"a": 220, "b": 220})
+    original = await build_plan(db, "t", request, DAY)
+    assert {row["id"]: row["minutes"] for row in original["items"]} == {
+        "k0": 35, "k1": 35, "k2": 20, "k3": 65, "forecast": 35,
+    }
+
+    rules = WorkloadRulesUpdate(revision=0, defaults={"checkout_cleaning": 40}, room_types=[
+        {"room_type": "suite", "minutes": {"checkout_cleaning": 55}},
+    ])
+    with pytest.raises(HTTPException) as denied:
+        await housekeeping.update_hk_workload_rules(rules, actor("a", "Görevli"), None)
+    assert denied.value.status_code == 403
+    stored = await housekeeping.update_hk_workload_rules(rules, manager, None)
+    assert stored["revision"] == 1 and stored["updated_by"] == manager.id
+    options = await housekeeping.get_hk_workload_rules(manager, None)
+    assert set(options["available_room_types"]) == {"Standard", "suite"}
+    other = await housekeeping.get_hk_workload_rules(SimpleNamespace(tenant_id="other", role="admin"), None)
+    assert other["revision"] == 0 and other["defaults"]["checkout_cleaning"] == 35
+    with pytest.raises(HTTPException) as stale_edit:
+        await housekeeping.update_hk_workload_rules(rules, manager, None)
+    assert stale_edit.value.status_code == 409
+
+    request.plan_token = original["plan_token"]
+    with pytest.raises(HTTPException) as stale_plan:
+        await save_plan(db, db.client, "t", manager.id, request, DAY)
+    assert stale_plan.value.status_code == 409
+    plan = await build_plan(db, "t", request, DAY)
+    assert {row["id"]: row["minutes"] for row in plan["items"]} == {
+        "k0": 40, "k1": 55, "k2": 20, "k3": 65, "forecast": 55,
+    }
+    request.plan_token = plan["plan_token"]
+    assert await save_plan(db, db.client, "t", manager.id, request, DAY) == {"assigned": 4}
+    assert (await db.housekeeping_tasks.find_one({"id": "k1"}))["estimated_minutes"] == 55
+    assert await db.housekeeping_tasks.count_documents({"booking_id": "forecast"}) == 0
 
 
 @pytest.mark.asyncio

@@ -14,6 +14,7 @@ from datetime import UTC, datetime, timedelta
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.security import HTTPBearer
 from pydantic import BaseModel, Field
+from pymongo import ReturnDocument
 
 from core.business_date_service import ensure_business_date_initialized
 from core.database import client, db
@@ -24,14 +25,17 @@ from models.schemas import HousekeepingTask, User
 from modules.inventory.services.create_room_block_service import CreateRoomBlockService
 from modules.inventory.services.release_room_block_service import ReleaseRoomBlockService
 from modules.pms_core.housekeeping_work_plan import (
+    DEFAULT_TASK_MINUTES,
     HOUSEKEEPING_ROLES,
     MANAGER_ROLES,
     OPEN_TASKS,
     HandoffRequest,
+    WorkloadRulesUpdate,
     WorkPlanRequest,
     build_plan,
     offer_handoff,
     owned_task_filter,
+    read_workload_rules,
     save_plan,
     settle_handoff,
     transition_owned_task,
@@ -88,6 +92,61 @@ async def _operational_date(tenant_id: str):
     """Return the hotel's authoritative PMS date, never the server calendar date."""
     payload = await ensure_business_date_initialized(db, tenant_id)
     return datetime.fromisoformat(payload["business_date"]).date()
+
+
+@router.get("/housekeeping/work-plan/rules")
+async def get_hk_workload_rules(
+    current_user: User = Depends(get_current_user), _perm=Depends(require_module_role("housekeeping")),
+):
+    if current_user.role not in MANAGER_ROLES:
+        raise HTTPException(403, "Görev süreleri için yönetici yetkisi gerekli")
+    tenant = current_user.tenant_id
+    saved = await read_workload_rules(db, tenant)
+    room_types = await db.rooms.distinct("room_type", {
+        "tenant_id": tenant, "is_active": {"$ne": False}, "is_virtual": {"$ne": True},
+    })
+    options = {
+        value.strip().casefold(): value.strip()
+        for value in sorted(v for v in room_types if isinstance(v, str) and 0 < len(v.strip()) <= 120)
+    }
+    options.update({rule["room_type"].casefold(): rule["room_type"] for rule in saved.get("room_types", [])})
+    return {
+        **saved,
+        "revision": saved.get("revision", 0),
+        "defaults": {**DEFAULT_TASK_MINUTES, **saved.get("defaults", {})},
+        "room_types": saved.get("room_types", []),
+        "available_room_types": sorted(options.values(), key=str.casefold),
+    }
+
+
+@router.put("/housekeeping/work-plan/rules")
+async def update_hk_workload_rules(
+    body: WorkloadRulesUpdate, current_user: User = Depends(get_current_user),
+    _perm=Depends(require_module_role("housekeeping")),
+):
+    if current_user.role not in MANAGER_ROLES:
+        raise HTTPException(403, "Görev süreleri için yönetici yetkisi gerekli")
+    if len({rule.room_type.casefold() for rule in body.room_types}) != len(body.room_types):
+        raise HTTPException(422, "Her oda tipi için tek bir süre şablonu kullanın")
+    tenant = current_user.tenant_id
+    await _operational_date(tenant)
+    values = {
+        "revision": body.revision + 1,
+        "defaults": {**DEFAULT_TASK_MINUTES, **body.defaults},
+        "room_types": [rule.model_dump() for rule in body.room_types if rule.minutes],
+        "updated_at": datetime.now(UTC).isoformat(),
+        "updated_by": current_user.id,
+    }
+    current_revision = body.revision if body.revision else {"$in": [None, 0]}
+    updated = await db.tenant_settings.find_one_and_update(
+        {"tenant_id": tenant, "housekeeping_workload.revision": current_revision},
+        {"$set": {"housekeeping_workload": values}},
+        projection={"_id": 0, "housekeeping_workload": 1},
+        return_document=ReturnDocument.AFTER,
+    )
+    if not updated:
+        raise HTTPException(409, "Görev süreleri değişti. Güncel ayarları yükleyip tekrar deneyin")
+    return updated["housekeeping_workload"]
 
 
 @router.post("/housekeeping/work-plan/preview")
