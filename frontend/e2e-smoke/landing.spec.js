@@ -142,9 +142,30 @@ test('the rendered homepage remains readable without JavaScript', async ({ brows
         await expect(preview.locator('footer').getByRole('link', { name: 'Entegrasyonlar' })).toHaveAttribute('href', '/otel-programi/entegrasyonlar/');
         await expect(preview.locator('footer').getByRole('link', { name: 'Çoklu Tesis', exact: true })).toHaveAttribute('href', '/otel-programi/coklu-tesis/');
         await expect(page.locator('link[rel=canonical]')).toHaveAttribute('href', 'https://pms.syroce.com/');
+        await expect(preview.getByRole('link', { name: 'Detayları Gör' })).toHaveCount(6);
+        const detailsPaths = await preview.getByRole('link', { name: 'Detayları Gör' }).evaluateAll(links => links.map(link => link.getAttribute('href')));
+        expect(new Set(detailsPaths).size).toBe(6);
+        expect(detailsPaths.every(path => path.startsWith('/otel-programi/'))).toBe(true);
         await preview.locator('footer').getByRole('link', { name: 'Hakkımızda', exact: true }).click();
         await expect(page.getByRole('heading', { level: 1 })).toHaveText('Syroce PMS hakkında');
         await expect(page.getByText('Murat Sutay', { exact: true })).toBeVisible();
+    } finally {
+        await context.close();
+    }
+});
+
+test('the bungalow solution and package matrix are readable without JavaScript', async ({ browser }, testInfo) => {
+    const context = await browser.newContext({ baseURL: testInfo.project.use.baseURL, javaScriptEnabled: false });
+    try {
+        const page = await context.newPage();
+        const response = await page.goto('/otel-programi/tesis-turleri/');
+        expect(response.status()).toBe(200);
+        await page.getByRole('link', { name: 'Bungalov rezervasyon ve yönetim programı' }).click();
+        await expect(page.getByRole('heading', { level: 1 })).toHaveText('Bungalov rezervasyon ve yönetim programı');
+        await expect(page.getByRole('heading', { name: 'Sık sorulan sorular' })).toBeVisible();
+        await page.getByRole('link', { name: 'Paket fiyatları ve özellikleri' }).click();
+        const apiRow = page.getByRole('row', { name: /API erişimi/ });
+        await expect(apiRow.getByRole('cell')).toHaveText(['Paket dışında', 'Paket dışında', 'Paket dışında', 'Dahil']);
     } finally {
         await context.close();
     }

@@ -1,3 +1,5 @@
+import { propertySolutions } from './pmsPropertySolutions.js';
+
 export const pricingPaths = { tr: '/otel-programi/fiyatlar/', en: '/en/hotel-pms/pricing/' };
 export const helpPath = '/otel-programi/yardim/';
 export const moduleDirectoryPath = '/otel-programi/moduller/';
@@ -11,6 +13,22 @@ export const publicProductLinks = {
   guestExperience: '/otel-programi/misafir-crm/',
   procurement: '/otel-programi/stok-satin-alma/',
 };
+
+export const organization = {
+  name: 'Syroce',
+  founder: 'Murat Sutay',
+  logo: '/syroce-circle-256.webp',
+  email: 'info@syroce.com',
+  linkedin: 'https://www.linkedin.com/company/syroce-pms/',
+};
+
+export const propertyPages = propertySolutions.map(({ slug, ...solution }) => ({
+  ...solution,
+  path: `${publicProductLinks.propertyTypes}${slug}/`,
+  parent: publicProductLinks.propertyTypes,
+  locale: 'tr',
+  kind: 'property',
+}));
 
 const guides = [
   {
@@ -160,19 +178,14 @@ export const resourcePages = [
     title: 'Syroce PMS hakkında',
     intro: 'Syroce, rezervasyon, ön büro ve otel operasyonlarını bir arada yönetmek için geliştirilen bir otel yönetim sistemidir.',
     kind: 'about',
-    organization: {
-      name: 'Syroce',
-      founder: 'Murat Sutay',
-      logo: '/syroce-circle-256.webp',
-      email: 'info@syroce.com',
-      linkedin: 'https://www.linkedin.com/company/syroce-pms/',
-    },
+    organization,
     sections: [
       ['Syroce nasıl doğdu?', 'Syroce, otellerde rezervasyon, resepsiyon ve kat hizmetleri ekiplerinin aynı konaklamaya dair farklı bilgilerle çalışması sorununa odaklanarak geliştirildi. Rezervasyon, oda hazırlığı ve oda hesabı aynı konaklama kaydı üzerinden izlenebildiğinde vardiya devrinde hangi işin kimde olduğu görülebilir.'],
       ['Ön büro ve otel operasyonu', 'Rezervasyonun alınmasından oda atamasına, misafir girişinden folyo kapanışına kadar günlük işlemler PMS üzerinden yürütülür. Kat hizmetleri ekibi hazırlanan odaları işaretler, resepsiyon teslim durumunu takip eder.'],
       ['Farklı tesislerin ihtiyaçları', 'Butik oteller ve apart tesisler, rezervasyon takvimi ve oda durumuna odaklanabilir. Daha büyük oteller ve zincirler için tesis bazlı yetkiler, merkezi raporlama ve departmanların ortak iş akışları tesisin kullanımına göre planlanır.'],
       ['Kurulum, eğitim ve veri geçişi', 'Kurulumda oda tipleri, tarifeler, kullanıcı rolleri ve entegrasyon kapsamı belirlenir. Mevcut sistemden alınan örnek rezervasyonlar ve açık hesaplar, ekip eğitiminden ve canlı geçişten önce kontrol edilir.'],
       ['Exely bağlantısının kapsamı', 'Exely bağlantısı tesis hesabı, oda tipi ve tarife eşlemeleri üzerinden yapılandırılır. Devreye alma sırasında rezervasyon, değişiklik ve iptal alımı ile fiyat ve müsaitlik iletimi tesisin kullanacağı akışlara göre kontrol edilir.'],
+      ['Eğitim ve teknik destek', 'Kurulumda eğitim alacak ekipler ve ilk canlı iş gününün sorumluları belirlenir. Destek kanalı, çalışma saatleri ve müdahale süreleri satış teklifinde ve hizmet sözleşmesinde teyit edilir.'],
       ['Demo ve iletişim', 'Demo görüşmesinde tesisinize benzer bir operasyonu inceleyebilir, kullandığınız entegrasyonları ve paket kapsamını sorabilirsiniz. Syroce ekibine e-posta ve resmî LinkedIn sayfası üzerinden ulaşabilirsiniz.'],
     ],
   },
@@ -216,12 +229,14 @@ export const resourcePages = [
     locale: 'tr',
     title: 'Tesis türlerine göre otel PMS çözümleri',
     intro: 'Butik otel, bungalov, apart, şehir oteli, tatil köyü ve zincir için PMS seçiminde farklılaşan iş akışları.',
+    kind: 'property-directory',
     sections: [
       ['Butik otel ve bungalov', 'Bağımsız birimlerin müsaitliğini tek takvimde takip edin. Temizlik tamponu, giriş talimatları ve depozito koşullarını örnek bir hafta sonu rezervasyonunda deneyin. Ayrı kuralları olan birimleri doğru satış kanalına eşleyin.'],
       ['Apart ve şehir oteli', 'Uzun konaklama uzatması, ara temizlik ve kat hizmetleri teslim saatini prova edin. Şehir otelinde yoğun varış günü, şirket hesabına ücret ayırma ve grup ödemesi için örnek folyo açın.'],
       ['Tatil köyü ve zincir', 'Aynı gün grup girişini, restoran ve diğer departmanlardan oda hesabı aktarımını, tesis bazlı yetkileri ve merkezde görünen rapor toplamını örnek iş günüyle doğrulayın.'],
     ],
   },
+  ...propertyPages,
   {
     path: '/otel-programi/kurulum/',
     locale: 'tr',
@@ -238,6 +253,12 @@ export const resourcePages = [
     locale: 'tr',
     title: 'Syroce PMS entegrasyonları',
     intro: 'Exely, HotelRunner, KBS ve Nilvera bağlantılarında tesis kurulumu ve test kapsamı.',
+    integrationStatuses: [
+      ['Exely', 'Sertifikasyon sürecinde', 'Tesis, oda tipi ve tarife eşlemeleriyle sınırlı testler yürütüldü. Sağlayıcıyla birlikte test ödemesi ve kanal kaynaklı rezervasyon senaryoları doğrulanır.'],
+      ['HotelRunner', 'Tesis bazında kurulum ve kabul', 'Sağlayıcı hesabının yetkisi ile rezervasyon, değişiklik ve iptal akışları test edilir. Fiyat ve müsaitlik yönü bağlantı kapsamına göre teyit edilir.'],
+      ['KBS', 'Tesis bazında yetki ve bildirim testi', 'Tesisin bildirim yöntemi ve yetkileri kurulumda doğrulanır. Canlı geçişten önce bildirimin sonucu ve hata takibi kontrol edilir.'],
+      ['Nilvera', 'Sağlayıcı hesabı ve belge kurulumu', 'Etkin sağlayıcı hesabı, belge türü ve fatura ayarları eşleştirilir. Test belgesinin durumu ve hata akışı kontrol edilir.'],
+    ],
     sections: [
       ['Exely ve HotelRunner', 'Sağlayıcı hesabının bağlantı yetkisini, oda tipi ve tarife eşlemesini doğrulayın. İlk rezervasyon, değişiklik, iptal, fiyat ve müsaitlik için desteklenen veri yönlerini tek tek test edin.'],
       ['KBS ve Nilvera', 'KBS için tesisin yetki ve bildirim ayarlarını, Nilvera için etkin sağlayıcı hesabı ve belge ayarlarını kontrol edin. Her entegrasyonda bekleyen ve başarısız kayıtların nasıl takip edildiğini deneyin.'],
