@@ -121,7 +121,7 @@ export default function BankReconciliationModule({ user }) {
   const { t } = useTranslation();
   const tr = (key, options) => t(`bankStatement.${key}`, options);
   const canWrite = hasEffectivePermission(user, 'post_payment');
-  const canCorrect = canWrite && hasEffectivePermission(user, 'void_payment');
+  const canCorrect = canWrite && hasEffectivePermission(user, 'void_charge');
   const [transactions, setTransactions] = useState(null);
   const [invoices, setInvoices] = useState(null);
   const [loading, setLoading] = useState(true);

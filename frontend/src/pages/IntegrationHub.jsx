@@ -106,7 +106,7 @@ const IntegrationHub = ({ user, tenant, onLogout }) => {
   const [retryingJob, setRetryingJob] = useState(null);
   const retryingJobRef = useRef(null);
   const jobDetailRequest = useRef(0);
-  const canRetryDelivery = hasEffectivePermission(user, 'view_system_diagnostics');
+  const canRetryDelivery = hasEffectivePermission(user, 'system_settings');
   const [manualReviewQueue, setManualReviewQueue] = useState([]);
   const [importBatches, setImportBatches] = useState([]);
   const [reservationReviewQueue, setReservationReviewQueue] = useState([]);
