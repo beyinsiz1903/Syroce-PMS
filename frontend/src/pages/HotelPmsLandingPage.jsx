@@ -3,6 +3,7 @@ import { ArrowRight, ExternalLink } from 'lucide-react';
 import MarketingContactForm from '@/components/marketing/MarketingContactForm';
 import MarketingConsent from '@/components/marketing/MarketingConsent';
 import PmsBuyingGuide from '@/components/marketing/PmsBuyingGuide';
+import { moduleLinks, productPaths } from '@/components/marketing/pmsPublicPages';
 
 const screens = [
   {
@@ -78,6 +79,7 @@ export default function HotelPmsLandingPage() {
           <nav aria-label="Ürün sayfası" className="flex items-center gap-4 text-sm sm:gap-6">
             <a href="#ekranlar" className="hidden text-slate-300 hover:text-white sm:inline">Ürün ekranları</a>
             <a href="/auth" className="hidden text-slate-300 hover:text-white sm:inline">Otel girişi</a>
+            <a href={productPaths.en} hrefLang="en" lang="en" className="text-slate-300 hover:text-white">English</a>
             <a href="#demo" className="rounded-full border border-cyan-400/30 px-4 py-2 font-semibold text-cyan-200 hover:bg-cyan-300/10">Demo talep et</a>
           </nav>
         </div>
@@ -91,7 +93,7 @@ export default function HotelPmsLandingPage() {
                 Otel yönetim programı
               </h1>
               <p className="mt-5 max-w-lg text-base leading-7 text-slate-300 sm:text-lg">
-                Syroce PMS, Türkiye’deki butik ve bağımsız oteller için rezervasyon, ön büro, misafir hesabı ve kat hizmetleri yönetimini bir araya getirir. Otelinizin günlük akışını canlı demoda inceleyelim.
+                Syroce PMS, Türkiye’deki butik tesislerden büyük otellere ve zincirlere kadar rezervasyon, ön büro, misafir hesabı ve kat hizmetlerini bir araya getirir.
               </p>
               <div className="mt-7 flex flex-wrap items-center gap-4">
                 <a href="#demo" className={primaryLink}>Demo talep et <ArrowRight size={16} aria-hidden /></a>
@@ -117,6 +119,7 @@ export default function HotelPmsLandingPage() {
         <section id="ekranlar" aria-labelledby="screens-heading" className="mx-auto max-w-7xl scroll-mt-4 px-5 py-14 sm:px-8 sm:py-20">
           <h2 id="screens-heading" className="text-3xl font-semibold tracking-tight text-white sm:text-4xl">Syroce’yi gerçek ekranlarda inceleyin</h2>
           <nav aria-label="Ürün bilgileri" className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm">
+            <a href="#oda-sayisina-gore-pms" className="font-medium text-cyan-200 underline underline-offset-4">Oda sayısına göre seçim</a>
             <a href="#paketler" className="font-medium text-cyan-200 underline underline-offset-4">Paketler</a>
             <a href="#kurulum" className="font-medium text-cyan-200 underline underline-offset-4">Kurulum</a>
             <a href="#entegrasyonlar" className="font-medium text-cyan-200 underline underline-offset-4">Entegrasyonlar</a>
@@ -143,6 +146,18 @@ export default function HotelPmsLandingPage() {
               </article>
             ))}
           </div>
+        </section>
+
+        <section className="mx-auto max-w-7xl px-5 pb-12 sm:px-8" aria-labelledby="module-guides-heading">
+          <h2 id="module-guides-heading" className="text-xl font-semibold text-white">Modüller ve karşılaştırma</h2>
+          <ul className="mt-4 flex flex-wrap gap-x-5 gap-y-3 text-sm">
+            {moduleLinks('tr').map(module => (
+              <li key={module.path}><a href={module.path} className="font-medium text-cyan-200 underline underline-offset-4">{module.title}</a></li>
+            ))}
+            <li><a href="/otel-programi/fiyatlar/" className="font-medium text-cyan-200 underline underline-offset-4">Paket fiyatları</a></li>
+            <li><a href="/otel-programi/yardim/" className="font-medium text-cyan-200 underline underline-offset-4">Yardım merkezi</a></li>
+            <li><a href="/otel-programi/karsilastirma/" className="font-medium text-cyan-200 underline underline-offset-4">Otel PMS karşılaştırması</a></li>
+          </ul>
         </section>
 
         <PmsBuyingGuide />
