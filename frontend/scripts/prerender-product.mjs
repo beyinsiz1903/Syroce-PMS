@@ -1,4 +1,5 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { URL } from 'node:url';
 import { createElement } from 'react';
 import { renderToStaticMarkup, renderToString } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
@@ -12,6 +13,7 @@ const styles = html.match(/<link rel="stylesheet"[^>]+>/g);
 if (!styles?.length) throw new Error('Product HTML is missing its compiled stylesheet.');
 const origin = 'https://pms.syroce.com';
 const applicationSchema = /<script type="application\/ld\+json">\s*([\s\S]*?)\s*<\/script>/;
+const organizationId = `${origin}/#organization`;
 
 function escapeHtml(value) {
   return value.replace(/[&<>"']/g, character => ({
@@ -24,14 +26,27 @@ function jsonLd(value) {
   return `<script type="application/ld+json">\n${json}\n</script>`;
 }
 
-function productSchema(json, plans) {
+function organizationNode(company) {
+  return {
+    '@type': 'Organization',
+    '@id': organizationId,
+    name: company.name,
+    founder: { '@type': 'Person', name: company.founder },
+    url: origin + '/',
+    logo: origin + company.logo,
+    email: company.email,
+    sameAs: [company.linkedin],
+  };
+}
+
+function productSchema(json, plans, company) {
   const schema = JSON.parse(json);
   schema.publisher = {
     ...schema.publisher,
-    '@id': origin + '/#organization',
-    logo: origin + '/syroce-circle-256.webp',
-    email: 'info@syroce.com',
-    sameAs: ['https://www.linkedin.com/company/syroce-pms/'],
+    '@id': organizationId,
+    logo: origin + company.logo,
+    email: company.email,
+    sameAs: [company.linkedin],
   };
   schema.offers = plans.flatMap(plan => [
     ['aylık', plan.monthlyPrice, 'P1M'],
@@ -60,6 +75,7 @@ function breadcrumbs(page) {
     [english ? 'Hotel PMS' : 'Otel yönetim programı', product],
   ];
   if (page.kind === 'guide') trail.push(['Yardım merkezi', page.parent]);
+  if (page.kind === 'property') trail.push(['Tesis türleri', page.parent]);
   if (page.path !== product) trail.push([page.title, page.path]);
   return jsonLd({
     '@context': 'https://schema.org',
@@ -78,16 +94,9 @@ function publicDocument(page, markup) {
   const title = escapeHtml(page.title + ' | Syroce PMS');
   const description = escapeHtml(page.intro);
   const alternate = page.alternate && origin + page.alternate;
-  const organization = page.organization && jsonLd({
+  const companySchema = page.organization && jsonLd({
     '@context': 'https://schema.org',
-    '@type': 'Organization',
-    '@id': origin + '/#organization',
-    name: page.organization.name,
-    ...(page.organization.founder && { founder: { '@type': 'Person', name: page.organization.founder } }),
-    url: origin + '/',
-    logo: origin + page.organization.logo,
-    email: page.organization.email,
-    sameAs: [page.organization.linkedin],
+    ...organizationNode(page.organization),
   });
   return `<!doctype html>
 <html lang="${page.locale}">
@@ -106,7 +115,7 @@ ${alternate ? `<link rel="alternate" hreflang="${page.locale}" href="${url}">
 <meta property="og:description" content="${description}">
 <meta property="og:url" content="${url}">
 ${breadcrumbs(page)}
-${organization || ''}
+${companySchema || ''}
 ${styles.join('\n')}
 </head>
 <body>${markup}</body>
@@ -114,7 +123,7 @@ ${styles.join('\n')}
 `;
 }
 
-async function renderHome(server) {
+async function renderHome(server, company) {
   const input = new URL('index.html', output);
   const [template, assetInventory, { default: LandingPage }] = await Promise.all([
     readFile(input, 'utf8'),
@@ -131,8 +140,19 @@ async function renderHome(server) {
     createElement(LandingPage, { staticPreview: true })));
   const style = `<link rel="stylesheet" crossorigin href="${styles[0]}">
 <style>#public-home-preview + #root { display: none; }</style>`;
+  const siteSchema = jsonLd({
+    '@context': 'https://schema.org',
+    '@graph': [organizationNode(company), {
+      '@type': 'WebSite',
+      '@id': `${origin}/#website`,
+      url: `${origin}/`,
+      name: 'Syroce PMS',
+      inLanguage: 'tr',
+      publisher: { '@id': organizationId },
+    }],
+  });
   await writeFile(new URL('home.html', output), template
-    .replace('</head>', () => style + '\n</head>')
+    .replace('</head>', () => `${style}\n${siteSchema}\n</head>`)
     .replace(root, () => `<div id="public-home-preview">${markup}</div>\n${root}`));
 }
 
@@ -141,14 +161,15 @@ const server = await createServer({
   server: { middlewareMode: true, watch: null, ws: false },
 });
 try {
-  const [{ default: HotelPmsLandingPage }, { plans }] = await Promise.all([
+  const [{ default: HotelPmsLandingPage }, { plans }, { organization }] = await Promise.all([
     server.ssrLoadModule('/src/pages/HotelPmsLandingPage.jsx'),
     server.ssrLoadModule('/src/components/marketing/pmsCatalogue.js'),
+    server.ssrLoadModule('/src/components/marketing/pmsResources.js'),
   ]);
   const markup = renderToString(createElement(HotelPmsLandingPage));
   if (!applicationSchema.test(html)) throw new Error('Product HTML is missing the application schema.');
   await writeFile(output, html
-    .replace(applicationSchema, (_, json) => productSchema(json, plans) + '\n' + breadcrumbs({ path: '/otel-programi', locale: 'tr' }))
+    .replace(applicationSchema, (_, json) => productSchema(json, plans, organization) + '\n' + breadcrumbs({ path: '/otel-programi', locale: 'tr' }))
     .replace(marker, () => markup));
 
   const { default: PmsPublicPage } = await server.ssrLoadModule('/src/components/marketing/PmsPublicPage.jsx');
@@ -164,7 +185,7 @@ try {
   const index = await readFile(sitemap, 'utf8');
   const entries = pmsPublicPages.map(page => `  <url><loc>${origin}${page.path}</loc></url>`).join('\n');
   await writeFile(sitemap, index.replace('</urlset>', `${entries}\n</urlset>`));
-  await renderHome(server);
+  await renderHome(server, organization);
 } finally {
   await server.close();
 }

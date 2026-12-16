@@ -5,7 +5,7 @@ import { ArrowRight, Check, Calendar, Users, Handshake, BarChart3, LayoutGrid, H
 import { mergeLandingContent } from '@/config/landingContentDefaults';
 import MarketingContactForm from '@/components/marketing/MarketingContactForm';
 import MarketingConsent from '@/components/marketing/MarketingConsent';
-import { publicProductLinks } from '@/components/marketing/pmsResources';
+import { helpPath, pricingPaths, publicProductLinks } from '@/components/marketing/pmsResources';
 import './LandingPage.css';
 const HERO_IMG = '/landing/hero-hotel.png';
 
@@ -24,9 +24,6 @@ function subscribeToViewport(onChange) {
 
 // Marketing lead form is shared with the hotel-focused ads landing page.
 const navLinks = [{
-  label: 'Ana Sayfa',
-  href: '#top'
-}, {
   label: 'Çözümler',
   href: '#cozumler'
 }, {
@@ -39,8 +36,11 @@ const navLinks = [{
   label: 'Tedarikçi Ağı',
   href: '#tedarikci'
 }, {
-  label: 'Canlı Demoda',
-  href: '#hakkimizda'
+  label: 'Fiyatlar',
+  href: pricingPaths.tr
+}, {
+  label: 'Yardım',
+  href: helpPath
 }, {
   label: 'İletişim',
   href: '#iletisim'
@@ -113,7 +113,14 @@ const modules = [{
 
 // Çözüm kartı ikonları — içerik super_admin panelinden düzenlenebildiği için
 // metinler /api/site-content'ten gelir; ikonlar burada pozisyonel kalır.
-const solutionIcons = [Hotel, Sparkles, Boxes, BarChart3, Zap, Layers];
+const solutionDetails = [
+  [Hotel, '/otel-programi/on-buro/'],
+  [Sparkles, publicProductLinks.guestExperience],
+  [Boxes, publicProductLinks.procurement],
+  [BarChart3, '/otel-programi/gelir-yonetimi/'],
+  [Zap, publicProductLinks.distribution],
+  [Layers, publicProductLinks.multiProperty],
+];
 const steps = [{
   n: '01',
   title: 'Kayıt olun veya giriş yapın',
@@ -836,7 +843,7 @@ const LandingPage = ({ staticPreview = false }) => {
 
           <div className="mt-12 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {content.solutions.map((s, i) => {
-            const Icon = solutionIcons[i] || Layers;
+            const [Icon, detailsPath] = solutionDetails[i] || [Layers, publicProductLinks.modules];
             return <motion.div key={s.title || i} initial={skipEntrance ? false : {
               opacity: 0,
               y: reduce ? 0 : 16
@@ -856,7 +863,7 @@ const LandingPage = ({ staticPreview = false }) => {
                   </span>
                   <h3 className="mt-5 text-lg font-semibold text-white">{s.title}</h3>
                   <p className="mt-2 text-sm leading-relaxed text-slate-400">{s.desc}</p>
-                  <a href="#iletisim" className="mt-5 inline-flex items-center gap-1.5 text-sm font-medium text-cyan-300 hover:text-cyan-200">{"Detayları Gör"}<ArrowUpRight className="h-4 w-4" />
+                  <a href={detailsPath} className="mt-5 inline-flex items-center gap-1.5 text-sm font-medium text-cyan-300 hover:text-cyan-200">{"Detayları Gör"}<ArrowUpRight className="h-4 w-4" />
                   </a>
                 </GlassCard>
               </motion.div>;

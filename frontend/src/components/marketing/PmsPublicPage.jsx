@@ -1,9 +1,39 @@
 import React from 'react';
 import { moduleLinks, productPaths } from './pmsPublicPages';
-import { plans } from './pmsCatalogue';
-import { helpPath, moduleDirectoryPath, pricingPaths, publicProductLinks, resourcePages } from './pmsResources';
+import { plans, planScopeLabels, planScopeRows } from './pmsCatalogue';
+import { helpPath, moduleDirectoryPath, pricingPaths, propertyPages, publicProductLinks, resourcePages } from './pmsResources';
 
 const link = 'font-medium text-cyan-200 underline underline-offset-4';
+
+const planName = (plan, english) => english ? ({ profesyonel: 'Professional', kurumsal: 'Enterprise' }[plan.id] || plan.name) : plan.name;
+
+function PlanScope({ english }) {
+  const labels = planScopeLabels[english ? 'en' : 'tr'];
+  return (
+    <section className="mt-8" aria-labelledby="plan-scope">
+      <h3 id="plan-scope" className="text-xl font-semibold text-white">{english ? 'Compare plan features' : 'Paket özelliklerini karşılaştırın'}</h3>
+      <div className="mt-4 overflow-x-auto rounded-lg border border-white/10" role="region" tabIndex={0} aria-labelledby="plan-scope">
+        <table className="w-full min-w-[38rem] text-left text-sm">
+          <thead className="bg-[#0d1a2a]"><tr>
+            <th scope="col" className="p-3">{english ? 'Feature' : 'Özellik'}</th>
+            {plans.map(plan => <th key={plan.id} scope="col" className="p-3">{planName(plan, english)}</th>)}
+          </tr></thead>
+          <tbody>
+            {planScopeRows.map(([turkish, label, values]) => (
+              <tr key={label} className="border-t border-white/10">
+                <th scope="row" className="p-3 font-medium">{english ? label : turkish}</th>
+                {plans.map((plan, position) => <td key={plan.id} className="p-3 text-slate-300">{labels[values[position]]}</td>)}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="mt-3 max-w-3xl text-sm leading-6 text-slate-300">{english
+        ? 'Provider accounts and activation vary by property. The written quote specifies provider fees, setup, additional accounts, training and support terms.'
+        : 'Sağlayıcı hesapları ve devreye alma işlemleri tesise göre değişir. Sağlayıcı ücretlerini, kurulumu, ek hesapları, eğitimi ve destek koşullarını yazılı teklifte kontrol edin.'}</p>
+    </section>
+  );
+}
 
 function Pricing({ english }) {
   const money = new Intl.NumberFormat(english ? 'en-IE' : 'tr-TR', {
@@ -20,7 +50,7 @@ function Pricing({ english }) {
         {plans.map(plan => (
           <article key={plan.id} className="rounded-2xl border border-white/10 bg-[#0d1a2a] p-5">
             <h3 className="text-lg font-semibold text-white">
-              {english ? ({ profesyonel: 'Professional', kurumsal: 'Enterprise' }[plan.id] || plan.name) : plan.name}
+              {planName(plan, english)}
             </h3>
             <p className="mt-3 text-sm leading-6 text-slate-300">
               {english
@@ -34,6 +64,7 @@ function Pricing({ english }) {
           </article>
         ))}
       </div>
+      <PlanScope english={english} />
       {!english && (
         <section aria-labelledby="pricing-example" className="mt-8 max-w-3xl">
           <h3 id="pricing-example" className="text-xl font-semibold text-white">22 odalı otel için lisans örneği</h3>
@@ -48,7 +79,7 @@ function Pricing({ english }) {
           </table>
           <p className="mt-4 leading-7 text-slate-300">
             16 Aralık 2026’da erişilen fiyat listelerine göre aylık ödemede Syroce Basic, yıllık ödemede HMS 21–30 oda daha düşük fiyatlıdır.
-            Syroce Basic dört kullanıcı hesabına kadar destekler. HMS, kendi fiyat listesinde kullanıcı başına ek ücret alınmadığını ve rezervasyon motoru ile KBS’nin pakete dahil olduğunu açıklar.
+            Syroce Basic dört kullanıcı hesabına kadar destekler. 22 odalı bir tesiste iki resepsiyon, bir kat hizmetleri ve bir yönetici hesabıyla bu sınır dolabilir. HMS, kullanıcı başına ek ücret alınmadığını ve rezervasyon motoru ile KBS’nin pakete dahil olduğunu açıklar.
             {' '}<a href="https://www.hms.gen.tr/fiyatlar" className={link}>HMS’nin yayımladığı fiyatlar</a>
           </p>
         </section>
@@ -58,7 +89,7 @@ function Pricing({ english }) {
 }
 
 export default function PmsPublicPage({ page }) {
-  const { locale, title, intro, sections, alternate, vendors, kind, image, organization } = page;
+  const { locale, title, intro, sections, alternate, vendors, kind, image, organization, planIds, questions, integrationStatuses, comparisonSources } = page;
   const english = locale === 'en';
   const modules = moduleLinks(locale).filter(module => module.path !== page.path);
   return (
@@ -78,9 +109,14 @@ export default function PmsPublicPage({ page }) {
           <p className="mt-5 max-w-3xl text-lg leading-7 text-slate-300">{intro}</p>
           {organization?.founder && <p className="mt-4 text-slate-300">Syroce’nin kurucusu <strong className="font-semibold text-white">{organization.founder}</strong>.</p>}
         </div>
+        {kind === 'property-directory' && (
+          <ul className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {propertyPages.map(solution => <li key={solution.path} className="rounded-2xl border border-white/10 bg-[#0d1a2a] p-5"><a href={solution.path} className={link}>{solution.title}</a></li>)}
+          </ul>
+        )}
         {image && (
           <figure className="mt-8 max-w-4xl">
-            <img src={image[0]} alt={image[1]} className="w-full rounded-2xl border border-white/10" loading="lazy" />
+            <img src={image[0]} alt={image[1]} width={image[2]} height={image[3]} className="h-auto w-full rounded-2xl border border-white/10" loading="lazy" />
             <figcaption className="mt-2 text-sm text-slate-400">{english ? 'Syroce PMS demo screen' : 'Syroce PMS demo ekranı'}</figcaption>
           </figure>
         )}
@@ -92,6 +128,32 @@ export default function PmsPublicPage({ page }) {
             </section>
           ))}
         </div>
+        {planIds && (
+          <section className="mt-8" aria-labelledby="property-plans">
+            <h2 id="property-plans" className="text-xl font-semibold text-white">İncelenebilecek paketler</h2>
+            <ul className="mt-3 grid gap-2 text-slate-300">
+              {plans.filter(plan => planIds.includes(plan.id)).map(plan => <li key={plan.id}><strong className="text-white">{plan.name}</strong> · {plan.fit}</li>)}
+            </ul>
+            <a className={`${link} mt-3 inline-block`} href={pricingPaths.tr}>Paket fiyatları ve özellikleri</a>
+          </section>
+        )}
+        {questions && (
+          <section className="mt-8" aria-labelledby="property-questions">
+            <h2 id="property-questions" className="text-xl font-semibold text-white">Sık sorulan sorular</h2>
+            <dl className="mt-4 grid gap-4">
+              {questions.map(([question, answer]) => <div key={question}><dt className="font-medium text-white">{question}</dt><dd className="mt-2 max-w-3xl leading-7 text-slate-300">{answer}</dd></div>)}
+            </dl>
+            <a className={`${link} mt-4 inline-block`} href={publicProductLinks.propertyTypes}>Diğer tesis türlerinin çözümleri</a>
+          </section>
+        )}
+        {integrationStatuses && (
+          <section className="mt-8" aria-labelledby="connections-status">
+            <h2 id="connections-status" className="text-xl font-semibold text-white">Entegrasyonların durumu</h2>
+            <dl className="mt-4 grid gap-4 md:grid-cols-2">
+              {integrationStatuses.map(([provider, status, details]) => <div key={provider} className="rounded-2xl border border-white/10 bg-[#0d1a2a] p-5"><dt className="font-semibold text-white">{provider}</dt><dd><p className="mt-1 font-medium text-cyan-200">{status}</p><p className="mt-2 leading-7 text-slate-300">{details}</p></dd></div>)}
+            </dl>
+          </section>
+        )}
         {organization && (
           <section aria-labelledby="company-contact" className="mt-10 flex flex-wrap items-center gap-4 border-t border-white/10 pt-6">
             <img src={organization.logo} alt={organization.name} width="56" height="56" className="rounded-full" />
@@ -143,6 +205,11 @@ export default function PmsPublicPage({ page }) {
               ))}
             </div>
           </section>
+        )}
+        {comparisonSources && (
+          <ul aria-label="Karşılaştırma kaynakları" className="mt-5 flex flex-wrap gap-x-5 gap-y-3">
+            {comparisonSources.map(([label, href]) => <li key={href}><a className={link} href={href}>{label}</a></li>)}
+          </ul>
         )}
         <section className="mt-10 border-t border-white/10 pt-6" aria-labelledby="pms-modules">
           <h2 id="pms-modules" className="text-xl font-semibold text-white">{english ? 'Explore Syroce modules' : 'Syroce modüllerini inceleyin'}</h2>
