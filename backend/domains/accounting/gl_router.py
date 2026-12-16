@@ -318,7 +318,11 @@ async def close_period(
         raise HTTPException(status_code=409, detail="Mizan dengeli olmadığı için dönem kapatılamaz")
     now = _now_iso()
     result = await db.gl_periods.update_one(
-        {"tenant_id": tenant_id, "id": period_id, "status": "open"},
+        {
+            "tenant_id": tenant_id, "id": period_id, "status": "open",
+            "posting_revision": period.get("posting_revision"),
+            "reopened_at": period.get("reopened_at"),
+        },
         {
             "$set": {
                 "status": "closed",
@@ -331,7 +335,7 @@ async def close_period(
         },
     )
     if result.modified_count == 0:
-        raise HTTPException(status_code=409, detail="Dönem durumu eşzamanlı olarak değişti")
+        raise HTTPException(status_code=409, detail="Dönem veya yevmiye kayıtları değişti. Kapanış kontrollerini yenileyip tekrar deneyin.")
     updated = await db.gl_periods.find_one({"tenant_id": tenant_id, "id": period_id}, {"_id": 0})
     await log_audit_event(
         tenant_id=tenant_id,

@@ -69,6 +69,21 @@ describe('durable tenant-scoped POS queue', () => {
     expect(recovered).toHaveBeenCalledOnce();
   });
 
+  it('retains the original request when a terminal session expires during a replay', async () => {
+    enqueueOrder(scope, path, body, sessionStorage);
+    const api = {
+      get: vi.fn().mockResolvedValue({ data: scope }),
+      post: vi.fn().mockRejectedValueOnce({ response: { status: 401 } })
+        .mockResolvedValueOnce({ data: { order_id: 'o1' } }),
+    };
+    await expect(recoverPendingOrders(scope, api, { storage: sessionStorage })).rejects.toBeDefined();
+    expect(readQueue(scope, sessionStorage)[0].state).toBe('pending');
+    expect(readQueue(scope)).toEqual([]);
+    expect(await recoverPendingOrders(scope, api, { storage: sessionStorage })).toBe(1);
+    expect(api.post.mock.calls).toEqual([[path, body], [path, body]]);
+    expect(readQueue(scope, sessionStorage)).toEqual([]);
+  });
+
   it('keeps only an uncertain checkout reference scoped to this cashier', () => {
     rememberCheckout(scope, 'check-1');
     expect(checkoutReference(scope)).toBe('check-1');

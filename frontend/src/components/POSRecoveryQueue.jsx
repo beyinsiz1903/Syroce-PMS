@@ -16,7 +16,7 @@ export default function POSRecoveryQueue({ scope, version, onReplayed, suspended
   }, [scope]);
   useEffect(() => { refresh(); }, [refresh, version]);
   const replay = useCallback(async (onlyId, interactive = false) => {
-    if (!scope || suspended || activeReplay.current || navigator.onLine === false) return;
+    if (!scope || suspended || activeReplay.current) return;
     activeReplay.current = true;
     setBusy(true);
     setAttention('');
