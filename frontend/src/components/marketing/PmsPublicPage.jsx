@@ -1,7 +1,7 @@
 import React from 'react';
 import { moduleLinks, productPaths } from './pmsPublicPages';
 import { plans } from './pmsCatalogue';
-import { helpPath, moduleDirectoryPath, pricingPaths, resourcePages } from './pmsResources';
+import { helpPath, moduleDirectoryPath, pricingPaths, publicProductLinks, resourcePages } from './pmsResources';
 
 const link = 'font-medium text-cyan-200 underline underline-offset-4';
 
@@ -58,7 +58,7 @@ function Pricing({ english }) {
 }
 
 export default function PmsPublicPage({ page }) {
-  const { locale, title, intro, sections, alternate, vendors, kind, image } = page;
+  const { locale, title, intro, sections, alternate, vendors, kind, image, organization } = page;
   const english = locale === 'en';
   const modules = moduleLinks(locale).filter(module => module.path !== page.path);
   return (
@@ -91,6 +91,18 @@ export default function PmsPublicPage({ page }) {
             </section>
           ))}
         </div>
+        {organization && (
+          <section aria-labelledby="company-contact" className="mt-10 flex flex-wrap items-center gap-4 border-t border-white/10 pt-6">
+            <img src={organization.logo} alt={organization.name} width="56" height="56" className="rounded-full" />
+            <div>
+              <h2 id="company-contact" className="text-xl font-semibold text-white">Syroce ile iletişim</h2>
+              <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-2">
+                <li><a href={`mailto:${organization.email}`} className={link}>{organization.email}</a></li>
+                <li><a href={organization.linkedin} className={link}>Syroce PMS LinkedIn</a></li>
+              </ul>
+            </div>
+          </section>
+        )}
         {kind === 'pricing' && <Pricing english={english} />}
         {(kind === 'help' || kind === 'guide') && (
           <section className="mt-10 border-t border-white/10 pt-6">
@@ -106,7 +118,7 @@ export default function PmsPublicPage({ page }) {
           <section className="mt-10 border-t border-white/10 pt-6">
             <h2 className="text-xl font-semibold text-white">Kurulum ve tesis ihtiyaçları</h2>
             <ul className="mt-4 flex flex-wrap gap-x-5 gap-y-3">
-              {resourcePages.filter(item => ['/otel-programi/tesis-turleri/', '/otel-programi/kurulum/', '/otel-programi/entegrasyonlar/'].includes(item.path)).map(item => (
+              {resourcePages.filter(item => [publicProductLinks.propertyTypes, '/otel-programi/kurulum/', publicProductLinks.integrations].includes(item.path)).map(item => (
                 <li key={item.path}><a href={item.path} className={link}>{item.title}</a></li>
               ))}
             </ul>

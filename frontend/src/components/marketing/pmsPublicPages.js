@@ -1,4 +1,4 @@
-import { resourcePages, turkishModulePages } from './pmsResources';
+import { publicProductLinks, resourcePages, turkishModulePages } from './pmsResources';
 
 const modules = [
   {
@@ -51,7 +51,7 @@ const modules = [
   },
   {
     tr: {
-      path: '/otel-programi/kanal-yonetimi/',
+      path: publicProductLinks.distribution,
       title: 'Kanal yönetimi ve online rezervasyon',
       intro: 'Satış kanallarından gelen rezervasyonları ön büro akışına bağlayın. Oda tipi, tarife ve veri yönünü kurulum testinde doğrulayın.',
       sections: [

@@ -1,4 +1,3 @@
-import { t } from "i18next";
 import React, { useEffect, useLayoutEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { motion, useReducedMotion, useScroll, useTransform } from 'framer-motion';
@@ -6,6 +5,7 @@ import { ArrowRight, Check, Calendar, Users, Handshake, BarChart3, LayoutGrid, H
 import { mergeLandingContent } from '@/config/landingContentDefaults';
 import MarketingContactForm from '@/components/marketing/MarketingContactForm';
 import MarketingConsent from '@/components/marketing/MarketingConsent';
+import { publicProductLinks } from '@/components/marketing/pmsResources';
 import './LandingPage.css';
 const HERO_IMG = '/landing/hero-hotel.png';
 
@@ -334,13 +334,13 @@ const LandingPage = ({ staticPreview = false }) => {
           <div className="hidden items-center gap-2.5 md:flex">
             <a href={demoHref} className="inline-flex items-center gap-2 rounded-full bg-cyan-400 px-3.5 py-1.5 text-[13px] font-semibold text-[#05070f] hover:bg-cyan-300">Demo Talep Et <ArrowRight className="h-3.5 w-3.5" /></a>
             <Link to="/auth" onClick={() => setMobileOpen(false)} className="inline-flex items-center gap-2 rounded-full border border-white/12 bg-white/[0.03] px-3.5 py-1.5 text-[13px] font-medium text-slate-200 transition hover:border-white/20 hover:bg-white/[0.06] hover:text-white">
-              <LogIn className="h-3.5 w-3.5" />{t("cm.pages_LandingPage.giri\u015F_yap")}</Link>
+              <LogIn className="h-3.5 w-3.5" />{"Giriş Yap"}</Link>
             <Link to="/acente-girisi" onClick={() => setMobileOpen(false)} className="inline-flex items-center gap-2 rounded-full border border-white/12 bg-white/[0.03] px-3.5 py-1.5 text-[13px] font-medium text-slate-200 transition hover:border-white/20 hover:bg-white/[0.06] hover:text-white">
               <Users className="h-3.5 w-3.5" />Acente</Link>
             <Link to="/tedarikci/giris" onClick={() => setMobileOpen(false)} className="group relative inline-flex items-center gap-2 overflow-hidden rounded-full border border-cyan-300/40 bg-gradient-to-r from-cyan-400/15 via-teal-300/10 to-indigo-400/15 px-3.5 py-1.5 text-[13px] font-semibold text-cyan-100 shadow-[0_0_22px_-6px_rgba(34,211,238,0.55),inset_0_1px_0_rgba(255,255,255,0.08)] transition hover:border-cyan-200/70 hover:text-white hover:shadow-[0_0_30px_-4px_rgba(34,211,238,0.85),inset_0_1px_0_rgba(255,255,255,0.12)]">
               <span aria-hidden className="absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/15 to-transparent transition-transform duration-700 group-hover:translate-x-full" />
               <Users className="relative h-3.5 w-3.5" />
-              <span className="relative">{t("cm.pages_LandingPage.tedarik\xE7i_giri\u015Fi")}</span>
+              <span className="relative">{"Tedarikçi Girişi"}</span>
             </Link>
           </div>
 
@@ -368,9 +368,9 @@ const LandingPage = ({ staticPreview = false }) => {
                 </a>)}
               <div className="mt-2 flex flex-col gap-2 sm:flex-row">
                 <a href={demoHref} onClick={() => setMobileOpen(false)} className="flex-1 rounded-full bg-cyan-400 px-4 py-2 text-center text-sm font-semibold text-[#05070f]">Demo Talep Et</a>
-                <Link to="/auth" onClick={() => setMobileOpen(false)} className="flex-1 rounded-full border border-white/15 px-4 py-2 text-sm text-white">{t("cm.pages_LandingPage.giri\u015F_yap")}</Link>
+                <Link to="/auth" onClick={() => setMobileOpen(false)} className="flex-1 rounded-full border border-white/15 px-4 py-2 text-sm text-white">{"Giriş Yap"}</Link>
                 <Link to="/acente-girisi" onClick={() => setMobileOpen(false)} className="flex-1 rounded-full border border-white/15 px-4 py-2 text-sm text-white">Acente Girişi</Link>
-                <Link to="/tedarikci/giris" onClick={() => setMobileOpen(false)} className="flex-1 rounded-full border border-white/15 px-4 py-2 text-sm text-white">{t("cm.pages_LandingPage.tedarik\xE7i_giri\u015Fi")}</Link>
+                <Link to="/tedarikci/giris" onClick={() => setMobileOpen(false)} className="flex-1 rounded-full border border-white/15 px-4 py-2 text-sm text-white">{"Tedarikçi Girişi"}</Link>
               </div>
             </div>
           </div>}
@@ -438,8 +438,8 @@ const LandingPage = ({ staticPreview = false }) => {
 
             <div className="mt-5 grid grid-cols-2 gap-2.5 sm:mt-7 sm:flex sm:flex-wrap sm:items-center sm:gap-3">
               <a href={demoHref} className="group col-span-2 inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full bg-gradient-to-r from-cyan-400 to-teal-300 px-5 py-3 text-[13px] font-semibold text-[#05070f] shadow-[0_12px_40px_-10px_rgba(34,211,238,0.7)] transition hover:translate-y-[-1px] sm:col-span-1 sm:px-6 sm:text-sm">Demo Talep Et<ArrowRight className="h-4 w-4 transition group-hover:translate-x-0.5" /></a>
-              <Link to="/auth" onClick={() => setMobileOpen(false)} className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full border border-white/15 bg-white/[0.04] px-4 py-3 text-[13px] font-semibold text-white transition hover:bg-white/[0.08] sm:px-6 sm:text-sm"><LogIn className="h-4 w-4" />{t("cm.pages_LandingPage.giri\u015F_yap")}</Link>
-              <Link to="/tedarikci/giris" onClick={() => setMobileOpen(false)} className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full border border-white/15 bg-white/[0.04] px-4 py-3 text-[13px] font-semibold text-white transition hover:bg-white/[0.08] sm:px-6 sm:text-sm"><Users className="h-4 w-4" />{t("cm.pages_LandingPage.tedarik\xE7i_giri\u015Fi")}</Link>
+              <Link to="/auth" onClick={() => setMobileOpen(false)} className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full border border-white/15 bg-white/[0.04] px-4 py-3 text-[13px] font-semibold text-white transition hover:bg-white/[0.08] sm:px-6 sm:text-sm"><LogIn className="h-4 w-4" />{"Giriş Yap"}</Link>
+              <Link to="/tedarikci/giris" onClick={() => setMobileOpen(false)} className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full border border-white/15 bg-white/[0.04] px-4 py-3 text-[13px] font-semibold text-white transition hover:bg-white/[0.08] sm:px-6 sm:text-sm"><Users className="h-4 w-4" />{"Tedarikçi Girişi"}</Link>
             </div>
 
             <a href="/otel-programi/fiyatlar/" className="mt-4 inline-flex min-h-[44px] items-center gap-2 text-sm font-medium text-cyan-200 underline underline-offset-4">Paketleri inceleyin<ArrowRight className="h-4 w-4" /></a>
@@ -456,7 +456,7 @@ const LandingPage = ({ staticPreview = false }) => {
             {/* Mobile-only pill — moved out of hero image area to prevent clipping */}
             <div className="mt-5 inline-flex max-w-full items-center gap-2 rounded-2xl border border-cyan-400/40 bg-[#0a1424]/80 px-3.5 py-2 text-[11px] leading-snug text-cyan-100 shadow-[0_8px_30px_-8px_rgba(34,211,238,0.55)] landing-glass backdrop-blur-xl lg:hidden">
               <Sparkles className="h-3.5 w-3.5 shrink-0 text-cyan-300" />
-              <span>{t("cm.pages_LandingPage.oteliniz_i\xE7in_ak\u0131ll\u0131_g\xFCvenli_v")}</span>
+              <span>{"Oteliniz için akıllı, güvenli ve etkili bir yönetim platformu."}</span>
             </div>
           </motion.div>
 
@@ -549,7 +549,7 @@ const LandingPage = ({ staticPreview = false }) => {
 
               {/* Alt orta neon pill — sadece lg+ görselin altında; mobilde sol kolona taşındı */}
               <div className="absolute bottom-1 left-1/2 z-[2] hidden -translate-x-1/2 whitespace-nowrap rounded-full border border-cyan-400/45 bg-[#0a1424]/90 px-4 py-2 text-xs text-cyan-100 shadow-[0_12px_40px_-6px_rgba(34,211,238,0.65)] landing-glass backdrop-blur-xl lg:block">
-                <Sparkles className="mr-1.5 inline h-3.5 w-3.5 text-cyan-300" />{t("cm.pages_LandingPage.oteliniz_i\xE7in_ak\u0131ll\u0131_g\xFCvenli_v")}</div>
+                <Sparkles className="mr-1.5 inline h-3.5 w-3.5 text-cyan-300" />{"Oteliniz için akıllı, güvenli ve etkili bir yönetim platformu."}</div>
 
               {/*
                 Floating cards — referans premium görsele göre kalibre:
@@ -710,17 +710,17 @@ const LandingPage = ({ staticPreview = false }) => {
             <div className="hidden h-4 w-px bg-white/10 sm:block" />
             <div className="inline-flex items-center gap-2">
               <Layers className="h-4 w-4 text-cyan-300" />
-              <span>{t("cm.pages_LandingPage.\xE7oklu_tesis_y\xF6netimi")}</span>
+              <span>{"Çoklu Tesis Yönetimi"}</span>
             </div>
             <div className="hidden h-4 w-px bg-white/10 sm:block" />
             <div className="inline-flex items-center gap-2">
               <Globe className="h-4 w-4 text-cyan-300" />
-              <span>{t("cm.pages_LandingPage.kanal_ota_entegrasyonlar\u0131")}</span>
+              <span>{"Kanal ve OTA entegrasyonları"}</span>
             </div>
             <div className="hidden h-4 w-px bg-white/10 sm:block" />
             <div className="inline-flex items-center gap-2">
               <Zap className="h-4 w-4 text-cyan-300" />
-              <span>{t("cm.pages_LandingPage.api_webhook")}</span>
+              <span>{"API & Webhook"}</span>
             </div>
             <div className="hidden h-4 w-px bg-white/10 sm:block" />
             <div className="inline-flex items-center gap-2">
@@ -730,7 +730,7 @@ const LandingPage = ({ staticPreview = false }) => {
             <div className="hidden h-4 w-px bg-white/10 sm:block" />
             <div className="inline-flex items-center gap-2">
               <ShieldCheck className="h-4 w-4 text-cyan-300" />
-              <span>{t("cm.pages_LandingPage.audit_2fa")}</span>
+              <span>{"Denetim kaydı ve 2FA"}</span>
             </div>
           </div>
         </div>
@@ -744,8 +744,8 @@ const LandingPage = ({ staticPreview = false }) => {
             {/* Modules grid */}
             <div className="lg:col-span-8">
               <div className="mb-8 flex items-end justify-between gap-4">
-                <h2 className="text-2xl font-semibold text-white sm:text-3xl">{t("cm.pages_LandingPage.t\xFCm_i_htiya\xE7lar\u0131n\u0131z_i_\xE7in_ak\u0131l")}</h2>
-                <a href="/otel-programi/moduller/" className="inline-flex shrink-0 items-center gap-1 text-sm text-cyan-300 hover:text-cyan-200">{t("cm.pages_LandingPage.t\xFCm_mod\xFClleri_g\xF6r")}<ArrowRight className="h-4 w-4" />
+                <h2 className="text-2xl font-semibold text-white sm:text-3xl">{"Tüm İhtiyaçlarınız İçin Akıllı Modüller"}</h2>
+                <a href="/otel-programi/moduller/" className="inline-flex shrink-0 items-center gap-1 text-sm text-cyan-300 hover:text-cyan-200">{"Tüm Modülleri Gör"}<ArrowRight className="h-4 w-4" />
                 </a>
               </div>
 
@@ -772,7 +772,7 @@ const LandingPage = ({ staticPreview = false }) => {
                       </div>
                       <h3 className="text-base font-semibold leading-tight text-white">{m.title}</h3>
                       <p className="mt-2 text-sm leading-relaxed text-slate-400">{m.desc}</p>
-                      <a href={m.href} aria-label={m.title} className="mt-5 inline-flex items-center gap-1.5 text-xs font-medium text-cyan-300 hover:text-cyan-200">{t("cm.pages_LandingPage.detaylar")}<ArrowRight className="h-3.5 w-3.5" />
+                      <a href={m.href} aria-label={m.title} className="mt-5 inline-flex items-center gap-1.5 text-xs font-medium text-cyan-300 hover:text-cyan-200">{"Detaylar"}<ArrowRight className="h-3.5 w-3.5" />
                       </a>
                     </GlassCard>
                   </motion.div>)}
@@ -781,8 +781,8 @@ const LandingPage = ({ staticPreview = false }) => {
 
             {/* "Siz hangisisiniz?" */}
             <div className="lg:col-span-4">
-              <h2 className="text-2xl font-semibold text-white sm:text-3xl">{t("cm.pages_LandingPage.siz_hangisisiniz")}</h2>
-              <p className="mt-2 text-sm text-slate-400">{t("cm.pages_LandingPage.size_\xF6zel_deneyime_hemen_ba\u015Fla")}</p>
+              <h2 className="text-2xl font-semibold text-white sm:text-3xl">{"Siz Hangisisiniz?"}</h2>
+              <p className="mt-2 text-sm text-slate-400">{"Size özel deneyime hemen başlayın."}</p>
 
               <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-1">
                 <Link to="/auth" onClick={() => setMobileOpen(false)} className="group relative overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-br from-cyan-500/15 via-sky-500/10 to-indigo-500/15 p-5 text-left transition hover:border-cyan-400/40">
@@ -791,8 +791,8 @@ const LandingPage = ({ staticPreview = false }) => {
                       <Hotel className="h-6 w-6" />
                     </span>
                     <div className="flex-1">
-                      <div className="text-base font-semibold text-white">{t("cm.pages_LandingPage.otel_giri\u015Fi")}</div>
-                      <p className="mt-1 text-sm text-slate-400">{t("cm.pages_LandingPage.otel_y\xF6netim_platformumuza_eri")}</p>
+                      <div className="text-base font-semibold text-white">{"Otel Girişi"}</div>
+                      <p className="mt-1 text-sm text-slate-400">{"Otel yönetim platformumuza erişin ve işinizi kolaylaştırın."}</p>
                       <span className="mt-3 inline-flex h-8 w-8 items-center justify-center rounded-full bg-cyan-400 text-[#05070f] transition group-hover:translate-x-1">
                         <ArrowRight className="h-4 w-4" />
                       </span>
@@ -806,8 +806,8 @@ const LandingPage = ({ staticPreview = false }) => {
                       <Truck className="h-6 w-6" />
                     </span>
                     <div className="flex-1">
-                      <div className="text-base font-semibold text-white">{t("cm.pages_LandingPage.tedarik\xE7i_giri\u015Fi")}</div>
-                      <p className="mt-1 text-sm text-slate-400">{t("cm.pages_LandingPage.tedarik\xE7i_a\u011F\u0131m\u0131za_kat\u0131l\u0131n_i\u015F_f")}</p>
+                      <div className="text-base font-semibold text-white">{"Tedarikçi Girişi"}</div>
+                      <p className="mt-1 text-sm text-slate-400">{"Tedarikçi ağımıza katılın, iş fırsatlarını kaçırmayın."}</p>
                       <span className="mt-3 inline-flex h-8 w-8 items-center justify-center rounded-full bg-indigo-400 text-[#05070f] transition group-hover:translate-x-1">
                         <ArrowRight className="h-4 w-4" />
                       </span>
@@ -824,7 +824,7 @@ const LandingPage = ({ staticPreview = false }) => {
       <section id="cozumler" className="relative py-24 sm:py-28">
         <NeonBlob className="right-[5%] top-[10%] h-[360px] w-[360px] bg-indigo-500/20 landing-glow-indigo" />
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-10">
-          <SectionTitle eyebrow="ÇÖZÜMLER" title={t("cm.pages_LandingPage.operasyonun_her_ad\u0131m\u0131_i\xE7in_ak\u0131")} sub="İşletmenize değer katan, kullanımı kolay ve büyümenize hazır modüllerle tanışın." />
+          <SectionTitle eyebrow="ÇÖZÜMLER" title={"Operasyonun her adımı için akıllı çözümler"} sub="İşletmenize değer katan, kullanımı kolay ve büyümenize hazır modüllerle tanışın." />
 
           <div className="mt-12 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {content.solutions.map((s, i) => {
@@ -848,7 +848,7 @@ const LandingPage = ({ staticPreview = false }) => {
                   </span>
                   <h3 className="mt-5 text-lg font-semibold text-white">{s.title}</h3>
                   <p className="mt-2 text-sm leading-relaxed text-slate-400">{s.desc}</p>
-                  <a href="#iletisim" className="mt-5 inline-flex items-center gap-1.5 text-sm font-medium text-cyan-300 hover:text-cyan-200">{t("cm.pages_LandingPage.detaylar\u0131_g\xF6r")}<ArrowUpRight className="h-4 w-4" />
+                  <a href="#iletisim" className="mt-5 inline-flex items-center gap-1.5 text-sm font-medium text-cyan-300 hover:text-cyan-200">{"Detayları Gör"}<ArrowUpRight className="h-4 w-4" />
                   </a>
                 </GlassCard>
               </motion.div>;
@@ -860,7 +860,7 @@ const LandingPage = ({ staticPreview = false }) => {
       {/* ---------- NASIL ÇALIŞIR ---------- */}
       <section id="nasil" className="relative py-24 sm:py-28">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-10">
-          <SectionTitle eyebrow="NASIL ÇALIŞIR" title={t("cm.pages_LandingPage.birka\xE7_ad\u0131mda_syroce_ile_ba\u015Fla")} sub="Kurulum kapsamını tesisinizin ihtiyaçlarına göre birlikte planlarız." />
+          <SectionTitle eyebrow="NASIL ÇALIŞIR" title={"Birkaç adımda Syroce ile başlayın"} sub="Kurulum kapsamını tesisinizin ihtiyaçlarına göre birlikte planlarız." />
           <div className="relative mt-14">
             <div aria-hidden className="absolute left-0 right-0 top-9 hidden h-px bg-gradient-to-r from-transparent via-cyan-400/40 to-transparent lg:block" />
             <div className="grid gap-5 lg:grid-cols-4">
@@ -897,7 +897,7 @@ const LandingPage = ({ staticPreview = false }) => {
         <NeonBlob className="left-[20%] top-[10%] h-[340px] w-[340px] bg-cyan-500/20 landing-glow-cyan" />
         <NeonBlob className="right-[5%] bottom-[10%] h-[340px] w-[340px] bg-indigo-500/20 landing-glow-indigo" />
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-10">
-          <SectionTitle eyebrow="NEDEN SYROCE" title={t("cm.pages_LandingPage.\xE7\xFCnk\xFC_karma\u015F\u0131k_i\u015Fleri_basitle\u015F")} sub="Premium görünüm değil, premium hissiyat. Operasyonun her parçası ekibinizi güçlendirsin." />
+          <SectionTitle eyebrow="NEDEN SYROCE" title={"Çünkü karmaşık işleri basitleştiriyoruz"} sub="Premium görünüm değil, premium hissiyat. Operasyonun her parçası ekibinizi güçlendirsin." />
 
           <div className="mt-14 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
             {reasons.map((r, i) => <motion.div key={r.title} initial={skipEntrance ? false : {
@@ -928,7 +928,7 @@ const LandingPage = ({ staticPreview = false }) => {
       {/* ---------- KİMLER İÇİN ---------- */}
       <section id="kimler" className="relative py-24 sm:py-28">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-10">
-          <SectionTitle eyebrow="KİMLER İÇİN" title={t("cm.pages_LandingPage.konaklama_hizmet_ve_tedarikte")} sub="Bir butik otelden zincire, küçük bir restorandan büyük tedarikçiye kadar Syroce ile büyüyün." />
+          <SectionTitle eyebrow="KİMLER İÇİN" title={"Konaklama, hizmet ve tedarikte her ölçek için"} sub="Bir butik otelden zincire, küçük bir restorandan büyük tedarikçiye kadar Syroce ile büyüyün." />
           <div className="mt-12 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
             {sectors.map(s => <GlassCard key={s.title} className="flex flex-col items-center gap-3 p-6 text-center transition hover:border-cyan-400/30 hover:bg-white/[0.06]">
                 <span className="grid h-12 w-12 place-items-center rounded-xl bg-gradient-to-br from-cyan-400/20 to-indigo-500/20 text-cyan-300 ring-1 ring-white/10">
@@ -944,7 +944,7 @@ const LandingPage = ({ staticPreview = false }) => {
       <section id="deneyim" className="relative py-24 sm:py-28">
         <NeonBlob className="left-[5%] top-[20%] h-[360px] w-[360px] bg-indigo-500/25 landing-glow-indigo" />
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-10">
-          <SectionTitle eyebrow="MİSAFİR DENEYİMİ & PANEL" title={t("cm.pages_LandingPage.t\xFCm_operasyon_tek_bir_ak\u0131ll\u0131_e")} sub="Aşağıdaki temsili arayüz, gerçek tesis verisi veya performans sonucu göstermez. Ürünü canlı demoda inceleyebilirsiniz." />
+          <SectionTitle eyebrow="MİSAFİR DENEYİMİ & PANEL" title={"Tüm operasyon, tek bir akıllı ekranda"} sub="Aşağıdaki temsili arayüz, gerçek tesis verisi veya performans sonucu göstermez. Ürünü canlı demoda inceleyebilirsiniz." />
 
           {!staticPreview && <div className="mt-12 flex flex-wrap items-center justify-center gap-2">
             {dashboardTabs.map(t => <button key={t.key} onClick={() => setActiveTab(t.key)} className={'rounded-full px-4 py-2 text-sm transition ' + (activeTab === t.key ? 'bg-gradient-to-r from-cyan-400 to-teal-300 text-[#05070f] shadow-[0_8px_30px_-10px_rgba(34,211,238,0.7)]' : 'border border-white/10 bg-white/[0.04] text-slate-300 hover:bg-white/[0.08]')}>
@@ -1107,8 +1107,8 @@ const LandingPage = ({ staticPreview = false }) => {
                 {/* Mock chart strip */}
                 <div className="border-t border-white/10 bg-white/[0.02] px-4 py-4">
                   <div className="mb-2 flex items-center justify-between">
-                    <span className="text-[11px] font-medium uppercase tracking-wider text-slate-400">{t("cm.pages_LandingPage.son_7_g\xFCn")}</span>
-                    <span className="text-[11px] text-cyan-300">{t("cm.pages_LandingPage.detay")}</span>
+                    <span className="text-[11px] font-medium uppercase tracking-wider text-slate-400">{"Son 7 Gün"}</span>
+                    <span className="text-[11px] text-cyan-300">{"Detay ↗"}</span>
                   </div>
                   <div className="flex items-end gap-1.5 sm:gap-2">
                     {[{
@@ -1146,7 +1146,7 @@ const LandingPage = ({ staticPreview = false }) => {
                 <p className="text-sm text-slate-300">
                   {dashboardTabs.find(t => t.key === activeTab)?.desc}
                 </p>
-                <Link to="/auth" onClick={() => setMobileOpen(false)} className="hidden items-center gap-1 text-sm font-medium text-cyan-300 hover:text-cyan-200 sm:inline-flex">{t("cm.pages_LandingPage.paneli_a\xE7")}<ArrowRight className="h-4 w-4" />
+                <Link to="/auth" onClick={() => setMobileOpen(false)} className="hidden items-center gap-1 text-sm font-medium text-cyan-300 hover:text-cyan-200 sm:inline-flex">{"Paneli Aç"}<ArrowRight className="h-4 w-4" />
                 </Link>
               </div>
             </GlassCard>
@@ -1160,7 +1160,7 @@ const LandingPage = ({ staticPreview = false }) => {
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-10">
           <div className="grid items-center gap-12 lg:grid-cols-12">
             <div className="lg:col-span-6">
-              <SectionTitle eyebrow="TEDARİKÇİ AĞI" title={t("cm.pages_LandingPage.tedarik\xE7iler_i\xE7in_yeni_nesil_i")} sub="İşletmelere ürün ve hizmet sunan tedarikçiler, kendi panellerinden siparişleri, teklifleri ve talepleri tek yerden yönetir." center={false} />
+              <SectionTitle eyebrow="TEDARİKÇİ AĞI" title={"Tedarikçiler için yeni nesil iş bağlantısı"} sub="İşletmelere ürün ve hizmet sunan tedarikçiler, kendi panellerinden siparişleri, teklifleri ve talepleri tek yerden yönetir." center={false} />
 
               <ul className="mt-8 space-y-3">
                 {supplierBenefits.map(b => <li key={b} className="flex items-start gap-3 text-slate-200">
@@ -1172,9 +1172,9 @@ const LandingPage = ({ staticPreview = false }) => {
               </ul>
 
               <div className="mt-8 flex flex-wrap gap-3">
-                <Link to="/tedarikci/giris" onClick={() => setMobileOpen(false)} className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-indigo-400 to-cyan-400 px-5 py-3 text-sm font-semibold text-[#05070f] shadow-[0_10px_30px_-10px_rgba(99,102,241,0.7)] transition hover:translate-y-[-1px]">{t("cm.pages_LandingPage.tedarik\xE7i_giri\u015Fi")}<ArrowRight className="h-4 w-4" />
+                <Link to="/tedarikci/giris" onClick={() => setMobileOpen(false)} className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-indigo-400 to-cyan-400 px-5 py-3 text-sm font-semibold text-[#05070f] shadow-[0_10px_30px_-10px_rgba(99,102,241,0.7)] transition hover:translate-y-[-1px]">{"Tedarikçi Girişi"}<ArrowRight className="h-4 w-4" />
                 </Link>
-                <a href="#iletisim" className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.04] px-5 py-3 text-sm font-semibold text-white transition hover:bg-white/[0.08]">{t("cm.pages_LandingPage.tedarik\xE7i_olarak_ba\u015Fvur")}</a>
+                <a href="#iletisim" className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.04] px-5 py-3 text-sm font-semibold text-white transition hover:bg-white/[0.08]">{"Tedarikçi Olarak Başvur"}</a>
               </div>
             </div>
 
@@ -1208,7 +1208,7 @@ const LandingPage = ({ staticPreview = false }) => {
                   <div className="col-span-2 rounded-xl border border-white/10 bg-gradient-to-br from-cyan-500/10 to-indigo-500/10 p-4">
                     <div className="flex items-center justify-between">
                       <div>
-                        <div className="text-xs text-slate-400">{t("cm.pages_LandingPage.bu_hafta")}</div>
+                        <div className="text-xs text-slate-400">{"Bu hafta"}</div>
                         <div className="text-base font-semibold text-white">Tedarik akışını tek yerden takip edin</div>
                       </div>
                       <span className="grid h-10 w-10 place-items-center rounded-lg bg-emerald-400/15 text-emerald-300">
@@ -1241,7 +1241,7 @@ const LandingPage = ({ staticPreview = false }) => {
       {/* ---------- SSS ---------- */}
       <section id="sss" className="relative py-24 sm:py-28">
         <div className="mx-auto max-w-4xl px-4 sm:px-6 lg:px-10">
-          <SectionTitle eyebrow="SIK SORULAN SORULAR" title={t("cm.pages_LandingPage.akl\u0131n\u0131zdaki_ilk_sorulara_h\u0131zl\u0131")} />
+          <SectionTitle eyebrow="SIK SORULAN SORULAR" title={"Aklınızdaki ilk sorulara hızlı cevaplar"} />
           <div className="mt-10 space-y-3">
             {content.faqs.map((f, i) => {
             if (staticPreview) {
@@ -1282,7 +1282,7 @@ const LandingPage = ({ staticPreview = false }) => {
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-10">
           <div className="grid gap-10 lg:grid-cols-12">
             <div className="lg:col-span-5">
-              <SectionTitle eyebrow="İLETİŞİM" title={t("cm.pages_LandingPage.i_\u015Fletmenizi_daha_kolay_y\xF6netm")} sub="Tesisinizin ihtiyaçlarını konuşmak için demo talebi bırakın. Kurulum ve entegrasyon kapsamını birlikte değerlendirelim." center={false} />
+              <SectionTitle eyebrow="İLETİŞİM" title={"İşletmenizi daha kolay yönetmeye hazır mısınız?"} sub="Tesisinizin ihtiyaçlarını konuşmak için demo talebi bırakın. Kurulum ve entegrasyon kapsamını birlikte değerlendirelim." center={false} />
               <div className="mt-8 space-y-3">
                 <div className="flex items-center gap-3 text-slate-300">
                   <span className="grid h-10 w-10 place-items-center rounded-xl bg-cyan-400/10 text-cyan-300 ring-1 ring-cyan-400/20">
@@ -1305,9 +1305,9 @@ const LandingPage = ({ staticPreview = false }) => {
               </div>
               <div className="mt-8 flex flex-wrap gap-3">
                 <Link to="/auth" onClick={() => setMobileOpen(false)} className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-cyan-400 to-teal-300 px-5 py-3 text-sm font-semibold text-[#05070f]">
-                  <LogIn className="h-4 w-4" />{t("cm.pages_LandingPage.m\xFC\u015Fteri_giri\u015Fi")}</Link>
+                  <LogIn className="h-4 w-4" />{"Müşteri Girişi"}</Link>
                 <Link to="/tedarikci/giris" onClick={() => setMobileOpen(false)} className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.04] px-5 py-3 text-sm font-semibold text-white">
-                  <Users className="h-4 w-4" />{t("cm.pages_LandingPage.tedarik\xE7i_giri\u015Fi")}</Link>
+                  <Users className="h-4 w-4" />{"Tedarikçi Girişi"}</Link>
               </div>
             </div>
 
@@ -1331,50 +1331,53 @@ const LandingPage = ({ staticPreview = false }) => {
                 <img src="/syroce-circle-256.webp" srcSet="/syroce-circle-256.webp 1x, /syroce-circle-512.webp 2x" alt="Syroce" width={40} height={40} loading="lazy" decoding="async" className="h-10 w-10 rounded-full shadow-[0_0_28px_rgba(34,211,238,0.35)] ring-1 ring-white/15" />
                 <div>
                   <div className="text-lg font-bold tracking-tight text-white">{content.brandName}</div>
-                  <div className="text-[10px] uppercase tracking-[0.18em] text-cyan-300/70">{t("cm.pages_LandingPage.hospitality_os")}</div>
+                  <div className="text-[10px] uppercase tracking-[0.18em] text-cyan-300/70">{"Hospitality OS"}</div>
                 </div>
               </a>
-              <p className="mt-4 max-w-sm text-sm leading-relaxed text-slate-400">{t("cm.pages_LandingPage.otelinizi_operasyonlar\u0131n\u0131z\u0131_ve")}</p>
+              <p className="mt-4 max-w-sm text-sm leading-relaxed text-slate-400">{"Rezervasyon, ön büro ve misafir deneyimini tek panelden yönetin."}</p>
               <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-slate-500">
                 <a href="/privacy-policy" className="inline-flex items-center gap-1.5 hover:text-slate-300"><Lock className="h-3.5 w-3.5" />Gizlilik politikası</a>
                 <a href="/otel-programi" className="inline-flex items-center gap-1.5 hover:text-slate-300"><Calendar className="h-3.5 w-3.5" />Otel yönetim programı</a>
               </div>
             </div>
 
-            <FooterCol title={t("cm.pages_LandingPage.\xFCr\xFCn")} items={[{
+            <FooterCol title={"Ürün"} items={[{
             label: 'Modüller',
-            href: '#moduller'
+            href: publicProductLinks.modules
           }, {
             label: 'Çözümler',
-            href: '#cozumler'
+            href: publicProductLinks.propertyTypes
           }, {
             label: 'Misafir Deneyimi',
-            href: '#deneyim'
+            href: publicProductLinks.guestExperience
           }, {
             label: 'Tedarik ve Satın Alma',
-            href: '#tedarikci'
+            href: publicProductLinks.procurement
           }, {
             label: 'Çoklu Tesis',
-            href: '#cozumler'
+            href: publicProductLinks.multiProperty
           }]} />
-            <FooterCol title={t("cm.pages_LandingPage.geli\u015Ftiriciler")} items={[{
+            <FooterCol title={"Geliştiriciler"} items={[{
             label: 'API & Webhook',
             href: '#iletisim'
           }, {
             label: 'Entegrasyonlar',
-            href: '#cozumler'
+            href: publicProductLinks.integrations
           }, {
             label: 'Channel Manager',
-            href: '#cozumler'
+            href: publicProductLinks.distribution
           }, {
             label: 'OTA Bağlantıları',
-            href: '#cozumler'
+            href: publicProductLinks.distribution
           }]} />
-            <FooterCol title={t("cm.pages_LandingPage.g\xFCven")} items={[{
+            <FooterCol title={"Güven"} items={[{
             label: 'Gizlilik Politikası',
             href: '/privacy-policy'
           }]} />
-            <FooterCol title={t("cm.pages_LandingPage.\u015Firket")} items={[{
+            <FooterCol title={"Şirket"} items={[{
+            label: 'Hakkımızda',
+            href: publicProductLinks.about
+          }, {
             label: 'Canlı Demoda',
             href: '#hakkimizda'
           }, {
@@ -1399,11 +1402,11 @@ const LandingPage = ({ staticPreview = false }) => {
           </div>
 
           <div className="mt-12 flex flex-col items-center justify-between gap-4 border-t border-white/10 py-6 text-xs text-slate-500 sm:flex-row">
-            <div>© {new Date().getFullYear()} {content.brandName}{t("cm.pages_LandingPage._t\xFCm_haklar\u0131_sakl\u0131d\u0131r")}</div>
+            <div>© {new Date().getFullYear()} {content.brandName}{". Tüm hakları saklıdır."}</div>
             <div className="flex items-center gap-4">
-              <a href="/privacy-policy" className="hover:text-slate-300">{t("cm.pages_LandingPage.gizlilik")}</a>
+              <a href="/privacy-policy" className="hover:text-slate-300">{"Gizlilik"}</a>
               {!staticPreview && <button type="button" onClick={() => window.dispatchEvent(new Event('syroce:marketing-preferences'))} className="hover:text-slate-300">Analitik Tercihi</button>}
-              <a href="#iletisim" className="hover:text-slate-300">{t("cm.pages_LandingPage.i_leti\u015Fim")}</a>
+              <a href="#iletisim" className="hover:text-slate-300">{"İletişim"}</a>
             </div>
           </div>
         </div>
