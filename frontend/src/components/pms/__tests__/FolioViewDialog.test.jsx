@@ -37,6 +37,33 @@ const baseProps = {
 
 describe('guest-card account detail parity', () => {
   const folio = { id: 'f', booking_id: 'b', folio_number: 'F-105', status: 'open', currency: 'TRY', balance: 50 };
+  it('retries a split collection with the same key and selected account after the connection drops', async () => {
+    sessionStorage.removeItem('pms:folio-split:v1:f');
+    axios.post.mockClear();
+    axios.post.mockRejectedValueOnce(new Error('Connection lost')).mockResolvedValueOnce({ data: {} });
+    const onPaymentPosted = vi.fn();
+    render(<FolioViewDialog {...baseProps} selectedFolio={folio} onPaymentPosted={onPaymentPosted} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Ödeme Ekle' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Split payment' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Split payment' });
+    const save = within(dialog).getByRole('button', { name: 'Save' });
+    fireEvent.change(within(dialog).getByLabelText('Cash (TRY)'), { target: { value: '20,15' } });
+    expect(save).toBeDisabled();
+    fireEvent.change(within(dialog).getByLabelText('Card (TRY)'), { target: { value: '29,85' } });
+    fireEvent.click(save);
+    await waitFor(() => expect(save).toBeEnabled());
+    fireEvent.click(save);
+    await waitFor(() => expect(onPaymentPosted).toHaveBeenCalledExactlyOnceWith('f'));
+    expect(axios.post).toHaveBeenCalledTimes(2);
+    const [path, body, config] = axios.post.mock.calls[0];
+    expect(path).toBe('/folio/f/split-payment');
+    expect(body).toEqual({ currency: 'TRY', payments: [
+      { method: 'cash', amount: 20.15, reference: null },
+      { method: 'card', amount: 29.85, reference: null },
+    ] });
+    expect(config.headers['Idempotency-Key']).toEqual(expect.any(String));
+    expect(axios.post.mock.calls[1]).toEqual(axios.post.mock.calls[0]);
+  });
   it('uses the reservation guest when a window has no guest ID and separates service from posting dates', () => {
     render(<FolioViewDialog {...baseProps} selectedFolio={folio}
       bookings={[{ id: 'b', guest_id: 'g', guest_name: 'Ayşe Deniz' }]}

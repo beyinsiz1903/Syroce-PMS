@@ -1,5 +1,5 @@
 import {
-  Dashboard, ProfilePage, PCIComplianceDashboard, XchangePage, MicePage,
+  Dashboard, ProfilePage, PCIComplianceDashboard, XchangePage, MicePage, MiceKitchenBoard,
   ProcurementPage, InventoryProcurementGuide, MailingPage, ModuleStorePage, ApplicationCenter,
   AfsadakatLauncher, OnboardingWizard, AIEnhancedPMS, AIModule, AIZekaPage, PMSModule,
   PMSOperationalDashboard, FolioDetailView, HousekeepingStatusPage,
@@ -18,6 +18,10 @@ export function coreOperationsRoutes({ p, pa, pm, modules }) {
     { path: "/app/compliance/pci", ...p(PCIComplianceDashboard), wrapLayout: true, layoutModule: "pci-compliance" },
     { path: "/app/xchange", ...p(XchangePage), wrapLayout: true, layoutModule: "xchange" },
     { path: "/app/mice", ...pm(MicePage, "mice", undefined, { strict: true }), wrapLayout: true, layoutModule: "mice" },
+    // Kitchen assignments are event-specific. The board API scopes every ticket
+    // and publication to the current employee without granting the sales workspace.
+    { path: "/app/mice/kitchen", ...pm(MiceKitchenBoard, "mice", { canManage: false }, { strict: true }),
+      wrapLayout: true, layoutModule: "mice", skipModuleScopeBoundary: true },
     { path: "/app/procurement", ...p(ProcurementPage), wrapLayout: true, layoutModule: "procurement" },
     { path: "/app/stock-rehber", ...p(InventoryProcurementGuide), wrapLayout: true, layoutModule: "procurement" },
     { path: "/app/mailing", ...p(MailingPage), wrapLayout: true, layoutModule: "mailing" },

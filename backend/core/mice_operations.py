@@ -28,5 +28,5 @@ async def task_notice(db, tid, event_id, task, action, session=None, message=Non
         "id": notice_id, "tenant_id": tid, "type": "mice_task", "title": f"Banket görevi: {task['title']}",
         "message": message or f"{task['department']} · Görev atandı", "event_id": event_id, "task_id": task["id"],
         "target_user_ids": targets, "target_roles": [] if targets else ["super_admin", "admin", "supervisor", "sales"],
-        "read": False, "created_at": datetime.now(UTC).isoformat(), "action_url": f"/app/mice?event_id={event_id}",
+        "read": False, "created_at": datetime.now(UTC).isoformat(), "action_url": "/app/mice/kitchen" if task["department"] == "kitchen" else f"/app/mice?event_id={event_id}",
     }}, upsert=True, session=session)

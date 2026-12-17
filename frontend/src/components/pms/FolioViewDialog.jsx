@@ -19,6 +19,7 @@ import {
 import { folioPayorLabel, folioCategoryLabel, serviceTimingLabel } from '@/lib/folioPresentation';
 import { folioPaymentLabel, canVoidFolioEvent, signedFolioPayment, isNonCashPayment, isEffectivePayment } from '@/lib/folioPayments';
 import { projectFrontdeskPresentation, storedPresentationTenant } from '@/lib/frontdeskPresentation';
+import { submitFinancialIntent } from '@/lib/depositIntent';
 import { cachedTenantCurrency, formatCurrency } from '@/lib/currency';
 import { calculateFinancialLine, parseExchangeRate, parseMoney, parseQuantity, parseTaxRate } from '@/lib/financialInput';
 import { HOTEL_EVENT_TIME_ZONE_LABEL, formatHotelEventTimestamp } from '@/lib/hotelEventTime';
@@ -42,6 +43,11 @@ const VAT_OPTIONS = [{
   label: '%20'
 }];
 const fmt = n => n == null || n === '' || !Number.isFinite(Number(n)) ? '—' : Number(n).toFixed(2);
+const SPLIT_METHODS = [
+  ['cash', 'folio.cash', 'Cash'],
+  ['card', 'folio.card', 'Card'],
+  ['bank_transfer', 'folio.bankTransfer', 'Bank transfer'],
+];
 const refundable = payment => canVoidFolioEvent({ ...payment, type: 'payment' });
 const FolioViewDialog = ({
   open,
@@ -71,6 +77,16 @@ const FolioViewDialog = ({
   const writeIntents = useRef({});
   const [writing, setWriting] = useState(false);
   const [receivedToTryRate, setReceivedToTryRate] = useState('');
+  const [splitAmounts, setSplitAmounts] = useState({});
+  const [splitReferences, setSplitReferences] = useState({});
+  const splitIntentKey = `pms:folio-split:v1:${selectedFolio?.id}`;
+  const splitPayments = SPLIT_METHODS
+    .filter(([method]) => (splitAmounts[method] || '').trim())
+    .map(([method]) => ({
+      method, amount: parseMoney(splitAmounts[method]), reference: splitReferences[method]?.trim() || null,
+    }));
+  const splitReady = splitPayments.length >= 2 && splitPayments.every(({ amount }) => Number.isFinite(amount) && amount > 0);
+  const splitTotal = splitPayments.reduce((total, { amount }) => total + (Number.isFinite(amount) ? Math.round(amount * 100) : 0), 0) / 100;
   const money = (value) => value == null ? '—' : formatCurrency(value, folioCurrency, { decimals: 2 });
   const [subDialog, setSubDialog] = useState(null);
   const [expandedChargeItems, setExpandedChargeItems] = useState({});
@@ -259,6 +275,46 @@ const FolioViewDialog = ({
     } catch (error) {
       if (intent && error.response?.status >= 400 && error.response?.status < 500 && error.response?.status !== 409) delete writeIntents.current[intent.scope];
       toast.error(displayErrorMessage(error.response?.data?.detail || error.message || 'Ödeme eklenemedi'));
+    } finally {
+      writeLock.current = false;
+      setWriting(false);
+    }
+  };
+  const openSplitPayment = () => {
+    setSplitAmounts({});
+    setSplitReferences({});
+    setReceivedToTryRate('');
+    try {
+      const pending = JSON.parse(sessionStorage.getItem(splitIntentKey) || 'null')?.body?.payments;
+      if (pending?.length) {
+        setSplitAmounts(Object.fromEntries(pending.map(line => [line.method, String(line.amount)])));
+        setSplitReferences(Object.fromEntries(pending.map(line => [line.method, line.reference || ''])));
+        setReceivedToTryRate(String(pending[0].received_to_try_rate ?? ''));
+      }
+    } catch { /* An unusable draft will be checked before sending. */ }
+    setSubDialog('post-split-payment');
+  };
+  const handleSplitPayment = async event => {
+    event.preventDefault();
+    if (!canWrite || writeLock.current || !splitReady) return;
+    const rate = parseExchangeRate(receivedToTryRate);
+    if (folioCurrency !== 'TRY' && (!Number.isFinite(rate) || rate <= 0)) return;
+    writeLock.current = true;
+    setWriting(true);
+    try {
+      await submitFinancialIntent(splitIntentKey, {
+        currency: folioCurrency,
+        payments: splitPayments.map(line => ({
+          ...line, ...(folioCurrency !== 'TRY' ? { received_to_try_rate: rate } : {}),
+        })),
+      }, ({ request_id, ...body }) => axios.post(`/folio/${selectedFolio.id}/split-payment`, body, {
+        headers: { 'Idempotency-Key': request_id },
+      }), { conflictRejectsWrite: true });
+      toast.success(t('folio.splitPaymentSaved', 'Split payment recorded'));
+      setSubDialog(null);
+      await refreshAfterWrite(onPaymentPosted);
+    } catch (error) {
+      toast.error(displayErrorMessage(error.response?.data?.detail || error.message || t('messages.error.saveFailed')));
     } finally {
       writeLock.current = false;
       setWriting(false);
@@ -815,7 +871,52 @@ th{background:#f5f5f5}
               reference: e.target.value
             })} />
             </div>
-            <Button type="submit" disabled={writing || !canWrite} className="w-full">{writing ? 'İşleniyor…' : 'Kaydet'}</Button>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <Button type="button" variant="outline" disabled={writing || !canWrite} onClick={openSplitPayment}>
+                {t('folio.splitPayment', 'Split payment')}
+              </Button>
+              <Button type="submit" disabled={writing || !canWrite} className="flex-1">{writing ? 'İşleniyor…' : 'Kaydet'}</Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={subDialog === 'post-split-payment'} onOpenChange={open => !open && !writing && setSubDialog(null)}>
+        <DialogContent className="z-[100] max-h-[90dvh] overflow-y-auto" overlayClassName="z-[90]">
+          <DialogHeader>
+            <DialogTitle>{t('folio.splitPayment', 'Split payment')}</DialogTitle>
+            <DialogDescription>
+              {t('folio.splitPaymentInstructions', 'Enter the amounts received using at least two payment methods.')}
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleSplitPayment} className="space-y-3">
+            {SPLIT_METHODS.map(([method, key, fallback]) => (
+              <div key={method} className="grid grid-cols-2 items-end gap-2">
+                <div>
+                  <Label htmlFor={`split-amount-${method}`}>{t(key, fallback)} ({folioCurrency})</Label>
+                  <Input id={`split-amount-${method}`} type="text" inputMode="decimal" placeholder="0,00"
+                    value={splitAmounts[method] || ''} disabled={writing}
+                    onChange={event => setSplitAmounts(values => ({ ...values, [method]: event.target.value }))} />
+                </div>
+                {method !== 'cash' && <div>
+                  <Label htmlFor={`split-reference-${method}`}>{t('folio.splitPaymentReference', 'Transaction reference')}</Label>
+                  <Input id={`split-reference-${method}`} maxLength={200} disabled={writing}
+                    value={splitReferences[method] || ''}
+                    onChange={event => setSplitReferences(values => ({ ...values, [method]: event.target.value }))} />
+                </div>}
+              </div>
+            ))}
+            {folioCurrency !== 'TRY' && <div>
+              <Label htmlFor="split-try-rate">{t('folio.splitPaymentExchangeRate', 'TRY per {{currency}}', { currency: folioCurrency })}</Label>
+              <Input id="split-try-rate" type="text" inputMode="decimal" required disabled={writing}
+                value={receivedToTryRate} onChange={event => setReceivedToTryRate(event.target.value)} />
+            </div>}
+            <p className="flex justify-between border-t pt-3 font-medium">
+              <span>{t('common.total', 'Total')}</span><span>{money(splitTotal)}</span>
+            </p>
+            <Button type="submit" className="w-full" disabled={writing || !canWrite || !splitReady}>
+              {writing ? t('common.loading', 'Loading…') : t('common.save', 'Save')}
+            </Button>
           </form>
         </DialogContent>
       </Dialog>
