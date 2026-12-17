@@ -6,7 +6,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Body, Depends, HTTPException
+from fastapi import APIRouter, Body, Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
 from pymongo.errors import DuplicateKeyError
@@ -18,7 +18,6 @@ try:
 except ImportError:
     Workbook = None
 
-from core.business_date_service import stamp_open_business_date
 from core.database import db
 from core.security import get_current_user
 from domains.pms.night_audit_module import CityLedgerAccount
@@ -37,6 +36,8 @@ from models.schemas import (
 )
 from modules.folio.services.folio_balance_read_service import FolioBalanceReadService
 from modules.folio.services.open_folio_service import OpenFolioService
+from modules.pms_core.split_folio_collection import MAX_TENDERS, SplitCollection, SplitTender, collect_split_folio
+from shared_kernel.idempotency import get_idempotency_key
 
 try:
     from cache_manager import cached
@@ -324,44 +325,17 @@ async def get_city_ledger_accounts(is_active: bool = True, credentials: HTTPAuth
 
 
 @router.post("/cashiering/split-payment")
-async def process_split_payment(booking_id: str, payments: list[dict], credentials: HTTPAuthorizationCredentials = Depends(security)):
-    """Process split payment (multiple payment methods for one bill)"""
+async def process_split_payment(
+    booking_id: str,
+    payments: Annotated[list[SplitTender], Body(min_length=2, max_length=MAX_TENDERS)],
+    request: Request,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    """Keep the booking-based contract for clients with a single open folio."""
     current_user = await get_current_user(credentials)
-    _enforce(current_user, "post_payment")  # Bug CT
-
-    # Get booking
-    booking = await db.bookings.find_one({"id": booking_id, "tenant_id": current_user.tenant_id})
-
-    if not booking:
-        raise HTTPException(status_code=404, detail="Booking not found")
-
-    # Validate total matches booking amount
-    total_payment = sum(p["amount"] for p in payments)
-
-    if abs(total_payment - booking.get("total_amount", 0)) > 0.01:
-        raise HTTPException(status_code=400, detail=f"Payment total ({total_payment}) doesn't match booking amount ({booking.get('total_amount', 0)})")
-
-    # Process each payment
-    payment_records = []
-    for payment in payments:
-        payment_record = {
-            "id": str(uuid.uuid4()),
-            "tenant_id": current_user.tenant_id,
-            "booking_id": booking_id,
-            "payment_method": payment["payment_method"],
-            "amount": payment["amount"],
-            "reference": payment.get("reference"),
-            "processed_at": datetime.now(UTC).isoformat(),
-            "processed_by": current_user.name,
-        }
-        await stamp_open_business_date(db, current_user.tenant_id, payment_record)
-        await db.payments.insert_one(payment_record)
-        payment_records.append(payment_record)
-
-    # Update booking status (tenant-pinned defense-in-depth, v107 P0)
-    await db.bookings.update_one({"id": booking_id, "tenant_id": current_user.tenant_id}, {"$set": {"payment_status": "paid", "paid_at": datetime.now(UTC).isoformat()}})
-
-    return {"success": True, "booking_id": booking_id, "payments_processed": len(payment_records), "total_amount": total_payment, "payment_methods": [p["payment_method"] for p in payments]}
+    _enforce(current_user, "post_payment")
+    return await collect_split_folio(db, current_user, booking_id, SplitCollection(payments=payments),
+        folio_id=None, request_key=get_idempotency_key(request) or str(uuid.uuid4()), full_balance=True)
 
 
 @router.get("/cashiering/ar-aging-report")

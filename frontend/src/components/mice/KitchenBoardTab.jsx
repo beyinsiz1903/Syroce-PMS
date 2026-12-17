@@ -194,7 +194,7 @@ const KitchenBoardTab = ({ canManage = true, active = true }) => {
                   )}
                   <FnbSnapshot order={o} />
                   <div className="flex justify-end gap-2 pt-1">
-                    {canManage && o.status === 'sent' && (
+                    {(o.can_transition ?? canManage) && o.status === 'sent' && (
                       <Button size="sm" onClick={() => acknowledge(o)} disabled={transitioningId != null || Boolean(o.needs_review && o.event_fingerprint)}>
                         {busy
                           ? <RefreshCw className="w-4 h-4 mr-1 animate-spin" />
@@ -202,7 +202,7 @@ const KitchenBoardTab = ({ canManage = true, active = true }) => {
                         Onayla
                       </Button>
                     )}
-                    {canManage && o.status === 'acknowledged' && (
+                    {(o.can_transition ?? canManage) && o.status === 'acknowledged' && (
                       <Button size="sm" onClick={() => complete(o)} disabled={transitioningId != null || Boolean(o.needs_review && o.event_fingerprint)}>
                         {busy
                           ? <RefreshCw className="w-4 h-4 mr-1 animate-spin" />
@@ -211,7 +211,7 @@ const KitchenBoardTab = ({ canManage = true, active = true }) => {
                       </Button>
                     )}
                     {canManage && ['sent', 'acknowledged'].includes(o.status) && <Button size="sm" variant="outline" disabled={transitioningId != null} onClick={() => cancelOrder(o)}>İptal talebi</Button>}
-                    {canManage && o.status === 'cancel_requested' && <Button size="sm" disabled={transitioningId != null} onClick={() => transitionOrder(o, 'cancelled', 'Mutfak iptali kabul etti')}>İptali kabul et</Button>}
+                    {(o.can_transition ?? canManage) && o.status === 'cancel_requested' && <Button size="sm" disabled={transitioningId != null} onClick={() => transitionOrder(o, 'cancelled', 'Mutfak iptali kabul etti')}>İptali kabul et</Button>}
                   </div>
                 </CardContent>
               </Card>

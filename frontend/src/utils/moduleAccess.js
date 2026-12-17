@@ -160,6 +160,7 @@ const EXACT_ROUTE_SCOPES = Object.freeze({
   '/pos/terminal': ['pos'],
   '/pos-extensions': ['pos'],
   '/staff/room-service': ['pos'],
+  '/app/mice/kitchen': ['pos'],
   '/minibar': ['frontdesk', 'housekeeping'],
   '/reservation-waitlist': ['frontdesk'],
   '/long-stay': ['cashier', 'finance'],

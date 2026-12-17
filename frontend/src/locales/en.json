@@ -176,6 +176,7 @@
     }
   },
   "miceRelease": {
+    "openKitchen": "Open kitchen board",
     "resourceSpace": "Room using the resource",
     "wholeEvent": "Entire event",
     "inventoryHelp": "Inventory assigned to a room is held during setup, use and teardown. Room-specific menus use fixed quantities.",
@@ -1787,6 +1788,11 @@
     }
   },
   "folio": {
+    "splitPayment": "Split payment",
+    "splitPaymentInstructions": "Enter the amounts received using at least two payment methods.",
+    "splitPaymentSaved": "Split payment recorded.",
+    "splitPaymentReference": "Transaction reference",
+    "splitPaymentExchangeRate": "TRY per {{currency}}",
     "title": "Folio Management",
     "folioNumber": "Folio Number",
     "postCharge": "Post Charge",

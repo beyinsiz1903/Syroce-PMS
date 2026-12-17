@@ -37,6 +37,7 @@ export const ProfilePage = lazy(() => import("@/pages/ProfilePage"));
 export const PCIComplianceDashboard = lazy(() => import("@/pages/PCIComplianceDashboard"));
 export const XchangePage = lazy(() => import("@/pages/XchangePage"));
 export const MicePage = lazy(() => import("@/pages/MicePage"));
+export const MiceKitchenBoard = lazy(() => import("@/components/mice/KitchenBoardTab"));
 export const ProcurementPage = lazy(() => import("@/pages/ProcurementPage"));
 export const InventoryProcurementGuide = lazy(() => import("@/pages/InventoryProcurementGuide"));
 export const MailingPage = lazy(() => import("@/pages/MailingPage"));

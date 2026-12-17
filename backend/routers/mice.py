@@ -38,12 +38,12 @@ from core.entitlements.enforcement import get_tenant_limit, require_feature
 from core.entitlements.quota import release_quota, reserve_quota
 from core.mice_integrity import instant, local_instant, money, overlaps, peak_usage, price_breakdown, protect_paid_schedule, rounded, seating_needs_review, space_leaves
 from core.mice_operations import can_manage_operations, can_work_task, task_notice
-from core.security import JWT_ALGORITHM, JWT_SECRET, get_current_user
+from core.security import JWT_ALGORITHM, JWT_SECRET, _is_super_admin, get_current_user
 from core.spa_mice_authz import require_catalog, require_finance, require_mice_ops
 from core.tenant_currency import get_tenant_currency
 from core.tenant_db import get_system_db
 from models.schemas import User
-from modules.pms_core.role_permission_service import require_op  # v94 DW
+from modules.pms_core.role_permission_service import RolePermissionService, require_op  # v94 DW
 from routers.mice_documents import operational_snapshot, prepare_document_deliveries, published_document
 from shared_kernel import index_backstops as _index_backstops
 from shared_kernel.gl_posting import GLPostingError, post_journal_entry
@@ -3335,6 +3335,27 @@ async def list_fnb_orders(
     return {"orders": orders}
 
 
+def _can_manage_kitchen_orders(user: User) -> bool:
+    return _is_super_admin(user) or (
+        can_manage_operations(user)
+        and RolePermissionService().check_permission(user.role, "manage_sales", getattr(user, "granted_permissions", None))
+    )
+
+
+def _has_kitchen_department_permission(user: User) -> bool:
+    return "mice_ops:kitchen" in (getattr(user, "granted_permissions", None) or [])
+
+
+def _can_work_kitchen_order(user: User, event: dict) -> bool:
+    return _can_manage_kitchen_orders(user) or any(
+        task.get("department") == "kitchen"
+        and task.get("kind") in {None, "task"}
+        and task.get("status") != "cancelled"
+        and (task.get("owner_user_id") == user.id or _has_kitchen_department_permission(user))
+        for task in event.get("operations_tasks") or []
+    )
+
+
 @router.get("/fnb-orders/open")
 async def list_open_fnb_orders(
     current_user: User = Depends(get_current_user),
@@ -3349,21 +3370,30 @@ async def list_open_fnb_orders(
     returned. Sorted oldest-first so the kitchen works the longest-waiting
     ticket first."""
     db = get_system_db()
-    cur = db.mice_fnb_orders.find(
-        {
-            "tenant_id": current_user.tenant_id,
-            "status": {"$in": ["sent", "acknowledged", "cancel_requested"]},
-        },
-        {"_id": 0},
-    ).sort("sent_at", 1)
+    event_scope = {"tenant_id": current_user.tenant_id}
+    order_scope = {**event_scope, "status": {"$in": ["sent", "acknowledged", "cancel_requested"]}}
+    is_manager = _can_manage_kitchen_orders(current_user)
+    if not is_manager:
+        task_scope = {"department": "kitchen", "status": {"$ne": "cancelled"}, "kind": {"$in": ["task", None]}}
+        if not _has_kitchen_department_permission(current_user):
+            task_scope["owner_user_id"] = current_user.id
+        event_scope["operations_tasks"] = {"$elemMatch": task_scope}
+        assigned = [event["id"] async for event in db.mice_events.find(event_scope, {"_id": 0, "id": 1})]
+        order_scope["event_id"] = {"$in": assigned}
+    cur = db.mice_fnb_orders.find(order_scope, {"_id": 0}).sort("sent_at", 1)
     orders = await cur.to_list(length=None)
-    events = {e["id"]: e async for e in db.mice_events.find({"tenant_id": current_user.tenant_id, "id": {"$in": list({o["event_id"] for o in orders})}}, {"_id": 0})}
+    events = {e["id"]: e async for e in db.mice_events.find({**event_scope, "id": {"$in": list({o["event_id"] for o in orders})}}, {"_id": 0})}
+    visible_orders = []
     for order in orders:
         event = events.get(order["event_id"])
+        if not event and not is_manager:
+            continue
         order["needs_review"] = not event or event.get("status") == "cancelled" or order.get("event_fingerprint") != _fnb_fingerprint(event)
         order["event_status"] = (event or {}).get("status", "missing")
+        order["can_transition"] = bool(event) and _can_work_kitchen_order(current_user, event)
+        visible_orders.append(order)
     publications = []
-    release_query = {"tenant_id": current_user.tenant_id, "status": {"$in": list(ACTIVE_QUOTA_STATUSES)},
+    release_query = {**event_scope, "status": {"$in": list(ACTIVE_QUOTA_STATUSES)},
                      "operations_publication.document_id": {"$exists": True}}
     current_version = {"$filter": {"input": {"$ifNull": ["$document_history", []]}, "as": "version",
                                    "cond": {"$eq": ["$$version.id", "$operations_publication.document_id"]}}}
@@ -3378,7 +3408,7 @@ async def list_open_fnb_orders(
                 "event_id": event["id"], **event["operations_publication"],
                 "order": operational_snapshot(document["snapshot"]),
             })
-    return {"orders": orders, "count": len(orders), "publications": publications}
+    return {"orders": visible_orders, "count": len(visible_orders), "publications": publications}
 
 
 # ── F&B order lifecycle transition (kitchen ack → complete) ─────
@@ -3408,7 +3438,6 @@ async def transition_fnb_order(
     order_id: str,
     body: FnbOrderTransitionRequest,
     current_user: User = Depends(get_current_user),
-    _perm=Depends(require_op("manage_sales")),  # DW
 ) -> dict:
     """Advance an F&B production order along its lifecycle so kitchen/banquet
     staff can acknowledge a received order and then close it out.
@@ -3417,18 +3446,19 @@ async def transition_fnb_order(
 
     Guards:
       - Tenant-scoped 404 when the event/order belongs to another tenant.
-      - RBAC: MICE ops roles only (`require_mice_ops`).
+      - RBAC: authorized MICE managers or staff assigned a kitchen task on the event.
       - Status guard: only the immediate successor stage is accepted; any
         other target (skip-ahead, backward, or out of a terminal state) is
         rejected 409.
     """
-    require_mice_ops(current_user)
     db = get_system_db()
     tenant_id = current_user.tenant_id
 
     event = await db.mice_events.find_one({"id": event_id, "tenant_id": tenant_id}, {"_id": 0})
     if not event:
         raise HTTPException(404, "Etkinlik bulunamadı")
+    if not _can_work_kitchen_order(current_user, event):
+        raise HTTPException(403, "Bu etkinlikte mutfak üretim emrini işleme yetkiniz yok.")
 
     order = await db.mice_fnb_orders.find_one({"id": order_id, "event_id": event_id, "tenant_id": tenant_id}, {"_id": 0})
     if not order:
@@ -3468,6 +3498,8 @@ async def transition_fnb_order(
         fresh = await db.mice_events.find_one({"id": event_id, "tenant_id": tenant_id}, session=session)
         if not fresh:
             raise HTTPException(404, "Etkinlik bulunamadı")
+        if not _can_work_kitchen_order(current_user, fresh):
+            raise HTTPException(403, "Bu etkinlikte mutfak üretim emrini işleme yetkiniz yok.")
         if target != "cancelled" and (fresh.get("status") == "cancelled" or (order.get("event_fingerprint") and order["event_fingerprint"] != _fnb_fingerprint(fresh))):
             raise HTTPException(409, "Etkinlik üretim bilgileri değişti; önce eski emri iptal edin")
         await db.mice_events.update_one({"id": event_id, "tenant_id": tenant_id}, {"$set": {"last_kitchen_action_at": now_iso}}, session=session)
