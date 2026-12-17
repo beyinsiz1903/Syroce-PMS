@@ -3,6 +3,7 @@
 
 import argparse
 import fcntl
+import importlib.util
 import json
 import os
 import plistlib
@@ -53,6 +54,43 @@ def link_atomic(destination, target):
 
 def run(*args, **kwargs):
     return subprocess.run(args, check=True, **kwargs)
+
+
+def stage_web(build, previous, target):
+    target.mkdir()
+    # Clone retained browser assets first. The new build takes precedence for
+    # both content hashes and fixed names such as the service worker's scripts.
+    for directory in ("js", "assets"):
+        if (previous / directory).is_dir():
+            run("/bin/cp", "-cPR", str(previous / directory), str(target / directory))
+    run("/bin/cp", "-cPR", f"{build}/.", str(target))
+
+
+def reuse_bytecode(previous, target, changed_sources):
+    """Reuse trusted import caches from the previous immutable release."""
+    count = 0
+    device = target.stat().st_dev
+    for directory in previous.rglob("__pycache__"):
+        for cache in directory.glob("*.pyc"):
+            try:
+                source = Path(importlib.util.source_from_cache(str(cache)))
+            except ValueError:
+                continue
+            relative = source.relative_to(previous)
+            staged_source = target / relative
+            if relative in changed_sources or not staged_source.is_file() or not source.is_file():
+                continue
+            staged_cache = target / cache.relative_to(previous)
+            staged_cache.parent.mkdir(exist_ok=True)
+            # CPython checks the cached source's mtime and size (or hash). The
+            # two Git trees have identical contents at this source path.
+            os.utime(staged_source, ns=(staged_source.stat().st_atime_ns, source.stat().st_mtime_ns))
+            if cache.stat().st_dev == device:
+                os.link(cache, staged_cache)
+            else:
+                shutil.copy2(cache, staged_cache)
+            count += 1
+    return count
 
 
 def service_pid(label):
@@ -291,40 +329,46 @@ class Release:
         for page in ("index.html", "home.html"):
             if not (build / page).is_file():
                 raise RuntimeError(f"Build is missing {page}")
+        source_started = time.monotonic()
         release_dir = Path(tempfile.mkdtemp(prefix=f"{revision[:12]}-", dir=self.releases()))
         archive = release_dir / "source.tar"
         run("git", "-C", str(checkout), "archive", "--format=tar", f"--output={archive}", revision, "backend")
         run("/usr/bin/tar", "-xf", str(archive), "-C", str(release_dir))
         archive.unlink()
+        python = str(interpreter.resolve()) if interpreter else self.config["python"]
+        cached = 0
+        if old_slot.get("directory") and old_slot.get("python") == python:
+            changes = subprocess.check_output(
+                ["git", "-C", str(checkout), "diff", "--no-renames", "--name-only", "-z",
+                 old_slot["revision"], revision, "--", "backend"], timeout=20,
+            )
+            changed_sources = {Path(os.fsdecode(name)).relative_to("backend") for name in changes.split(b"\0") if name}
+            cached = reuse_bytecode(Path(old_slot["directory"]) / "backend", release_dir / "backend", changed_sources)
+        print(f"API files prepared in {time.monotonic() - source_started:.1f}s ({cached} import caches reused).", flush=True)
+
+        web_started = time.monotonic()
         web = release_dir / "web"
-        shutil.copytree(build, web)
-        for directory in ("js", "assets"):
-            for source in (self.root / f"web-{previous}" / directory).rglob("*"):
-                if source.is_file():
-                    target = web / directory / source.relative_to(self.root / f"web-{previous}" / directory)
-                    if not target.exists():
-                        target.parent.mkdir(parents=True, exist_ok=True)
-                        if source.stat().st_dev == web.stat().st_dev:
-                            os.link(source, target)
-                        else:
-                            shutil.copy2(source, target)
+        stage_web(build, self.root / f"web-{previous}", web)
+        print(f"Web files prepared in {time.monotonic() - web_started:.1f}s.", flush=True)
 
         release = {
             "label": f'{self.config["label_prefix"]}.api-{candidate}',
             "revision": revision, "managed_revision": revision, "directory": str(release_dir),
-            "python": str(interpreter.resolve()) if interpreter else self.config["python"],
+            "python": python,
         }
         write_json(self.slot_file(candidate), release)
         write_json(self.pending_file, {"previous": previous, "candidate": candidate})
         try:
             link_atomic(self.root / f"web-{candidate}", web)
+            startup_started = time.monotonic()
             self.start(candidate, release)
             wait_for(lambda: self.ready(self.local_api(candidate), revision=revision, workers="standby"),
                      600, "Candidate API readiness")
         except BaseException:
             self.rollback()
             raise
-        print(f"Candidate {revision[:12]} ready on slot {candidate}; public traffic is unchanged.")
+        print(f"Candidate {revision[:12]} ready on slot {candidate} in {time.monotonic() - startup_started:.1f}s; "
+              "public traffic is unchanged.")
 
     def releases(self):
         directory = self.root / "releases"
