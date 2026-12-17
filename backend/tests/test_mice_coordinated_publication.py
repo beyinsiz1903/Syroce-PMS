@@ -140,3 +140,41 @@ async def test_two_halls_publish_same_revision_to_kitchen_service_and_invoice(wi
     assert invoice["items"][0]["description"].endswith("BEO v2")
     assert invoice["banquet_sources"] == [{"event_id": event_id, "document_id": revised["id"], "document_number": 2}]
     assert (await accounting.generate_invoice_from_folio(invoice_request, USER))["replayed"]
+
+
+@pytest.mark.asyncio
+async def test_assigned_kitchen_staff_can_accept_cancellation_without_sales_permissions(wired):  # noqa: F811
+    import httpx
+    from fastapi import FastAPI
+
+    from core.security import get_current_user
+
+    app = FastAPI()
+    app.include_router(mice.router)
+    actor = SimpleNamespace(tenant_id="A", id="kitchen-assignee", role="staff", username="cook",
+                            granted_permissions=[], is_super_admin=False)
+    app.dependency_overrides[get_current_user] = lambda: actor
+    await wired.mice_events.insert_one({"id": "dinner", "tenant_id": "A", "status": "confirmed", "operations_tasks": [
+        {"id": "kitchen-task", "department": "kitchen", "kind": "task", "status": "pending", "owner_user_id": actor.id},
+        {"id": "service-task", "department": "banquet", "kind": "task", "status": "pending", "owner_user_id": "service"},
+    ]})
+    await wired.mice_fnb_orders.insert_one({"id": "order", "event_id": "dinner", "tenant_id": "A",
+                                          "status": "cancel_requested", "target": "kitchen"})
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://local-banquet") as client:
+        endpoint = "/api/mice/events/dinner/fnb-orders/order"
+        board = "/api/mice/fnb-orders/open"
+        assert (await client.get(board)).json()["orders"][0]["can_transition"]
+        actor.id = "service"
+        assert not (await client.get(board)).json()["orders"][0]["can_transition"]
+        blocked = await client.post(endpoint + "/transition", json={"status": "cancelled"})
+        assert blocked.status_code == 403, blocked.text
+        actor.id = "kitchen-assignee"
+        # An assigned cook may accept the withdrawal, while sending a sales-side
+        # cancellation request still requires the existing sales permission.
+        blocked = await client.post(endpoint + "/cancel", json={"reason": "Unauthorised cancellation request"})
+        assert blocked.status_code == 403, blocked.text
+        done = await client.post(endpoint + "/transition", json={"status": "cancelled"})
+        assert done.status_code == 200, done.text
+        assert done.json()["cancelled_by"] == "cook"
+        actor.tenant_id = "B"
+        assert (await client.post(endpoint + "/transition", json={"status": "cancelled"})).status_code == 404
