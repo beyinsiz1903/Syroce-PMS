@@ -47,6 +47,7 @@ async def submit(desk, key="qa-tender", payments=None):
 @pytest.mark.asyncio
 async def test_split_updates_only_selected_folio_and_exact_drawer_amount_once(cash_desk):
     desk = cash_desk
+    await desk.db.bookings.update_one({"id": "synthetic-stay"}, {"$set": {"paid_amount": None}})
     await desk.db.folios.insert_one({"tenant_id": "qa", "id": "company", "folio_type": "company",
         "currency": "USD", "booking_id": "synthetic-stay", "status": "open", "balance": 170})
     created = await submit(desk)
@@ -65,7 +66,8 @@ async def test_split_updates_only_selected_folio_and_exact_drawer_amount_once(ca
     }
     assert {row["ref_id"] for row in shift["transactions"]} == set(receipt["payment_ids"])
     assert (await desk.db.folios.find_one({"id": "company"}))["balance"] == 170
-    assert (await desk.db.bookings.find_one({"id": "synthetic-stay"}))["collected_amount"] == 60.25
+    booking = await desk.db.bookings.find_one({"id": "synthetic-stay"})
+    assert booking["collected_amount"] == booking["paid_amount"] == 60.25
     assert (await desk.db.reservation_activity_log.find_one({"action": "payment_recorded"}))["actor"] == desk.user.name
     closed = await desk.api.post("/api/cashier/close-shift", json={"counted_amount": 804.4, "expected_amount": 804.4})
     assert closed.status_code == 200, closed.text
@@ -74,23 +76,37 @@ async def test_split_updates_only_selected_folio_and_exact_drawer_amount_once(ca
 
 
 @pytest.mark.asyncio
-async def test_second_tender_failure_rolls_back_first_and_allows_same_key_retry(cash_desk, monkeypatch):
+async def test_batch_failure_rolls_back_receipts_and_cashier_and_allows_same_key_retry(cash_desk, monkeypatch):
     desk = cash_desk
-    original = split_folio_collection.record_cash_transaction
+    original = split_folio_collection.record_split_cash_transactions
 
-    async def fail_card(**kwargs):
-        if kwargs["method"] == "card":
-            raise HTTPException(409, "Synthetic card journal failure")
-        return await original(**kwargs)
+    async def fail_after_write(*args, **kwargs):
+        await original(*args, **kwargs)
+        raise HTTPException(409, "Synthetic cashier journal failure")
 
     with monkeypatch.context() as changes:
-        changes.setattr(split_folio_collection, "record_cash_transaction", fail_card)
+        changes.setattr(split_folio_collection, "record_split_cash_transactions", fail_after_write)
         assert (await submit(desk)).status_code == 409
     assert await desk.db.payments.count_documents({}) == 0
     assert await desk.db.folio_split_collections.count_documents({}) == 0
     assert (await desk.db.cashier_shifts.find_one({}))["transactions"] == []
     assert (await desk.db.folios.find_one({}))["balance"] == 560
     assert (await submit(desk)).status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_split_keeps_each_cash_tender_and_counts_only_cash_in_the_drawer(cash_desk):
+    desk = cash_desk
+    payments = [PAYMENTS[0], PAYMENTS[1], {**PAYMENTS[0], "amount": 1.23}, PAYMENTS[2]]
+    result = await submit(desk, payments=payments)
+    assert result.status_code == 200, result.text
+    receipt = result.json()
+    assert receipt["payments_processed"] == 4
+    shift = await desk.db.cashier_shifts.find_one({"id": "open-shift"})
+    assert shift["cash_in"] == 853.60
+    assert [row["ref_id"] for row in shift["transactions"]] == receipt["payment_ids"]
+    assert [row["method"] for row in shift["transactions"]] == ["cash", "card", "cash", "bank_transfer"]
+    assert all(row["business_date"] == "2026-10-26" for row in shift["transactions"])
 
 
 @pytest.mark.asyncio

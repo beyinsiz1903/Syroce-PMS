@@ -31,6 +31,8 @@ async def ensure_performance_indexes():
         ("folios", [("tenant_id", 1), ("booking_id", 1), ("status", 1)], "idx_folio_booking_status", {}),
         ("folio_charges", [("folio_id", 1), ("tenant_id", 1), ("voided", 1)], "idx_charge_folio", {}),
         ("payments", [("folio_id", 1), ("tenant_id", 1), ("voided", 1)], "idx_payment_folio", {}),
+        ("reservation_financial_locks", [("tenant_id", 1), ("kind", 1), ("resource_id", 1)],
+         "tenant_id_1_kind_1_resource_id_1", {"unique": True}),
         ("guests", [("tenant_id", 1), ("name", 1)], "idx_guest_name", {}),
         ("outbox_events", [("status", 1), ("event_type", 1), ("created_at", 1)], "idx_outbox_queue", {}),
         ("housekeeping_tasks", [("tenant_id", 1), ("status", 1), ("room_id", 1)], "idx_hk_status_room", {}),
