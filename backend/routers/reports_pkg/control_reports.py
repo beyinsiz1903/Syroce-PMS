@@ -34,7 +34,8 @@ COLUMNS = {
     "count": "Adet", "original_amount": "Özgün tutar", "original_currency": "Özgün para birimi",
     "rate": "Uygulanan kur", "rate_date": "Kur tarihi", "rate_source": "Kur dayanağı",
     "as_of": "Ölçüm günü", "booked": "Rezervasyonlu oda", "block_rooms": "Blok oda",
-    "otb": "Taahhütlü oda", "available": "Satılabilir / kalan oda",
+    "otb": "Taahhütlü oda", "available": "Satılabilir oda kapasitesi",
+    "remaining_rooms": "Kalan satılabilir oda", "overbooked_rooms": "Kapasite aşımı",
     "pickup_1": "1 günlük değişim", "pickup_3": "3 günlük değişim",
     "pickup_7": "7 günlük değişim", "pickup_30": "30 günlük değişim",
     "prior_year_otb": "Geçen yıl aynı rezervasyon sırası",
@@ -79,8 +80,9 @@ REPORTS = {
         ("fund_type", "source_id", "opening", "amount", "closing", "original_currency"),
         "Muhasebe kontrol hesaplarının dayanağı olan iki iş günü kapanışındaki kaynak bakiyeleri."),
     "booking_pace": ("Rezervasyon Durumu, Pickup ve Pace", booking_pace,
-        ("day", "as_of", "booked", "block_rooms", "otb", "available", "pickup_1", "pickup_3", "pickup_7", "pickup_30", "added_bookings", "removed_bookings", "prior_year_otb"),
-        "Gelecek geceler için kapanışta saklanan rezervasyon ve blok durumu. Pickup, iki gerçek arşiv gözlemi arasındaki farktır."),
+        ("day", "as_of", "booked", "block_rooms", "otb", "available", "remaining_rooms", "overbooked_rooms",
+         "pickup_1", "pickup_3", "pickup_7", "pickup_30", "added_bookings", "removed_bookings", "prior_year_otb"),
+        "Kapanışta saklanan rezervasyon ve blok durumu. Kalan oda, satılabilir kapasiteden taahhütler düşülerek hesaplanır. Pickup, iki arşiv gözlemi arasındaki değişimdir."),
     "channel_margin": ("Kanal ve Acente Net Geliri", channel_margin,
         ("day", "action", "channel", "agency", "amount", "estimated_fee", "net_estimate", "fee", "platform_fee", "net", "lead_days", "status",
          *REFERENCE, *FX, "original_fee", "original_platform_fee"),
@@ -100,6 +102,7 @@ REPORTS = {
         "Gerçek kapanışın işlem sayısı, muhasebe fişi ve kullanılabilir rapor arşivleri."),
 
 }
+REPORT_COLUMN_LABELS = {"group_events": {"available": "Kalan blok odası"}}
 
 
 def make_payload(key, first, last, currency, rows, totals, issues, *, department=None, departments=()):
@@ -108,11 +111,13 @@ def make_payload(key, first, last, currency, rows, totals, issues, *, department
                                         str(row.get("action") or ""), str(row.get("account") or ""),
                                         json.dumps(row, sort_keys=True, ensure_ascii=False)))
     totals_fields = list(dict.fromkeys(field for row in totals for field in row))
+    column_labels = REPORT_COLUMN_LABELS.get(key, {})
     payload = {
         "key": key, "title": title, "description": description, "start": str(first), "end": str(last),
         "currency": currency, "rows": rows, "totals": totals, "issues": sorted(set(issues)),
         "department": department, "departments": list(departments),
-        "columns": [{"key": field, "label": COLUMNS[field], "detail": field in FX_DETAILS, "money": field in MONEY_COLUMNS} for field in fields],
+        "columns": [{"key": field, "label": column_labels.get(field, COLUMNS[field]),
+                     "detail": field in FX_DETAILS, "money": field in MONEY_COLUMNS} for field in fields],
         "totals_columns": [{"key": field, "label": COLUMNS[field], "money": field in MONEY_COLUMNS} for field in totals_fields],
     }
     payload["snapshot"] = hashlib.sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
