@@ -16,6 +16,7 @@ def test_public_content_gateway_replaces_only_the_legacy_marketing_routes():
     new = release.render_public_content_gateway(old)
     assert new.startswith("private backend\n") and new.endswith("\napp fallback")
     assert "try_files {path}index.html" not in new
+    assert 'header @agencyAccountPages X-Robots-Tag "noindex"' in new
     assert "redir @privacyAlias /privacy-policy{?query} 308" in new
     assert "try_files /privacy-policy.html /index.html" in new
     assert release.render_public_content_gateway(new) == new
