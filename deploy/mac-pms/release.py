@@ -346,11 +346,7 @@ class Release:
             cached = reuse_bytecode(Path(old_slot["directory"]) / "backend", release_dir / "backend", changed_sources)
         print(f"API files prepared in {time.monotonic() - source_started:.1f}s ({cached} import caches reused).", flush=True)
 
-        web_started = time.monotonic()
         web = release_dir / "web"
-        stage_web(build, self.root / f"web-{previous}", web)
-        print(f"Web files prepared in {time.monotonic() - web_started:.1f}s.", flush=True)
-
         release = {
             "label": f'{self.config["label_prefix"]}.api-{candidate}',
             "revision": revision, "managed_revision": revision, "directory": str(release_dir),
@@ -359,9 +355,14 @@ class Release:
         write_json(self.slot_file(candidate), release)
         write_json(self.pending_file, {"previous": previous, "candidate": candidate})
         try:
-            link_atomic(self.root / f"web-{candidate}", web)
+            # launchd starts the API independently of web staging. The active
+            # gateway slot stays selected until both steps have succeeded.
             startup_started = time.monotonic()
             self.start(candidate, release)
+            web_started = time.monotonic()
+            stage_web(build, self.root / f"web-{previous}", web)
+            link_atomic(self.root / f"web-{candidate}", web)
+            print(f"Web files prepared in {time.monotonic() - web_started:.1f}s while the API warmed.", flush=True)
             wait_for(lambda: self.ready(self.local_api(candidate), revision=revision, workers="standby"),
                      600, "Candidate API readiness")
         except BaseException:

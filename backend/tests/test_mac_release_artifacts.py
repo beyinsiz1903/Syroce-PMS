@@ -1,6 +1,9 @@
 import importlib.util
+import json
 import py_compile
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 SPEC = importlib.util.spec_from_file_location("mac_release", ROOT / "deploy/mac-pms/release.py")
@@ -32,3 +35,63 @@ def test_reuses_import_cache_only_for_unchanged_sources(tmp_path):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     assert module.VALUE == "new"
+
+
+@pytest.mark.parametrize("web_failure", [False, True])
+def test_prepares_candidate_web_while_api_starts(tmp_path, monkeypatch, web_failure):
+    settings = tmp_path / "settings.json"
+    settings.write_text(json.dumps({
+        "state": str(tmp_path), "caddyfile": str(tmp_path / "Caddyfile"),
+        "api_a": 18493, "api_b": 18494, "host": "release.test", "python": "python",
+        "legacy_label": "test.previous", "label_prefix": "test.release",
+        "web_label": "test.gateway", "drain_timeout": 1,
+    }))
+    controller = release.Release(settings)
+    version = "a" * 40
+    release.write_json(controller.slot_file("a"), {"label": "test.previous", "revision": "b" * 40})
+    build = tmp_path / "build"
+    build.mkdir()
+    for filename in ("index.html", "home.html"):
+        (build / filename).touch()
+    events = []
+
+    def archive_or_extract(*arguments):
+        if arguments[0] == "git":
+            Path(next(arg.split("=", 1)[1] for arg in arguments if arg.startswith("--output="))).touch()
+        else:
+            (Path(arguments[arguments.index("-C") + 1]) / "backend").mkdir()
+
+    def start(slot, info):
+        assert slot == "b" and info["revision"] == version
+        assert controller.active == "a" and controller.pending_file.is_file()
+        events.append("start")
+
+    def stage_web(_build, _previous, target):
+        assert events == ["start"] and controller.active == "a"
+        events.append("stage")
+        if web_failure:
+            raise OSError("web staging failed")
+        target.mkdir()
+
+    monkeypatch.setattr(release, "run", archive_or_extract)
+    monkeypatch.setattr(release.subprocess, "check_output", lambda *_args, **_kwargs: version + "\n")
+    monkeypatch.setattr(release, "service_pid", lambda _label: 123)
+    monkeypatch.setattr(release, "port_open", lambda _port: False)
+    monkeypatch.setattr(controller, "gateway_reload_confirmed", lambda _pid: True)
+    monkeypatch.setattr(controller, "verify_public", lambda *_args, **_kwargs: True)
+    monkeypatch.setattr(controller, "ready", lambda *_args, **_kwargs: True)
+    monkeypatch.setattr(controller, "established_connections", lambda _port: False)
+    monkeypatch.setattr(controller, "start", start)
+    monkeypatch.setattr(controller, "stop", lambda slot: events.append(f"stop {slot}"))
+    monkeypatch.setattr(release, "stage_web", stage_web)
+
+    if web_failure:
+        with pytest.raises(OSError, match="web staging failed"):
+            controller.prepare(tmp_path, build, version, compatible_migrations=True)
+        assert events == ["start", "stage", "stop b"]
+        assert not controller.pending_file.exists()
+    else:
+        controller.prepare(tmp_path, build, version, compatible_migrations=True)
+        assert events == ["start", "stage"]
+        assert (tmp_path / "web-b").is_dir()
+    assert controller.active == "a"
