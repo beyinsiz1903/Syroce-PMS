@@ -1787,6 +1787,11 @@
     }
   },
   "folio": {
+    "splitPayment": "Split payment",
+    "splitPaymentInstructions": "Enter the amounts received using at least two payment methods.",
+    "splitPaymentSaved": "Split payment recorded.",
+    "splitPaymentReference": "Transaction reference",
+    "splitPaymentExchangeRate": "TRY per {{currency}}",
     "title": "Folio Management",
     "folioNumber": "Folio Number",
     "postCharge": "Post Charge",
