@@ -605,9 +605,9 @@ async def ai_chat(
 
         # ── KNOWLEDGE BASE SEARCH ──
         try:
-            from domains.ai.knowledge_base import get_knowledge_base
+            from domains.ai.knowledge_base import load_knowledge_base
 
-            kb = get_knowledge_base()
+            kb = await load_knowledge_base()
             if kb.enabled:
                 kb_results = await kb.search(user_message, top_k=3)
                 if kb_results:
