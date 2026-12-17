@@ -1,8 +1,10 @@
 """Record a received split tender as one folio and cashier operation."""
+import asyncio
 from datetime import UTC, datetime
 from decimal import Decimal
 from hashlib import sha256
 from uuid import uuid4
+from weakref import WeakValueDictionary
 
 from fastapi import HTTPException
 from pydantic import AliasChoices, BaseModel, Field
@@ -21,6 +23,7 @@ from modules.pms_core.report_money import currency_code
 from shared_kernel.idempotency import build_request_hash
 
 MAX_TENDERS = 8
+_shift_writers = WeakValueDictionary()
 
 
 class SplitTender(BaseModel):
@@ -139,8 +142,15 @@ async def collect_split_folio(database, actor, booking_id, data, *, folio_id, re
         return response
 
     try:
-        result = await with_resource_locks(client=database.client, db=database, tenant_id=tenant_id,
-            locks_collection="reservation_financial_locks", resources=[("booking", booking_id)], callback=post)
+        # Every receipt writes the same open shift document for this property.
+        # Queue callers sharing this API process to avoid a retry storm. The
+        # MongoDB transaction still arbitrates against other processes and
+        # other cashier workflows, including a simultaneous shift close.
+        slot = (asyncio.get_running_loop(), tenant_id)
+        shift_writer = _shift_writers.setdefault(slot, asyncio.Lock())
+        async with shift_writer:
+            result = await with_resource_locks(client=database.client, db=database, tenant_id=tenant_id,
+                locks_collection="reservation_financial_locks", resources=[("booking", booking_id)], callback=post)
     except DuplicateKeyError as exc:
         raise HTTPException(409, "Tahsilat referansı veya işlem kaydı zaten kullanılmış. Folyo hareketlerini kontrol edin.") from exc
     except Exception as exc:
