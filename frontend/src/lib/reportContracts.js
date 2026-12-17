@@ -28,7 +28,7 @@ export const REPORT_CONTRACTS = {
   tax_detail: { ...CONTROL_CONTRACT, dataSource: 'Folyo, ekstra ve POS vergi dayanakları', financialScope: 'Matrah, KDV, konaklama vergisi ve brüt toplam.' },
   booking_pace: { ...CONTROL_CONTRACT, dataSource: 'Gece bazında rezervasyon ve blok arşivleri', dateScope: 'Seçili konaklama geceleri ve arşivin gözlem günü', financialScope: 'Oda sayısı ve iki arşiv arasındaki fark.', currencyRule: 'Finansal tutar içermez.' },
   channel_margin: { ...CONTROL_CONTRACT, dataSource: 'İşlenmiş oda gelirleri ve onaylı acente ekstreleri', financialScope: 'İşlenen gelir, tahmini komisyon ve onaylı ekstre kendi dayanağını korur.' },
-  management_results: { ...CONTROL_CONTRACT, dataSource: 'İşlenmiş gelir, mühürlü fiş, bütçe ve oda tahmini kayıtları', financialScope: 'Vergi hariç gerçekleşen, bütçe ve ileri tarihli tahmin.' },
+  management_results: { ...CONTROL_CONTRACT, dataSource: 'İşlenmiş gelir, mühürlü fiş, bütçe ve oda tahmini kayıtları', financialScope: 'Vergi hariç gerçekleşen gelir ve ileri tarihli tahmin. Bütçe farkı, her ayın kendi bütçe kategorileriyle karşılaştırılır.' },
   group_events: { ...CONTROL_CONTRACT, dataSource: 'Grup blokları, rezervasyonlar ve MICE gerçekleşenleri', financialScope: 'Grup gece geliri ve etkinlik gelir/maliyeti kendi satırlarında gösterilir.' },
   operations_productivity: { ...CONTROL_CONTRACT, dataSource: 'Görev tamamlama kayıtları ve oda envanteri', financialScope: 'İş adedi, ölçülen süre ve oda kapasitesi.', currencyRule: 'Finansal tutar içermez.' },
   closing_packet: { ...CONTROL_CONTRACT, dataSource: 'Tamamlanan gün sonları, muhasebe fişi ve rapor arşivleri', financialScope: 'Kapanış ve kaynak kanıtı.', currencyRule: 'Finansal tutar içermez.' },
