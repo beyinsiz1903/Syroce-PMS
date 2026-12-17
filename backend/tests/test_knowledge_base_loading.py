@@ -1,6 +1,12 @@
+import asyncio
 import builtins
 import importlib.util
+import threading
 from pathlib import Path
+
+import pytest
+
+from domains.ai import knowledge_base
 
 
 def test_unconfigured_knowledge_base_does_not_load_optional_packages(monkeypatch):
@@ -17,3 +23,22 @@ def test_unconfigured_knowledge_base_does_not_load_optional_packages(monkeypatch
     monkeypatch.setattr(builtins, "__import__", import_without_providers)
     spec.loader.exec_module(module)
     assert not module.get_knowledge_base().enabled
+
+
+@pytest.mark.asyncio
+async def test_first_knowledge_requests_share_initialization_off_the_event_loop(monkeypatch):
+    initialized = []
+    service = object()
+
+    def initialize():
+        initialized.append(threading.get_ident())
+        return service
+
+    monkeypatch.setattr(knowledge_base, "_kb_service_instance", None)
+    monkeypatch.setattr(knowledge_base, "KnowledgeBaseService", initialize)
+
+    one, two = await asyncio.gather(knowledge_base.load_knowledge_base(), knowledge_base.load_knowledge_base())
+
+    assert one is service and two is service
+    assert len(initialized) == 1
+    assert initialized[0] != threading.get_ident()
