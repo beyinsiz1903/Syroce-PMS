@@ -73,6 +73,35 @@ describe('MarketingContactForm', () => {
     }), { baseURL: '/api', timeout: 15000 });
   });
 
+  it('preserves the first tagged guide through pricing to demo without forwarding unrelated fields', async () => {
+    const guidePath = '/otel-programi/yardim/pms-secimi-ve-gecis/';
+    const getPage = path => pmsPublicPages.find(item => item.path === path);
+    window.history.replaceState({}, '', guidePath + '?utm_source=linkedin&utm_campaign=pilot&email=private');
+    const guide = render(<PmsPublicPage page={getPage(guidePath)} />);
+    runInNewContext(publicAttributionScript, { document, window, URLSearchParams });
+    const pricing = new URL(screen.getByRole('link', { name: 'Fiyatlar' }).href);
+    expect(pricing.pathname).toBe('/otel-programi/fiyatlar/');
+    expect(pricing.searchParams.has('email')).toBe(false);
+    guide.unmount();
+
+    window.history.replaceState({}, '', pricing.pathname + pricing.search);
+    const pricingPage = render(<PmsPublicPage page={getPage(pricing.pathname)} />);
+    runInNewContext(publicAttributionScript, { document, window, URLSearchParams });
+    const demo = new URL(screen.getByRole('link', { name: 'Demo talep et' }).href);
+    expect(demo.pathname + demo.hash).toBe('/otel-programi#demo');
+    expect(demo.searchParams.has('email')).toBe(false);
+    pricingPage.unmount();
+
+    window.history.replaceState({}, '', demo.pathname + demo.search + demo.hash);
+    apiPost.mockResolvedValue({ data: { ok: true, deduped: false } });
+    render(<MarketingContactForm />);
+    submitForm();
+    await screen.findByRole('status');
+    expect(apiPost).toHaveBeenCalledWith('/leads/contact', expect.objectContaining({
+      metadata: { landing_path: guidePath, utm_source: 'linkedin', utm_campaign: 'pilot' },
+    }), { baseURL: '/api', timeout: 15000 });
+  });
+
   it('does not count a deduplicated lead as a new conversion', async () => {
     apiPost.mockResolvedValue({ data: { ok: true, deduped: true } });
     render(<MarketingContactForm />);
