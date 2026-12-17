@@ -1,0 +1,19 @@
+# Syroce PMS
+
+> Syroce PMS is a hotel management system for independent hotels and hotel groups. Public product pages describe front desk, reservations, housekeeping, folios, restaurant POS and channel connections. Plan limits and integration prerequisites are listed on the product website.
+
+## Product information
+
+- [Otel yönetim programı](https://pms.syroce.com/otel-programi): Product overview, pricing and demonstration.
+- [Hotel PMS in English](https://pms.syroce.com/en/hotel-pms/): English product overview.
+- [Paketler ve fiyatlar](https://pms.syroce.com/otel-programi/fiyatlar/): Room and user limits, plans and prices.
+- [Entegrasyonlar](https://pms.syroce.com/otel-programi/entegrasyonlar/): Supported integrations and property-specific setup.
+- [Hakkımızda](https://pms.syroce.com/otel-programi/hakkimizda/): Company and contact information.
+- [Gizlilik politikası](https://pms.syroce.com/privacy-policy): Privacy, cookies and data rights.
+
+## Hotel workflows
+
+- [Butik otel programı](https://pms.syroce.com/otel-programi/tesis-turleri/butik-otel-programi/): Workflows and plan considerations for independent hotels.
+- [Bungalov yönetim programı](https://pms.syroce.com/otel-programi/tesis-turleri/bungalov-yonetim-programi/): Workflows for cabin and bungalow properties.
+- [Kanal yönetimi](https://pms.syroce.com/otel-programi/kanal-yonetimi/): Reservations, matching and channel updates.
+- [Yardım merkezi](https://pms.syroce.com/otel-programi/yardim/): Public guides for PMS selection and hotel workflows.

@@ -23,6 +23,52 @@ HTTP = build_opener(ProxyHandler({}))
 DOMAIN = f"gui/{os.getuid()}"
 SCRIPT = Path(__file__).with_name("start-api.sh")
 ARCHIVE = re.compile(r"^[0-9a-f]{40}$")
+LEGACY_GUIDE_HANDLER = (
+    '\t\t\t@publicGuides path /en/hotel-pms /en/hotel-pms/* /otel-programi/*\n'
+    '\t\t\thandle @publicGuides {\n'
+    '\t\t\t\theader Cache-Control "no-store"\n'
+    '\t\t\t\ttry_files {path}index.html {path}/index.html =404\n'
+    '\t\t\t\tfile_server\n'
+    '\t\t\t}'
+)
+PUBLIC_CONTENT_HANDLER = """
+			@agencyAccountPages path_regexp agencyAccountPages ^/(acente-girisi|agency-portal|agency-activate|agency-recover)/?$
+			header @agencyAccountPages X-Robots-Tag "noindex"
+
+			@privacyAlias path /privacy-policy/ /privacy-policy.html /gizlilik /gizlilik/
+			redir @privacyAlias /privacy-policy{?query} 308
+
+			@privacyPolicy path /privacy-policy
+			handle @privacyPolicy {
+				header Cache-Control "no-store"
+				try_files /privacy-policy.html /index.html
+				file_server
+			}
+
+			@crawlerGuide path /llms.txt
+			handle @crawlerGuide {
+				file_server
+			}
+
+			@guideIndex {
+				path_regexp guideIndex ^(/(?:otel-programi/.+|en/hotel-pms(?:/.+)?)/)index[.]html$
+				file {path}
+			}
+			redir @guideIndex {re.guideIndex.1}{?query} 308
+
+			@publicGuides path /en/hotel-pms /en/hotel-pms/* /otel-programi/*
+			handle @publicGuides {
+				header Cache-Control "no-store"
+				file_server
+			}""".lstrip("\n")
+
+
+def render_public_content_gateway(original):
+    if PUBLIC_CONTENT_HANDLER in original:
+        return original
+    if original.count(LEGACY_GUIDE_HANDLER) != 1:
+        raise ValueError("The installed public pages handler differs from the known configuration")
+    return original.replace(LEGACY_GUIDE_HANDLER, PUBLIC_CONTENT_HANDLER)
 
 
 def write_atomic(destination, content, mode=0o600):
@@ -281,6 +327,43 @@ class Release:
         headers, _ = request(self.config["gateway_origin"], "/health/ready", self.gateway_headers)
         return headers.get("X-Syroce-Deployment-Gateway") == "slots" and service_pid(self.config["web_label"]) == pid
 
+    def public_content_routes(self):
+        old = self.gateway.read_bytes()
+        updated = render_public_content_gateway(old.decode()).encode()
+        if updated == old:
+            return
+        pid = service_pid(self.config["web_label"])
+        if not pid or not self.gateway_reload_confirmed(pid):
+            raise RuntimeError("The active release gateway could not be verified")
+        staged = self.root / "Caddyfile.public-content.verify"
+        write_atomic(staged, updated)
+        run(self.config["caddy"], "validate", "--config", str(staged), "--adapter", "caddyfile")
+
+        def rules_loaded():
+            if not self.gateway_reload_confirmed(pid):
+                return False
+            result = subprocess.run(
+                ["/usr/bin/curl", "--noproxy", "*", "--silent", "--show-error", "--max-time", "4",
+                 "--header", f'Host: {self.config["host"]}', "--header", "X-Forwarded-Proto: https",
+                 "--output", "/dev/null", "--write-out", "%{http_code}",
+                 self.config["gateway_origin"] + "/gizlilik"],
+                capture_output=True, text=True, timeout=6,
+            )
+            return result.returncode == 0 and result.stdout == "308"
+
+        mode = self.gateway.stat().st_mode & 0o777
+        write_atomic(self.root / "Caddyfile.before-public-content", old)
+        try:
+            write_atomic(self.gateway, updated, mode)
+            os.kill(pid, signal.SIGUSR1)
+            wait_for(rules_loaded, 20, "Public content routes")
+        except BaseException:
+            write_atomic(self.gateway, old, mode)
+            if service_pid(self.config["web_label"]) == pid:
+                os.kill(pid, signal.SIGUSR1)
+            raise
+        print("Canonical public content routes verified on the existing gateway.")
+
     def select(self, slot):
         if slot == "b":
             write_atomic(self.active_file, b"b\n")
@@ -507,6 +590,7 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     for name in ("setup", "promote", "finish", "rollback"):
         commands.add_parser(name)
+    commands.add_parser("public-content-routes")
     for name in ("prepare", "publish"):
         prepare = commands.add_parser(name)
         prepare.add_argument("--checkout", type=Path, required=True)
@@ -525,7 +609,7 @@ def main():
                 release.promote()
                 release.finish()
         else:
-            getattr(release, args.command)()
+            getattr(release, args.command.replace("-", "_"))()
 
 
 if __name__ == "__main__":
