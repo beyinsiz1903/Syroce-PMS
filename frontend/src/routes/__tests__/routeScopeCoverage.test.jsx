@@ -36,6 +36,23 @@ describe('route scope coverage', () => {
     expect(salesLocks.type).toEqual(agencies.type);
   });
 
+  it('keeps the assigned kitchen board licensed without granting the MICE sales workspace', () => {
+    const routes = getRouteConfigs(routeRuntime);
+    const kitchen = routes.find((route) => route.path === '/app/mice/kitchen');
+    const mice = routes.find((route) => route.path === '/app/mice');
+
+    expect(kitchen).toMatchObject({
+      type: 'module',
+      moduleKey: 'mice',
+      moduleScopes: ['pos'],
+      strict: true,
+      skipModuleScopeBoundary: true,
+      props: { canManage: false },
+    });
+    expect(mice.moduleScopes).toEqual(['sales']);
+    expect(mice.skipModuleScopeBoundary).not.toBe(true);
+  });
+
   it('does not allow protected routes to fall back to the legacy unscoped surface', () => {
     const unscoped = getRouteConfigs(routeRuntime)
       .filter((route) => !['public', 'redirect'].includes(route.type))
