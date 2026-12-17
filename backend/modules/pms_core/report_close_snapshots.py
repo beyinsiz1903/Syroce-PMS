@@ -194,8 +194,12 @@ async def booking_pace(database, tenant_id, first, last, native):
         if not str(first) <= stay_day <= str(last):
             continue
         comparable = item["total_occupied_rooms"]
+        sellable = item.get("available_rooms")
+        remaining = sellable - comparable if sellable is not None and comparable is not None else None
         row = {"day": stay_day, "as_of": str(anchor), "booked": item["booked_rooms"], "block_rooms": item["block_rooms"],
-            "otb": comparable, "available": item["available_rooms"],
+            "otb": comparable, "available": sellable,
+            "remaining_rooms": max(0, remaining) if remaining is not None else None,
+            "overbooked_rooms": max(0, -remaining) if remaining is not None else None,
             "prior_year_otb": earlier.get(str(previous_anchor + (date.fromisoformat(stay_day) - anchor)))}
         for index, offset in enumerate(windows[1:], start=1):
             previous = by_window[index].get(stay_day, {}).get("total_occupied_rooms")
@@ -211,6 +215,8 @@ async def booking_pace(database, tenant_id, first, last, native):
         issues.append("Geçen yılın aynı rezervasyon sırasındaki arşivi yok.")
     if any(not snapshot or "otb" not in snapshot for snapshot in snapshots):
         issues.append("Bazı karşılaştırma günleri arşivde yok.")
+    if any(row["remaining_rooms"] is None for row in rows):
+        issues.append("Arşiv verisi eksik olan gecelerde kalan oda ve kapasite aşımı boş gösterilir.")
     if len(rows) != (last - first).days + 1:
         issues.append("Seçili gecelerin bir kısmı arşivin 90 gecelik ileri dönem sınırı dışında.")
     return rows, [], issues

@@ -95,6 +95,21 @@ describe('Complete active report workspace', () => {
     expect(screen.getByRole('button', { name: 'PDF indir' })).toBeDisabled();
   });
 
+  it.each([
+    [{ response: { data: { detail: 'Rapor kaynağı şu anda kullanılamıyor.' } } }, 'Rapor kaynağı şu anda kullanılamıyor.'],
+    [new Error('Network Error'), 'Rapor yüklenemedi. Bağlantınızı kontrol edip yeniden deneyin.'],
+  ])('shows request failures and allows the report to be retried', async (failure, message) => {
+    get.mockRejectedValueOnce(failure);
+    open('booking_pace');
+    expect(await screen.findByRole('alert')).toHaveTextContent(message);
+    expect(screen.queryByText('Rapor yükleniyor…')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Excel indir' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Yenile' }));
+    expect(await screen.findByText('Bu kapsamda kayıt bulunamadı.')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Excel indir' })).toBeEnabled();
+  });
+
   it('mounts self-contained financial readers once, not once for each viewport', async () => {
     open('trial_balance');
     await waitFor(() => expect(get).toHaveBeenCalledWith('/trial-balance', { params: { date: '2026-10-07' } }));
