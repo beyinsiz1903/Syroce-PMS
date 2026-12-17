@@ -32,6 +32,9 @@ LEGACY_GUIDE_HANDLER = (
     '\t\t\t}'
 )
 PUBLIC_CONTENT_HANDLER = """
+			@agencyAccountPages path_regexp agencyAccountPages ^/(acente-girisi|agency-portal|agency-activate|agency-recover)/?$
+			header @agencyAccountPages X-Robots-Tag "noindex"
+
 			@privacyAlias path /privacy-policy/ /privacy-policy.html /gizlilik /gizlilik/
 			redir @privacyAlias /privacy-policy{?query} 308
 
