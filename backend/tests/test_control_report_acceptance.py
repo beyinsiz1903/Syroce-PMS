@@ -223,7 +223,9 @@ async def test_management_channel_mice_and_workload_report_source_acceptance(led
     assert next(row for row in channel["totals"] if row["label"] == "exely")["cancelled_count"] == 2
     management = await report("management_results", date(2026, 11, 1), date(2026, 11, 30))
     month = next(row for row in management["totals"] if row["label"] == "Ay başından")
-    assert (month["amount"], month["budget"], month["variance"], month["gl_amount"]) == (600, 500, 100, None)
+    assert (month["amount"], month["budgeted_actual"], month["budget"], month["variance"], month["gl_amount"]) == (
+        600, 100, 500, -400, None,
+    )
     group = await report("group_events")
     block = next(row for row in group["rows"] if row["source_id"] == "block")
     event = next(row for row in group["rows"] if row["source_id"] == "event")
@@ -233,6 +235,29 @@ async def test_management_channel_mice_and_workload_report_source_acceptance(led
     worker, = operations["totals"]
     assert (worker["count"], worker["timed_count"], worker["minutes"]) == (2, 1, 24)
     assert next(row for row in operations["rows"] if row["source"] == "Oda envanteri")["available"] is None
+
+
+async def test_management_budget_scope_is_checked_per_month(ledger_db):
+    await ledger_db.tenant_settings.insert_one({"tenant_id": "A", "business_date": "2026-11-30"})
+    for day, amounts in (("2026-10-25", {"room": 100, "food": 20}), ("2026-11-14", {"room": 90, "food": 80, "beverage": 40})):
+        await ledger_db.folio_charges.insert_many([
+            {"tenant_id": "A", "id": f"{day}-{category}", "business_date": day, "category": category,
+             "amount": amount, "total": amount, "currency": "TRY", "tax_breakdown": {"vat": 0}}
+            for category, amount in amounts.items()
+        ])
+    october = {"tenant_id": "A", "period": "2026-10", "kind": "revenue", "category": "rooms", "budget_amount": 200, "currency": "TRY"}
+    november = {**october, "period": "2026-11", "category": "fnb", "budget_amount": 110}
+    await ledger_db.finance_budgets.insert_many([october, november])
+    first, last = date(2026, 10, 1), date(2026, 11, 30)
+    report_data = await report("management_results", first, last)
+    selected = next(row for row in report_data["totals"] if row["label"] == "Seçilen dönem")
+    assert (selected["amount"], selected["budgeted_actual"], selected["budget"], selected["variance"]) == (330, 220, 310, -90)
+    assert any(column["key"] == "budgeted_actual" and column["money"] for column in report_data["totals_columns"])
+    await ledger_db.finance_budgets.insert_one({**november, "_id": "overlap", "category": "food"})
+    report_data = await report("management_results", first, last)
+    selected = next(row for row in report_data["totals"] if row["label"] == "Seçilen dönem")
+    assert (selected["amount"], selected["budgeted_actual"], selected["variance"]) == (330, None, None)
+    assert any("çakışan" in issue for issue in report_data["issues"])
 
 
 async def test_scheduled_control_link_checks_recipient_role_and_full_scope(ledger_db, monkeypatch):
