@@ -11,6 +11,18 @@ release = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(release)
 
 
+def test_public_content_gateway_replaces_only_the_legacy_marketing_routes():
+    old = "private backend\n" + release.LEGACY_GUIDE_HANDLER + "\napp fallback"
+    new = release.render_public_content_gateway(old)
+    assert new.startswith("private backend\n") and new.endswith("\napp fallback")
+    assert "try_files {path}index.html" not in new
+    assert "redir @privacyAlias /privacy-policy{?query} 308" in new
+    assert "try_files /privacy-policy.html /index.html" in new
+    assert release.render_public_content_gateway(new) == new
+    with pytest.raises(ValueError, match="installed public pages handler"):
+        release.render_public_content_gateway("unrecognized gateway")
+
+
 def test_reuses_import_cache_only_for_unchanged_sources(tmp_path):
     previous = tmp_path / "previous"
     staged = tmp_path / "staged"
