@@ -45,6 +45,7 @@ from modules.pms_core.receivable_reporting import folio_snapshots, receivable_ro
 from modules.pms_core.report_money import add_amount, amounts_text, rounded_totals, single_amount
 from modules.pms_core.reporting_financials import deduplicate_report_payments, is_valid_payment, stamp_reporting_values
 from modules.pms_core.role_permission_service import require_op
+from modules.pms_core.split_folio_collection import SplitCollection, collect_split_folio
 from shared_kernel.atomic_workflow import run_atomic
 from shared_kernel.idempotency import (
     build_request_hash,
@@ -846,6 +847,25 @@ async def _refresh_reservation_payment_state(tenant_id: str, folio: dict) -> Non
 
     if folio.get("booking_id"):
         await refresh_booking_payment_state(db, tenant_id, folio["booking_id"])
+
+
+@router.post("/folio/{folio_id}/split-payment")
+async def post_split_payment_to_folio(
+    folio_id: str,
+    data: SplitCollection,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+    _perm=Depends(require_op("post_payment")),
+):
+    key = get_idempotency_key(request)
+    if not key:
+        raise HTTPException(422, "Karma tahsilat için işlem anahtarı gerekli.")
+    folio = await db.folios.find_one({"tenant_id": current_user.tenant_id, "id": folio_id},
+        {"_id": 0, "booking_id": 1})
+    if not folio or not folio.get("booking_id"):
+        raise HTTPException(404, "Rezervasyona bağlı folyo bulunamadı.")
+    return await collect_split_folio(db, current_user, folio["booking_id"], data,
+        folio_id=folio_id, request_key=key)
 
 
 @router.post("/folio/{folio_id}/payment", response_model=Payment)

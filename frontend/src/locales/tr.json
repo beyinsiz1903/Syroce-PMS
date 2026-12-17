@@ -1835,6 +1835,11 @@
     "newRoom": "Yeni Oda"
   },
   "folio": {
+    "splitPayment": "Karma tahsilat",
+    "splitPaymentInstructions": "En az iki ödeme yöntemiyle alınan tutarları girin.",
+    "splitPaymentSaved": "Karma tahsilat kaydedildi.",
+    "splitPaymentReference": "İşlem referansı",
+    "splitPaymentExchangeRate": "Kasa kuru (1 {{currency}} = kaç TRY?)",
     "title": "Folio Yönetimi",
     "folioNumber": "Folio Numarası",
     "postCharge": "Masraf Ekle",
