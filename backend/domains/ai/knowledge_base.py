@@ -2,31 +2,27 @@ import logging
 import os
 from typing import Any
 
-try:
-    import chromadb
-    from langchain_core.documents import Document
-    from langchain_openai import OpenAIEmbeddings
-    from langchain_text_splitters import RecursiveCharacterTextSplitter
-
-    _CHROMA_AVAILABLE = True
-except ImportError:
-    _CHROMA_AVAILABLE = False
-
 logger = logging.getLogger(__name__)
 
 
 class KnowledgeBaseService:
     def __init__(self):
         self.enabled = False
-        if not _CHROMA_AVAILABLE:
-            logger.warning("ChromaDB/Langchain not installed. Knowledge base disabled.")
-            return
-
         api_key = os.getenv("OPENAI_API_KEY")
         if not api_key:
             logger.warning("OPENAI_API_KEY not set. Knowledge base disabled.")
             return
 
+        try:
+            import chromadb
+            from langchain_core.documents import Document
+            from langchain_openai import OpenAIEmbeddings
+            from langchain_text_splitters import RecursiveCharacterTextSplitter
+        except ImportError:
+            logger.warning("ChromaDB/Langchain not installed. Knowledge base disabled.")
+            return
+
+        self._document_type = Document
         self.embeddings = OpenAIEmbeddings(model="text-embedding-3-small", openai_api_key=api_key)
 
         # Use persistent storage for Chroma in backend directory
@@ -55,7 +51,7 @@ class KnowledgeBaseService:
         if not self.enabled:
             return 0
 
-        docs = [Document(page_content=content, metadata={"source": source_name, "type": doc_type})]
+        docs = [self._document_type(page_content=content, metadata={"source": source_name, "type": doc_type})]
         chunks = self.text_splitter.split_documents(docs)
 
         if not chunks:
