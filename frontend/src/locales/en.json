@@ -176,6 +176,7 @@
     }
   },
   "miceRelease": {
+    "openKitchen": "Open kitchen board",
     "resourceSpace": "Room using the resource",
     "wholeEvent": "Entire event",
     "inventoryHelp": "Inventory assigned to a room is held during setup, use and teardown. Room-specific menus use fixed quantities.",
