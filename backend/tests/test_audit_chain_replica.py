@@ -120,17 +120,100 @@ async def test_real_mongo_append_during_verification_is_not_a_false_tail_deletio
     assert (await audit_chain.verify_chain('t1'))['checked'] == 3
 
 
-async def test_real_mongo_deleted_tail_and_changed_content_still_fail(ledger_db, monkeypatch):
+@pytest.mark.parametrize(("deleted_seq", "change_content", "expected_breaks"), [
+    (3, False, {"chain_state_tip_mismatch"}),
+    (2, False, {"prev_hash_mismatch"}),
+    (None, True, {"content_hash_mismatch"}),
+    (3, True, {"chain_state_tip_mismatch", "content_hash_mismatch"}),
+])
+async def test_real_mongo_integrity_errors_still_fail(ledger_db, monkeypatch, deleted_seq, change_content, expected_breaks):
     monkeypatch.setattr(audit_chain, '_system_db', lambda: ledger_db)
     for n in range(3):
         await audit_chain.append_audit_log(ledger_db, {'id': str(n), 'tenant_id': 't1', 'action': 'source_committed',
             'timestamp': f'2026-10-25T14:00:0{n}Z'})
     # Only this randomly-named isolated test database is mutated to prove detection.
-    await ledger_db.audit_logs.delete_one({'seq': 3})
-    await ledger_db.audit_logs.update_one({'seq': 1}, {'$set': {'action': 'changed'}})
+    if deleted_seq is not None:
+        await ledger_db.audit_logs.delete_one({"seq": deleted_seq})
+    if change_content:
+        await ledger_db.audit_logs.update_one({"seq": 1}, {"$set": {"action": "changed"}})
     result = await audit_chain.verify_chain('t1')
     assert not result['ok']
-    assert {row['reason'] for row in result['breaks']} >= {'content_hash_mismatch', 'chain_state_tip_mismatch'}
+    assert result["tail_rows_reread"] == 0
+    assert {row["reason"] for row in result["breaks"]} >= expected_breaks
+
+
+@pytest.mark.parametrize("prior_entry", [False, True])
+@pytest.mark.parametrize("tampered", [False, True])
+async def test_verifier_rechecks_a_reserved_row_against_the_original_tip(ledger_db, monkeypatch, prior_entry, tampered):
+    tenant = "pending-chain"
+    monkeypatch.setattr(audit_chain, "_system_db", lambda: ledger_db)
+    if prior_entry:
+        await audit_chain.append_audit_log(ledger_db, {"tenant_id": tenant, "id": "prior", "action": "frontdesk.checkin"})
+
+    reserved = asyncio.Event()
+    allow_insert = asyncio.Event()
+
+    class PendingAuditInsert:
+        async def insert_one(self, document, **kwargs):
+            reserved.set()
+            await allow_insert.wait()
+            if tampered:
+                document = {**document, "action": "changed_after_hashing"}
+            return await ledger_db.audit_logs.insert_one(document, **kwargs)
+
+    writer = asyncio.create_task(audit_chain.append_audit_log(
+        SimpleNamespace(audit_logs=PendingAuditInsert()),
+        {"tenant_id": tenant, "id": "pending", "action": "frontdesk.checkout"},
+    ))
+
+    class CompleteWriteOnTailRead:
+        def __getattr__(self, name):
+            return getattr(ledger_db.audit_logs, name)
+
+        def find(self, query, projection):
+            cursor = ledger_db.audit_logs.find(query, projection)
+            if "$gt" not in query["seq"]:
+                return cursor
+
+            class TailCursor:
+                def sort(self, *args):
+                    cursor.sort(*args)
+                    return self
+
+                def limit(self, *args):
+                    cursor.limit(*args)
+                    return self
+
+                async def to_list(self, length):
+                    allow_insert.set()
+                    await writer
+                    await audit_chain.append_audit_log(ledger_db, {
+                        "tenant_id": tenant, "id": "later", "action": "another_request",
+                    })
+                    return await cursor.to_list(length)
+
+            return TailCursor()
+
+    hot = CompleteWriteOnTailRead()
+
+    class DatabaseView:
+        def __getitem__(self, name):
+            return hot if name == audit_chain.HOT_COLLECTION else ledger_db[name]
+
+    try:
+        await asyncio.wait_for(reserved.wait(), timeout=5)
+        monkeypatch.setattr(audit_chain, "_system_db", DatabaseView)
+        result = await audit_chain.verify_chain(tenant)
+    finally:
+        allow_insert.set()
+        await writer
+
+    captured = 2 if prior_entry else 1
+    assert result["checked"] == result["last_seq"] == result["as_of_seq"] == captured
+    assert result["tail_rows_reread"] == 1
+    assert result["concurrent_appends"] and result["observed_latest_seq"] == captured + 1
+    assert result["ok"] is (not tampered)
+    assert [row["reason"] for row in result["breaks"]] == (["content_hash_mismatch"] if tampered else [])
 
 
 async def test_real_mongo_append_after_both_cursors_before_tip_read_matches_live_race(ledger_db, monkeypatch):
