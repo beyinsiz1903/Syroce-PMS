@@ -106,11 +106,12 @@ class _FakeColl:
         self._rows = rows
 
     def find(self, query, projection=None):
+        seq_filter = query.get("seq", {})
         rows = [
             r for r in self._rows
             if r.get("tenant_id") == query.get("tenant_id") and "record_hash" in r
             and isinstance(r.get("seq"), (int, float)) and not isinstance(r.get("seq"), bool)
-            and r.get("seq", 0) <= query.get("seq", {}).get("$lte", float('inf'))
+            and seq_filter.get("$gt", float("-inf")) < r["seq"] <= seq_filter.get("$lte", float("inf"))
         ]
         rows.sort(key=lambda r: r.get("seq", 0))
         return _FakeCursor(rows)

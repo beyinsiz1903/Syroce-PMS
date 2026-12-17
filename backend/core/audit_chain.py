@@ -41,6 +41,7 @@ ARCHIVE_COLLECTION = "audit_logs_archive"
 # walks both so the chain stays continuous across the retention move.
 _CHAIN_COLLECTIONS = (HOT_COLLECTION, ARCHIVE_COLLECTION)
 _audit_chain_writers = WeakValueDictionary()
+_TAIL_RETRY_DELAYS = (0.05, 0.10, 0.20)
 
 # Fields that participate in the per-record content hash. Order is irrelevant
 # (canonical JSON sorts keys); presence/absence is what matters.
@@ -198,6 +199,43 @@ async def append_audit_log(db, entry: dict, session=None, *, require_chain=False
     return entry
 
 
+async def _read_chain_rows(sysdb, tenant_id: str, seq_filter: dict, limit: int) -> tuple[list[dict], bool]:
+    """Read the same sequence range from hot and archived storage."""
+    chained: list[dict] = []
+    truncated = False
+    for coll_name in _CHAIN_COLLECTIONS:
+        cursor = (
+            sysdb[coll_name]
+            .find({"tenant_id": tenant_id, "record_hash": {"$exists": True}, "seq": seq_filter}, {"_id": 0})
+            .sort("seq", 1)
+            .limit(limit)
+        )
+        part = await cursor.to_list(limit)
+        truncated = truncated or len(part) >= limit
+        chained.extend(part)
+
+    chained.sort(key=lambda row: row.get("seq") if isinstance(row.get("seq"), int) else 0)
+    rows: list[dict] = []
+    seen_seq: set = set()
+    for row in chained:
+        seq = row.get("seq")
+        if seq not in seen_seq:
+            seen_seq.add(seq)
+            rows.append(row)
+    return rows, truncated
+
+
+async def _read_pending_tail(sysdb, tenant_id: str, after_seq: int, as_of_seq: int) -> list[dict]:
+    """Give reserved rows time to arrive without changing the captured tip."""
+    missing = as_of_seq - after_seq
+    for delay in _TAIL_RETRY_DELAYS:
+        await asyncio.sleep(delay)
+        suffix, _ = await _read_chain_rows(sysdb, tenant_id, {"$gt": after_seq, "$lte": as_of_seq}, missing)
+        if len(suffix) == missing and all(row.get("seq") == seq for seq, row in enumerate(suffix, after_seq + 1)):
+            return suffix
+    return []
+
+
 async def verify_chain(tenant_id: str, limit: int = 5000) -> dict:
     """Walk a tenant's full audit chain (hot + archive) and report integrity.
 
@@ -211,6 +249,7 @@ async def verify_chain(tenant_id: str, limit: int = 5000) -> dict:
           "legacy_skipped": int,     # pre-genesis unchained (honestly skipped)
           "as_of_seq": int | None,   # captured commitment before reading rows
           "concurrent_appends": bool,# newer events excluded from this prefix
+          "tail_rows_reread": int,   # reserved rows retrieved during the reread
         }
 
     Records carrying a `record_hash` are verified for content + link continuity.
@@ -220,6 +259,9 @@ async def verify_chain(tenant_id: str, limit: int = 5000) -> dict:
     chain start (its `prev_hash` is not compared to a predecessor outside the
     window). The sequence horizon is captured at scan start; newer appends are
     disclosed but are not evidence of deletion in the already-read prefix.
+    A writer can reserve a sequence before its row is visible. The verifier
+    briefly rereads a missing tail within the same commitment and still
+    verifies the hashes, links, and captured tip for every recovered row.
     This is not a snapshot transaction or certification of later events.
 
     Fail-visible: a record written BEFORE the chain genesis is legacy and
@@ -239,35 +281,13 @@ async def verify_chain(tenant_id: str, limit: int = 5000) -> dict:
     chain_state = dict(chain_state) if chain_state else None
     as_of_seq = chain_state.get("seq") if chain_state else None
     valid_horizon = isinstance(as_of_seq, int) and not isinstance(as_of_seq, bool) and as_of_seq >= 0
-    sequence_bound = {"seq": {"$lte": as_of_seq if valid_horizon else 0}}
-
-    # ── Gather chained rows from hot + archive, merged + de-duplicated by seq ──
-    chained: list[dict] = []
-    truncated = False
-    for coll_name in _CHAIN_COLLECTIONS:
-        cursor = (
-            sysdb[coll_name]
-            .find(
-                {"tenant_id": tenant_id, "record_hash": {"$exists": True}, **sequence_bound},
-                {"_id": 0},
-            )
-            .sort("seq", 1)
-            .limit(limit)
-        )
-        part = await cursor.to_list(limit)
-        if len(part) >= limit:
-            truncated = True
-        chained.extend(part)
-
-    chained.sort(key=lambda r: r.get("seq") if isinstance(r.get("seq"), int) else 0)
-    rows: list[dict] = []
-    seen_seq: set = set()
-    for r in chained:
-        s = r.get("seq")
-        if s in seen_seq:
-            continue
-        seen_seq.add(s)
-        rows.append(r)
+    rows, truncated = await _read_chain_rows(sysdb, tenant_id, {"$lte": as_of_seq if valid_horizon else 0}, limit)
+    tail_seq = rows[-1].get("seq") if rows else 0
+    reread_tail = []
+    if valid_horizon and not truncated and isinstance(tail_seq, int):
+        if 0 < as_of_seq - tail_seq <= limit - len(rows):
+            reread_tail = await _read_pending_tail(sysdb, tenant_id, tail_seq, as_of_seq)
+            rows.extend(reread_tail)
 
     breaks: list[dict] = []
     prev_record_hash: str | None = None
@@ -405,6 +425,7 @@ async def verify_chain(tenant_id: str, limit: int = 5000) -> dict:
         "as_of_seq": as_of_seq,
         "observed_latest_seq": latest_seq,
         "concurrent_appends": concurrent_appends,
+        "tail_rows_reread": len(reread_tail),
         "verification_scope": "sequence_prefix" if valid_horizon else "no_start_commitment",
         "degraded": degraded,
         "retryable": degraded,
