@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import axios from 'axios';
+import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import apiErrorText from '@/utils/apiErrorText';
@@ -12,7 +13,8 @@ const label = field => field.replace(/[a-z_]+/g, key => fieldNames[key] || key);
 const valueText = value => value == null ? '—' : typeof value === 'object'
   ? Object.values(value).filter(v => v != null).join(' · ') : String(value);
 
-export default function BanquetDeliveryDialog({ notificationId, onClose }) {
+export default function BanquetDeliveryDialog({ notificationId, onClose, onOpenKitchen }) {
+  const { t } = useTranslation();
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -53,7 +55,12 @@ export default function BanquetDeliveryDialog({ notificationId, onClose }) {
           <li key={change.field}>{label(change.field)} · {valueText(change.before)} → {valueText(change.after)}</li>)}</ul></section>}
         {data.acknowledged_at && <p role="status">Teslim alındı · {new Date(data.acknowledged_at).toLocaleString('tr-TR')}</p>}
         {!data.current && <p>Bu emrin daha yeni bir sürümü var.</p>}
-        {data.current && !data.acknowledged_at && <Button disabled={saving} onClick={acknowledge}>Belgeyi inceledim / teslim aldım</Button>}
+        <div className="flex flex-wrap gap-2">
+          {data.current && !data.acknowledged_at && <Button disabled={saving} onClick={acknowledge}>Belgeyi inceledim / teslim aldım</Button>}
+          {data.department === 'kitchen' && onOpenKitchen && <Button variant="outline" onClick={onOpenKitchen}>
+            {t('miceRelease.openKitchen', 'Open kitchen board')}
+          </Button>}
+        </div>
       </>}
     </DialogContent>
   </Dialog>;

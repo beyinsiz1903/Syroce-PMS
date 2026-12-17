@@ -194,7 +194,8 @@ const NotificationBell = ({ user } = {}) => {
         </Button>
       </div>
 
-      {deliveryId && <BanquetDeliveryDialog key={deliveryId} notificationId={deliveryId} onClose={() => setDeliveryId(null)} />}
+      {deliveryId && <BanquetDeliveryDialog key={deliveryId} notificationId={deliveryId} onClose={() => setDeliveryId(null)}
+        onOpenKitchen={() => { setDeliveryId(null); navigate('/app/mice/kitchen'); }} />}
       <Dialog open={isOpen} onOpenChange={setIsOpen}>
         <DialogContent className="max-w-md max-h-[80vh] overflow-y-auto" data-testid="notification-dialog">
           <DialogHeader>

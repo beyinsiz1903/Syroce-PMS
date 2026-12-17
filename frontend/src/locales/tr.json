@@ -176,6 +176,7 @@
     }
   },
   "miceRelease": {
+    "openKitchen": "Mutfak panosunu aç",
     "resourceSpace": "Kaynağın kullanılacağı salon",
     "wholeEvent": "Etkinliğin tamamı",
     "inventoryHelp": "Salon seçilirse envanter o salonun kurulum, kullanım ve söküm saatlerinde ayrılır. Salona özel menüler sabit adetle hesaplanır.",

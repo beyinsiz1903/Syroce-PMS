@@ -160,12 +160,18 @@ async def test_assigned_kitchen_staff_can_accept_cancellation_without_sales_perm
     ]})
     await wired.mice_fnb_orders.insert_one({"id": "order", "event_id": "dinner", "tenant_id": "A",
                                           "status": "cancel_requested", "target": "kitchen"})
+    await wired.mice_events.insert_one({"id": "other-event", "tenant_id": "A", "status": "confirmed", "operations_tasks": [
+        {"department": "kitchen", "status": "pending", "owner_user_id": "another-cook"},
+    ]})
+    await wired.mice_fnb_orders.insert_one({"id": "other-order", "event_id": "other-event", "tenant_id": "A",
+                                          "status": "sent", "target": "kitchen"})
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://local-banquet") as client:
         endpoint = "/api/mice/events/dinner/fnb-orders/order"
         board = "/api/mice/fnb-orders/open"
-        assert (await client.get(board)).json()["orders"][0]["can_transition"]
+        assigned_orders = (await client.get(board)).json()["orders"]
+        assert [order["id"] for order in assigned_orders if order["can_transition"]] == ["order"]
         actor.id = "service"
-        assert not (await client.get(board)).json()["orders"][0]["can_transition"]
+        assert (await client.get(board)).json()["orders"] == []
         blocked = await client.post(endpoint + "/transition", json={"status": "cancelled"})
         assert blocked.status_code == 403, blocked.text
         actor.id = "kitchen-assignee"

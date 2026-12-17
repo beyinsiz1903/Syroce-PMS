@@ -3342,12 +3342,16 @@ def _can_manage_kitchen_orders(user: User) -> bool:
     )
 
 
+def _has_kitchen_department_permission(user: User) -> bool:
+    return "mice_ops:kitchen" in (getattr(user, "granted_permissions", None) or [])
+
+
 def _can_work_kitchen_order(user: User, event: dict) -> bool:
     return _can_manage_kitchen_orders(user) or any(
         task.get("department") == "kitchen"
-        and task.get("kind", "task") == "task"
+        and task.get("kind") in {None, "task"}
         and task.get("status") != "cancelled"
-        and can_work_task(user, task)
+        and (task.get("owner_user_id") == user.id or _has_kitchen_department_permission(user))
         for task in event.get("operations_tasks") or []
     )
 
@@ -3366,22 +3370,30 @@ async def list_open_fnb_orders(
     returned. Sorted oldest-first so the kitchen works the longest-waiting
     ticket first."""
     db = get_system_db()
-    cur = db.mice_fnb_orders.find(
-        {
-            "tenant_id": current_user.tenant_id,
-            "status": {"$in": ["sent", "acknowledged", "cancel_requested"]},
-        },
-        {"_id": 0},
-    ).sort("sent_at", 1)
+    event_scope = {"tenant_id": current_user.tenant_id}
+    order_scope = {**event_scope, "status": {"$in": ["sent", "acknowledged", "cancel_requested"]}}
+    is_manager = _can_manage_kitchen_orders(current_user)
+    if not is_manager:
+        task_scope = {"department": "kitchen", "status": {"$ne": "cancelled"}, "kind": {"$in": ["task", None]}}
+        if not _has_kitchen_department_permission(current_user):
+            task_scope["owner_user_id"] = current_user.id
+        event_scope["operations_tasks"] = {"$elemMatch": task_scope}
+        assigned = [event["id"] async for event in db.mice_events.find(event_scope, {"_id": 0, "id": 1})]
+        order_scope["event_id"] = {"$in": assigned}
+    cur = db.mice_fnb_orders.find(order_scope, {"_id": 0}).sort("sent_at", 1)
     orders = await cur.to_list(length=None)
-    events = {e["id"]: e async for e in db.mice_events.find({"tenant_id": current_user.tenant_id, "id": {"$in": list({o["event_id"] for o in orders})}}, {"_id": 0})}
+    events = {e["id"]: e async for e in db.mice_events.find({**event_scope, "id": {"$in": list({o["event_id"] for o in orders})}}, {"_id": 0})}
+    visible_orders = []
     for order in orders:
         event = events.get(order["event_id"])
+        if not event and not is_manager:
+            continue
         order["needs_review"] = not event or event.get("status") == "cancelled" or order.get("event_fingerprint") != _fnb_fingerprint(event)
         order["event_status"] = (event or {}).get("status", "missing")
         order["can_transition"] = bool(event) and _can_work_kitchen_order(current_user, event)
+        visible_orders.append(order)
     publications = []
-    release_query = {"tenant_id": current_user.tenant_id, "status": {"$in": list(ACTIVE_QUOTA_STATUSES)},
+    release_query = {**event_scope, "status": {"$in": list(ACTIVE_QUOTA_STATUSES)},
                      "operations_publication.document_id": {"$exists": True}}
     current_version = {"$filter": {"input": {"$ifNull": ["$document_history", []]}, "as": "version",
                                    "cond": {"$eq": ["$$version.id", "$operations_publication.document_id"]}}}
@@ -3396,7 +3408,7 @@ async def list_open_fnb_orders(
                 "event_id": event["id"], **event["operations_publication"],
                 "order": operational_snapshot(document["snapshot"]),
             })
-    return {"orders": orders, "count": len(orders), "publications": publications}
+    return {"orders": visible_orders, "count": len(visible_orders), "publications": publications}
 
 
 # ── F&B order lifecycle transition (kitchen ack → complete) ─────
