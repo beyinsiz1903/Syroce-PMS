@@ -77,7 +77,9 @@ export default function ControlReportSection({ reportKey, businessDate, initialS
         setResult({ requestKey, data });
       })
       .catch(error => {
-        if (!controller.signal.aborted) setError(displayErrorMessage({ requestKey, message: error.response?.data?.detail }));
+        if (controller.signal.aborted) return;
+        const message = displayErrorMessage(error.response?.data?.detail);
+        setError({ requestKey, message: message || 'Rapor yüklenemedi. Bağlantınızı kontrol edip yeniden deneyin.' });
       });
     return () => controller.abort();
   }, [endpoint, reportKey, start, end, department, workspace, valid, requestKey]);

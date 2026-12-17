@@ -125,6 +125,32 @@ async def test_archived_booking_pace_and_subledger_are_immutable(ledger_db):
     assert not packet["rows"][0]["archive"] and packet["rows"][0]["pace_archive"]
 
 
+async def test_booking_pace_distinguishes_sellable_capacity_from_remaining_rooms(ledger_db):
+    await ledger_db.tenant_settings.insert_one({"tenant_id": "A", "business_date": "2026-11-15"})
+    # Use the records already stored by older closures, without a remaining-capacity field.
+    await ledger_db.night_audit_runs.insert_one({"tenant_id": "A", "id": "closing", "business_date": str(DAY), "status": "completed"})
+    stay_nights = [
+        {"date": "2026-11-15", "booked_rooms": 7, "block_rooms": 2, "total_occupied_rooms": 9, "available_rooms": 12},
+        {"date": "2026-11-16", "booked_rooms": 13, "block_rooms": 2, "total_occupied_rooms": 15, "available_rooms": 12},
+        {"date": "2026-11-17", "booked_rooms": 8, "block_rooms": 0, "total_occupied_rooms": None, "available_rooms": 12},
+        {"date": "2026-11-18", "booked_rooms": 8, "block_rooms": 2, "total_occupied_rooms": 10, "available_rooms": 10},
+    ]
+    await ledger_db.report_close_snapshots.insert_one({"tenant_id": "A", "run_id": "closing",
+        "business_date": str(DAY), "otb": stay_nights})
+    first, last = date(2026, 11, 15), date(2026, 11, 18)
+    result = await report("booking_pace", first, last)
+    assert [(row["available"], row["remaining_rooms"], row["overbooked_rooms"]) for row in result["rows"]] == [
+        (12, 3, 0), (12, 0, 3), (12, None, None), (10, 0, 0),
+    ]
+    assert any("kapasite aşımı" in issue for issue in result["issues"])
+    excel = await report("booking_pace", first, last, output="xlsx", snapshot=result["snapshot"])
+    sheet = load_workbook(BytesIO(excel.body))["Kaynak hareketleri"]
+    labels, first_row, second_row, third_row, *_ = list(sheet.values)
+    assert dict(zip(labels, first_row, strict=True))["Kalan satılabilir oda"] == 3
+    assert dict(zip(labels, second_row, strict=True))["Kapasite aşımı"] == 3
+    assert dict(zip(labels, third_row, strict=True))["Kalan satılabilir oda"] is None
+
+
 async def test_ledger_includes_close_bridge_but_excludes_later_corrections(ledger_db):
     db = ledger_db
     await db.night_audit_runs.insert_many([
