@@ -44,7 +44,8 @@ COLUMNS = {
     "net_estimate": "Tahmini net", "original_fee": "Özgün komisyon",
     "original_platform_fee": "Özgün platform bedeli", "original_cost": "Özgün maliyet",
     "period_start": "Dönem başlangıcı", "prior_year": "Geçen yıl gerçekleşen",
-    "forecast": "Öngörülen oda tutarı", "budget": "Onaylı bütçe girişi", "variance": "Bütçe farkı",
+    "forecast": "Öngörülen oda tutarı", "budget": "Kayıtlı gelir bütçesi",
+    "budgeted_actual": "Bütçe kapsamındaki gelir", "variance": "Aynı kategorilerde bütçe farkı",
     "event_quote": "Teklif neti", "event_cost": "Kayıtlı maliyet", "event_contribution": "Operasyon katkısı",
     "minutes": "Dakika / ortalama dakika", "timed_count": "Süresi ölçülen",
     "room": "Oda", "physical_rooms": "Fiziksel oda", "out_of_order": "Satışa kapalı oda",
@@ -62,7 +63,7 @@ FX = ("original_amount", "original_currency", "rate", "rate_date", "rate_source"
 TAX = ("subtotal", "discount", "net", "vat", "city_tax", "other_tax", "amount")
 FX_DETAILS = {*FX, "original_fee", "original_platform_fee", "original_cost", "old_price", "new_price"}
 MONEY_COLUMNS = {*TAX, "opening", "closing", "debit", "credit", "fee", "platform_fee", "estimated_fee",
-    "net_estimate", "prior_year", "forecast", "budget", "variance", "event_quote", "event_cost", "event_contribution", "gl_amount"}
+    "net_estimate", "prior_year", "forecast", "budget", "budgeted_actual", "variance", "event_quote", "event_cost", "event_contribution", "gl_amount"}
 REPORTS = {
     "closing_ledger": ("Tarihsel Muhasebe Kontrol Defteri", closing_ledger,
         ("day", "account", "label", "debit", "credit", "source", "source_id", "source_ref", "posting_date", "late_posting"),
@@ -89,7 +90,7 @@ REPORTS = {
         "İşlenmiş oda geliri, tahmini komisyon ve iki tarafın onayladığı ekstre satırları kendi tarih esaslarıyla okunur."),
     "management_results": ("Yönetim Gelir ve Bütçe Karşılaştırması", management_results,
         ("day", "source", "department", "category", "amount", "forecast", "status", *REFERENCE, *FX),
-        "Vergi hariç işlenmiş gelir. Gün, ay, yıl ve seçili dönem geçen yılın eş dönemleriyle karşılaştırılır."),
+        "Vergi hariç işlenmiş gelir. Bütçe farkı, her ay yalnızca o ay bütçelenen gelir kategorilerinden hesaplanır."),
     "group_events": ("Grup Blok ve MICE Gerçekleşenleri", group_events,
         ("day", "source", "source_id", "status", "block_rooms", "booked", "available", "cutoff", "amount", "event_quote",
          "event_cost", "event_contribution", "source_ref", "original_currency", "original_amount", "original_cost"),

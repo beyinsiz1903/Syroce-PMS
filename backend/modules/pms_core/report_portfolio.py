@@ -15,7 +15,7 @@ from modules.pms_core.report_funds import money_detail
 from modules.pms_core.report_money import currency_code, money, rounded
 from modules.pms_core.reporting_dates import date_period_match
 from modules.pms_core.reporting_ledger import posted_revenue_rows
-from modules.pms_core.revenue_categories import charge_category, revenue_department
+from modules.pms_core.revenue_categories import FNB_CATEGORIES, LABELS, charge_category, revenue_department
 from modules.pms_core.revenue_report import charge_breakdown
 from modules.pms_core.stay_night_metrics import as_date, booking_occupies_night, room_block_overlap_match
 from shared_kernel.gl_posting import verify_journal_entry_hash
@@ -159,22 +159,50 @@ async def management_results(database, tenant_id, first, last, native):
         return totals_of([row for row in rows if str(low) <= row["day"] <= str(high)
             and row["category"] != "city_tax"], ["amount"])["amount"]
 
-    def budget_for(low, high):
-        month_keys = sorted({str(day)[:7] for day in days(low, high)})
-        def next_month(day):
-            return (day.replace(day=28) + timedelta(days=4)).replace(day=1)
-        if low.day != 1 or high + timedelta(days=1) != next_month(high):
-            return None
-        by_month = defaultdict(list)
+    issues = {
+        "Bütçe karşılaştırması tam aylar ve tesis para birimiyle kaydedilmiş bütçeler için gösterilir.",
+        "Tahmin, fiyatı kanıtlanan açık gece rezervasyonlarının oda tutarıdır. İşlenmiş gelirle birleştirilmez.",
+    }
+
+    def budget_comparison(low, high):
+        if low.day != 1 or (high + timedelta(days=1)).day != 1:
+            return None, None
+        month_keys = {str(day)[:7] for day in days(low, high)}
+        by_month = defaultdict(dict)
         for row in budgets:
-            if row["period"] in month_keys:
-                by_month[row["period"]].append(row)
+            if row["period"] not in month_keys:
+                continue
+            if currency_code(row.get("currency"), "") != native or row.get("budget_amount") is None:
+                return None, None
+            category = charge_category({"category": row.get("category") or "unmapped_budget"}, preserve_unknown=True)
+            if category not in LABELS or category == "city_tax":
+                issues.add("Gelir kategorisi doğrulanamayan bütçe satırı nedeniyle karşılaştırma boş gösterilir.")
+                return None, None
+            month = by_month[row["period"]]
+            if category in month:
+                issues.add("Aynı aya ait çakışan bütçe kategorileri nedeniyle karşılaştırma boş gösterilir.")
+                return None, None
+            try:
+                amount = money(row["budget_amount"])
+                if amount < 0:
+                    raise ValueError("Negative revenue budget")
+            except (ArithmeticError, ValueError, TypeError):
+                issues.add("Tutarı doğrulanamayan bütçe satırı nedeniyle karşılaştırma boş gösterilir.")
+                return None, None
+            month[category] = amount
         if any(not by_month[key] for key in month_keys):
-            return None
-        entries = [row for key in month_keys for row in by_month[key]]
-        if any(row.get("currency") != native or row.get("budget_amount") is None for row in entries):
-            return None
-        return rounded(sum(money(row["budget_amount"]) for row in entries))
+            return None, None
+        if any("fnb" in month and len(FNB_CATEGORIES & month.keys()) > 1 for month in by_month.values()):
+            issues.add("Genel yiyecek-içecek bütçesiyle çakışan alt kategori bütçeleri nedeniyle karşılaştırma boş gösterilir.")
+            return None, None
+        categories = {
+            key: FNB_CATEGORIES | month.keys() if "fnb" in month else month.keys()
+            for key, month in by_month.items()
+        }
+        posted = [row for row in current if str(low) <= row["day"] <= str(high)
+            and row["category"] in categories[row["day"][:7]]]
+        budget = rounded(sum(amount for month in by_month.values() for amount in month.values()))
+        return budget, totals_of(posted, ["amount"])["amount"]
 
     def gl_actual(low):
         if native != "TRY":
@@ -191,13 +219,11 @@ async def management_results(database, tenant_id, first, last, native):
     for label, low in (("Gün", end), ("Ay başından", month), ("Yıl başından", year), ("Seçilen dönem", first)):
         realized = actual(current, low, end)
         previous = actual(earlier, prior_year(low), compare_last)
-        budget = budget_for(low, end)
+        budget, budgeted_actual = budget_comparison(low, end)
         summaries.append({"label": label, "period_start": str(low), "day": str(end), "amount": realized,
             "gl_amount": gl_actual(low),
-            "prior_year": previous, "budget": budget,
-            "variance": rounded(money(realized) - money(budget)) if realized is not None and budget is not None else None})
-    issues = ["Bütçe tam aylar ve tesis para birimi kayıtlı bütçe satırları için gösterilir.",
-        "Tahmin, fiyatı kanıtlanan açık gece rezervasyonlarının oda tutarıdır. İşlenmiş gelirle birleştirilmez."]
+            "prior_year": previous, "budget": budget, "budgeted_actual": budgeted_actual,
+            "variance": rounded(money(budgeted_actual) - money(budget)) if budgeted_actual is not None and budget is not None else None})
     forecast_first = today + timedelta(days=1)
     if last >= forecast_first:
         forecast, *_ = await load_frontdesk_forecast(database, tenant_id, max(first, forecast_first), last, today, native)
@@ -207,10 +233,10 @@ async def management_results(database, tenant_id, first, last, native):
             current.append({"day": day["date"], "source": "frontdesk_forecast", "category": "room",
                 "forecast": forecasts, "status": "Öngörü" if forecasts is not None else "Tesis para biriminde doğrulanamadı"})
     if any(row["gl_amount"] is None for row in summaries):
-        issues.append("Mühürlü TRY muhasebe fişi bulunmadığında genel muhasebe sütunu boş gösterilir.")
+        issues.add("Mühürlü TRY muhasebe fişi bulunmadığında genel muhasebe sütunu boş gösterilir.")
     if any(row["amount"] is None for row in summaries):
-        issues.append("Matrahı veya kayıtlı kuru eksik kaynaklar nedeniyle bazı gerçekleşen tutarlar hesaplanamadı.")
-    return [row for row in current if str(first) <= row["day"] <= str(last) and row["category"] != "city_tax"], summaries, issues
+        issues.add("Matrahı veya kayıtlı kuru eksik kaynaklar nedeniyle bazı gerçekleşen tutarlar hesaplanamadı.")
+    return [row for row in current if str(first) <= row["day"] <= str(last) and row["category"] != "city_tax"], summaries, sorted(issues)
 
 
 def booking_groups(booking):
