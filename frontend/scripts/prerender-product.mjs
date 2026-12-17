@@ -118,7 +118,7 @@ ${breadcrumbs(page)}
 ${companySchema || ''}
 ${styles.join('\n')}
 </head>
-<body>${markup}</body>
+<body>${markup}${page.locale === 'tr' ? '<script src="/js/syroce-demo-attribution.js" defer></script>' : ''}</body>
 </html>
 `;
 }
