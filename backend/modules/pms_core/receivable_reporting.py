@@ -22,13 +22,19 @@ def report_day(value):
         return None
 
 
-async def folio_snapshots(database, tenant_id, folios, *, fallback_currency, session=None, include_booking_extras=False):
-    """Batch-read uncapped, tenant-scoped ledger data, including legacy rows."""
+async def folio_snapshots(database, tenant_id, folios, *, fallback_currency, session=None, include_booking_extras=False,
+                          booking_map=None):
+    """Read uncapped ledger data, reusing bookings already read in the same snapshot if supplied."""
     ids = list({f["id"] for f in folios if f.get("id")})
     booking_ids = list({f["booking_id"] for f in folios if f.get("booking_id")})
     kwargs = {"session": session} if session is not None else {}
-    bookings = await database.bookings.find({"tenant_id": tenant_id, "id": {"$in": booking_ids}}, {"_id": 0}, **kwargs).to_list(None) if booking_ids else []
-    booking_map = {b["id"]: b for b in bookings}
+    if booking_map is None:
+        booking_map = {}
+        if booking_ids:
+            async for booking in database.bookings.find(
+                {"tenant_id": tenant_id, "id": {"$in": booking_ids}}, {"_id": 0}, **kwargs,
+            ):
+                booking_map[booking["id"]] = booking
     snapshots = {}
     for folio in folios:
         booking = booking_map.get(folio.get("booking_id"), {})

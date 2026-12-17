@@ -22,6 +22,7 @@ Tasarım notları:
 import logging
 import uuid
 from datetime import UTC, datetime
+from decimal import Decimal
 
 from fastapi import HTTPException
 
@@ -79,12 +80,15 @@ def summarize_shift_transactions(transactions: list[dict] | None) -> dict:
     }
 
 
-async def get_active_shift(tenant_id: str, *, session=None) -> dict | None:
+async def get_active_shift(tenant_id: str, *, session=None, projection=None) -> dict | None:
     """Tenant'ın açık vardiyasını döner (yoksa None)."""
+    options = {"session": session} if session is not None else {}
+    if projection is not None:
+        options["projection"] = projection
     return await db.cashier_shifts.find_one(
         {"tenant_id": tenant_id, "status": "open"},
         sort=[("opened_at", -1)],
-        **({"session": session} if session is not None else {}),
+        **options,
     )
 
 
@@ -233,6 +237,62 @@ async def reconcile_open_shift_payments(tenant_id: str) -> int:
     return recovered
 
 
+def _transaction_document(
+    *, amount, method, direction, description, txn_type, ref_type, ref_id,
+    created_by, created_by_name, idempotency_key, currency, fx_rate, original_amount,
+):
+    now = datetime.now(UTC).replace(tzinfo=None).isoformat()
+    return {
+        "id": str(uuid.uuid4()),
+        "amount": amount,
+        "method": method,
+        "direction": direction,
+        "type": txn_type,
+        "description": description or "",
+        "ref_type": ref_type,
+        "ref_id": ref_id,
+        "created_at": now,
+        "timestamp": now,
+        "created_by": created_by,
+        "created_by_name": created_by_name,
+        "idempotency_key": idempotency_key,
+        "currency": currency,
+        "fx_rate": fx_rate,
+        "original_amount": original_amount,
+    }
+
+
+async def record_split_cash_transactions(tenant_id, shift, receipts, *, description, created_by, business_day, session):
+    """Append every movement for one received folio payment in the caller's transaction."""
+    transactions = []
+    cash_amount = Decimal(0)
+    for payment, values in receipts:
+        movement = _transaction_document(
+            amount=values["amount"], method=payment["method"], direction="in",
+            description=description, txn_type="folio_payment", ref_type="payment", ref_id=payment["id"],
+            created_by=created_by, created_by_name=payment["processed_by_name"],
+            idempotency_key=f"payment:{payment['id']}", currency=values["currency"],
+            fx_rate=values["fx_rate"], original_amount=values["original_amount"],
+        )
+        movement.update({**values["extra"], **business_day})
+        transactions.append(movement)
+        if movement["method"] in CASH_METHODS:
+            cash_amount += Decimal(str(movement["amount"]))
+
+    update = {"$push": {"transactions": {"$each": transactions}}}
+    if cash_amount:
+        update["$inc"] = {"cash_in": float(cash_amount)}
+    if await stamp_open_business_date(db, tenant_id, {}) != business_day["business_date"]:
+        raise HTTPException(409, "PMS iş günü değişti. Tahsilatı yeniden deneyin.")
+    result = await db.cashier_shifts.update_one({
+        "_id": shift["_id"], "tenant_id": tenant_id, "status": "open",
+        "business_date": shift["business_date"],
+        "transactions.idempotency_key": {"$nin": [row["idempotency_key"] for row in transactions]},
+    }, update, session=session)
+    if result.matched_count != 1:
+        raise HTTPException(409, "Kasa vardiyası değişti. Tahsilatı yeniden deneyin.")
+
+
 async def record_cash_transaction(
     *,
     tenant_id: str,
@@ -300,25 +360,12 @@ async def record_cash_transaction(
         if prior is not None:
             return prior
 
-    now = datetime.utcnow()
-    txn = {
-        "id": str(uuid.uuid4()),
-        "amount": amount_f,
-        "method": method_l,
-        "direction": direction_l,
-        "type": txn_type,
-        "description": description or "",
-        "ref_type": ref_type,
-        "ref_id": ref_id,
-        "created_at": now.isoformat(),
-        "timestamp": now.isoformat(),
-        "created_by": created_by,
-        "created_by_name": created_by_name,
-        "idempotency_key": idempotency_key,
-        "currency": currency_u,
-        "fx_rate": fx_rate_f,
-        "original_amount": original_amount_f,
-    }
+    txn = _transaction_document(
+        amount=amount_f, method=method_l, direction=direction_l, description=description,
+        txn_type=txn_type, ref_type=ref_type, ref_id=ref_id, created_by=created_by,
+        created_by_name=created_by_name, idempotency_key=idempotency_key, currency=currency_u,
+        fx_rate=fx_rate_f, original_amount=original_amount_f,
+    )
     await stamp_open_business_date(db, tenant_id, txn)
     if require_open_shift and method_l in CASH_METHODS:
         if str(shift.get("business_date") or "")[:10] != txn["business_date"]:
