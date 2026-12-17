@@ -20,6 +20,7 @@ export const organization = {
   logo: '/syroce-circle-256.webp',
   email: 'info@syroce.com',
   linkedin: 'https://www.linkedin.com/company/syroce-pms/',
+  industryProfile: 'https://traveltechcompanies.com/company/syroce-pms/',
 };
 
 export const propertyPages = propertySolutions.map(({ slug, ...solution }) => ({

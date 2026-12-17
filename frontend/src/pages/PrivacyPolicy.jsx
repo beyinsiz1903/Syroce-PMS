@@ -1,14 +1,12 @@
 import React from 'react';
-import { useTranslation } from 'react-i18next';
 
 export default function PrivacyPolicy() {
-  const { t } = useTranslation();
   return (
     <div className="min-h-screen bg-white" data-testid="privacy-policy-page">
       <div className="max-w-4xl mx-auto px-6 py-12">
         <div className="flex items-center gap-3 mb-8">
           <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#3b82f6" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/></svg>
-          <h1 className="text-3xl font-bold text-gray-900">Gizlilik Politikasi / Privacy Policy</h1>
+          <h1 className="text-3xl font-bold text-gray-900">Gizlilik Politikası / Privacy Policy</h1>
         </div>
         <p className="text-sm text-gray-500 mb-8">Son güncelleme / Last updated: 12 Eylül 2026</p>
 
