@@ -1,4 +1,5 @@
 """Real isolated replica-set acceptance; no production database is permitted."""
+import asyncio
 from types import SimpleNamespace
 
 import pytest
@@ -8,6 +9,53 @@ from core import audit_chain
 from core.tenant_db import AppendOnlyCollection
 
 pytest_plugins = ("tests.test_report_ledger_mongo_acceptance",)
+
+
+async def test_parallel_frontdesk_audit_writes_keep_both_tenant_chains_complete(ledger_db, monkeypatch):
+    monkeypatch.setattr(audit_chain, "_system_db", lambda: ledger_db)
+    tenants = {"busy-hotel": 50, "another-hotel": 8}
+    await asyncio.gather(*(
+        audit_chain.append_audit_log(ledger_db, {
+            "id": f"{tenant}-{index}", "tenant_id": tenant, "actor_id": f"clerk-{index}",
+            "operation_name": "frontdesk.checkin" if index % 2 else "frontdesk.checkout",
+            "target_type": "booking", "target_id": f"booking-{index}", "result_status": "success",
+        })
+        for tenant, expected in tenants.items() for index in range(expected)
+    ))
+
+    for tenant, expected in tenants.items():
+        chain = await audit_chain.verify_chain(tenant)
+        assert chain["ok"] and chain["checked"] == chain["last_seq"] == expected, chain
+        assert await ledger_db.audit_logs.count_documents({"tenant_id": tenant}) == expected
+
+
+async def test_first_append_recovers_when_another_writer_creates_the_tenant_tip(ledger_db, monkeypatch):
+    tenant = "first-audit-hotel"
+    first = {"tenant_id": tenant, "id": "other-writer", "action": "frontdesk.checkin", "seq": 1, "prev_hash": ""}
+    first["record_hash"] = audit_chain.compute_record_hash(first, 1, "")
+
+    class ConcurrentCreation:
+        def __getattr__(self, name):
+            return getattr(ledger_db.audit_chain_state, name)
+
+        async def find_one(self, *args, **kwargs):
+            snapshot = await ledger_db.audit_chain_state.find_one(*args, **kwargs)
+            if snapshot is None:
+                await ledger_db.audit_chain_state.insert_one({"_id": tenant, "seq": 1, "last_hash": first["record_hash"]})
+                await ledger_db.audit_logs.insert_one(first)
+            return snapshot
+
+    state = ConcurrentCreation()
+
+    class DatabaseView:
+        def __getitem__(self, name):
+            return state if name == audit_chain.CHAIN_STATE_COLLECTION else ledger_db[name]
+
+    monkeypatch.setattr(audit_chain, "_system_db", DatabaseView)
+    added = await audit_chain.append_audit_log(ledger_db, {"tenant_id": tenant, "id": "current-writer", "action": "frontdesk.checkout"})
+    assert added["seq"] == 2 and added["prev_hash"] == first["record_hash"]
+    chain = await audit_chain.verify_chain(tenant)
+    assert chain["ok"] and chain["checked"] == 2, chain
 
 
 @pytest.mark.parametrize("rollback", [False, True])
