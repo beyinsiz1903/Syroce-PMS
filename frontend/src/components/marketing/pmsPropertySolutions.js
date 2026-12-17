@@ -6,12 +6,13 @@ export const propertySolutions = [
   {
     slug: 'butik-otel-programi',
     title: 'Butik otel yönetim programı',
-    intro: 'Az sayıda odanın müsaitliğini, misafir tercihlerini ve oda teslimini aynı konaklama üzerinden izleyin.',
+    intro: 'Butik otellerde rezervasyon takvimini, misafir tercihlerini ve oda teslimini aynı konaklama üzerinden yönetin. Paketinizi oda ve personel hesabı sayısına göre inceleyin.',
     image: frontDesk,
     planIds: ['mini', 'basic'],
     sections: [
       ['Oda özelindeki tercihleri kaydedin', 'Bir konaklamada oda tipi, erken giriş talebi ve misafir tercihini kaydedin. Sonraki vardiyada rezervasyon, hazır oda ve varsa ek harcamanın aynı misafir kaydıyla eşleştiğini kontrol edin.'],
       ['Doluluk arttığında son odayı kontrol edin', 'Bir hafta sonu için iki farklı oda tipini eşleyin. Kanal bağlantısı kullanıyorsanız son odanın satışı, iptalin geri gelişi ve tekrar açılan müsaitliği aynı testte izleyin.'],
+      ['22 odalı bir otelin vardiyasını planlayın', 'Basic, en fazla 30 oda ve dört kullanıcı hesabı olan tesisler için değerlendirilebilir. İşletme yöneticisi, gündüz ve gece resepsiyonistleri ile kat hizmetleri sorumlusu ayrı hesap kullanıyorsa dört hesap gerekir. Ek personel hesabı veya restoran POS ihtiyacı varsa üst paketin kapsamını karşılaştırın.'],
     ],
     questions: [['Oda sayısı tek başına paket seçmeye yeter mi?', '14 oda ve iki kullanıcı hesabında Mini değerlendirilebilir. 22 oda ve dört kullanıcı hesabında Basic incelenebilir. Gündüz ve gece vardiyalarındaki ayrı hesapları da sayın.']],
   },
@@ -24,6 +25,7 @@ export const propertySolutions = [
     sections: [
       ['Her bungalovu ayrı birim olarak takip edin', 'Farklı kapasiteleri ve isimleri olan evleri takvimde ayrı birimlere bağlayın. Bakım veya temizlik süresi için satışı kapatın. Cumartesi çıkışı ile aynı günün girişinde hazır durumu kontrol edin.'],
       ['Doğrudan ve kanaldan gelen rezervasyonları eşleyin', 'Bir doğrudan rezervasyonda ön ödeme ve kalan tutarı kontrol edin. Aynı birim bir satış kanalına bağlıysa oda tipi eşlemesini, değişikliği ve iptali kurulumda örnek rezervasyonla deneyin.'],
+      ['Aynı gün çıkış ve giriş olduğunda ekibi bilgilendirin', 'Bir bungalovun çıkışını kaydedin ve temizliği ilgili birime atayın. Misafire yeni giriş saati vermeden önce hazır durumunu kontrol edin. Bakım süresi uzarsa satışa açmadan önce bağlı takvimlerdeki müsaitliği teyit edin.'],
     ],
     questions: [['Kendi sitemden rezervasyon almak için hangi paketi incelemeliyim?', 'Rezervasyon motoru Profesyonel ve Kurumsal paketlerde yer alır. Mevcut sitenize bağlantıyı ve birimlerin fiyat ile müsaitlik kurallarını demoda inceleyin.']],
   },

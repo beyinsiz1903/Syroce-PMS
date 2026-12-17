@@ -14,6 +14,7 @@ if (!styles?.length) throw new Error('Product HTML is missing its compiled style
 const origin = 'https://pms.syroce.com';
 const applicationSchema = /<script type="application\/ld\+json">\s*([\s\S]*?)\s*<\/script>/;
 const organizationId = `${origin}/#organization`;
+const productImage = `${origin}/landing/urun-takvim.webp`;
 
 function escapeHtml(value) {
   return value.replace(/[&<>"']/g, character => ({
@@ -35,7 +36,7 @@ function organizationNode(company) {
     url: origin + '/',
     logo: origin + company.logo,
     email: company.email,
-    sameAs: [company.linkedin],
+    sameAs: [company.linkedin, company.industryProfile],
   };
 }
 
@@ -46,7 +47,7 @@ function productSchema(json, plans, company) {
     '@id': organizationId,
     logo: origin + company.logo,
     email: company.email,
-    sameAs: [company.linkedin],
+    sameAs: [company.linkedin, company.industryProfile],
   };
   schema.offers = plans.flatMap(plan => [
     ['aylık', plan.monthlyPrice, 'P1M'],
@@ -72,8 +73,8 @@ function breadcrumbs(page) {
   const product = english ? '/en/hotel-pms/' : '/otel-programi';
   const trail = [
     [english ? 'Home' : 'Ana sayfa', '/'],
-    [english ? 'Hotel PMS' : 'Otel yönetim programı', product],
   ];
+  if (page.kind !== 'privacy') trail.push([english ? 'Hotel PMS' : 'Otel yönetim programı', product]);
   if (page.kind === 'guide') trail.push(['Yardım merkezi', page.parent]);
   if (page.kind === 'property') trail.push(['Tesis türleri', page.parent]);
   if (page.path !== product) trail.push([page.title, page.path]);
@@ -98,6 +99,17 @@ function publicDocument(page, markup) {
     '@context': 'https://schema.org',
     ...organizationNode(page.organization),
   });
+  const pageSchema = jsonLd({
+    '@context': 'https://schema.org',
+    '@type': 'WebPage',
+    '@id': `${url}#webpage`,
+    url,
+    name: page.title,
+    description: page.intro,
+    inLanguage: page.locale,
+    isPartOf: { '@id': `${origin}/#website` },
+    publisher: { '@id': organizationId },
+  });
   return `<!doctype html>
 <html lang="${page.locale}">
 <head>
@@ -114,7 +126,9 @@ ${alternate ? `<link rel="alternate" hreflang="${page.locale}" href="${url}">
 <meta property="og:title" content="${title}">
 <meta property="og:description" content="${description}">
 <meta property="og:url" content="${url}">
+<meta property="og:image" content="${productImage}">
 ${breadcrumbs(page)}
+${pageSchema}
 ${companySchema || ''}
 ${styles.join('\n')}
 </head>
@@ -172,7 +186,10 @@ try {
     .replace(applicationSchema, (_, json) => productSchema(json, plans, organization) + '\n' + breadcrumbs({ path: '/otel-programi', locale: 'tr' }))
     .replace(marker, () => markup));
 
-  const { default: PmsPublicPage } = await server.ssrLoadModule('/src/components/marketing/PmsPublicPage.jsx');
+  const [{ default: PmsPublicPage }, { default: PrivacyPolicy }] = await Promise.all([
+    server.ssrLoadModule('/src/components/marketing/PmsPublicPage.jsx'),
+    server.ssrLoadModule('/src/pages/PrivacyPolicy.jsx'),
+  ]);
   const { pmsPublicPages } = await server.ssrLoadModule('/src/components/marketing/pmsPublicPages.js');
   await Promise.all(pmsPublicPages.map(async page => {
     const directory = new URL('.' + page.path, output);
@@ -180,6 +197,13 @@ try {
     const pageMarkup = renderToStaticMarkup(createElement(PmsPublicPage, { page }));
     await writeFile(new URL('index.html', directory), publicDocument(page, pageMarkup));
   }));
+  await writeFile(new URL('privacy-policy.html', output), publicDocument({
+    path: '/privacy-policy',
+    title: 'Gizlilik Politikası ve KVKK',
+    intro: 'Syroce PMS gizlilik politikası, kişisel verilerin kullanımını, çerez tercihlerini ve kullanıcı haklarını açıklar.',
+    locale: 'tr',
+    kind: 'privacy',
+  }, renderToStaticMarkup(createElement('main', null, createElement(PrivacyPolicy)))));
 
   const sitemap = new URL('sitemap.xml', output);
   const index = await readFile(sitemap, 'utf8');
