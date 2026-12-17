@@ -23,9 +23,14 @@ unchained record written AFTER the genesis is surfaced as an integrity break so 
 silent linking gap can never masquerade as a healthy chain.
 """
 
+import asyncio
 import hashlib
 import json
 import logging
+from weakref import WeakValueDictionary
+
+from pymongo import ReturnDocument
+from pymongo.errors import DuplicateKeyError
 
 logger = logging.getLogger(__name__)
 
@@ -35,6 +40,7 @@ ARCHIVE_COLLECTION = "audit_logs_archive"
 # Collections that together hold the full retained audit trail. The verifier
 # walks both so the chain stays continuous across the retention move.
 _CHAIN_COLLECTIONS = (HOT_COLLECTION, ARCHIVE_COLLECTION)
+_audit_chain_writers = WeakValueDictionary()
 
 # Fields that participate in the per-record content hash. Order is irrelevant
 # (canonical JSON sorts keys); presence/absence is what matters.
@@ -98,12 +104,20 @@ def _system_db():
 
 
 async def _link_chain(tenant_id: str, entry: dict, session=None) -> tuple[int, str, str]:
-    """Atomically reserve the next (seq, prev_hash) for `tenant_id` and return
-    (seq, prev_hash, record_hash). Compare-and-swap on `seq` serializes the
-    chain even under concurrent writers. Raises on persistent contention.
-    """
-    from pymongo import ReturnDocument
+    """Reserve a chain link without a retry storm among local HTTP requests."""
+    if session is not None:
+        # A caller's transaction may still hold the chain document until it
+        # commits. Its transaction retry policy owns that write conflict.
+        return await _reserve_chain_tip(tenant_id, entry, session=session)
 
+    slot = (asyncio.get_running_loop(), tenant_id)
+    writer = _audit_chain_writers.setdefault(slot, asyncio.Lock())
+    async with writer:
+        return await _reserve_chain_tip(tenant_id, entry)
+
+
+async def _reserve_chain_tip(tenant_id: str, entry: dict, *, session=None) -> tuple[int, str, str]:
+    """Use the same database compare-and-swap across processes and sessions."""
     sysdb = _system_db()
     coll = sysdb[CHAIN_STATE_COLLECTION]
     session_kwargs = {"session": session} if session is not None else {}
@@ -116,13 +130,20 @@ async def _link_chain(tenant_id: str, entry: dict, session=None) -> tuple[int, s
             prev_hash = ""
             record_hash = compute_record_hash(entry, seq, prev_hash)
             # Insert genesis only if it still doesn't exist.
-            res = await coll.find_one_and_update(
-                {"_id": tenant_id, "seq": {"$exists": False}},
-                {"$set": {"seq": seq, "last_hash": record_hash}},
-                upsert=True,
-                return_document=ReturnDocument.AFTER,
-                **session_kwargs,
-            )
+            try:
+                res = await coll.find_one_and_update(
+                    {"_id": tenant_id, "seq": {"$exists": False}},
+                    {"$set": {"seq": seq, "last_hash": record_hash}},
+                    upsert=True,
+                    return_document=ReturnDocument.AFTER,
+                    **session_kwargs,
+                )
+            except DuplicateKeyError:
+                # A different process may have created this tenant's tip.
+                # Within a transaction, a duplicate key aborts the snapshot.
+                if session is not None:
+                    raise
+                continue
             if res and res.get("seq") == seq and res.get("last_hash") == record_hash:
                 return seq, prev_hash, record_hash
             # Lost the genesis race — retry through the CAS branch.
@@ -133,13 +154,12 @@ async def _link_chain(tenant_id: str, entry: dict, session=None) -> tuple[int, s
         seq = cur_seq + 1
         record_hash = compute_record_hash(entry, seq, prev_hash)
         # CAS: only advance if seq is still what we read.
-        res = await coll.find_one_and_update(
+        result = await coll.update_one(
             {"_id": tenant_id, "seq": cur_seq},
             {"$set": {"seq": seq, "last_hash": record_hash}},
-            return_document=ReturnDocument.AFTER,
             **session_kwargs,
         )
-        if res is not None and res.get("seq") == seq:
+        if result.matched_count == 1:
             return seq, prev_hash, record_hash
         # Concurrent writer advanced seq — retry.
 
