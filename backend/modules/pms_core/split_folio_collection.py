@@ -11,10 +11,10 @@ from pydantic import AliasChoices, BaseModel, Field
 from pymongo.errors import DuplicateKeyError
 
 from core.booking_atomicity import is_replica_set_unavailable, with_resource_locks
-from core.booking_payment_state import refresh_booking_payment_state
+from core.booking_payment_state import compute_booking_payment_state
 from core.business_date_service import stamp_open_business_date
 from core.report_cache import invalidate_financial_report_caches, invalidate_receivable_report_caches
-from domains.pms.cashier_service import get_active_shift, record_cash_transaction
+from domains.pms.cashier_service import get_active_shift, record_split_cash_transactions
 from modules.pms_core.enterprise_billing import manual_collection_method, require_cent_currency
 from modules.pms_core.folio_selection import select_booking_folio
 from modules.pms_core.payment_cashier_snapshot import cashier_values
@@ -41,6 +41,11 @@ class SplitCollection(BaseModel):
 def _normalize_method(method):
     method = manual_collection_method(method)
     return {"credit_card": "card", "transfer": "bank_transfer"}.get(method, method)
+
+
+def _invalidate_split_collection_reports(tenant_id):
+    invalidate_financial_report_caches(tenant_id)
+    invalidate_receivable_report_caches(tenant_id)
 
 
 async def collect_split_folio(database, actor, booking_id, data, *, folio_id, request_key, full_balance=False):
@@ -80,7 +85,7 @@ async def collect_split_folio(database, actor, booking_id, data, *, folio_id, re
         if data.currency and require_cent_currency(data.currency) != currency:
             raise HTTPException(422, "Tahsilat para birimi seçilen folyoyla eşleşmeli.")
         snapshot = (await folio_snapshots(database, tenant_id, [folio], fallback_currency=currency,
-            include_booking_extras=True, session=session))[folio["id"]]
+            include_booking_extras=True, session=session, booking_map={booking_id: booking}))[folio["id"]]
         balances = snapshot["balance_by_currency"]
         if any(code != currency and value for code, value in balances.items()):
             raise HTTPException(409, "Birden fazla para birimi içeren folyoyu önce uzlaştırın.")
@@ -90,12 +95,12 @@ async def collect_split_folio(database, actor, booking_id, data, *, folio_id, re
 
         day = {}
         await stamp_open_business_date(database, tenant_id, day)
-        shift = await get_active_shift(tenant_id, session=session)
+        shift = await get_active_shift(tenant_id, session=session, projection={"business_date": 1})
         if not shift or str(shift.get("business_date") or "")[:10] != day["business_date"]:
             raise HTTPException(409, "Karma tahsilat için güncel iş gününe ait açık kasa vardiyası gerekli.")
 
         now = datetime.now(UTC).isoformat()
-        payments = []
+        receipts = []
         for index, line in enumerate(tenders):
             amount = float(line.amount)
             payment = {
@@ -107,35 +112,32 @@ async def collect_split_folio(database, actor, booking_id, data, *, folio_id, re
                 "processed_at": now, "processed_by": actor.id, "processed_by_name": actor.name,
                 "split_collection_id": operation_id, **day,
             }
-            cash = cashier_values(payment)
-            await database.payments.insert_one({**payment}, **kw)
-            txn = await record_cash_transaction(tenant_id=tenant_id, **cash, method=line.method, direction="in",
-                description=f"Karma tahsilat · {folio.get('folio_number') or folio['id']}",
-                txn_type="folio_payment", ref_type="payment", ref_id=payment["id"],
-                created_by=actor.email, created_by_name=actor.name, session=session, require_open_shift=True,
-                idempotency_key=f"payment:{payment['id']}")
-            if not txn or txn.get("business_date") != day["business_date"]:
-                raise HTTPException(409, "Kasa vardiyası değişti. Tahsilatı yeniden deneyin.")
-            payments.append(payment)
+            receipts.append((payment, cashier_values(payment)))
+
+        await database.payments.insert_many([dict(payment) for payment, _ in receipts], **kw)
+        await record_split_cash_transactions(tenant_id, shift, receipts,
+            description=f"Karma tahsilat · {folio.get('folio_number') or folio['id']}",
+            created_by=actor.email, business_day=day, session=session)
 
         remaining = float(balance - total)
         await database.folios.update_one(
             {"id": folio["id"], "booking_id": booking_id, "tenant_id": tenant_id},
             {"$set": {"balance": remaining, "balance_by_currency": {currency: remaining}}}, **kw,
         )
+        state = await compute_booking_payment_state(database, tenant_id, booking, session=session)
         if currency_code(booking.get("currency"), currency) == currency:
-            await database.bookings.update_one(booking_query,
-                [{"$set": {"paid_amount": {"$add": [{"$ifNull": ["$paid_amount", 0]}, float(total)]}}}], **kw)
-        await refresh_booking_payment_state(database, tenant_id, booking_id, session=session, strict=True)
+            state["paid_amount"] = {"$add": [{"$ifNull": ["$paid_amount", 0]}, float(total)]}
+        await database.bookings.update_one(booking_query, [{"$set": state}], **kw)
+        payment_ids = [payment["id"] for payment, _ in receipts]
         await database.reservation_activity_log.insert_one({
             "id": str(uuid4()), "tenant_id": tenant_id, "booking_id": booking_id,
             "action": "payment_recorded", "actor": actor.name, "created_at": now,
             "details": {"folio_id": folio["id"], "amount": float(total), "currency": currency,
-                "methods": methods, "split_collection_id": operation_id, "payment_ids": [row["id"] for row in payments]},
+                "methods": methods, "split_collection_id": operation_id, "payment_ids": payment_ids},
         }, **kw)
         response = {"success": True, "booking_id": booking_id, "folio_id": folio["id"], "currency": currency,
-            "payments_processed": len(payments), "total_amount": float(total), "payment_methods": methods,
-            "balance": remaining, "payment_ids": [row["id"] for row in payments]}
+            "payments_processed": len(receipts), "total_amount": float(total), "payment_methods": methods,
+            "balance": remaining, "payment_ids": payment_ids}
         await database.folio_split_collections.insert_one(
             {"_id": operation_id, "tenant_id": tenant_id, "intent": intent, "response": response}, **kw,
         )
@@ -158,6 +160,7 @@ async def collect_split_folio(database, actor, booking_id, data, *, folio_id, re
             raise HTTPException(503, "Karma tahsilat için atomik kayıt desteği gerekli.") from exc
         raise
 
-    invalidate_financial_report_caches(tenant_id)
-    invalidate_receivable_report_caches(tenant_id)
+    # Redis cache invalidation uses a synchronous client. Wait for it without
+    # blocking other reservations sharing this API event loop.
+    await asyncio.to_thread(_invalidate_split_collection_reports, tenant_id)
     return result
