@@ -3,7 +3,7 @@ import logging
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 
 from core.security import get_current_user
-from domains.ai.knowledge_base import get_knowledge_base
+from domains.ai.knowledge_base import load_knowledge_base
 from models.schemas import User
 
 logger = logging.getLogger(__name__)
@@ -15,7 +15,7 @@ router = APIRouter(prefix="/api/ai/knowledge", tags=["AI Knowledge Base"])
 async def list_documents(current_user: User = Depends(get_current_user)):
     """List all documents currently in the knowledge base"""
     try:
-        kb = get_knowledge_base()
+        kb = await load_knowledge_base()
         if not kb.enabled:
             raise HTTPException(status_code=503, detail="Knowledge Base (ChromaDB) is not enabled.")
         docs = await kb.get_documents()
@@ -31,7 +31,7 @@ async def list_documents(current_user: User = Depends(get_current_user)):
 async def upload_document(file: UploadFile = File(...), current_user: User = Depends(get_current_user)):
     """Upload a new document (PDF or text) to the knowledge base"""
     try:
-        kb = get_knowledge_base()
+        kb = await load_knowledge_base()
         if not kb.enabled:
             raise HTTPException(status_code=503, detail="Knowledge Base (ChromaDB) is not enabled.")
 
@@ -70,7 +70,7 @@ async def upload_document(file: UploadFile = File(...), current_user: User = Dep
 async def delete_document(source_name: str, current_user: User = Depends(get_current_user)):
     """Delete a document from the knowledge base"""
     try:
-        kb = get_knowledge_base()
+        kb = await load_knowledge_base()
         if not kb.enabled:
             raise HTTPException(status_code=503, detail="Knowledge Base (ChromaDB) is not enabled.")
 

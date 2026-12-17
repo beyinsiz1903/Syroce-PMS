@@ -1,5 +1,7 @@
+import asyncio
 import logging
 import os
+from threading import Lock
 from typing import Any
 
 logger = logging.getLogger(__name__)
@@ -118,10 +120,18 @@ class KnowledgeBaseService:
 
 # Singleton
 _kb_service_instance = None
+_kb_initialization_lock = Lock()
 
 
 def get_knowledge_base():
     global _kb_service_instance
-    if _kb_service_instance is None:
-        _kb_service_instance = KnowledgeBaseService()
-    return _kb_service_instance
+    with _kb_initialization_lock:
+        if _kb_service_instance is None:
+            _kb_service_instance = KnowledgeBaseService()
+        return _kb_service_instance
+
+
+async def load_knowledge_base():
+    if _kb_service_instance is not None:
+        return _kb_service_instance
+    return await asyncio.to_thread(get_knowledge_base)
