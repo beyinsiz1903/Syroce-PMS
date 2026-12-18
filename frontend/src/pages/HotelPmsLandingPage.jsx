@@ -1,10 +1,11 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { ArrowRight, ExternalLink } from 'lucide-react';
 import MarketingContactForm from '@/components/marketing/MarketingContactForm';
 import MarketingConsent from '@/components/marketing/MarketingConsent';
 import PmsBuyingGuide from '@/components/marketing/PmsBuyingGuide';
 import { moduleLinks, productPaths } from '@/components/marketing/pmsPublicPages';
 import { publicProductLinks } from '@/components/marketing/pmsResources';
+import { getProductPricingHref } from '@/lib/marketingAnalytics';
 
 const screens = [
   {
@@ -54,7 +55,9 @@ const questions = [
 const primaryLink = 'inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-cyan-300 px-6 py-3 font-semibold text-[#07111e] hover:bg-cyan-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-cyan-300';
 
 export default function HotelPmsLandingPage() {
+  const pricingLink = useRef(null);
   useEffect(() => {
+    pricingLink.current?.setAttribute('href', getProductPricingHref());
     const previousTitle = document.title;
     const canonical = document.querySelector('link[rel="canonical"]');
     const previousCanonical = canonical?.href;
@@ -155,7 +158,7 @@ export default function HotelPmsLandingPage() {
             {moduleLinks('tr').map(module => (
               <li key={module.path}><a href={module.path} className="font-medium text-cyan-200 underline underline-offset-4">{module.title}</a></li>
             ))}
-            <li><a href="/otel-programi/fiyatlar/" className="font-medium text-cyan-200 underline underline-offset-4">Paket fiyatları</a></li>
+            <li><a ref={pricingLink} href="/otel-programi/fiyatlar/" className="font-medium text-cyan-200 underline underline-offset-4">Paket fiyatları</a></li>
             <li><a href="/otel-programi/yardim/" className="font-medium text-cyan-200 underline underline-offset-4">Yardım merkezi</a></li>
             <li><a href={publicProductLinks.about} className="font-medium text-cyan-200 underline underline-offset-4">Hakkımızda</a></li>
             <li><a href="/otel-programi/karsilastirma/" className="font-medium text-cyan-200 underline underline-offset-4">Otel PMS karşılaştırması</a></li>
