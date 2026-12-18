@@ -6,7 +6,7 @@ export const propertySolutions = [
   {
     slug: 'butik-otel-programi',
     title: 'Butik otel yönetim programı',
-    intro: 'Butik otellerde rezervasyon takvimini, misafir tercihlerini ve oda teslimini aynı konaklama üzerinden yönetin. Paketinizi oda ve personel hesabı sayısına göre inceleyin.',
+    intro: 'Butik otelinizin rezervasyon takvimini, misafir tercihlerini ve oda teslimini Syroce PMS ile yönetin. Oda ve kullanıcı sayısına göre paketleri inceleyin.',
     image: frontDesk,
     planIds: ['mini', 'basic'],
     sections: [
