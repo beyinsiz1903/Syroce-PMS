@@ -5,10 +5,12 @@ Ensures the credentials shown on the login screen
 even if the database is recreated or the user is accidentally removed.
 
 Safe to run multiple times — only inserts when missing, never overwrites
-an existing user's password.
+an existing user's password. In production it does nothing unless
+ALLOW_DEMO_SEED=1 or DEMO_MODE=1 is set (see demo_user_allowed).
 """
 
 import logging
+import os
 import uuid
 from datetime import UTC, datetime
 
@@ -21,7 +23,25 @@ DEMO_USERNAME = "demo"
 DEMO_PASSWORD = "demo123"
 
 
+def demo_user_allowed() -> bool:
+    """The demo account has a public password and the super_admin role.
+
+    Outside production it is always seeded (local dev, CI, stress suites).
+    In production it is created only when the operator opts in with
+    ALLOW_DEMO_SEED=1 or DEMO_MODE=1 (same flags as seed_pilot_demo_hotel),
+    so a live hotel never gets a super-admin anyone can sign in to.
+    """
+    from infra.production_config import is_production_env
+
+    if not is_production_env():
+        return True
+    return os.environ.get("ALLOW_DEMO_SEED") == "1" or os.environ.get("DEMO_MODE") == "1"
+
+
 async def ensure_demo_user(db: AsyncIOMotorDatabase) -> None:
+    if not demo_user_allowed():
+        logger.info("ensure_demo_user: skipped in production (set ALLOW_DEMO_SEED=1 to enable)")
+        return
     try:
         # v42 Bug BH: bootstrap script runs without tenant context. Use the
         # raw system DB so STRICT_TENANT_MODE=true does not block the lookup.

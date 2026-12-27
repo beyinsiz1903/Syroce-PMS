@@ -1,0 +1,228 @@
+# ── Syroce PMS: otel içi (on-prem) kurulum ─────────────────────────
+# Tek bir otelin bütün verisi bu makinede, yerel MongoDB'de durur.
+# Bulut veritabanı, bulut depolama veya ücretli servis gerekmez.
+#
+# Kurulum ve kullanım için README.md'ye bakın. Kısaca:
+#   ./install.sh          # .env üretir, imajları kurar, ilk süperadmini açar
+#   ./update.sh           # önce yedek alır, sonra yeni sürüme geçer
+#   ./restore.sh <dosya>  # bir yedeği geri yükler
+#
+# Ağlar:
+#   data   -> yalnız MongoDB/Redis ve onları kullanan servisler (dışarıya kapalı)
+#   egress -> OTA, e-fatura, e-posta gibi dış servislere çıkış
+
+x-backend-env: &backend-env
+  MONGO_URL: mongodb://mongo:27017/${DB_NAME:-syroce_hotel}
+  DB_NAME: ${DB_NAME:-syroce_hotel}
+  REDIS_URL: redis://redis:6379/0
+  REDIS_MODE: standalone
+  CELERY_BROKER_URL: redis://redis:6379/1
+  EVENT_BUS_MODE: redis
+  APP_ENV: production
+  STRICT_TENANT_MODE: "true"
+  SECRET_ACCESS_AUDIT_ENABLED: "true"
+  SECRETS_PROVIDER: env
+  SCALING_MODE: single
+  # Yedeği aşağıdaki "backup" servisi alır; uygulamanın kendi S3 yedeği kapalı.
+  BACKUP_ENABLED: "false"
+  MESSAGING_MODE: ${MESSAGING_MODE:-sandbox}
+  SENTRY_DSN: ${SENTRY_DSN:-}
+  OTEL_EXPORTER_ENDPOINT: ""
+  CORS_ORIGINS: ${CORS_ORIGINS:?CORS_ORIGINS gerekli, install.sh doldurur}
+  JWT_SECRET: ${JWT_SECRET:?JWT_SECRET gerekli, install.sh üretir}
+  CM_CREDENTIAL_KEY: ${CM_CREDENTIAL_KEY:?CM_CREDENTIAL_KEY gerekli}
+  CM_MASTER_KEY_CURRENT: ${CM_MASTER_KEY_CURRENT:?CM_MASTER_KEY_CURRENT gerekli}
+  CM_KEY_VERSION: ${CM_KEY_VERSION:-v1}
+  FIELD_ENCRYPTION_PEPPER: ${FIELD_ENCRYPTION_PEPPER:?FIELD_ENCRYPTION_PEPPER gerekli}
+  VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:?VAPID_PUBLIC_KEY gerekli}
+  VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:?VAPID_PRIVATE_KEY gerekli}
+  TZ: ${TZ:-Europe/Istanbul}
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
+services:
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    # Port dışarı açılmaz; yalnız aynı compose ağındaki servisler bağlanır.
+    volumes:
+      - mongo_data:/data/db
+      - mongo_config:/data/configdb
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+    logging: *default-logging
+    networks: [data]
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    logging: *default-logging
+    networks: [data]
+
+  backend:
+    build:
+      context: ../../backend
+      dockerfile: Dockerfile
+    image: syroce-pms-backend:local
+    restart: unless-stopped
+    environment:
+      <<: *backend-env
+      INSTANCE_ID: backend-1
+      WEB_CONCURRENCY: ${WEB_CONCURRENCY:-1}
+    volumes:
+      - uploads:/app/uploads
+    depends_on:
+      mongo: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8001/api/health/liveness"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 120s
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+    logging: *default-logging
+    networks: [data, egress]
+
+  worker:
+    build:
+      context: ../..
+      dockerfile: ./worker/Dockerfile
+    image: syroce-pms-worker:local
+    restart: unless-stopped
+    environment:
+      <<: *backend-env
+      INSTANCE_ID: worker-1
+    command: ["celery", "-A", "celery_app", "worker", "--loglevel=info", "--concurrency=1", "-Q", "default,ml,analytics,messaging,pipeline,backup,pricing"]
+    volumes:
+      - uploads:/app/uploads
+    depends_on:
+      mongo: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    deploy:
+      resources:
+        limits:
+          memory: 1500M
+    logging: *default-logging
+    networks: [data, egress]
+
+  beat:
+    build:
+      context: ../..
+      dockerfile: ./worker/Dockerfile
+    image: syroce-pms-worker:local
+    restart: unless-stopped
+    environment:
+      <<: *backend-env
+      CELERY_PROCESS_ROLE: beat
+    command: ["celery", "-A", "celery_app", "beat", "--loglevel=info", "--pidfile=/tmp/celerybeat.pid"]
+    healthcheck:
+      test: ["CMD-SHELL", "test -s /tmp/celerybeat.pid && kill -0 $$(cat /tmp/celerybeat.pid)"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 20s
+    depends_on:
+      worker: { condition: service_started }
+    logging: *default-logging
+    networks: [data, egress]
+
+  frontend:
+    build:
+      context: ../../frontend
+      dockerfile: Dockerfile
+      args:
+        # Boş: arayüz API'ye aynı adres üzerinden (/api) gider.
+        VITE_BACKEND_URL: ""
+    image: syroce-pms-frontend:local
+    restart: unless-stopped
+    logging: *default-logging
+    networks: [egress]
+
+  # Tek giriş kapısı: /api, /ws, /socket.io -> backend, gerisi -> arayüz.
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      LAN_HOSTNAME: ${LAN_HOSTNAME:-pms.otel.local}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      backend: { condition: service_healthy }
+      frontend: { condition: service_started }
+    logging: *default-logging
+    networks: [egress]
+
+  # Her gece yerel yedek: ./backups klasörüne mongodump arşivi.
+  # BACKUP_KEEP_DAYS günden eski arşivler silinir.
+  backup:
+    image: mongo:7
+    restart: unless-stopped
+    entrypoint: ["/bin/bash", "/scripts/backup-loop.sh"]
+    environment:
+      MONGO_URL: mongodb://mongo:27017/${DB_NAME:-syroce_hotel}
+      BACKUP_TIME: ${BACKUP_TIME:-03:30}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+      TZ: ${TZ:-Europe/Istanbul}
+    volumes:
+      - ./scripts:/scripts:ro
+      - ${BACKUP_DIR:-./backups}:/backups
+    depends_on:
+      mongo: { condition: service_healthy }
+    logging: *default-logging
+    networks: [data]
+
+  # İsteğe bağlı: ücretsiz Cloudflare Tunnel. OTA webhook'ları ve uzaktan
+  # erişim için gerekir. Açmak için: docker compose --profile tunnel up -d
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    profiles: ["tunnel"]
+    restart: unless-stopped
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
+    depends_on:
+      caddy: { condition: service_started }
+    logging: *default-logging
+    networks: [egress]
+
+volumes:
+  mongo_data:
+  mongo_config:
+  redis_data:
+  uploads:
+  caddy_data:
+  caddy_config:
+
+networks:
+  data:
+    internal: true
+  egress: {}

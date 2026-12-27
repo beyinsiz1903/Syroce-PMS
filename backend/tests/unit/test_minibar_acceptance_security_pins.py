@@ -16,12 +16,12 @@ def requirements(filename):
 def test_litellm_pin_rejects_affected_version_and_retains_compatible_sdk_set():
     pins = requirements('integrations.txt')
     assert Version('1.96.2') not in pins['litellm'].specifier
-    assert Version('1.100.4') in pins['litellm'].specifier
+    assert Version('1.101.3') in pins['litellm'].specifier
     assert Version('2.20.0') in pins['openai'].specifier
     for package, version in [('boto3', '1.43.1'), ('botocore', '1.43.1'), ('s3transfer', '0.17.0')]:
         assert Version(version) in pins[package].specifier
     post_install = (ROOT / 'scripts' / 'post_install.sh').read_text()
-    assert "Version(version('litellm')) == Version('1.100.4')" in post_install
+    assert "Version(version('litellm')) == Version('1.101.3')" in post_install
 
 
 def test_msgpack_pin_rejects_affected_decoder_and_checks_installed_runtime():
