@@ -1,0 +1,25 @@
+{
+	admin off
+}
+
+(syroce) {
+	encode gzip
+	@backend path /api/* /ws/* /socket.io/*
+	reverse_proxy @backend backend:8001
+	reverse_proxy frontend:3000
+}
+
+# Otel içi ağ: https://<LAN_HOSTNAME>
+# "tls internal" Caddy'nin kendi yerel sertifika otoritesini kullanır.
+# Resepsiyon bilgisayarları bu otoriteye bir kez güvenecek şekilde
+# ayarlanır (README: "Yerel sertifika"). Uygulamanın oturum çerezleri
+# yalnız HTTPS üzerinde çalışır, düz http ile giriş yapılamaz.
+{$LAN_HOSTNAME} {
+	tls internal
+	import syroce
+}
+
+# Cloudflare Tunnel buraya bağlanır (yalnız compose ağından, dışarı açık değil).
+http://:8080 {
+	import syroce
+}
