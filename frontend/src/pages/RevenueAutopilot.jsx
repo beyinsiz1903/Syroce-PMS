@@ -19,10 +19,25 @@ const RevenueAutopilot = ({ user, tenant, onLogout, embedded }) => {
   const fetchStatus = useCallback(async () => {
     try {
       setLoading(true);
-      const response = await axios.get('/rms/autopilot/status');
+      // Gerçek uçlar: /autopilot/status (mod) ve /autopilot/last-run (son döngü).
+      const response = await axios.get('/autopilot/status');
       if (response.data) {
-        setAutopilotMode(response.data.current_mode || 'supervised');
-        setLastLogs(response.data.recent_actions || []);
+        setAutopilotMode(response.data.mode || 'supervised');
+      }
+      try {
+        const { data: run } = await axios.get('/autopilot/last-run');
+        if (run?.has_run) {
+          const finished = run.last_auto_run_completed_at || run.last_auto_run;
+          setLastLogs([{
+            status: run.last_auto_run_status === 'completed' ? 'success' : 'warning',
+            message: `${run.room_types_priced || 0} oda tipi fiyatlandı, ${run.rate_events_emitted || 0} fiyat güncellemesi gönderildi.`,
+            timestamp: finished,
+          }]);
+        } else {
+          setLastLogs([]);
+        }
+      } catch {
+        setLastLogs([]);
       }
     } catch (error) {
       console.error('Autopilot durumu alınamadı');
@@ -37,7 +52,7 @@ const RevenueAutopilot = ({ user, tenant, onLogout, embedded }) => {
 
   const changeMode = async (newMode) => {
     try {
-      await axios.post('/rms/autopilot/configure', { mode: newMode });
+      await axios.post('/autopilot/set-mode', { mode: newMode });
       setAutopilotMode(newMode);
       toast.success(`Autopilot modu "${newMode}" olarak güncellendi.`);
     } catch (error) {
@@ -49,8 +64,8 @@ const RevenueAutopilot = ({ user, tenant, onLogout, embedded }) => {
     setIsRunning(true);
     toast.info('Optimizasyon döngüsü başlatılıyor...');
     try {
-      const response = await axios.post('/rms/autopilot/trigger');
-      toast.success('Döngü tamamlandı. ' + response.data.summary);
+      await axios.post('/autopilot/run-cycle');
+      toast.success('Döngü tamamlandı.');
       fetchStatus();
     } catch (error) {
       toast.error('Döngü çalıştırılamadı.');

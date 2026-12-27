@@ -74,6 +74,10 @@ const EXACT_ROUTE_SCOPES = Object.freeze({
   '/transfer-parking': ['frontdesk'],
   '/guest-journey': ['frontdesk'],
 
+  // Arıza bildirimi/izleme resepsiyon ve kat hizmetlerine de açık; durum
+  // değişikliği ekranda ve API'de teknik servis yetkisine bağlı kalır.
+  '/maintenance/work-orders': ['maintenance', 'frontdesk', 'housekeeping'],
+
   '/housekeeping': ['housekeeping'],
   '/housekeeping-status': ['housekeeping'],
   '/lost-found': ['housekeeping'],
@@ -187,7 +191,7 @@ const PREFIX_ROUTE_SCOPES = Object.freeze([
 const ROUTE_SCOPE_OVERRIDES = Object.freeze(Object.fromEntries([
   [['frontdesk'], [
     '/activities', '/arrival-list', '/departure-list', '/no-show-today',
-    '/online-checkin', '/guest/checkin/:bookingId', '/guest/digital-key/:bookingId',
+    '/online-checkin', '/online-checkin/:bookingId', '/guest/checkin/:bookingId', '/guest/digital-key/:bookingId',
     '/guest/upsell/:bookingId', '/app/hotel-network', '/guest-journey',
     '/housekeeping-mobile-app', '/mobile', '/mobile/frontdesk', '/mobile/gm',
   ]],
@@ -282,6 +286,7 @@ const NAV_KEY_SCOPES = Object.freeze({
   wake_up_calls: ['frontdesk'],
   transfer_parking: ['frontdesk'],
   housekeeping_status: ['housekeeping'],
+  maintenance_work_orders: ['maintenance', 'frontdesk', 'housekeeping'],
   lost_found: ['housekeeping'],
   invoices: ['invoice'],
   konaklama_vergisi: ['invoice'],
@@ -496,6 +501,12 @@ export function accessPageForPath(path = '') {
     .sort((a, b) => b.route.length - a.route.length)[0]?.page;
 }
 
+// Sayfa, birden fazla çalışma alanının ortak ekranı: backend'deki
+// user_access_policy istisnasıyla aynı kural (arıza bildir/izle).
+const SHARED_PAGE_PATHS = Object.freeze({
+  '/maintenance/work-orders': ['maintenance', 'frontdesk', 'housekeeping'],
+});
+
 export function canAccessPage(user, page) {
   if (hasSuperAdminRole(user)) return true;
   if (!page || !hasModuleAccess(user, page.module) || user?.page_access?.[page.key] === false) return false;
@@ -512,6 +523,10 @@ export function canAccessPath(user, path) {
   const pathname = path.split('?')[0].split('#')[0];
   if (['/admin/otel-kullanicilari', '/app/settings', '/settings'].includes(pathname)) {
     return roleValue(user) === 'admin';
+  }
+  const sharedPages = SHARED_PAGE_PATHS[pathname];
+  if (sharedPages) {
+    return sharedPages.some(key => canAccessPage(user, accessCatalog.pages.find(page => page.key === key)));
   }
   const page = accessPageForPath(path);
   if (page) return canAccessPage(user, page);

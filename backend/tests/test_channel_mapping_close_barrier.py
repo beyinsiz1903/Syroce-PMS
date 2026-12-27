@@ -178,7 +178,8 @@ async def test_legacy_engine_and_report_close_cannot_bypass_mapping_barrier(ledg
     user = SimpleNamespace(tenant_id="A", id="operator")
     with pytest.raises(HTTPException) as exc:
         await reports.run_night_audit(BD, user, None)
-    assert exc.value.status_code == 409
+    # Eski rapor ucu artık hiç çalışmaz; denetim tek motordan yapılır.
+    assert exc.value.status_code == 410
     await ledger_db.night_audits.insert_one({"id": "old-run", "tenant_id": "A", "status": "in_progress", "audit_date": BD})
     monkeypatch.setattr(reports, "get_current_user", AsyncMock(return_value=user))
     with pytest.raises(HTTPException) as exc:

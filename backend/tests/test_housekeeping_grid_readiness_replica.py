@@ -31,8 +31,9 @@ def wired(db, monkeypatch):
     ("available", None, "out_of_order", "out_of_order"),
     ("occupied", "guest", "inspected", "occupied"),
     ("dirty", "guest", "clean", "dirty"),
-    ("maintenance", None, "clean", "maintenance"),
-    ("out_of_order", None, "inspected", "out_of_order"),
+    # Arıza kaydı kalmamış bakım odası temizlenince satışa döner.
+    ("maintenance", None, "clean", "available"),
+    ("out_of_order", None, "inspected", "inspected"),
 ])
 async def test_grid_updates_readiness_without_releasing_occupancy_or_a_block(db, wired, user, initial, owner, new, expected):
     await db.rooms.insert_many([
@@ -79,11 +80,23 @@ async def test_bulk_keeps_occupied_and_blocked_rooms_and_ignores_foreign_ids(db,
         {"id": "blocked", "tenant_id": "t", "status": "out_of_order"},
         {"id": "foreign", "tenant_id": "other", "status": "dirty"},
     ])
+    # An open work order keeps the blocked room out of sale.
+    await db.maintenance_work_orders.insert_one({"id": "w", "tenant_id": "t", "room_id": "blocked", "status": "in_progress"})
     result = await hk.bulk_update_room_status(["vacant", "busy", "blocked", "foreign"], "inspected", user, None)
     assert result == {"success": True, "updated_count": 3, "conflicted_room_ids": []}
     rooms = {row["id"]: row async for row in db.rooms.find({})}
     assert rooms["vacant"]["status"] == "inspected" and rooms["busy"]["status"] == "occupied"
     assert rooms["blocked"]["status"] == "out_of_order" and rooms["foreign"]["status"] == "dirty"
+
+
+@pytest.mark.asyncio
+async def test_single_room_stays_blocked_while_a_fault_is_open(db, wired, user):
+    await db.rooms.insert_one({"id": "r", "tenant_id": "t", "room_number": "104", "status": "maintenance"})
+    await db.tasks.insert_one({"id": "f", "tenant_id": "t", "room_id": "r", "department": "maintenance", "status": "open"})
+    result = await hk.update_room_housekeeping_status("r", RoomStatusUpdate(status="clean"), user, None)
+    room = await db.rooms.find_one({"tenant_id": "t"})
+    assert room["status"] == "maintenance" and room["housekeeping_status"] == "clean"
+    assert result["room_status"] == "maintenance" and result["room_status_note"]
 
 
 @pytest.mark.asyncio

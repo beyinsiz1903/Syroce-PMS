@@ -44,6 +44,7 @@ const HousekeepingRoomGrid = ({ embedded = false, onChange, user }) => {
   const [rooms, setRooms] = useState([]);
   const [summary, setSummary] = useState({});
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [filter, setFilter] = useState('all');
   const [search, setSearch] = useState('');
   const [selectedRooms, setSelectedRooms] = useState([]);
@@ -57,8 +58,11 @@ const HousekeepingRoomGrid = ({ embedded = false, onChange, user }) => {
       const res = await axios.get(`/pms/housekeeping/rooms`, { params });
       setRooms(res.data?.rooms || []);
       setSummary(res.data?.summary || {});
+      setLoadError('');
     } catch (e) {
       console.error('Failed to load rooms', e);
+      // Yükleme hatası "henüz oda yok" kurulum ekranı gibi görünmesin.
+      setLoadError(displayErrorMessage(e?.response?.data?.detail || 'Odalar yüklenemedi.'));
     } finally {
       setLoading(false);
     }
@@ -123,6 +127,8 @@ const HousekeepingRoomGrid = ({ embedded = false, onChange, user }) => {
         toast.success('Çevrimdışı: oda durumu kuyruğa alındı, internet gelince eşitlenecek');
       } else {
         toast.success(tg('statusUpdated').replace('{label}', STATUS_CONFIG[newStatus]?.label || newStatus));
+        // Oda açık arıza yüzünden bakımda kaldıysa nedenini göster.
+        if (result?.data?.room_status_note) toast.info(result.data.room_status_note);
         loadRooms();
       }
       if (onChange) onChange();
@@ -276,6 +282,13 @@ const HousekeepingRoomGrid = ({ embedded = false, onChange, user }) => {
       {/* Room Grid */}
       {loading ? (
         <div className="text-center py-12 text-gray-400">{tg('loading')}</div>
+      ) : loadError && rooms.length === 0 ? (
+        <div className="text-center py-12 space-y-3" data-testid="hk-rooms-load-error">
+          <p className="text-red-600">{loadError}</p>
+          <Button variant="outline" size="sm" onClick={() => { setLoading(true); loadRooms(); }}>
+            Tekrar dene
+          </Button>
+        </div>
       ) : filteredRooms.length === 0 ? (
         rooms.length === 0 ? (
           <EmptyState

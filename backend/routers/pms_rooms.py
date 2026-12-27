@@ -32,6 +32,32 @@ UPLOAD_DIR = Path(os.environ.get("UPLOAD_DIR", str(Path(__file__).resolve().pare
 router = APIRouter(prefix="/api", tags=["pms"])
 
 
+def _room_limit(tenant: dict | None) -> int | None:
+    """Otelin oda üst sınırı; tanımlı değilse sınır yok.
+
+    ``total_rooms`` yalnız bulut paketlerinde (yönetim panelinden otel
+    açılırken) yazılır. Otele kurulan sistemde ya da eski kayıtlarda alan
+    yoktur; önceden bu durumda sessizce 50 oda sınırı uygulanıyordu.
+    """
+    raw = (tenant or {}).get("total_rooms")
+    try:
+        value = int(raw)
+    except (TypeError, ValueError):
+        return None
+    return value if value > 0 else None
+
+
+async def _room_limit_state(db, tenant_id: str) -> tuple[int | None, int]:
+    tenant = await db.tenants.find_one({"id": tenant_id}, {"_id": 0, "total_rooms": 1}) or {}
+    current = await db.rooms.count_documents({"tenant_id": tenant_id, "is_active": True})
+    return _room_limit(tenant), current
+
+
+def _ensure_room_capacity(max_rooms: int | None, current_rooms: int, adding: int) -> None:
+    if max_rooms is not None and current_rooms + adding > max_rooms:
+        raise HTTPException(status_code=400, detail=f"Oda limitinizi aştınız! Mevcut paketiniz en fazla {max_rooms} odaya izin veriyor.")
+
+
 def _invalidate_room_list_caches(tenant_id: str) -> None:
     """Drop room-list snapshots after a room configuration mutation."""
     if not tenant_id or not all(ch.isalnum() or ch in {"-", "_"} for ch in tenant_id):
@@ -152,11 +178,17 @@ async def create_room(
 ):
     from core.database import db
 
-    tenant = await db.tenants.find_one({"id": current_user.tenant_id}) or {}
-    max_rooms = tenant.get("total_rooms", 50)
-    current_rooms = await db.rooms.count_documents({"tenant_id": current_user.tenant_id, "is_active": True})
-    if current_rooms >= max_rooms:
-        raise HTTPException(status_code=400, detail=f"Oda limitinizi aştınız! Mevcut paketiniz en fazla {max_rooms} odaya izin veriyor.")
+    max_rooms, current_rooms = await _room_limit_state(db, current_user.tenant_id)
+    _ensure_room_capacity(max_rooms, current_rooms, 1)
+    # Toplu ekleme ve CSV aktarımı aynı numarayı atlıyordu; tek oda ekleme
+    # ise ikinci bir "301" yaratıyordu (takvim ve kat hizmetlerinde çift oda).
+    duplicate = await db.rooms.find_one(
+        {"tenant_id": current_user.tenant_id, "room_number": room_data.room_number,
+         "$or": [{"is_active": True}, {"is_active": {"$exists": False}}]},
+        {"_id": 1},
+    )
+    if duplicate:
+        raise HTTPException(status_code=409, detail=f"{room_data.room_number} numaralı oda zaten var.")
     room = Room(tenant_id=current_user.tenant_id, **room_data.model_dump())
     room_dict = room.model_dump()
     room_dict["created_at"] = room_dict["created_at"].isoformat()
@@ -523,12 +555,8 @@ async def bulk_create_rooms_range(
 ):
     from core.database import db
 
-    tenant = await db.tenants.find_one({"id": current_user.tenant_id}) or {}
-    max_rooms = tenant.get("total_rooms", 50)
-    current_rooms = await db.rooms.count_documents({"tenant_id": current_user.tenant_id, "is_active": True})
-    count_to_add = payload.end_number - payload.start_number + 1
-    if current_rooms + count_to_add > max_rooms:
-        raise HTTPException(status_code=400, detail=f"Oda limitinizi aştınız! Mevcut paketiniz en fazla {max_rooms} odaya izin veriyor.")
+    max_rooms, current_rooms = await _room_limit_state(db, current_user.tenant_id)
+    _ensure_room_capacity(max_rooms, current_rooms, max(0, payload.end_number - payload.start_number + 1))
     if payload.end_number < payload.start_number:
         raise HTTPException(status_code=400, detail="end_number start_number'dan kucuk olamaz")
     if payload.end_number - payload.start_number + 1 > 2000:
@@ -588,12 +616,8 @@ async def bulk_create_rooms_template(
 ):
     from core.database import db
 
-    tenant = await db.tenants.find_one({"id": current_user.tenant_id}) or {}
-    max_rooms = tenant.get("total_rooms", 50)
-    current_rooms = await db.rooms.count_documents({"tenant_id": current_user.tenant_id, "is_active": True})
-    count_to_add = len(payload.room_numbers)
-    if current_rooms + count_to_add > max_rooms:
-        raise HTTPException(status_code=400, detail=f"Oda limitinizi aştınız! Mevcut paketiniz en fazla {max_rooms} odaya izin veriyor.")
+    max_rooms, current_rooms = await _room_limit_state(db, current_user.tenant_id)
+    _ensure_room_capacity(max_rooms, current_rooms, max(0, payload.count))
     if payload.count <= 0:
         raise HTTPException(status_code=400, detail="count 0'dan buyuk olmali")
     if payload.count > 2000:
@@ -747,11 +771,7 @@ async def import_rooms_csv(
 ):
     from core.database import db
 
-    tenant = await db.tenants.find_one({"id": current_user.tenant_id}) or {}
-    max_rooms = tenant.get("total_rooms", 50)
-    current_rooms = await db.rooms.count_documents({"tenant_id": current_user.tenant_id, "is_active": True})
-    # Cannot easily check CSV row count here before reading, so we will check inside the loop or after reading
-    # For now, we allow the import up to the limit inside the function
+    max_rooms, current_rooms = await _room_limit_state(db, current_user.tenant_id)
 
     # CSV rows limit safety
     MAX_ROWS = 2000
@@ -820,13 +840,15 @@ async def import_rooms_csv(
                 view=view_val,
                 bed_type=bed_type,
             )
+            # Sınır, oda listeye eklenmeden önce denetlenir; önceden fazla
+            # oda önce eklenip sonra hata satırı yazıldığı için sınır aşılıyordu.
+            if max_rooms is not None and current_rooms + created + 1 > max_rooms:
+                raise HTTPException(status_code=400, detail=f"Oda limitinizi aştınız! Mevcut paketiniz en fazla {max_rooms} odaya izin veriyor. Sadece ilk {created} oda eklenecek kapasite var.")
             room_dict = room.model_dump()
             room_dict["created_at"] = room_dict["created_at"].isoformat()
             docs.append(room_dict)
             existing_numbers.add(room_number)
             created += 1
-            if current_rooms + created > max_rooms:
-                raise HTTPException(status_code=400, detail=f"Oda limitinizi aştınız! Mevcut paketiniz en fazla {max_rooms} odaya izin veriyor. Sadece ilk {created - 1} oda eklenecek kapasite var.")
         except Exception as e:
             error_rows.append({"row_number": idx, "error": str(e)})
 

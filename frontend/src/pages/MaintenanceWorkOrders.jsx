@@ -66,6 +66,8 @@ export default function MaintenanceWorkOrders() {
   const [costOrder, setCostOrder] = useState(null);
   const [newOrderOpen, setNewOrderOpen] = useState(false);
   const [newOrderForm, setNewOrderForm] = useState(EMPTY_NEW_ORDER);
+  const [canManage, setCanManage] = useState(false);
+  const [assignees, setAssignees] = useState([]);
 
   const loadData = useCallback(async (activeFilters, signal) => {
     setLoading(true);
@@ -73,7 +75,10 @@ export default function MaintenanceWorkOrders() {
     try {
       const params = Object.fromEntries(Object.entries(activeFilters).filter(([, value]) => value !== 'all'));
       const { data } = await axios.get('/maintenance/work-orders', { params, signal });
-      if (!signal?.aborted) setItems(data.items || []);
+      if (!signal?.aborted) {
+        setItems(data.items || []);
+        setCanManage(data.can_manage === true);
+      }
     } catch (error) {
       if (!signal?.aborted) setListError(error.response?.status === 403 ? 'view_denied' : 'load_error');
     } finally {
@@ -87,6 +92,31 @@ export default function MaintenanceWorkOrders() {
     return () => request.abort();
   }, [appliedFilters, loadData]);
 
+  useEffect(() => {
+    if (!canManage) return undefined;
+    const request = new AbortController();
+    axios.get('/maintenance/assignees', { signal: request.signal })
+      .then(({ data }) => setAssignees(data.items || []))
+      .catch(() => { if (!request.signal.aborted) setAssignees([]); });
+    return () => request.abort();
+  }, [canManage]);
+
+  const assignOrder = async (order, userId) => {
+    if (pending) return;
+    setPending({ id: order.id, status: 'assign' });
+    try {
+      await axios.patch(`/maintenance/work-orders/${order.id}`, null, {
+        params: { assigned_to_user_id: userId === 'none' ? '' : userId },
+      });
+      toast.success('Görevli kaydedildi');
+      await loadData(appliedFilters);
+    } catch (error) {
+      toast.error(error.response?.status === 403 ? t('update_denied') : t('update_error'));
+    } finally {
+      setPending(null);
+    }
+  };
+
   const updateStatus = async (order, nextStatus) => {
     if (pending || !availableMaintenanceTransitions(order.status).includes(nextStatus)) return;
     setPending({ id: order.id, status: nextStatus });
@@ -96,6 +126,7 @@ export default function MaintenanceWorkOrders() {
       });
       if (data?.updated !== true) throw new Error('Work order was not changed');
       toast.success(t(nextStatus === 'completed' ? 'completed_message' : 'started_message'));
+      if (data.room_released) toast.info('Oda bakımdan çıktı ve kat hizmetleri durumuna göre güncellendi.');
       await loadData(appliedFilters);
     } catch (error) {
       const status = error.response?.status;
@@ -162,7 +193,7 @@ export default function MaintenanceWorkOrders() {
         {!loading && !listError && items.length > 0 && (
           <ul className="space-y-3">
             {items.map((order) => {
-              const transitions = availableMaintenanceTransitions(order.status);
+              const transitions = canManage ? availableMaintenanceTransitions(order.status) : [];
               const roomLabel = order.room_number ? t('room', { number: order.room_number }) : t('unassigned_room');
               const date = formatDate(order.created_at);
               return (
@@ -189,6 +220,8 @@ export default function MaintenanceWorkOrders() {
                             <dd className="inline font-medium">{t(`source.${order.source}`, { defaultValue: t('unknown') })}</dd></div>}
                           {order.reported_by_role && <div><dt className="inline">{t('reported_by_label')}{' '}</dt>
                             <dd className="inline font-medium">{t(`role.${order.reported_by_role}`, { defaultValue: t('unknown') })}</dd></div>}
+                          {order.assigned_to_name && <div><dt className="inline">Görevli:{' '}</dt>
+                            <dd className="inline font-medium" data-testid={`work-order-assignee-${order.id}`}>{order.assigned_to_name}</dd></div>}
                         </dl>
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
@@ -203,12 +236,28 @@ export default function MaintenanceWorkOrders() {
                             </Button>
                           );
                         })}
-                        <Button variant="outline" className="min-h-10" onClick={() => setCostOrder(order)}>
-                          <ReceiptText aria-hidden="true" />{t('costs')}
-                        </Button>
-                        <Button variant="secondary" className="min-h-10" onClick={() => setSelectedWorkOrder(order)}>
-                          <Camera aria-hidden="true" />{t('media')}
-                        </Button>
+                        {canManage && transitions.length > 0 && (
+                          <Select value={order.assigned_to_user_id || 'none'} disabled={!!pending}
+                            onValueChange={(value) => assignOrder(order, value)}>
+                            <SelectTrigger className="min-h-10 w-44" aria-label="Görevli ata" data-testid={`work-order-assign-${order.id}`}>
+                              <SelectValue placeholder="Görevli ata" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="none">Görevli yok</SelectItem>
+                              {assignees.map((user) => <SelectItem key={user.id} value={user.id}>{user.name}</SelectItem>)}
+                            </SelectContent>
+                          </Select>
+                        )}
+                        {canManage && (
+                          <Button variant="outline" className="min-h-10" onClick={() => setCostOrder(order)}>
+                            <ReceiptText aria-hidden="true" />{t('costs')}
+                          </Button>
+                        )}
+                        {canManage && (
+                          <Button variant="secondary" className="min-h-10" onClick={() => setSelectedWorkOrder(order)}>
+                            <Camera aria-hidden="true" />{t('media')}
+                          </Button>
+                        )}
                       </div>
                     </CardContent>
                   </Card>

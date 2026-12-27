@@ -74,6 +74,13 @@ def enforce_request_access(user, path, method):
         return  # Existing VIEW_BOOKINGS check is the authority for this metadata.
     if method == "GET" and path.startswith("/api/hr/staff/") and path.endswith("/profile"):
         return  # Existing object-level self-service/department guard.
+    if path == "/api/maintenance/work-orders" and method.upper() in ("GET", "POST"):
+        # Arıza bildirimi ve bildirilen arızaları izleme resepsiyon/kat
+        # hizmetleri ekranlarından da yapılır; durum değişikliği ve diğer
+        # teknik servis uçları aşağıdaki normal sayfa kuralına tabidir.
+        if any(can_access_page(user, key) for key in ("maintenance", "frontdesk", "housekeeping")):
+            return
+        raise HTTPException(403, "PAGE_ACCESS_DENIED")
     shared = {
         "/api/pms/rooms": ("rooms", "calendar", "bookings", "frontdesk", "housekeeping"),
         "/api/pms/room-blocks": ("rooms", "calendar", "housekeeping"),

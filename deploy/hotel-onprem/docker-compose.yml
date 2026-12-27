@@ -211,6 +211,8 @@ services:
     volumes:
       - ./scripts:/scripts:ro
       - ${BACKUP_DIR:-./backups}:/backups
+      # Yüklenen dosyalar (kimlik fotoğrafı, iş emri fotoğrafı vb.) da yedeklenir.
+      - uploads:/uploads:ro
     depends_on:
       mongo: { condition: service_healthy }
     logging: *default-logging
