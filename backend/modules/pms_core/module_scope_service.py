@@ -161,6 +161,22 @@ def _is_hr_profile_read(request: Request) -> bool:
     return bool(requested_id and "/" not in requested_id)
 
 
+# Resepsiyon ve kat hizmetleri arızayı bildirebilmeli; teknik servis modülünün
+# geri kalanı (iş emri başlatma/kapatma, maliyet, varlık) maintenance yetkisinde
+# kalır. Uç kendi içinde ayrıca frontdesk/housekeeping modül kontrolü yapar.
+_FAULT_REPORT_PATHS = frozenset({"/api/maintenance/work-orders", "/maintenance/work-orders"})
+_FAULT_REPORT_SCOPES = ("frontdesk", "housekeeping")
+
+
+def _is_fault_report(request: Request, current_user: Any) -> bool:
+    """Exact routing exception: create a work order (report a fault)."""
+    if request.method.upper() != "POST":
+        return False
+    if request.url.path.rstrip("/") not in _FAULT_REPORT_PATHS:
+        return False
+    return any(has_module_scope(current_user, scope) for scope in _FAULT_REPORT_SCOPES)
+
+
 def require_module_scope(scope: str, *, allow_hr_profile_read: bool = False):
     """Build a FastAPI dependency that enforces one module scope.
 
@@ -173,6 +189,8 @@ def require_module_scope(scope: str, *, allow_hr_profile_read: bool = False):
     async def dependency(request: Request, current_user: Any = Depends(get_current_user)) -> Any:
         if not has_module_scope(current_user, normalized):
             if allow_hr_profile_read and normalized == "hr" and _is_hr_profile_read(request):
+                return current_user
+            if normalized == "maintenance" and _is_fault_report(request, current_user):
                 return current_user
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,

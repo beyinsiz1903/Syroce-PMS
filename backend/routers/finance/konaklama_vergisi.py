@@ -2,7 +2,8 @@
 Konaklama Vergisi (Turkey Accommodation Tax) automation module.
 
 Türkiye Konaklama Vergisi Kanunu (7194 sayılı):
-- Oran: %2 (varsayılan)
+- Oran: kanunen %2; Cumhurbaşkanı kararıyla 01.05.2026-31.12.2027 arası %1.
+  Oran iş gününe göre çözülür (bkz. konaklama_vergisi_core.LEGAL_RATE_SCHEDULE).
 - Matrah: Konaklama bedeli (KDV hariç)
 - Beyanname: Takip eden ayın 26'sına kadar
 - Muafiyet: Diplomatik, öğrenci yurdu, sağlık tesisi vb.
@@ -14,8 +15,8 @@ Posting izi `db.accommodation_tax_postings` koleksiyonunda tutulur.
 
 import logging
 import uuid
-from datetime import UTC, datetime
-from typing import Any
+from datetime import UTC, date, datetime
+from typing import Any, Literal
 from xml.sax.saxutils import escape as xml_escape
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -30,7 +31,12 @@ from models.enums import ChargeCategory
 from models.schemas import User
 from modules.pms_core.role_permission_service import require_op  # v98 DW
 from routers.finance.konaklama_vergisi_core import (
-    DEFAULT_RATE_PERCENT,
+    LEGAL_RATE_SCHEDULE,
+    RATE_MODE_FIXED,
+    RATE_MODE_LEGAL,
+    default_rate_percent,
+    legal_rate_percent,
+    load_tax_config,
     post_konaklama_vergisi_to_folio,
 )
 
@@ -38,8 +44,20 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/finance/konaklama-vergisi", tags=["konaklama-vergisi"])
 
 
+class RatePeriod(BaseModel):
+    effective_from: str | None = None  # ISO date, dahil
+    effective_to: str | None = None  # ISO date, dahil
+    rate_percent: float = Field(ge=0, le=100)
+    source: str | None = None
+
+
 class KonaklamaVergisiConfig(BaseModel):
-    rate_percent: float = Field(default=DEFAULT_RATE_PERCENT, ge=0, le=100)
+    # legal: oran iş gününe göre yasal takvimden gelir (önerilen).
+    # fixed: aşağıdaki rate_percent her tarihte kullanılır.
+    # Boş gelirse eski arayüz uyumu için rate_percent'ten çıkarılır.
+    rate_mode: Literal["legal", "fixed"] | None = None
+    rate_percent: float | None = Field(default=None, ge=0, le=100)
+    rate_schedule: list[RatePeriod] = Field(default_factory=list)
     active: bool = True
     auto_post: bool = False
     effective_from: str | None = None  # ISO date
@@ -72,24 +90,20 @@ def _config_query(tenant_id: str) -> dict[str, Any]:
     return {"tenant_id": tenant_id, "active": True}
 
 
-async def _load_config(tenant_id: str) -> dict[str, Any]:
-    doc = await db.city_tax_rules.find_one(_config_query(tenant_id))
-    if not doc:
-        return {
-            "tenant_id": tenant_id,
-            "rate_percent": DEFAULT_RATE_PERCENT,
-            "active": True,
-            "auto_post": False,
-            "effective_from": None,
-            "notes": None,
-            "exempt_segments": [],
-            "auto_finalize": False,
-            "auto_finalize_day": 1,
-            "auto_email": False,
-            "email_recipients": [],
-        }
-    doc.pop("_id", None)
-    doc.setdefault("rate_percent", doc.get("tax_percentage", DEFAULT_RATE_PERCENT))
+async def _load_config(tenant_id: str, on_date: date | None = None) -> dict[str, Any]:
+    """Arayüz ve raporlar için config.
+
+    ``rate_percent`` verilen gün (yoksa bugün) için geçerli orandır.
+    ``legal_rate_percent`` ve ``legal_rate_schedule`` arayüzde bilgi olarak
+    gösterilir.
+    """
+    doc = await load_tax_config(tenant_id, on_date)
+    doc.setdefault("effective_from", None)
+    doc.setdefault("notes", None)
+    doc.setdefault("rate_schedule", [])
+    doc["legal_rate_percent"] = legal_rate_percent(on_date)
+    doc["default_rate_percent"] = default_rate_percent(on_date)
+    doc["legal_rate_schedule"] = [dict(p) for p in LEGAL_RATE_SCHEDULE]
     doc.setdefault("auto_post", False)
     doc.setdefault("exempt_segments", [])
     doc.setdefault("auto_finalize", False)
@@ -138,10 +152,24 @@ async def update_config(
     # aktif config'i oku.
     before_cfg = await _load_config(current_user.tenant_id)
 
+    rate_mode = cfg.rate_mode
+    if rate_mode is None:
+        # Eski arayüz: yalnız rate_percent gönderir. Bugünün varsayılan
+        # oranıyla aynıysa yasal moda, farklıysa sabit orana çevir.
+        if cfg.rate_percent is None or float(cfg.rate_percent) == default_rate_percent():
+            rate_mode = RATE_MODE_LEGAL
+        else:
+            rate_mode = RATE_MODE_FIXED
+    if rate_mode == RATE_MODE_FIXED and cfg.rate_percent is None:
+        raise HTTPException(status_code=422, detail="Sabit oran için rate_percent gerekli")
+    stored_rate = cfg.rate_percent if rate_mode == RATE_MODE_FIXED else None
+
     payload = {
         "tenant_id": current_user.tenant_id,
-        "rate_percent": cfg.rate_percent,
-        "tax_percentage": cfg.rate_percent,  # legacy field for folio.py
+        "rate_mode": rate_mode,
+        "rate_percent": stored_rate,
+        "tax_percentage": stored_rate,  # legacy field for folio.py
+        "rate_schedule": [p.model_dump() for p in cfg.rate_schedule],
         "active": cfg.active,
         "auto_post": cfg.auto_post,
         "effective_from": cfg.effective_from,
@@ -172,7 +200,8 @@ async def update_config(
     # zincirine before/after snapshot ile yaz. Oran veya aktiflik değişirse
     # severity yükseltilir (matrah/vergi tutarını doğrudan etkiler).
     try:
-        rate_or_active_changed = before_cfg.get("rate_percent") != cfg.rate_percent or bool(before_cfg.get("active", True)) != bool(cfg.active)
+        after_cfg = await _load_config(current_user.tenant_id)
+        rate_or_active_changed = before_cfg.get("rate_percent") != after_cfg.get("rate_percent") or bool(before_cfg.get("active", True)) != bool(cfg.active)
         from core.audit import log_audit_event
 
         await log_audit_event(
@@ -181,7 +210,7 @@ async def update_config(
             action="accommodation_tax_config_updated",
             entity_type="city_tax_rules",
             entity_id=current_user.tenant_id,
-            details=(f"Konaklama vergisi config güncellendi (rate {before_cfg.get('rate_percent')} -> {cfg.rate_percent}, active {before_cfg.get('active', True)} -> {cfg.active})"),
+            details=(f"Konaklama vergisi config güncellendi (rate {before_cfg.get('rate_percent')} -> {after_cfg.get('rate_percent')} [{rate_mode}], active {before_cfg.get('active', True)} -> {cfg.active})"),
             before_value={
                 "rate_percent": before_cfg.get("rate_percent"),
                 "active": before_cfg.get("active", True),
@@ -189,7 +218,8 @@ async def update_config(
                 "exempt_segments": before_cfg.get("exempt_segments", []),
             },
             after_value={
-                "rate_percent": cfg.rate_percent,
+                "rate_percent": after_cfg.get("rate_percent"),
+                "rate_mode": rate_mode,
                 "active": cfg.active,
                 "auto_post": cfg.auto_post,
                 "exempt_segments": cfg.exempt_segments,
@@ -213,7 +243,7 @@ async def calculate(
     _perm=Depends(require_op("view_finance_reports")),  # v101 DW
 ) -> dict[str, Any]:
     cfg = await _load_config(current_user.tenant_id)
-    rate = float(cfg.get("rate_percent", DEFAULT_RATE_PERCENT))
+    rate = float(cfg["rate_percent"])
     base = round(req.amount * req.nights, 2)
     tax = 0.0 if req.exempt else round(base * (rate / 100.0), 2)
     return {
@@ -288,8 +318,10 @@ async def _tenant_summary(tenant_id: str) -> dict[str, Any]:
 
 async def _aggregate_period(tenant_id: str, year: int, month: int) -> dict[str, Any]:
     start, end = await _period_bounds(tenant_id, year, month)
-    cfg = await _load_config(tenant_id)
-    rate = float(cfg.get("rate_percent", DEFAULT_RATE_PERCENT))
+    # Oran değişimleri ay başında yürürlüğe girdiği için dönemin ilk günü
+    # o ayın oranını verir; bugünün oranı geçmiş ayları bozmaz.
+    cfg = await _load_config(tenant_id, date(year, month, 1))
+    rate = float(cfg["rate_percent"])
 
     # v95.7: effective_from kullanılıyor — yürürlük öncesi charge'lar matraha
     # girmesin (ör. 1 Mart'tan itibaren oran değişimi → Şubat çağrısı boş).

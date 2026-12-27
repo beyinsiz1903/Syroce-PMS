@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import axios from 'axios';
-import { Camera, ReceiptText, CheckCircle, Play, RefreshCw, Wrench } from 'lucide-react';
+import { Camera, ReceiptText, CheckCircle, Play, Plus, RefreshCw, Wrench } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
 
@@ -12,6 +12,9 @@ import { PageHeader } from '@/components/ui/page-header';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import WorkOrderMediaDialog from './maintenance/WorkOrderMediaDialog';
 import WorkOrderCostDialog from './maintenance/WorkOrderCostDialog';
+import MaintenanceDialog from '@/components/pms/MaintenanceDialog';
+
+const EMPTY_NEW_ORDER = { room_id: null, room_number: '', issue_type: 'other', priority: 'normal', description: '' };
 
 const STATUS_STYLES = {
   open: 'bg-sky-100 text-sky-800',
@@ -61,6 +64,8 @@ export default function MaintenanceWorkOrders() {
   const [selectedWorkOrder, setSelectedWorkOrder] = useState(null);
   const [pending, setPending] = useState(null);
   const [costOrder, setCostOrder] = useState(null);
+  const [newOrderOpen, setNewOrderOpen] = useState(false);
+  const [newOrderForm, setNewOrderForm] = useState(EMPTY_NEW_ORDER);
 
   const loadData = useCallback(async (activeFilters, signal) => {
     setLoading(true);
@@ -116,10 +121,16 @@ export default function MaintenanceWorkOrders() {
         subtitle={t('subtitle')}
         className="mb-0"
         actions={(
-          <Button variant="outline" size="sm" onClick={() => loadData(appliedFilters)} disabled={loading || !!pending}>
-            <RefreshCw className={loading ? 'animate-spin' : ''} aria-hidden="true" />
-            {t('refresh')}
-          </Button>
+          <div className="flex gap-2">
+            <Button size="sm" onClick={() => { setNewOrderForm(EMPTY_NEW_ORDER); setNewOrderOpen(true); }} data-testid="maintenance-new-work-order">
+              <Plus aria-hidden="true" />
+              Yeni iş emri
+            </Button>
+            <Button variant="outline" size="sm" onClick={() => loadData(appliedFilters)} disabled={loading || !!pending}>
+              <RefreshCw className={loading ? 'animate-spin' : ''} aria-hidden="true" />
+              {t('refresh')}
+            </Button>
+          </div>
         )}
       />
 
@@ -221,6 +232,14 @@ export default function MaintenanceWorkOrders() {
           formatDate={formatDate}
         />
       )}
+      <MaintenanceDialog
+        open={newOrderOpen}
+        onClose={() => setNewOrderOpen(false)}
+        maintenanceForm={newOrderForm}
+        setMaintenanceForm={setNewOrderForm}
+        source="maintenance"
+        onSuccess={() => loadData(appliedFilters)}
+      />
     </div>
   );
 }
