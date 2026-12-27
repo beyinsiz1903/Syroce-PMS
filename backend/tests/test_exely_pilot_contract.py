@@ -186,7 +186,7 @@ def test_litellm_security_override_declares_and_verifies_settings_dependency():
     post_install = POST_INSTALL.read_text()
 
     assert "pydantic-settings==2.14.2" in requirements
-    assert "litellm==1.100.4" in requirements
+    assert "litellm==1.101.0" in requirements
     assert "openai==2.20.0" in requirements
     assert '"litellm>=1.84.0" --no-deps' not in post_install
     assert "Version(version('litellm')) == Version('1.100.4')" in post_install
