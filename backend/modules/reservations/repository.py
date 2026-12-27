@@ -76,6 +76,18 @@ class ReservationsRepository:
             {"$set": update_doc},
         )
 
+    async def release_room_if_held_by(self, tenant_id: str, room_id: str, booking_id: str, new_status: str) -> bool:
+        """Free *room_id* only when its current occupant is *booking_id*.
+
+        A room that holds nobody (``current_booking_id`` empty) keeps its
+        status: a non-arrived booking never changed it in the first place.
+        """
+        result = await db.rooms.update_one(
+            {"tenant_id": tenant_id, "id": room_id, "current_booking_id": booking_id},
+            {"$set": {"status": new_status, "current_booking_id": None}},
+        )
+        return bool(result.modified_count)
+
     async def get_guest_for_tenant(self, tenant_id: str, guest_id: str) -> dict[str, Any] | None:
         return await db.guests.find_one({"tenant_id": tenant_id, "id": guest_id}, {"_id": 0})
 

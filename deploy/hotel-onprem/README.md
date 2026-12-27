@@ -59,7 +59,10 @@ otelin PMS'ine internetten ulaşılabilmesi gerekir. Port açmadan, ücretsiz Cl
 * `backup` servisi her gece `BACKUP_TIME` saatinde `BACKUP_DIR` klasörüne tam yedek alır,
   `BACKUP_KEEP_DAYS` günden eskileri siler.
 * Hemen yedek: `docker compose run --rm --entrypoint /bin/bash backup /scripts/backup-loop.sh --now`
-* Geri yükleme: `./restore.sh backups/syroce-YYYYMMDD-HHMMSS.archive.gz`
+* Yüklenen dosyalar (kimlik ve iş emri fotoğrafları vb.) aynı anda `syroce-uploads-YYYYMMDD-HHMMSS.tar.gz`
+  olarak yedeklenir.
+* Geri yükleme: `./restore.sh backups/syroce-YYYYMMDD-HHMMSS.archive.gz` (aynı zaman damgalı
+  dosya arşivi varsa o da geri yüklenir)
 * **`.env` dosyasını yedeklerden ayrı, güvenli bir yerde saklayın.** İçindeki anahtarlar
   olmadan yedekteki misafir e-posta, telefon ve kimlik bilgileri çözülemez.
 * En az ayda bir, yedeğin başka bir makinede açıldığını deneyin.

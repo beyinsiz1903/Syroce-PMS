@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Her gün BACKUP_TIME saatinde yerel MongoDB yedeği alır (/backups).
-# BACKUP_KEEP_DAYS günden eski yedekleri siler. Hiçbir yere yükleme yapmaz.
+# Yüklenen dosyaları (uploads) da arşivler. BACKUP_KEEP_DAYS günden eski yedekleri siler. Hiçbir yere yükleme yapmaz.
 set -euo pipefail
 
 : "${MONGO_URL:?MONGO_URL gerekli}"
@@ -17,7 +17,16 @@ do_backup() {
   mongodump --uri="${MONGO_URL}" --archive="${tmp}" --gzip --quiet
   mv "${tmp}" "${out}"
   log "tamam: $(basename "${out}") ($(du -h "${out}" | cut -f1))"
+  # Yüklenen dosyalar veritabanında değil, uploads biriminde durur; aynı
+  # zaman damgasıyla ayrı bir arşive alınır (restore.sh ikisini birlikte açar).
+  if [ -d /uploads ]; then
+    local up="/backups/syroce-uploads-${ts}.tar.gz"
+    tar -czf "${up}.partial" -C /uploads .
+    mv "${up}.partial" "${up}"
+    log "tamam: $(basename "${up}") ($(du -h "${up}" | cut -f1))"
+  fi
   find /backups -maxdepth 1 -name 'syroce-*.archive.gz' -mtime "+${KEEP_DAYS}" -print -delete | sed 's/^/silindi: /'
+  find /backups -maxdepth 1 -name 'syroce-uploads-*.tar.gz' -mtime "+${KEEP_DAYS}" -print -delete | sed 's/^/silindi: /'
   find /backups -maxdepth 1 -name '*.partial' -mmin +240 -delete
 }
 

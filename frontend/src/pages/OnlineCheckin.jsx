@@ -1,6 +1,6 @@
 import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import axios from 'axios';
 import { toast } from 'sonner';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -20,7 +20,10 @@ import QuickIdScanDialog from '@/components/QuickIdScanDialog';
 
 const OnlineCheckin = () => {
   const { t } = useTranslation();
-  const { bookingId } = useParams();
+  const { bookingId: routeBookingId } = useParams();
+  const [searchParams] = useSearchParams();
+  // Sayfa hem /online-checkin/:bookingId hem de /online-checkin?booking_id=… ile açılabilir.
+  const bookingId = routeBookingId || searchParams.get('booking_id') || searchParams.get('booking') || '';
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
   const [step, setStep] = useState(1); // 1: Info, 2: Preferences, 3: Upsells, 4: Complete
@@ -58,8 +61,12 @@ const OnlineCheckin = () => {
   }, [bookingId]);
 
   const loadBookingDetails = async () => {
+    if (!bookingId) {
+      toast.error('Rezervasyon seçilmedi');
+      return;
+    }
     try {
-      const response = await axios.get(`/bookings/${bookingId}`);
+      const response = await axios.get(`/pms/bookings/${encodeURIComponent(bookingId)}`);
       setBooking(response.data);
     } catch (error) {
       toast.error('Rezervasyon bilgileri yüklenemedi');

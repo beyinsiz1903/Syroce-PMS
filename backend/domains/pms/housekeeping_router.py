@@ -347,6 +347,17 @@ async def report_housekeeping_issue(
         }
         await db.housekeeping_tasks.insert_one(maintenance_task)
 
+        # Teknik servis ekranı (iş emirleri) bu bildirimi de görsün.
+        from domains.pms.maintenance_room_release import mirror_fault_to_work_order
+
+        room = await db.rooms.find_one({"tenant_id": current_user.tenant_id, "id": request.room_id}, {"_id": 0, "room_number": 1})
+        await mirror_fault_to_work_order(
+            current_user.tenant_id, room, room_id=request.room_id, issue_type="housekeeping_damage",
+            priority=request.priority, description=request.description, source="housekeeping",
+            reported_by_user_id=current_user.id, reported_by_role=getattr(current_user.role, "value", current_user.role),
+            link={"housekeeping_task_id": maintenance_task["id"], "housekeeping_issue_id": issue["id"]},
+        )
+
     # V3 — Syroce mobil: dispatch a real Expo push to the engineering /
     # housekeeping audience so the on-call team sees the damage report
     # immediately. Best-effort: errors are swallowed inside the helper so
@@ -544,6 +555,70 @@ async def get_task_timing_analysis(start_date: str | None = None, end_date: str 
             f"⭐ Top performer: {staff_stats[0]['staff_name']} ({staff_stats[0]['avg_duration_minutes']} min avg)" if staff_stats else None,
             f"📊 {len(staff_stats)} staff members tracked",
         ],
+    }
+
+
+HOUSEKEEPING_STAFF_ROLES = ("housekeeping", "supervisor")
+OPEN_HOUSEKEEPING_TASK_STATUSES = ["pending", "assigned", "in_progress", "open", "new"]
+
+
+@router.get("/housekeeping/staff")
+async def get_housekeeping_staff(period_days: int = 30, current_user: User = Depends(get_current_user)):
+    """Kat hizmetleri personel paneli: gerçek kullanıcılar ve gerçek görevler.
+
+    Personel ataması ekranı bu uca bakıyordu ama uç yoktu (404), panel hep boş
+    kalıyordu. Burada uydurma veri yok: verimlilik, dönemde personele düşen
+    görevlerin tamamlanma oranıdır; görev yoksa ``None`` döner.
+    """
+    from security.encrypted_lookup import decrypt_user_doc
+
+    tenant_id = current_user.tenant_id
+    period_days = max(1, min(int(period_days or 30), 365))
+    since = (datetime.now(UTC) - timedelta(days=period_days)).isoformat()
+    users = await db.users.find(
+        {"tenant_id": tenant_id, "role": {"$in": list(HOUSEKEEPING_STAFF_ROLES)}, "is_active": {"$ne": False}},
+        {"_id": 0, "id": 1, "name": 1, "username": 1, "email": 1, "role": 1, "shift": 1},
+    ).to_list(500)
+    users = [decrypt_user_doc(user) for user in users]
+
+    staff = []
+    total_open = 0
+    efficiencies = []
+    for user in users:
+        names = [value for value in (user.get("name"), user.get("username")) if value]
+        owner = {"$or": [{"assigned_to_user_id": user.get("id")}, {"assigned_to_user_id": {"$in": [None, ""]}, "assigned_to": {"$in": names}}]}
+        open_rooms = await db.housekeeping_tasks.distinct(
+            "room_id", {"tenant_id": tenant_id, "status": {"$in": OPEN_HOUSEKEEPING_TASK_STATUSES}, **owner}
+        )
+        period_filter = {"tenant_id": tenant_id, "created_at": {"$gte": since}, **owner}
+        period_total = await db.housekeeping_tasks.count_documents(period_filter)
+        period_done = await db.housekeeping_tasks.count_documents({**period_filter, "status": "completed"})
+        efficiency = round(period_done * 100 / period_total) if period_total else None
+        if efficiency is not None:
+            efficiencies.append(efficiency)
+        assigned_rooms = len([room for room in open_rooms if room])
+        total_open += assigned_rooms
+        role = user.get("role") or ""
+        staff.append(
+            {
+                "id": user.get("id"),
+                "name": user.get("name") or user.get("username") or user.get("email"),
+                "email": user.get("email"),
+                "role": "Supervisor" if role == "supervisor" else "Housekeeping",
+                "shift": user.get("shift"),
+                "assigned_rooms": assigned_rooms,
+                "tasks_completed": period_done,
+                "efficiency": efficiency,
+                "active": True,
+            }
+        )
+    staff.sort(key=lambda row: (row["role"] != "Supervisor", str(row["name"] or "").casefold()))
+    return {
+        "staff": staff,
+        "total": len(staff),
+        "total_rooms_assigned": total_open,
+        "avg_efficiency": round(sum(efficiencies) / len(efficiencies)) if efficiencies else None,
+        "period_days": period_days,
     }
 
 
