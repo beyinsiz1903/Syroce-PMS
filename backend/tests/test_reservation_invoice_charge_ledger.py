@@ -46,6 +46,18 @@ class _Collection:
         self.inserts.append(document)
         return SimpleNamespace(inserted_id="invoice-a")
 
+    async def update_one(self, query, update, upsert=False):
+        # Minimal upsert: match on every query key against stored inserts.
+        for row in self.inserts:
+            if all(row.get(k) == v for k, v in query.items()):
+                row.update(update.get("$set", {}))
+                return SimpleNamespace(matched_count=1, upserted_id=None)
+        if upsert:
+            row = {**query, **update.get("$set", {}), **update.get("$setOnInsert", {})}
+            self.inserts.append(row)
+            return SimpleNamespace(matched_count=0, upserted_id="invoice-a")
+        return SimpleNamespace(matched_count=0, upserted_id=None)
+
 
 def _fake_db():
     return SimpleNamespace(
@@ -217,6 +229,26 @@ async def test_generated_invoice_total_matches_selected_durable_charges(monkeypa
     assert "Minibar" in result["invoice_html"]
     assert "Duplicate migration row" not in result["invoice_html"]
     assert database.invoices.inserts[0]["item_count"] == 2
+
+
+@pytest.mark.asyncio
+async def test_reprinting_the_same_selection_reuses_the_invoice_record(monkeypatch):
+    database = _fake_db()
+    monkeypatch.setattr(invoices, "db", database)
+
+    async def _find_existing(query, *_args):
+        for row in database.invoices.inserts:
+            if all(row.get(k) == v for k, v in query.items()):
+                return row
+        return None
+
+    database.invoices.find_one = _find_existing
+    selection = InvoiceItemSelection(selected_charge_ids=["folio-charge-a", "extra-charge-a"])
+    first = await invoices.generate_custom_invoice("booking-a", selection, current_user=_user(), _perm=None)
+    second = await invoices.generate_custom_invoice("booking-a", selection, current_user=_user(), _perm=None)
+
+    assert len(database.invoices.inserts) == 1
+    assert second["invoice_number"] == first["invoice_number"]
 
 
 @pytest.mark.asyncio

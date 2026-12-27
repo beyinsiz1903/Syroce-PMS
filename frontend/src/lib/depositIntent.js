@@ -30,7 +30,8 @@ export async function submitFinancialIntent(key, payload, send, {
   } catch (error) {
     // These responses prove validation/authorization failed before a write.
     // 409/5xx/network loss remain uncertain and must retain the original UUID.
-    if ([400, 401, 403, 404, 422].includes(error.response?.status) || (conflictRejectsWrite && error.response?.status === 409)) {
+    // A reservation edit-lock failure is raised before the request is sent.
+    if (error?.isReservationEditLockError || [400, 401, 403, 404, 422].includes(error.response?.status) || (conflictRejectsWrite && error.response?.status === 409)) {
       sessionStorage.removeItem(key);
     }
     throw error;
