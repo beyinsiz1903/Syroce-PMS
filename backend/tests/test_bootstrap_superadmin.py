@@ -35,9 +35,7 @@ def mock_db(monkeypatch):
 
         real = False
     else:
-        url = os.environ.get("MONGO_URL")
-        if not url:
-            pytest.skip("needs mongomock_motor or MONGO_URL")
+        url = os.environ.get("MONGO_URL", "mongodb://localhost:27017")
         from motor.motor_asyncio import AsyncIOMotorClient
 
         name = f"bootstrap_test_{uuid.uuid4().hex[:10]}"
