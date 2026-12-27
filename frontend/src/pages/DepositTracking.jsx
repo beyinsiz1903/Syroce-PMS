@@ -22,6 +22,7 @@ import {
 } from '@/lib/depositCurrency';
 import { depositGuestLabel, formatDepositDate } from '@/lib/depositDisplay';
 import { submitDepositIntent } from '@/lib/depositIntent';
+import { RESERVATION_EDIT_LOCK_HEADER, withReservationEditLock } from '@/lib/reservationEditLockManager';
 import DepositIntentRecovery from '@/components/pms/DepositIntentRecovery';
 const API = "";
 export default function DepositTracking({
@@ -149,7 +150,11 @@ export default function DepositTracking({
         method: newDepositData.method,
         reference: newDepositData.reference || null,
         ...(foreign ? { received_to_try_rate: Number(newDepositData.received_to_try_rate) } : {})
-      }, body => axios.post(`/pms/reservations/${selectedBooking.id}/record-deposit`, body, { headers }));
+      }, body => withReservationEditLock(selectedBooking.id, lock => axios.post(
+        `/pms/reservations/${selectedBooking.id}/record-deposit`,
+        body,
+        { headers: { ...headers, [RESERVATION_EDIT_LOCK_HEADER]: lock.lockId } },
+      )));
       toast.success('Depozito kaydedildi');
       setShowNewDeposit(false);
       setNewDepositData({
@@ -163,7 +168,7 @@ export default function DepositTracking({
       setBookingSearch('');
       loadDeposits();
     } catch (e) {
-      toast.error(displayErrorMessage(e.response?.data?.detail || 'Depozito kaydedilemedi'));
+      toast.error(e?.isReservationEditLockError ? e.message : displayErrorMessage(e.response?.data?.detail || 'Depozito kaydedilemedi'));
     }
     setSavingDeposit(false);
   };
@@ -185,7 +190,11 @@ export default function DepositTracking({
         refund_amount: amount,
         refund_method: refundData.method,
         reason: refundData.reason || null
-      }, body => axios.post(`/pms/reservations/${refundTarget.booking_id}/refund-deposit`, body, { headers }));
+      }, body => withReservationEditLock(refundTarget.booking_id, lock => axios.post(
+        `/pms/reservations/${refundTarget.booking_id}/refund-deposit`,
+        body,
+        { headers: { ...headers, [RESERVATION_EDIT_LOCK_HEADER]: lock.lockId } },
+      )));
       toast.success('Depozito iadesi başarılı');
       setShowRefund(false);
       setRefundTarget(null);
@@ -196,7 +205,7 @@ export default function DepositTracking({
       });
       loadDeposits();
     } catch (e) {
-      toast.error(displayErrorMessage(e.response?.data?.detail || 'İade işlemi başarısız'));
+      toast.error(e?.isReservationEditLockError ? e.message : displayErrorMessage(e.response?.data?.detail || 'İade işlemi başarısız'));
     }
     setSavingRefund(false);
   };
@@ -205,12 +214,12 @@ export default function DepositTracking({
     setShowInvoice(true);
     setGeneratingInvoice(true);
     try {
-      const res = await axios.post(`/pms/reservations/${deposit.booking_id}/generate-invoice`, {
+      const res = await withReservationEditLock(deposit.booking_id, lock => axios.post(`/pms/reservations/${deposit.booking_id}/generate-invoice`, {
         selected_charge_ids: [],
         billing_name: deposit.guest_name || null
       }, {
-        headers
-      });
+        headers: { ...headers, [RESERVATION_EDIT_LOCK_HEADER]: lock.lockId }
+      }));
       // XSS guard: sanitize backend-generated invoice HTML before rendering.
       // ALLOW_DATA_ATTR: false prevents data-* attribute exfiltration.
       // FORCE_BODY: true ensures top-level tags (html/head/body) are stripped.

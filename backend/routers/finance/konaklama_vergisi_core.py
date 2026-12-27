@@ -13,37 +13,158 @@ Tek doğruluk kaynağı:
 from __future__ import annotations
 
 import logging
+import os
 import uuid
 from datetime import UTC, date, datetime
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from core.database import db
 from models.enums import ChargeCategory
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_RATE_PERCENT = 2.0
+# 6802 sayılı Gider Vergileri Kanunu md. 34: kanuni oran %2.
+STATUTORY_RATE_PERCENT = 2.0
+
+# Cumhurbaşkanı kararlarıyla indirilen dönemler. Tarihler iş günüdür (dahil).
+#  - Karar 11263, RG 01.05.2026 / 33240: %1, 31.12.2026'ya kadar
+#  - Karar 12059, RG 28.11.2026 / 33444: %1 süresi 31.12.2027'ye uzatıldı
+# Yeni bir karar çıkınca buraya bir satır eklemek yeterlidir; oteller
+# kendi rate_schedule kaydıyla ya da ACCOMMODATION_TAX_RATE_PERCENT
+# ortam değişkeniyle de geçersiz kılabilir.
+LEGAL_RATE_SCHEDULE: tuple[dict[str, Any], ...] = (
+    {
+        "effective_from": "2026-05-01",
+        "effective_to": "2027-12-31",
+        "rate_percent": 1.0,
+        "source": "CB Kararı 11263 (RG 01.05.2026/33240), 12059 (RG 28.11.2026/33444)",
+    },
+)
+
+# Eski içe aktarmalar için tutuluyor: kanuni oran. Günün oranı için
+# default_rate_percent() kullanılmalı.
+DEFAULT_RATE_PERCENT = STATUTORY_RATE_PERCENT
+
+RATE_MODE_LEGAL = "legal"
+RATE_MODE_FIXED = "fixed"
+
+_RATE_ENV = "ACCOMMODATION_TAX_RATE_PERCENT"
+_TR_TZ = ZoneInfo("Europe/Istanbul")
 
 
-async def load_tax_config(tenant_id: str) -> dict[str, Any]:
+def _today() -> date:
+    return datetime.now(_TR_TZ).date()
+
+
+def _rate_in_schedule(schedule: Any, on_date: date) -> float | None:
+    """Tarihli oran listesinde ``on_date``'i kapsayan dönemin oranı."""
+    if not isinstance(schedule, list | tuple):
+        return None
+    for period in schedule:
+        if not isinstance(period, dict) or period.get("rate_percent") is None:
+            continue
+        start = _as_business_date(period.get("effective_from"))
+        end = _as_business_date(period.get("effective_to"))
+        if start and on_date < start:
+            continue
+        if end and on_date > end:
+            continue
+        try:
+            return float(period["rate_percent"])
+        except (TypeError, ValueError):
+            continue
+    return None
+
+
+def legal_rate_percent(on_date: str | date | datetime | None = None) -> float:
+    """Verilen iş günü için yasal oran (yüzde)."""
+    target = _as_business_date(on_date) or _today()
+    scheduled = _rate_in_schedule(LEGAL_RATE_SCHEDULE, target)
+    return STATUTORY_RATE_PERCENT if scheduled is None else scheduled
+
+
+def default_rate_percent(on_date: str | date | datetime | None = None) -> float:
+    """Otel özel bir oran girmediyse kullanılacak oran (yüzde).
+
+    ``ACCOMMODATION_TAX_RATE_PERCENT`` ortam değişkeni verilmişse o sabit
+    oran kullanılır; yoksa tarihe göre yasal oran.
+    """
+    raw = (os.environ.get(_RATE_ENV) or "").strip()
+    if raw:
+        try:
+            value = float(raw.replace(",", "."))
+            if 0 <= value <= 100:
+                return value
+        except ValueError:
+            pass
+        logger.warning("%s geçersiz (%r); yasal oran kullanılıyor", _RATE_ENV, raw)
+    return legal_rate_percent(on_date)
+
+
+def rate_mode_of(cfg: dict[str, Any]) -> str:
+    """Kaydın oran türü: ``legal`` (tarihe göre otomatik) ya da ``fixed``.
+
+    Eski kayıtlarda alan yoktur. Eski varsayılan %2 ile kaydedilmiş ya da
+    hiç oran girilmemiş kayıtlar yasal orana geçer; elle başka bir oran
+    girilmişse o oran sabit kabul edilir.
+    """
+    mode = cfg.get("rate_mode")
+    if mode in (RATE_MODE_LEGAL, RATE_MODE_FIXED):
+        return mode
+    stored = cfg.get("configured_rate_percent", cfg.get("rate_percent", cfg.get("tax_percentage")))
+    if stored is None:
+        return RATE_MODE_LEGAL
+    try:
+        return RATE_MODE_LEGAL if float(stored) == STATUTORY_RATE_PERCENT else RATE_MODE_FIXED
+    except (TypeError, ValueError):
+        return RATE_MODE_LEGAL
+
+
+def resolve_rate_percent(cfg: dict[str, Any], on_date: str | date | datetime | None = None) -> float:
+    """Kayıt ve iş günü için geçerli oran (yüzde).
+
+    Öncelik: otelin tarihli oran listesi (rate_schedule) > sabit oran >
+    varsayılan (ortam değişkeni ya da yasal oran).
+    """
+    target = _as_business_date(on_date) or _today()
+    scheduled = _rate_in_schedule(cfg.get("rate_schedule"), target)
+    if scheduled is not None:
+        return scheduled
+    if rate_mode_of(cfg) == RATE_MODE_FIXED:
+        stored = cfg.get("configured_rate_percent", cfg.get("rate_percent", cfg.get("tax_percentage")))
+        try:
+            return float(stored)
+        except (TypeError, ValueError):
+            pass
+    return default_rate_percent(target)
+
+
+async def load_tax_config(
+    tenant_id: str,
+    on_date: str | date | datetime | None = None,
+) -> dict[str, Any]:
     """Tenant için aktif konaklama vergisi config'ini döner.
 
     `city_tax_rules` koleksiyonu hem yeni (`rate_percent`) hem eski
     (`tax_percentage`) alan adlarını barındırır; her iki tarafa da yazılabilen
-    güvenli bir okuma sağlar.
+    güvenli bir okuma sağlar. Dönen ``rate_percent`` ``on_date`` (verilmezse
+    bugün) için geçerli orandır; kayıttaki ham değer
+    ``configured_rate_percent`` alanındadır.
     """
     doc = await db.city_tax_rules.find_one({"tenant_id": tenant_id, "active": True})
     if not doc:
-        return {
+        doc = {
             "tenant_id": tenant_id,
-            "rate_percent": DEFAULT_RATE_PERCENT,
             "active": True,
             "auto_post": False,
             "exempt_segments": [],
         }
     doc.pop("_id", None)
-    rate = doc.get("rate_percent", doc.get("tax_percentage", DEFAULT_RATE_PERCENT))
-    doc["rate_percent"] = float(rate)
+    stored = doc.get("rate_percent", doc.get("tax_percentage"))
+    doc["configured_rate_percent"] = None if stored is None else float(stored)
+    doc["rate_mode"] = rate_mode_of(doc)
+    doc["rate_percent"] = resolve_rate_percent(doc, on_date)
     doc.setdefault("auto_post", False)
     doc.setdefault("active", True)
     doc.setdefault("exempt_segments", [])
@@ -68,14 +189,14 @@ async def get_accommodation_tax_rate(
     business_date: str | date | datetime | None = None,
 ) -> float:
     """Vergi oranını ondalık olarak döner; yürürlük öncesinde oran sıfırdır."""
-    cfg = await load_tax_config(tenant_id)
+    cfg = await load_tax_config(tenant_id, business_date)
     if not cfg.get("active", True):
         return 0.0
     effective_from = _as_business_date(cfg.get("effective_from"))
     target_date = _as_business_date(business_date)
     if effective_from and target_date and target_date < effective_from:
         return 0.0
-    rate_pct = float(cfg.get("rate_percent", DEFAULT_RATE_PERCENT))
+    rate_pct = float(cfg["rate_percent"])
     return round(rate_pct / 100.0, 6)
 
 
@@ -144,7 +265,7 @@ async def post_konaklama_vergisi_to_folio(
                         "exempt": True,
                         "exempt_reason": "exempt_segment",
                         "exempt_segment": booking.get("segment"),
-                        "rate_percent": float(cfg.get("rate_percent", DEFAULT_RATE_PERCENT)),
+                        "rate_percent": float(cfg["rate_percent"]),
                         "tax_amount": 0.0,
                         "base_amount": 0.0,
                         "posted_at": datetime.now(UTC).isoformat(),
@@ -165,7 +286,7 @@ async def post_konaklama_vergisi_to_folio(
                     )
             return {"ok": False, "posted": False, "reason": "exempt_segment"}
 
-    rate_percent = float(cfg.get("rate_percent", DEFAULT_RATE_PERCENT))
+    rate_percent = float(cfg["rate_percent"])
 
     room_charges = await db.folio_charges.find(
         {

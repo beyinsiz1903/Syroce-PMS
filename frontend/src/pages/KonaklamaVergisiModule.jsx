@@ -255,7 +255,9 @@ export default function KonaklamaVergisiModule({ user, tenant, onLogout }) {
         ? config.email_recipients
         : String(config.email_recipients || "").split(",").map((s) => s.trim());
       const payload = {
-        rate_percent: Number(config.rate_percent ?? 2),
+        rate_mode: config.rate_mode === "fixed" ? "fixed" : "legal",
+        rate_percent: config.rate_mode === "fixed" ? Number(config.rate_percent ?? 0) : null,
+        rate_schedule: config.rate_schedule || [],
         active: !!config.active,
         auto_post: !!config.auto_post,
         effective_from: config.effective_from || null,
@@ -399,23 +401,37 @@ export default function KonaklamaVergisiModule({ user, tenant, onLogout }) {
                 </div>
               </div>
 
-              <div className="flex flex-col gap-3 rounded-lg border border-indigo-200 bg-indigo-50 p-3 text-xs text-indigo-950 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <p className="font-semibold">2026 geçici oranı: %1</p>
-                  <p className="mt-1 leading-5 text-indigo-800">
-                    1 Mayıs–31 Aralık 2026 döneminde oran %1'dir. Bu ayar geçmiş rezervasyon fiyatlarını ve daha önce kaydedilmiş vergi satırlarını değiştirmez.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  className="shrink-0 rounded-md border border-indigo-300 bg-white px-3 py-2 font-medium text-indigo-800 hover:bg-indigo-100"
-                  onClick={() => setConfig({ ...config, rate_percent: 1, effective_from: "2026-05-01" })}
-                >
-                  2026 oranını uygula
-                </button>
+              <div className="rounded-lg border border-indigo-200 bg-indigo-50 p-3 text-xs text-indigo-950">
+                <p className="font-semibold">
+                  Bugünkü yasal oran: %{config.legal_rate_percent ?? "-"}
+                </p>
+                <p className="mt-1 leading-5 text-indigo-800">
+                  Kanuni oran %2'dir. Cumhurbaşkanı kararıyla 1 Mayıs 2026–31 Aralık 2027 arasında %1 uygulanır.
+                  "Yasal oran" seçiliyken her gece kendi tarihindeki oranla vergilendirilir; daha önce kaydedilmiş vergi satırları değişmez.
+                </p>
               </div>
 
               <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="text-xs font-medium text-gray-600">Oran türü</label>
+                  <select
+                    className="border rounded px-3 py-2 w-full mt-1"
+                    value={config.rate_mode === "fixed" ? "fixed" : "legal"}
+                    onChange={(e) =>
+                      setConfig({
+                        ...config,
+                        rate_mode: e.target.value,
+                        rate_percent:
+                          e.target.value === "fixed"
+                            ? config.rate_percent ?? config.legal_rate_percent ?? 1
+                            : config.legal_rate_percent,
+                      })
+                    }
+                  >
+                    <option value="legal">Yasal oran (tarihe göre otomatik)</option>
+                    <option value="fixed">Sabit oran</option>
+                  </select>
+                </div>
                 <div>
                   <label className="text-xs font-medium text-gray-600">{t('cm.pages_KonaklamaVergisiModule.vergi_orani')}</label>
                   <div className="flex items-center gap-2 mt-1">
@@ -425,8 +441,13 @@ export default function KonaklamaVergisiModule({ user, tenant, onLogout }) {
                       step="0.1"
                       min="0"
                       max="100"
-                      className="border rounded px-3 py-2 w-full"
-                      value={config.rate_percent ?? 2}
+                      className="border rounded px-3 py-2 w-full disabled:bg-gray-50"
+                      disabled={config.rate_mode !== "fixed"}
+                      value={
+                        config.rate_mode === "fixed"
+                          ? config.rate_percent ?? ""
+                          : config.legal_rate_percent ?? config.rate_percent ?? ""
+                      }
                       onChange={(e) => setConfig({ ...config, rate_percent: parseFloat(e.target.value) })}
                     />
                   </div>

@@ -12,7 +12,9 @@
 #   egress -> OTA, e-fatura, e-posta gibi dış servislere çıkış
 
 x-backend-env: &backend-env
-  MONGO_URL: mongodb://mongo:27017/${DB_NAME:-syroce_hotel}
+  # Tek düğümlü replica set: check-in, depozito, iade ve gece denetimi
+  # Mongo işlemleri (transaction) kullanır; tek başına mongod bunları reddeder.
+  MONGO_URL: mongodb://mongo:27017/${DB_NAME:-syroce_hotel}?replicaSet=rs0
   DB_NAME: ${DB_NAME:-syroce_hotel}
   REDIS_URL: redis://redis:6379/0
   REDIS_MODE: standalone
@@ -26,6 +28,11 @@ x-backend-env: &backend-env
   # Yedeği aşağıdaki "backup" servisi alır; uygulamanın kendi S3 yedeği kapalı.
   BACKUP_ENABLED: "false"
   MESSAGING_MODE: ${MESSAGING_MODE:-sandbox}
+  # e-Fatura (Nilvera) ayarı zorunlu okunur; boşsa backend açılmaz.
+  # Entegratör anahtarları girilene kadar kapalı kalır.
+  NILVERA_ENABLED: ${NILVERA_ENABLED:-false}
+  # Konaklama vergisi: boş = tarihe göre yasal oran (önerilen).
+  ACCOMMODATION_TAX_RATE_PERCENT: ${ACCOMMODATION_TAX_RATE_PERCENT:-}
   SENTRY_DSN: ${SENTRY_DSN:-}
   OTEL_EXPORTER_ENDPOINT: ""
   CORS_ORIGINS: ${CORS_ORIGINS:?CORS_ORIGINS gerekli, install.sh doldurur}
@@ -49,11 +56,20 @@ services:
     image: mongo:7
     restart: unless-stopped
     # Port dışarı açılmaz; yalnız aynı compose ağındaki servisler bağlanır.
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
     volumes:
       - mongo_data:/data/db
       - mongo_config:/data/configdb
+    # Sağlık kontrolü ilk açılışta replica set'i kurar (rs.initiate) ve
+    # ancak düğüm yazılabilir (PRIMARY) olunca "sağlıklı" der. Mevcut tek
+    # düğümlü kurulumlarda veri yerinde kalır, yalnız replica set açılır.
     healthcheck:
-      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      test:
+        - CMD
+        - mongosh
+        - --quiet
+        - --eval
+        - "try { rs.status().ok } catch (e) { rs.initiate({_id: 'rs0', members: [{_id: 0, host: 'mongo:27017'}]}).ok }; if (!db.hello().isWritablePrimary) { quit(1) }"
       interval: 10s
       timeout: 5s
       retries: 10
@@ -188,7 +204,7 @@ services:
     restart: unless-stopped
     entrypoint: ["/bin/bash", "/scripts/backup-loop.sh"]
     environment:
-      MONGO_URL: mongodb://mongo:27017/${DB_NAME:-syroce_hotel}
+      MONGO_URL: mongodb://mongo:27017/${DB_NAME:-syroce_hotel}?replicaSet=rs0
       BACKUP_TIME: ${BACKUP_TIME:-03:30}
       BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
       TZ: ${TZ:-Europe/Istanbul}

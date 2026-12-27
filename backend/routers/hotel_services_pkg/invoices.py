@@ -1,5 +1,6 @@
 """Auto-split from hotel_services.py — backward-compatible sub-router."""
 
+import hashlib
 import logging
 import uuid
 from datetime import UTC, datetime
@@ -660,7 +661,17 @@ async def generate_custom_invoice(
 
     currency = settings.get("currency_symbol", "₺")
     grand_total = sum(c["amount"] for c in selected)
-    invoice_number = f"INV-{datetime.now(UTC).strftime('%Y%m%d%H%M')}-{booking_id[:6].upper()}"
+    # Aynı kalemlerle tekrar basım (ör. Depozito Takibi'nde her tıklama)
+    # yeni fatura kaydı açmaz; mevcut kayıt ve numarası yeniden kullanılır.
+    selection_key = hashlib.sha256("|".join(sorted(str(c["id"]) for c in selected)).encode()).hexdigest()
+    invoice_key = {
+        "tenant_id": tid,
+        "booking_id": booking_id,
+        "selection_key": selection_key,
+        "total": grand_total,
+    }
+    existing_invoice = await db.invoices.find_one(invoice_key, {"_id": 0, "invoice_number": 1})
+    invoice_number = (existing_invoice or {}).get("invoice_number") or f"INV-{datetime.now(UTC).strftime('%Y%m%d%H%M')}-{booking_id[:6].upper()}"
     agency_reservation_number = await _resolve_agency_reservation_reference(booking, tid)
     invoice_note = _invoice_note_with_agency_reference(
         body.invoice_note,
@@ -757,21 +768,25 @@ thead th {{ background:#f1f5f9; padding:10px 12px; text-align:left; font-weight:
 </div>
 </body></html>"""
 
-    await db.invoices.insert_one(
+    await db.invoices.update_one(
+        invoice_key,
         {
-            "id": str(uuid.uuid4()),
-            "tenant_id": tid,
-            "booking_id": booking_id,
-            "invoice_number": invoice_number,
-            "billing_name": guest_name,
-            "billing_tax_id": body.billing_tax_id,
-            "agency_reservation_number": agency_reservation_number,
-            "notes": invoice_note,
-            "total": grand_total,
-            "item_count": len(selected),
-            "created_at": datetime.now(UTC).isoformat(),
-            "created_by": current_user.name,
-        }
+            "$set": {
+                "billing_name": guest_name,
+                "billing_tax_id": body.billing_tax_id,
+                "agency_reservation_number": agency_reservation_number,
+                "notes": invoice_note,
+                "item_count": len(selected),
+                "updated_at": datetime.now(UTC).isoformat(),
+            },
+            "$setOnInsert": {
+                "id": str(uuid.uuid4()),
+                "invoice_number": invoice_number,
+                "created_at": datetime.now(UTC).isoformat(),
+                "created_by": current_user.name,
+            },
+        },
+        upsert=True,
     )
 
     return {
