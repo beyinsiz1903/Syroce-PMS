@@ -1,10 +1,23 @@
-"""Super-admin break-glass tool: create, diagnose and repair without storing secrets."""
+"""Super-admin break-glass tool: create, diagnose and repair without storing secrets.
+
+Runs against mongomock when it is installed (fast, local) and otherwise
+against the real MongoDB at MONGO_URL, in a throwaway database, which is
+what CI provides. Each asyncio.run gets its own client so the motor client
+is never reused across event loops.
+"""
+
+import asyncio
+import os
+import uuid
 
 import pytest
 
-mongomock_motor = pytest.importorskip("mongomock_motor")
+try:
+    import mongomock_motor
+except ImportError:  # CI uses the real MongoDB service instead
+    mongomock_motor = None
 
-from scripts import bootstrap_superadmin as bs  # noqa: E402
+from scripts import bootstrap_superadmin as bs
 
 EMAIL = "Owner@Example-Hotel.test"
 PASSWORD = "correct horse battery staple"
@@ -12,15 +25,48 @@ PASSWORD = "correct horse battery staple"
 
 @pytest.fixture
 def mock_db(monkeypatch):
-    client = mongomock_motor.AsyncMongoMockClient()
-    db = client["bootstrap_test"]
+    """Yield run(fn): runs the coroutine fn(db) against the test database."""
+    if mongomock_motor is not None:
+        shared = mongomock_motor.AsyncMongoMockClient()
+        monkeypatch.setattr(shared, "close", lambda: None, raising=False)
+
+        def make():
+            return shared, shared["bootstrap_test"]
+
+        real = False
+    else:
+        url = os.environ.get("MONGO_URL")
+        if not url:
+            pytest.skip("needs mongomock_motor or MONGO_URL")
+        from motor.motor_asyncio import AsyncIOMotorClient
+
+        name = f"bootstrap_test_{uuid.uuid4().hex[:10]}"
+
+        def make():
+            client = AsyncIOMotorClient(url, serverSelectionTimeoutMS=5000)
+            return client, client[name]
+
+        real = True
 
     async def _fake_connect():
-        return client, db
+        return make()
 
     monkeypatch.setattr(bs, "_connect", _fake_connect)
-    monkeypatch.setattr(client, "close", lambda: None, raising=False)
-    return db
+
+    def run(fn):
+        async def go():
+            client, db = make()
+            try:
+                return await fn(db)
+            finally:
+                if real:
+                    client.close()
+
+        return asyncio.run(go())
+
+    yield run
+    if real:
+        run(lambda db: db.client.drop_database(db.name))
 
 
 def _run(monkeypatch, argv, password=PASSWORD):
@@ -38,10 +84,8 @@ async def _user(db):
 
 
 def test_create_on_empty_database_encrypts_email_and_hashes_password(mock_db, monkeypatch):
-    import asyncio
-
     assert _run(monkeypatch, ["create", "--email", EMAIL, "--create-tenant", "Test Otel"]) == 0
-    user = asyncio.run(_user(mock_db))
+    user = mock_db(_user)
     assert user is not None
     assert user["role"] == "super_admin"
     assert user["email"] != EMAIL.lower()  # stored encrypted
@@ -52,7 +96,7 @@ def test_create_on_empty_database_encrypts_email_and_hashes_password(mock_db, mo
     verify_password = BcryptContext().verify
 
     assert verify_password(PASSWORD, user["hashed_password"])
-    assert asyncio.run(mock_db.tenants.count_documents({})) == 1
+    assert mock_db(lambda db: db.tenants.count_documents({})) == 1
 
 
 def test_create_refuses_duplicate_and_public_passwords(mock_db, monkeypatch):
@@ -65,17 +109,15 @@ def test_create_refuses_duplicate_and_public_passwords(mock_db, monkeypatch):
 
 
 def test_reset_repairs_index_written_with_another_pepper(mock_db, monkeypatch):
-    import asyncio
-
     assert _run(monkeypatch, ["create", "--email", EMAIL, "--create-tenant", "Test Otel"]) == 0
-    asyncio.run(mock_db.users.update_one({}, {"$set": {"_hash_email": "0" * 64}}))
-    assert asyncio.run(_user(mock_db)) is None  # what the login route sees
+    mock_db(lambda db: db.users.update_one({}, {"$set": {"_hash_email": "0" * 64}}))
+    assert mock_db(_user) is None  # what the login route sees
 
     assert _run(monkeypatch, ["check", "--email", EMAIL], password=None) == 0
     new_password = "another long passphrase 42"
     assert _run(monkeypatch, ["reset-password", "--email", EMAIL, "--clear-2fa"], password=new_password) == 0
 
-    user = asyncio.run(_user(mock_db))
+    user = mock_db(_user)
     assert user is not None
     from core._pwd import BcryptContext
 
