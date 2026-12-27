@@ -83,6 +83,17 @@ docker compose exec backend python scripts/bootstrap_superadmin.py reset-passwor
 `check` yalnız okur ve girişin neden olmadığını söyler. `reset-password` yeni şifreyi sorar,
 eski oturumları kapatır. İki adımlı doğrulama cihazı kaybolduysa `--clear-2fa` ekleyin.
 
+## Önemli ayarlar
+
+* MongoDB tek düğümlü bir replica set (`rs0`) olarak çalışır. Check-in, depozito,
+  iade ve gece denetimi Mongo işlemleri (transaction) kullanır ve düz tek düğümde
+  reddedilir. Replica set ilk açılışta kendiliğinden kurulur; eski kurulumlarda
+  `./update.sh` sonrası veri yerinde kalır.
+* `NILVERA_ENABLED=false`: e-Fatura entegratör anahtarları girilene kadar kapalı.
+  Bu satır `.env` içinde yoksa da varsayılan `false` kullanılır.
+* `ACCOMMODATION_TAX_RATE_PERCENT` boş bırakılırsa konaklama vergisi her gece kendi
+  tarihindeki yasal oranla hesaplanır (kanuni %2; 01.05.2026-31.12.2027 arası %1).
+
 ## Güvenlik notları
 
 * MongoDB ve Redis dışarıya port açmaz; yalnız compose ağı içinden erişilir.

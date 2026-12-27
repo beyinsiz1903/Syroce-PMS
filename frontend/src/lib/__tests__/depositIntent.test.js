@@ -24,6 +24,11 @@ describe('durable deposit intent', () => {
     await expect(submitDepositIntent('b', 'receive', { amount: 0 }, async () => { throw { response: { status } }; })).rejects.toBeDefined();
     expect(sessionStorage.length).toBe(0);
   });
+  it('clears the intent when the reservation edit lock could not be taken (nothing was sent)', async () => {
+    const lockError = Object.assign(new Error('Rezervasyon işlem kilidi alınamadı.'), { isReservationEditLockError: true });
+    await expect(submitDepositIntent('b', 'receive', { amount: 10 }, async () => { throw lockError; })).rejects.toBe(lockError);
+    expect(sessionStorage.length).toBe(0);
+  });
   it('fails before send if durable storage is unavailable', async () => {
     vi.stubGlobal('sessionStorage', { getItem: () => null, setItem: () => { throw Error('Storage unavailable'); } });
     const send = vi.fn();

@@ -49,3 +49,32 @@ def test_unknown_or_malformed_stored_scope_fails_closed():
 
 def test_scope_normalization_accepts_hyphen_and_wildcard_suffix():
     assert normalize_module_scope("channel-manager.*") == "channel_manager"
+
+
+class _Url:
+    def __init__(self, path):
+        self.path = path
+
+
+class _Request:
+    def __init__(self, method, path):
+        self.method = method
+        self.url = _Url(path)
+
+
+def test_front_desk_and_housekeeping_may_report_a_fault_without_maintenance_scope():
+    from modules.pms_core.module_scope_service import _is_fault_report
+
+    report = _Request("POST", "/api/maintenance/work-orders")
+    assert _is_fault_report(report, {"role": "front_desk"}) is True
+    assert _is_fault_report(report, {"role": "housekeeping"}) is True
+
+
+def test_fault_report_exception_is_exact():
+    from modules.pms_core.module_scope_service import _is_fault_report
+
+    front_desk = {"role": "front_desk"}
+    assert _is_fault_report(_Request("GET", "/api/maintenance/work-orders"), front_desk) is False
+    assert _is_fault_report(_Request("PATCH", "/api/maintenance/work-orders/wo-1"), front_desk) is False
+    assert _is_fault_report(_Request("POST", "/api/maintenance/work-orders/wo-1/costs"), front_desk) is False
+    assert _is_fault_report(_Request("POST", "/api/maintenance/work-orders"), {"role": "staff"}) is False
