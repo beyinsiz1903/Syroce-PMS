@@ -11,6 +11,8 @@ from domains.pms import maintenance_router as maintenance
 
 def _client(monkeypatch, database):
     monkeypatch.setattr(maintenance, "db", database)
+    # These tests exercise the board's write path, which needs a maintenance manager.
+    monkeypatch.setattr(maintenance, "_can_manage_work_orders", lambda _user: True)
     app = FastAPI()
     app.include_router(maintenance.router)
     app.dependency_overrides[maintenance.get_current_user] = lambda: SimpleNamespace(
@@ -27,7 +29,7 @@ def test_work_order_status_cannot_overwrite_a_newer_status(monkeypatch):
 
     assert client.patch("/api/maintenance/work-orders/room-fault", params={
         "status": "in_progress", "expected_status": "open",
-    }).json() == {"updated": True}
+    }).json() == {"updated": True, "room_released": False}
     assert client.patch("/api/maintenance/work-orders/room-fault", params={
         "status": "completed", "expected_status": "open",
     }).status_code == 409

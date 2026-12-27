@@ -176,11 +176,11 @@ const EFaturaModule = () => {
           <div className="grid grid-cols-2 gap-4">
             <div>
               <Label>Company VKN</Label>
-              <Input value={settings?.vkn || ''} readOnly />
+              <Input value={settings?.vkn || ''} placeholder="Nilvera ayarında tanımlı değil" readOnly />
             </div>
             <div>
               <Label>E-Fatura Status</Label>
-              <Badge className="bg-green-100 text-green-700 mt-2">
+              <Badge className={`${settings?.enabled ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-700'} mt-2`}>
                 {settings?.enabled ? 'Active' : 'Inactive'}
               </Badge>
             </div>

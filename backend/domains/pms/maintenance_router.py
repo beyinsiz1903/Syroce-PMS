@@ -128,15 +128,42 @@ async def create_maintenance_work_order(
     return payload
 
 
+def _can_manage_work_orders(user: User) -> bool:
+    """İş emrini başlatma/kapatma/atama: teknik servis modülü + yetkili rol.
+
+    Resepsiyon ve kat hizmetleri arıza bildirir ve listeyi görür; iş emrini
+    yöneten kişi teknik servis yetkisi olan kullanıcıdır.
+    """
+    from core.security import _is_super_admin
+    from modules.pms_core.module_scope_service import has_module_scope
+    from modules.pms_core.role_permission_service import MODULE_ROLES
+
+    if _is_super_admin(user):
+        return True
+    role = getattr(user.role, "value", user.role)
+    allowed = {getattr(r, "value", r) for r in MODULE_ROLES.get("housekeeping", set())}
+    return has_module_scope(user, "maintenance") and role in allowed
+
+
+def _require_work_order_manager(current_user: User = Depends(get_current_user)) -> User:
+    if not _can_manage_work_orders(current_user):
+        raise HTTPException(403, "İş emrini yalnız teknik servis yetkisi olan kullanıcılar değiştirebilir.")
+    return current_user
+
+
 @router.get("/maintenance/work-orders")
 async def get_maintenance_work_orders(
     status: str | None = None,
     room_id: str | None = None,
     priority: str | None = None,
     current_user: User = Depends(get_current_user),
-    _perm=Depends(require_module_role("housekeeping")),
+    _perm=Depends(require_any_module("housekeeping", "frontdesk")),
 ):
-    """List maintenance work orders with basic filters"""
+    """List maintenance work orders with basic filters.
+
+    Resepsiyon ve kat hizmetleri bildirdikleri arızanın durumunu görebilir;
+    ``can_manage`` ekranın durum/atama düğmelerini gösterip göstermeyeceğini söyler.
+    """
     query = {"tenant_id": current_user.tenant_id}
     if status:
         query["status"] = status
@@ -145,8 +172,30 @@ async def get_maintenance_work_orders(
     if priority:
         query["priority"] = priority
 
-    items = await db.maintenance_work_orders.find(query, {"_id": 0}).sort("created_at", -1).to_list(500)
-    return {"items": items, "count": len(items)}
+    can_manage = _can_manage_work_orders(current_user)
+    # Maliyet bilgisi teknik servis yöneticisine kalır; bildirimi takip eden
+    # resepsiyon ve kat hizmetleri yalnız iş emrinin durumunu görür.
+    projection = {"_id": 0} if can_manage else {"_id": 0, "cost_total_minor_by_currency": 0, "cost": 0, "costs": 0}
+    items = await db.maintenance_work_orders.find(query, projection).sort("created_at", -1).to_list(500)
+    return {"items": items, "count": len(items), "can_manage": can_manage}
+
+
+@router.get("/maintenance/assignees")
+async def list_work_order_assignees(current_user: User = Depends(_require_work_order_manager)):
+    """İş emrinin atanabileceği aktif personel (teknik servis ve kat hizmetleri)."""
+    from modules.pms_core.module_scope_service import has_module_scope
+
+    users = await db.users.find(
+        {"tenant_id": current_user.tenant_id, "is_active": {"$ne": False}, "role": {"$nin": ["guest", "agency_admin", "agency_agent"]}},
+        {"_id": 0, "id": 1, "name": 1, "role": 1, "module_scopes": 1},
+    ).to_list(500)
+    items = [
+        {"id": u["id"], "name": u.get("name") or "-", "role": u.get("role")}
+        for u in users
+        if u.get("role") == "housekeeping" or has_module_scope(u, "maintenance")
+    ]
+    items.sort(key=lambda u: (u["name"] or "").lower())
+    return {"items": items}
 
 
 @router.patch("/maintenance/work-orders/{work_order_id}")
@@ -155,31 +204,68 @@ async def update_maintenance_work_order(
     status: str | None = None,
     priority: str | None = None,
     expected_status: Literal["open", "in_progress"] | None = None,
+    assigned_to_user_id: str | None = None,
     current_user: User = Depends(get_current_user),
     _perm=Depends(require_module_role("housekeeping")),  # v99 DW
+    _manager=Depends(_require_work_order_manager),
 ):
-    """Update status/priority of a maintenance work order."""
+    """Update status/priority/assignee of a maintenance work order.
+
+    İş emri kapanınca (tamamlandı/iptal) bağlı mobil arıza kaydı da kapanır ve
+    odada başka açık arıza yoksa oda satışa geri döner.
+    """
     scope = {"tenant_id": current_user.tenant_id, "id": work_order_id}
     if expected_status:
-        allowed = {"open": {"in_progress", "completed"}, "in_progress": {"completed"}}
+        allowed = {"open": {"in_progress", "completed", "cancelled"}, "in_progress": {"completed", "cancelled"}}
         if status not in allowed[expected_status]:
             raise HTTPException(409, "Bu iş emri için durum geçişi geçersiz.")
         scope["status"] = expected_status
+    elif status and status not in {"open", "in_progress", "completed", "cancelled"}:
+        raise HTTPException(400, "Geçersiz iş emri durumu.")
 
     updates: dict = {}
     if status:
         updates["status"] = status
         if status == "completed":
             updates["completed_at"] = datetime.now(UTC)
+        if status in ("completed", "cancelled"):
+            updates["closed_by_user_id"] = current_user.id
     if priority:
         updates["priority"] = priority
+    if assigned_to_user_id is not None:
+        if assigned_to_user_id == "":
+            updates.update({"assigned_to_user_id": None, "assigned_to_name": None})
+        else:
+            assignee = await db.users.find_one(
+                {"tenant_id": current_user.tenant_id, "id": assigned_to_user_id, "is_active": {"$ne": False}},
+                {"_id": 0, "id": 1, "name": 1},
+            )
+            if not assignee:
+                raise HTTPException(404, "Atanacak personel bulunamadı.")
+            updates.update({
+                "assigned_to_user_id": assignee["id"],
+                "assigned_to_name": assignee.get("name"),
+                "assigned_at": datetime.now(UTC).isoformat(),
+                "assigned_by_user_id": current_user.id,
+            })
     if not updates:
         return {"updated": False}
 
     result = await db.maintenance_work_orders.update_one(scope, {"$set": updates})
     if expected_status and not result.matched_count:
         raise HTTPException(409, "İş emri değişti. Listeyi yenileyin.")
-    return {"updated": result.modified_count == 1}
+    if not result.matched_count:
+        raise HTTPException(404, "İş emri bulunamadı.")
+
+    room_released = False
+    if status in ("completed", "cancelled"):
+        from domains.pms.maintenance_room_release import close_linked_fault_records, release_room_after_maintenance
+
+        order = await db.maintenance_work_orders.find_one({"tenant_id": current_user.tenant_id, "id": work_order_id}, {"_id": 0})
+        if order:
+            await close_linked_fault_records(current_user.tenant_id, order, status, current_user.id)
+            room_released = await release_room_after_maintenance(current_user.tenant_id, order.get("room_id"), current_user.id)
+    return {"updated": result.modified_count == 1, "room_released": room_released}
 
 
 @router.get("/maintenance/work-orders/{work_order_id}/costs")

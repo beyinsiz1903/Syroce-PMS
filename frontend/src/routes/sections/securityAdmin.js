@@ -1,6 +1,6 @@
 import {
   GDPRCompliance, EncryptionManagementPage, CentralOfficeDashboard, AgencyIntegrationRepairs, AgencySalesLockRecovery,
-  CentralPricingManager, CrossPropertyGuests, MLDashboard, AdminTenants, AdminMarketplaceAgencies,
+  CentralPricingManager, CrossPropertyGuests, AdminTenants, AdminMarketplaceAgencies,
   AdminVendors, QuickIdSettings, RoomQrCodes, RoomRequests, ModuleReport, ModuleHealthCenter,
   AdminLeads, GovernancePanel, UserRoleManager, TenantUsers, HousekeepingDashboard,
   POSDashboard, FeaturesShowcase, WebhookOutboxAdmin, EarlyWarningDashboard,
@@ -30,7 +30,9 @@ export function securityAdminRoutes({ p, pa, pm }) {
     { path: "/central-office", ...p(CentralOfficeDashboard), wrapLayout: true },
     { path: "/central-pricing", ...p(CentralPricingManager) },
     { path: "/cross-property-guests", ...p(CrossPropertyGuests), wrapLayout: true },
-    { path: "/ml-dashboard", ...p(MLDashboard), wrapLayout: true },
+    // Eski ML deneme sayfası olmayan uçlara gidiyordu (eğitim/tahmin 404).
+    // Menüde yok; adresle gelen kullanıcı çalışan gelir yönetimi ekranına gider.
+    { path: "/ml-dashboard", type: "redirect", to: "/app/rms" },
 
     // ── Admin ──────────────────────────────────────────
     { path: "/admin/otel-kullanicilari", ...p(TenantUsers), wrapLayout: true, layoutModule: "tenant_users" },

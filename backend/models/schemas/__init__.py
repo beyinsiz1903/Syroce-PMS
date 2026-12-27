@@ -1,6 +1,7 @@
 """Re-exports from split schemas package (backwards compatible)."""
 
 # ruff: noqa: F401, F403
+import core.email_policy  # noqa: F401  (.local e-posta adresleri, önce yüklenmeli)
 from models.schemas.audit import *  # noqa: F401, F403
 from models.schemas.bookings import *  # noqa: F401, F403
 from models.schemas.channels import *  # noqa: F401, F403

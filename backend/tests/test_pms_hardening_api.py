@@ -228,19 +228,14 @@ class TestNightAudit:
         assert isinstance(data, list)
     
     def test_run_night_audit(self, headers):
-        """Test /api/pms-core/night-audit/run executes audit"""
+        """The old /api/pms-core/night-audit/run engine is closed (410)."""
         response = requests.post(
             f"{BASE_URL}/api/pms-core/night-audit/run",
             headers=headers,
             json={}  # Use default business date
         )
-        assert response.status_code == 200
-        data = response.json()
-        
-        assert "status" in data
-        assert data["status"] in ["completed", "failed", "in_progress"]
-        if data["status"] == "completed":
-            assert "steps" in data
+        assert response.status_code == 410
+        assert response.json()["detail"]["code"] == "night_audit_moved"
 
 
 # ══════════════════════════════════════════════

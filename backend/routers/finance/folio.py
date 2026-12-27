@@ -754,9 +754,13 @@ async def post_charge_to_folio(folio_id: str, charge_data: ChargeCreate, request
                 if tax_rule.get("flat_amount"):
                     tax_amount = round(tax_rule["flat_amount"], 2)
                 else:
-                    # v95.7: rate_percent yeni canonical alan; tax_percentage legacy fallback.
-                    rate_pct = tax_rule.get("rate_percent", tax_rule.get("tax_percentage", 0))
-                    tax_amount = round(net * (float(rate_pct) / 100), 2)
+                    # Oran, tarihe göre yasal oranı ve yürürlük tarihini dikkate
+                    # alan ortak hesaptan gelir (ham kayıttaki oran değil).
+                    from routers.finance.konaklama_vergisi_core import get_accommodation_tax_rate
+
+                    open_day = await ensure_business_date_initialized(db, current_user.tenant_id)
+                    rate = await get_accommodation_tax_rate(current_user.tenant_id, open_day.get("business_date"))
+                    tax_amount = round(net * rate, 2)
 
         total = round(net + vat_amount + tax_amount, 2)
 

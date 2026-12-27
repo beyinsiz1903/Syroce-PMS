@@ -966,15 +966,22 @@ async def api_maintenance_impact(room_id: str, start_date: str, end_date: str, c
 
 @router.post("/night-audit/run", tags=["night-audit"])
 async def api_run_night_audit(req: NightAuditRequest, current_user: User = Depends(get_current_user)):
-    """Run night audit for the current or specified business date."""
+    """Eski ikinci gece denetimi motoru kapatıldı.
+
+    Bu uç asıl gece denetiminin ön kontrollerini atlıyor ve istekteki herhangi
+    bir tarihi kabul ederek iş gününü ileri atabiliyordu (ör. 27 Aralık ->
+    16 Mart). Gece denetimi yalnız ``POST /api/night-audit/run`` (Gece Denetimi
+    ekranı) üzerinden yapılır.
+    """
     perm_svc.enforce_user_permission(current_user, "run_night_audit")
-    business_date = req.business_date or await night_audit.get_business_date(current_user.tenant_id)
-    result = await night_audit.run_night_audit(current_user.tenant_id, business_date, current_user.id)
-    # Concurrency guard: a second simultaneous run for the same business date is
-    # rejected by the engine with code "already_running" -> surface as HTTP 409.
-    if isinstance(result, dict) and result.get("code") == "already_running":
-        raise HTTPException(status_code=409, detail=result)
-    return result
+    raise HTTPException(
+        status_code=410,
+        detail={
+            "code": "night_audit_moved",
+            "message": "Gece denetimi yalnız Gece Denetimi ekranından çalıştırılır.",
+            "path": "/night-audit",
+        },
+    )
 
 
 @router.get("/night-audit/business-date", tags=["night-audit"])

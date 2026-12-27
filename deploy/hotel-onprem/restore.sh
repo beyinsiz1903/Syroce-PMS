@@ -19,5 +19,15 @@ docker compose run --rm -T --entrypoint mongorestore \
   -v "$(cd "$(dirname "$archive")" && pwd)/$(basename "$archive"):/restore.archive.gz:ro" \
   backup --uri="mongodb://mongo:27017" --archive=/restore.archive.gz --gzip --drop \
   --nsInclude="${db_name}.*"
+# Aynı zaman damgalı dosya arşivi varsa (syroce-uploads-*.tar.gz) onu da aç.
+uploads_archive="$(dirname "$archive")/$(basename "$archive" .archive.gz | sed 's/^syroce-/syroce-uploads-/').tar.gz"
+if [ -f "$uploads_archive" ]; then
+  echo "Yüklenen dosyalar geri yükleniyor: $uploads_archive"
+  docker compose run --rm -T --no-deps --entrypoint /bin/sh \
+    -v "$(cd "$(dirname "$uploads_archive")" && pwd)/$(basename "$uploads_archive"):/restore-uploads.tar.gz:ro" \
+    backend -c 'find /app/uploads -mindepth 1 -delete && tar -xzf /restore-uploads.tar.gz -C /app/uploads'
+else
+  echo "Not: '$uploads_archive' bulunamadı; yüklenen dosyalar olduğu gibi bırakıldı."
+fi
 docker compose start backend worker beat
 echo "Geri yükleme bitti."

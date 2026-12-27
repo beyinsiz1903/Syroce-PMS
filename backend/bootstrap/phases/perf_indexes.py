@@ -430,8 +430,11 @@ async def ensure_performance_indexes():
         # A closed check has exactly one sale transaction. Refund rows carry
         # payment_type=refund and remain outside this partial unique guard.
         # This is the DB-level backstop for two cashier terminals closing the
-        # same order at once.
-        ("pos_transactions", [("tenant_id", 1), ("order_id", 1)], "ux_pos_sale_per_order", {"unique": True, "partialFilterExpression": {"status": "completed", "payment_type": {"$exists": False}}}),
+        # same order at once. MongoDB rejects ``$exists: false`` in a partial
+        # index (the index was never created); equality with null covers the
+        # same "no payment_type" rows. Direct sales have no order_id and stay
+        # outside the guard (otherwise their null order_ids would collide).
+        ("pos_transactions", [("tenant_id", 1), ("order_id", 1)], "ux_pos_sale_per_order", {"unique": True, "partialFilterExpression": {"status": "completed", "payment_type": None, "order_id": {"$type": "string"}}}),
         ("pos_transactions", [("tenant_id", 1), ("idempotency_key", 1)], "ux_pos_txn_tenant_idemp", {"unique": True, "partialFilterExpression": {"idempotency_key": {"$type": "string"}}}),
         ("pos_order_item_batches", [("tenant_id", 1), ("idempotency_key", 1)], "ux_pos_item_batch_tenant_idemp", {"unique": True, "partialFilterExpression": {"idempotency_key": {"$type": "string"}}}),
         ("pos_transactions", [("tenant_id", 1), ("outlet_id", 1), ("table_number", 1)], "idx_pos_txn_open_tab", {"partialFilterExpression": {"status": "open"}}),

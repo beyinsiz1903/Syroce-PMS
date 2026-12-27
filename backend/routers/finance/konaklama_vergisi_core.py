@@ -154,6 +154,11 @@ async def load_tax_config(
     """
     doc = await db.city_tax_rules.find_one({"tenant_id": tenant_id, "active": True})
     if not doc:
+        # Otel vergiyi kapattıysa (ör. muafiyet) kayıt ``active: False`` durur.
+        # Önceden bu kayıt görülmeyip varsayılan "aktif" ayar dönüyordu ve
+        # kapalı vergi yine kesiliyordu.
+        doc = await db.city_tax_rules.find_one({"tenant_id": tenant_id, "active": False})
+    if not doc:
         doc = {
             "tenant_id": tenant_id,
             "active": True,

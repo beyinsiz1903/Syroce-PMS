@@ -833,6 +833,15 @@ async def _posting_and_close(run_id: str, tenant_id: str, bd: str) -> dict:
         },
     )
 
+    # Stayover rooms need service on the new business day. Best-effort: a
+    # housekeeping hiccup must never undo a reconciled close.
+    try:
+        marked = await mark_stayover_rooms_dirty(tenant_id, run_id)
+        if marked:
+            await db.night_audit_runs.update_one({"id": run_id}, {"$set": {"stayover_rooms_marked_dirty": marked}})
+    except Exception as exc:
+        logger.warning("stayover dirty marking skipped for tenant=%s: %s", tenant_id, exc)
+
     # Accounting is a downstream, idempotent bridge. The operational close is
     # never rolled back after room charges reconcile, but any GL failure is
     # persisted visibly on the run for finance to retry.
@@ -1566,6 +1575,68 @@ async def _roll_business_date(tenant_id: str, current_bd: str, run_id: str):
         upsert=True,
     )
     logger.info("Business date rolled: %s → %s (tenant: %s)", current_bd, next_bd, tenant_id)
+
+
+STAYOVER_DIRTY_FROM = ["clean", "inspected", None, ""]
+
+
+async def mark_stayover_rooms_dirty(tenant_id: str, run_id: str) -> int:
+    """Gece denetiminden sonra konaklayan misafirin odasını kirliye çeker.
+
+    Yalnız temizlik durumu değişir; satış/doluluk durumu (``status``) ve oda
+    sahipliği (``current_booking_id``) olduğu gibi kalır. Otel ayarlarında
+    ``night_audit_mark_stayovers_dirty`` false ise hiçbir şey yapılmaz.
+    """
+    settings = await db.tenant_settings.find_one({"tenant_id": tenant_id}, {"_id": 0, "night_audit_mark_stayovers_dirty": 1}) or {}
+    if settings.get("night_audit_mark_stayovers_dirty") is False:
+        return 0
+    rooms = await db.rooms.find(
+        {"tenant_id": tenant_id, "status": "occupied", "current_booking_id": {"$nin": [None, ""]}},
+        {"_id": 0, "id": 1, "current_booking_id": 1, "housekeeping_status": 1},
+    ).to_list(5000)
+    if not rooms:
+        return 0
+    booking_ids = [room["current_booking_id"] for room in rooms]
+    in_house = {
+        row["id"]
+        async for row in db.bookings.find(
+            {"tenant_id": tenant_id, "id": {"$in": booking_ids}, "status": {"$in": ["checked_in", "in_house"]}},
+            {"_id": 0, "id": 1},
+        )
+    }
+    now = _now_iso()
+    marked = 0
+    for room in rooms:
+        if room["current_booking_id"] not in in_house:
+            continue
+        result = await db.rooms.update_one(
+            {
+                "tenant_id": tenant_id,
+                "id": room["id"],
+                "status": "occupied",
+                "current_booking_id": room["current_booking_id"],
+                "housekeeping_status": {"$in": STAYOVER_DIRTY_FROM},
+            },
+            {
+                "$set": {
+                    "housekeeping_status": "dirty",
+                    "hk_status": "dirty",
+                    "housekeeping_updated_at": now,
+                    "housekeeping_updated_by": "night_audit",
+                    "stayover_dirty_run_id": run_id,
+                    "updated_at": now,
+                }
+            },
+        )
+        marked += result.modified_count
+    if marked:
+        try:
+            from routers.housekeeping import _invalidate_hk_caches
+
+            _invalidate_hk_caches(tenant_id)
+        except Exception:  # pragma: no cover - cache is advisory
+            logger.debug("housekeeping cache invalidation skipped", exc_info=True)
+    return marked
 
 
 # ═══════════════════════════════════════════════════════════════
