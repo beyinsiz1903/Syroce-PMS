@@ -441,7 +441,7 @@ export default function KonaklamaVergisiModule({ user, tenant, onLogout }) {
                       step="0.1"
                       min="0"
                       max="100"
-                      className="border rounded px-3 py-2 w-full disabled:bg-gray-100"
+                      className="border rounded px-3 py-2 w-full disabled:bg-gray-50"
                       disabled={config.rate_mode !== "fixed"}
                       value={
                         config.rate_mode === "fixed"
