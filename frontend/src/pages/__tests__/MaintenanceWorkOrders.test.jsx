@@ -41,16 +41,29 @@ const OPEN_WORK_ORDER = {
   created_at: '2026-08-15T10:00:00Z',
 };
 
+// The list tells the page whether this user may manage work orders; the
+// assignee list and media are separate reads.
+let listItems = [OPEN_WORK_ORDER];
+let canManage = true;
+const routeGet = (url) => {
+  if (url === '/maintenance/assignees') return Promise.resolve({ data: { items: [] } });
+  if (url.endsWith('/media')) return Promise.resolve({ data: { items: [] } });
+  return Promise.resolve({ data: { items: listItems, can_manage: canManage } });
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  listItems = [OPEN_WORK_ORDER];
+  canManage = true;
+  axios.get.mockImplementation(routeGet);
+});
+
 describe('MaintenanceWorkOrders status actions', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    axios.get.mockResolvedValue({ data: { items: [OPEN_WORK_ORDER] } });
-  });
 
   it('sends the status using the backend query contract', async () => {
-    axios.patch.mockResolvedValue({ data: { updated: true } });
-    axios.get.mockResolvedValueOnce({ data: { items: [OPEN_WORK_ORDER] } }).mockResolvedValueOnce({
-      data: { items: [{ ...OPEN_WORK_ORDER, status: 'in_progress' }] },
+    axios.patch.mockImplementation(() => {
+      listItems = [{ ...OPEN_WORK_ORDER, status: 'in_progress' }];
+      return Promise.resolve({ data: { updated: true } });
     });
     render(<MaintenanceWorkOrders />);
 
@@ -81,9 +94,6 @@ describe('MaintenanceWorkOrders status actions', () => {
 });
 
 it('opens the selected work order and attaches a photo through its own endpoint', async () => {
-  axios.get
-    .mockResolvedValueOnce({ data: { items: [OPEN_WORK_ORDER] } })
-    .mockResolvedValueOnce({ data: { items: [] } });
   axios.post.mockResolvedValueOnce({
     data: { id: 'photo-1', media_type: 'photo', metadata: { photo_type: 'before' } },
   });
@@ -102,4 +112,14 @@ it('opens the selected work order and attaches a photo through its own endpoint'
   expect(path).toBe('/maintenance/work-orders/work-order-1/media');
   expect(form.get('file')).toBe(file);
   expect(form.get('photo_type')).toBe('before');
+});
+
+it('lets reporters follow a work order without the manager actions', async () => {
+  canManage = false;
+  render(<MaintenanceWorkOrders />);
+
+  expect(await screen.findByText('Elektrik')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Başlat' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Fotoğraf ve Videolar' })).not.toBeInTheDocument();
+  expect(axios.get).not.toHaveBeenCalledWith('/maintenance/assignees', expect.anything());
 });

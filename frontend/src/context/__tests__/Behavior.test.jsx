@@ -842,7 +842,8 @@ describe('Frontend Behavior Tests', () => {
       const mobileBtn = screen.getByTestId("hk-quick-mobile");
       expect(mobileBtn).not.toBeDisabled();
       expect(screen.getByTestId('hk-quick-room-status')).toBeInTheDocument();
-      expect(screen.queryByTestId('hk-quick-maintenance')).not.toBeInTheDocument();
+      // Housekeeping can follow the faults it reported on the work order list.
+      expect(screen.getByTestId('hk-quick-maintenance')).toBeInTheDocument();
   });
 
   it('hides HousekeepingDashboard features for BASIC users', async () => {
