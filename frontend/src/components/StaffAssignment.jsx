@@ -45,7 +45,11 @@ const StaffAssignment = () => {
     return shift === 'morning' ? 'bg-blue-100 text-blue-700' : 'bg-indigo-100 text-indigo-700';
   };
 
+  // Görev verisi yoksa sunucu verimliliği boş döner; uydurma yüzde gösterme.
+  const formatEfficiency = (value) => (value === null || value === undefined ? '—' : `${value}%`);
+
   const getEfficiencyColor = (efficiency) => {
+    if (efficiency === null || efficiency === undefined) return 'text-gray-500';
     if (efficiency >= 90) return 'text-green-600';
     if (efficiency >= 80) return 'text-yellow-600';
     return 'text-red-600';
@@ -95,7 +99,7 @@ const StaffAssignment = () => {
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-sm text-indigo-600 font-medium">Avg Efficiency</p>
-                  <p className="text-3xl font-bold text-indigo-700">{stats.avgEfficiency}%</p>
+                  <p className="text-3xl font-bold text-indigo-700">{formatEfficiency(stats.avgEfficiency)}</p>
                 </div>
                 <TrendingUp className="w-10 h-10 text-indigo-300" />
               </div>
@@ -129,10 +133,12 @@ const StaffAssignment = () => {
                 <div className="flex-1">
                   <div className="flex items-center space-x-3 mb-2">
                     <h3 className="font-bold text-gray-900">{member.name}</h3>
-                    <Badge className={getShiftColor(member.shift)}>
-                      <Clock className="w-3 h-3 mr-1" />
-                      {member.shift}
-                    </Badge>
+                    {member.shift && (
+                      <Badge className={getShiftColor(member.shift)}>
+                        <Clock className="w-3 h-3 mr-1" />
+                        {member.shift}
+                      </Badge>
+                    )}
                     {member.role === 'Supervisor' && (
                       <Badge className="bg-yellow-100 text-yellow-700">
                         {member.role}
@@ -149,7 +155,7 @@ const StaffAssignment = () => {
                   <div className="flex items-center space-x-2">
                     <span className="text-sm text-gray-600">Efficiency:</span>
                     <span className={`text-2xl font-bold ${getEfficiencyColor(member.efficiency)}`}>
-                      {member.efficiency}%
+                      {formatEfficiency(member.efficiency)}
                     </span>
                   </div>
                   {member.active ? (
@@ -216,7 +222,7 @@ const StaffAssignment = () => {
             <div>
               <h4 className="font-semibold text-gray-900 mb-1">{interfaceLabel("dashboard.staffManagement", "Staff Management")}</h4>
               <p className="text-sm text-gray-600">
-                {stats && `${stats.total} staff members managing ${stats.totalRooms} rooms. Average efficiency: ${stats.avgEfficiency}%.`}
+                {stats && `${stats.total} staff members managing ${stats.totalRooms} rooms. Average efficiency: ${formatEfficiency(stats.avgEfficiency)}.`}
                 Click on any staff member to view details and assign rooms.
               </p>
             </div>

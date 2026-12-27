@@ -446,6 +446,37 @@ async def get_arrivals(
     return {"bookings": bookings, "total": len(bookings), "start_date": start, "end_date": end}
 
 
+async def _booking_search_extra_conditions(tenant_id: str, search: str) -> list[dict]:
+    """Rezervasyon aramasına soyad, oda numarası ve rezervasyon no ekler.
+
+    ``guest_name_lower`` üzerindeki önek araması yalnız adın başını bulur;
+    "Yılmaz" yazınca "Ahmet Yılmaz" çıkmıyordu. Misafir aramasının kendisi
+    (ad/soyad öneki, ad içinde geçen parça, telefon, e-posta, kimlik) misafir
+    kayıtlarında yapılır ve bulunan misafirlerin rezervasyonları eklenir.
+    Oda numarası ve rezervasyon kimliği tam eşleşmeyle aranır.
+    """
+    term = (search or "").replace("\x00", "").strip()
+    if not term:
+        return []
+    conds: list[dict] = [{"id": term}]
+    try:
+        from routers.pms_guests import _find_guest_matches
+
+        guests = await _find_guest_matches(tenant_id, term, 100)
+    except Exception:  # arama asla 500 ile düşmemeli
+        logger.exception("booking search guest lookup failed")
+        guests = []
+    guest_ids = [g["id"] for g in guests if g.get("id")]
+    if guest_ids:
+        conds.append({"guest_id": {"$in": guest_ids}})
+    room_ids = [r["id"] async for r in db.rooms.find(
+        {"tenant_id": tenant_id, "room_number": term}, {"_id": 0, "id": 1}
+    ) if r.get("id")]
+    if room_ids:
+        conds.append({"room_id": {"$in": room_ids}})
+    return conds
+
+
 @router.get("/pms/bookings")
 async def get_bookings(
     p: PaginationParams = Depends(paginate(default_limit=500, max_limit=1000)),
@@ -489,6 +520,7 @@ async def get_bookings(
             )]
             if alias_ids:
                 conds.append({"guest_id": {"$in": alias_ids}})
+        conds += await _booking_search_extra_conditions(current_user.tenant_id, search)
         query = {"tenant_id": current_user.tenant_id}
         if conds:
             query["$or"] = conds

@@ -2737,7 +2737,10 @@ async def generate_efatura_for_invoice(
 
 
 @router.get("/efatura/invoices")
-async def get_efatura_invoices(current_user: User = Depends(get_current_user)):
+async def get_efatura_invoices(
+    current_user: User = Depends(get_current_user),
+    _perm=Depends(require_op("view_finance_reports")),
+):
     invoices = await db.invoices.find({"tenant_id": current_user.tenant_id}, {"_id": 0}).sort("created_at", -1).limit(50).to_list(50)
 
     # Add efatura status to each invoice
@@ -2748,9 +2751,29 @@ async def get_efatura_invoices(current_user: User = Depends(get_current_user)):
 
 
 @router.get("/efatura/settings")
-async def get_efatura_settings(current_user: User = Depends(get_current_user)):
-    settings = await db.efatura_settings.find_one({"tenant_id": current_user.tenant_id}, {"_id": 0})
-    return settings or {"vkn": "1234567890", "enabled": True, "auto_send": False, "last_sync": None}
+async def get_efatura_settings(
+    current_user: User = Depends(get_current_user),
+    _perm=Depends(require_op("view_finance_reports")),
+):
+    """e-Fatura ekranının özet ayarları.
+
+    Gerçek gönderim Nilvera ayarını (tenant_settings.nilvera) kullanır; ekran
+    eskiden hiç yazılmayan ``efatura_settings`` koleksiyonunu okuyup ayar yoksa
+    sahte VKN ve "Aktif" gösteriyordu. Ayar yoksa alanlar boş ve pasif döner.
+    """
+    from core.integrations.nilvera.provisioner import get_nilvera_tenant_config
+
+    cfg = await get_nilvera_tenant_config(current_user.tenant_id)
+    seller = cfg.get("seller") or {}
+    legacy = await db.efatura_settings.find_one({"tenant_id": current_user.tenant_id}, {"_id": 0}) or {}
+    return {
+        "vkn": seller.get("vkn") or None,
+        "company_name": seller.get("name") or None,
+        "enabled": bool(cfg.get("enabled") and cfg.get("api_key_set")),
+        "api_key_set": bool(cfg.get("api_key_set")),
+        "auto_send": bool(legacy.get("auto_send", False)),
+        "last_sync": legacy.get("last_sync"),
+    }
 
 
 @router.get("/accounting/invoices/{invoice_id}/efatura-xml")

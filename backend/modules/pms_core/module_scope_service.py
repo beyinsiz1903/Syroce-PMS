@@ -161,7 +161,7 @@ def _is_hr_profile_read(request: Request) -> bool:
     return bool(requested_id and "/" not in requested_id)
 
 
-# Resepsiyon ve kat hizmetleri arızayı bildirebilmeli; teknik servis modülünün
+# Resepsiyon ve kat hizmetleri arızayı bildirebilmeli ve listeden izleyebilmeli; teknik servis modülünün
 # geri kalanı (iş emri başlatma/kapatma, maliyet, varlık) maintenance yetkisinde
 # kalır. Uç kendi içinde ayrıca frontdesk/housekeeping modül kontrolü yapar.
 _FAULT_REPORT_PATHS = frozenset({"/api/maintenance/work-orders", "/maintenance/work-orders"})
@@ -169,8 +169,9 @@ _FAULT_REPORT_SCOPES = ("frontdesk", "housekeeping")
 
 
 def _is_fault_report(request: Request, current_user: Any) -> bool:
-    """Exact routing exception: create a work order (report a fault)."""
-    if request.method.upper() != "POST":
+    """Exact routing exception: report a fault (POST) or follow reported
+    faults on the work-order list (GET). Status changes stay maintenance-only."""
+    if request.method.upper() not in ("POST", "GET"):
         return False
     if request.url.path.rstrip("/") not in _FAULT_REPORT_PATHS:
         return False

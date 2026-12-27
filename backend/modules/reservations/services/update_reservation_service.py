@@ -297,13 +297,14 @@ class UpdateReservationService:
             if actual_room_changed:
                 old_room_id = existing_booking.get("room_id")
                 if old_room_id:
-                    await self.repository.update_room_for_tenant(
+                    # Eski oda yalnız bu rezervasyon oradaysa boşaltılır.
+                    # Gelecek tarihli bir rezervasyonu takvimde taşımak,
+                    # odada konaklayan başka misafiri "boş" göstermemeli.
+                    await self.repository.release_room_if_held_by(
                         tenant_context.tenant_id,
                         old_room_id,
-                        {
-                            "status": "dirty" if effective_status == "checked_in" else "available",
-                            "current_booking_id": None,
-                        },
+                        booking_id,
+                        "dirty" if effective_status == "checked_in" else "available",
                     )
                 if effective_status == "checked_in":
                     await self.repository.update_room_for_tenant(

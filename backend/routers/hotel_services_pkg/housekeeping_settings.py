@@ -4,10 +4,12 @@ import logging
 import uuid
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from core.database import db
 from core.security import get_current_user
+from domains.pms.maintenance_room_release import MAINTENANCE_STATUSES as _MAINTENANCE_STATUSES
+from domains.pms.maintenance_room_release import maintenance_hold_reason
 from models.schemas import User, _ensure_hotel_context
 from modules.pms_core.role_permission_service import require_module_role, require_op
 
@@ -23,14 +25,19 @@ _HK_STATUSES = {"clean", "dirty", "cleaning", "inspected", "maintenance", "out_o
 _VACANT_STATUSES = {"available", "clean", "dirty", "cleaning", "inspected"}
 
 
-def _housekeeping_change(room, status, actor, now):
+def _housekeeping_change(room, status, actor, now, *, release_maintenance=False):
     if status not in _HK_STATUSES:
         raise HTTPException(422, "Geçersiz temizlik durumu.")
     updates = {"housekeeping_status": status, "hk_status": status, "updated_at": now,
                "housekeeping_updated_at": now, "housekeeping_updated_by": actor}
     # Readiness may follow cleaning only for an unoccupied, unblocked room.
-    # Keep occupancy ownership and maintenance restrictions authoritative.
-    if room.get("status") in _VACANT_STATUSES and not room.get("current_booking_id"):
+    # Keep occupancy ownership and maintenance restrictions authoritative:
+    # a maintenance room is released only when the caller verified that no
+    # open work order holds it (release_maintenance).
+    vacant = room.get("status") in _VACANT_STATUSES or (
+        release_maintenance and room.get("status") in _MAINTENANCE_STATUSES
+    )
+    if vacant and not room.get("current_booking_id"):
         updates["status"] = "available" if status == "clean" else status
         updates["room_status"] = updates["status"]
     if status == "clean":
@@ -119,19 +126,26 @@ async def update_room_housekeeping_status(
 
     old_status = room.get("housekeeping_status", "clean")
 
-    update_data = _housekeeping_change(room, data.status, current_user.name, datetime.now(UTC).isoformat())
+    hold_reason = None
+    if room.get("status") in _MAINTENANCE_STATUSES and data.status not in _MAINTENANCE_STATUSES:
+        hold_reason = await maintenance_hold_reason(room, tid, db)
+    update_data = _housekeeping_change(
+        room, data.status, current_user.name, datetime.now(UTC).isoformat(),
+        release_maintenance=hold_reason is None,
+    )
     if data.notes:
         update_data["housekeeping_notes"] = data.notes
 
+    room_note = {"room_status": update_data.get("status", room.get("status")), "room_status_note": hold_reason}
     if _housekeeping_state_matches(room, update_data):
-        return {"success": True, "room_id": room_id, "new_status": data.status, "idempotent": True}
+        return {"success": True, "room_id": room_id, "new_status": data.status, "idempotent": True, **room_note}
 
     result = await db.rooms.update_one(_housekeeping_scope(room, tid), {"$set": update_data})
     if result.matched_count != 1:
         current = await db.rooms.find_one({"id": room_id, "tenant_id": tid})
         if (current and current.get("current_booking_id") == room.get("current_booking_id")
                 and _housekeeping_state_matches(current, update_data)):
-            return {"success": True, "room_id": room_id, "new_status": data.status, "idempotent": True}
+            return {"success": True, "room_id": room_id, "new_status": data.status, "idempotent": True, **room_note}
         raise HTTPException(409, "Odanın durumu değişti; yenileyip tekrar kontrol edin.")
     _invalidate_housekeeping(tid)
 
@@ -157,15 +171,17 @@ async def update_room_housekeeping_status(
     except Exception as exc:
         logger.warning("[HK-WS] room status yayini basarisiz room=%s: %s", room_id, exc)
 
-    return {"success": True, "room_id": room_id, "new_status": data.status}
+    return {"success": True, "room_id": room_id, "new_status": data.status, **room_note}
 
 
 @sub_router.put("/housekeeping/rooms/bulk-status")
 async def bulk_update_room_status(
-    room_ids: list[str] = [],
+    # Ekran oda listesini sorgu parametresi olarak gönderiyor; Query olmadan
+    # FastAPI listeyi gövdede bekliyor ve hiçbir oda güncellenmiyordu.
+    room_ids: list[str] = Query(default=[]),
     status: str = "clean",
     current_user: User = Depends(get_current_user),
-    _perm=Depends(require_op("view_system_diagnostics")),  # v96 DW
+    _perm=Depends(require_module_role("housekeeping")),  # tek oda ucu ile aynı yetki
 ):
     """Bulk update housekeeping status for multiple rooms."""
     _ensure_hotel_context(current_user)
@@ -177,7 +193,10 @@ async def bulk_update_room_status(
     rooms = await db.rooms.find({"id": {"$in": room_ids}, "tenant_id": tid}, {"_id": 0}).to_list(None)
     changed, conflicts = [], []
     for room in rooms:
-        updates = _housekeeping_change(room, status, current_user.name, now)
+        release = True
+        if room.get("status") in _MAINTENANCE_STATUSES and status not in _MAINTENANCE_STATUSES:
+            release = await maintenance_hold_reason(room, tid, db) is None
+        updates = _housekeeping_change(room, status, current_user.name, now, release_maintenance=release)
         result = await db.rooms.update_one(_housekeeping_scope(room, tid), {"$set": updates})
         (changed if result.matched_count else conflicts).append(room["id"])
     _invalidate_housekeeping(tid)

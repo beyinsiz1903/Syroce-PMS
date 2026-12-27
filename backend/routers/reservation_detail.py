@@ -5722,6 +5722,7 @@ async def get_communication_logs(
 async def get_deposits(
     booking_id: str,
     current_user: User = Depends(get_current_user),
+    _perm=Depends(require_op("view_folio")),  # depozito misafir ödeme verisidir
 ):
     """Get deposits for a reservation."""
     _ensure_hotel_context(current_user)
@@ -5997,7 +5998,10 @@ async def refund_deposit(
 
 
 @router.get("/deposits/all")
-async def list_all_deposits(current_user: User = Depends(get_current_user)):
+async def list_all_deposits(
+    current_user: User = Depends(get_current_user),
+    _perm=Depends(require_op("view_folio")),  # personel ve kat hizmetleri okuyamaz
+):
     """List all deposits across all reservations."""
     _ensure_hotel_context(current_user)
     tid = current_user.tenant_id

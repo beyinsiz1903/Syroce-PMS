@@ -10,6 +10,7 @@ export function hotelFeaturesAiRoutes({ p, pm }) {
   return [
     // ── 5-Star Hotel Features ──────────────────────────
     { path: "/online-checkin", ...p(OnlineCheckin) },
+    { path: "/online-checkin/:bookingId", ...p(OnlineCheckin) },
     { path: "/flash-report", ...p(FlashReport) },
     { path: "/group-sales", ...p(GroupSales), wrapLayout: true, layoutModule: "group-sales" },
     { path: "/sales-crm", type: "redirect", to: "/crm?tab=sales" },

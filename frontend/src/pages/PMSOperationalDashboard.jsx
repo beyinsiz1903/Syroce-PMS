@@ -1,6 +1,6 @@
-import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState, useEffect, useCallback } from "react";
 import axios from "axios";
+import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
 import { Badge } from "../components/ui/badge";
@@ -265,54 +265,28 @@ function BlockedCheckins({
 }
 
 /* ─── NIGHT AUDIT PANEL ─── */
+// Gece denetimi tek motordan, Gece Denetimi ekranından yapılır. Bu panel
+// önceden ikinci bir motoru çalıştırıp iş gününü istenen tarihe atlatabiliyordu.
 function NightAuditPanel({
-  onRefresh,
   t
 }) {
-  const [loading, setLoading] = useState(false);
-  const [auditResult, setAuditResult] = useState(null);
   const [businessDate, setBusinessDate] = useState("");
   useEffect(() => {
     axios.get(`/pms-core/night-audit/business-date`, {
       headers: {}
     }).then(r => setBusinessDate(r.data.business_date)).catch(err => console.error('Business date load failed:', err));
   }, []);
-  const runAudit = async () => {
-    setLoading(true);
-    try {
-      const {
-        data
-      } = await axios.post(`/pms-core/night-audit/run`, {
-        business_date: businessDate
-      }, {
-        headers: {}
-      });
-      setAuditResult(data);
-      toast.success(t("pmsOperations.nightAuditCompleted"));
-      if (onRefresh) onRefresh();
-    } catch (e) {
-      toast.error(displayErrorMessage(e.response?.data?.detail || t("pmsOperations.nightAuditFailed")));
-    } finally {
-      setLoading(false);
-    }
-  };
   return <div data-testid="night-audit-panel" className="space-y-4">
       <div className="flex items-center justify-between">
         <div>
           <p className="text-sm text-gray-500 dark:text-slate-400">{t("pmsOperations.businessDate")}</p>
           <p className="text-lg font-semibold text-gray-900 dark:text-white">{businessDate}</p>
         </div>
-        <Button data-testid="run-night-audit-btn" onClick={runAudit} disabled={loading} className="bg-blue-600 hover:bg-blue-700 text-white">
-          <Moon className="w-4 h-4 mr-2" /> {loading ? t("pmsOperations.running") : t("pmsOperations.runNightAudit")}
+        <Button asChild data-testid="run-night-audit-btn" className="bg-blue-600 hover:bg-blue-700 text-white">
+          <Link to="/night-audit"><Moon className="w-4 h-4 mr-2" /> {t("pmsOperations.runNightAudit")}</Link>
         </Button>
       </div>
-      {auditResult && <div className="space-y-3 mt-4">
-          <Badge className={auditResult.status === "completed" ? "bg-emerald-600" : "bg-red-600"}>{auditResult.status}</Badge>
-          {auditResult.steps?.map((step, i) => <div key={i} className="text-xs bg-gray-50 dark:bg-slate-800/50 p-2 rounded border border-gray-100 dark:border-slate-800">
-              <span className="text-gray-500 dark:text-slate-400 font-medium">{step.step}: </span>
-              <span className="text-gray-700 dark:text-slate-200">{JSON.stringify(step.result?.posted || step.result?.count || step.result?.checked || "OK")}</span>
-            </div>)}
-        </div>}
+      <p className="text-xs text-gray-500 dark:text-slate-400">Gece denetimi, ön kontrolleriyle birlikte Gece Denetimi ekranında çalışır.</p>
     </div>;
 }
 
@@ -662,7 +636,7 @@ export default function PMSOperationalDashboard({
           <TabsContent value="night-audit">
             <Card className="bg-white dark:bg-card border-gray-200 dark:border-slate-700 shadow-sm">
               <CardHeader className="pb-2 pt-3 px-4"><CardTitle className="text-sm text-blue-600">{t("pmsOperations.nightAuditControl")}</CardTitle></CardHeader>
-              <CardContent className="px-4 pb-4"><NightAuditPanel onRefresh={fetchData} t={t} /></CardContent>
+              <CardContent className="px-4 pb-4"><NightAuditPanel t={t} /></CardContent>
             </Card>
           </TabsContent>
 

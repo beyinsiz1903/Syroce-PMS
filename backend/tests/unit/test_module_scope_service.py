@@ -74,7 +74,9 @@ def test_fault_report_exception_is_exact():
     from modules.pms_core.module_scope_service import _is_fault_report
 
     front_desk = {"role": "front_desk"}
-    assert _is_fault_report(_Request("GET", "/api/maintenance/work-orders"), front_desk) is False
+    # Reception may read the work order list to follow the faults it reported.
+    assert _is_fault_report(_Request("GET", "/api/maintenance/work-orders"), front_desk) is True
+    assert _is_fault_report(_Request("GET", "/api/maintenance/work-orders/wo-1/costs"), front_desk) is False
     assert _is_fault_report(_Request("PATCH", "/api/maintenance/work-orders/wo-1"), front_desk) is False
     assert _is_fault_report(_Request("POST", "/api/maintenance/work-orders/wo-1/costs"), front_desk) is False
     assert _is_fault_report(_Request("POST", "/api/maintenance/work-orders"), {"role": "staff"}) is False

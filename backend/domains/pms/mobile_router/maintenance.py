@@ -237,6 +237,16 @@ async def create_quick_issue_mobile(
 
     await db.tasks.insert_one(task)
 
+    # Teknik servis ekranı (iş emirleri) bu bildirimi de görsün.
+    from domains.pms.maintenance_room_release import mirror_fault_to_work_order
+
+    await mirror_fault_to_work_order(
+        current_user.tenant_id, room, room_id=room_id, issue_type=issue_type, priority=priority,
+        description=description, source="mobile", reported_by_user_id=current_user.id,
+        reported_by_role=getattr(current_user.role, "value", current_user.role),
+        link={"mobile_task_id": task_id},
+    )
+
     # If priority is urgent or high, update room status
     if priority in ["urgent", "high"]:
         await db.rooms.update_one({"id": room_id, "tenant_id": current_user.tenant_id}, {"$set": {"status": "maintenance"}})
@@ -397,6 +407,12 @@ async def update_task_status_mobile(
             update_data["on_hold_reason"] = reason
 
     await db.tasks.update_one(task_filter, {"$set": update_data})
+
+    if new_status in ("completed", "cancelled"):
+        from domains.pms.maintenance_room_release import close_work_orders_for_mobile_task, release_room_after_maintenance
+
+        await close_work_orders_for_mobile_task(current_user.tenant_id, task.get("id") or task_id, new_status)
+        await release_room_after_maintenance(current_user.tenant_id, task.get("room_id"), current_user.id)
 
     return {"message": f"Task status updated to {new_status}", "task_id": task_id, "new_status": new_status, "updated_at": update_data["updated_at"].isoformat()}
 

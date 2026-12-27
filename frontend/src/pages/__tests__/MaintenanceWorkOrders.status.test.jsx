@@ -31,8 +31,10 @@ describe('MaintenanceWorkOrders status actions', () => {
     patch.mockReset();
     toast.error.mockReset();
     toast.success.mockReset();
-    get.mockResolvedValue({
+    const list = {
       data: {
+        // Status buttons are shown only to users who may manage work orders.
+        can_manage: true,
         items: [{
           id: 'work-order-test',
           room_number: 'QT2ED0',
@@ -44,7 +46,10 @@ describe('MaintenanceWorkOrders status actions', () => {
           status: 'open',
         }],
       },
-    });
+    };
+    get.mockImplementation((url) => Promise.resolve(
+      url === '/maintenance/assignees' ? { data: { items: [] } } : list,
+    ));
   });
 
   it('sends Start using the query-parameter contract and verifies the durable update', async () => {

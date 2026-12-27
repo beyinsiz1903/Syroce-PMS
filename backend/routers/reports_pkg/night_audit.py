@@ -29,10 +29,6 @@ except ImportError:
 from core.utils import (
     calculate_folio_balance,
     night_audit_calculate_revenue,
-    night_audit_housekeeping_rollup,
-    night_audit_ota_reconciliation,
-    night_audit_post_room_charges,
-    night_audit_recalculate_ar,
 )
 
 try:
@@ -75,6 +71,7 @@ def _night_audit_charge_query(
         "charge_category": charge_category,
         "voided": {"$ne": True},
     }
+
 
 
 @sub_router.post("/night-audit/post-room-charges")
@@ -236,64 +233,17 @@ async def run_night_audit(
     current_user: User = Depends(get_current_user),
     _perm=Depends(require_op("manage_night_audit")),  # v90 DW
 ):
-    """
-    Run complete night audit
-    - Day closure
-    - Revenue calculation
-    - AR recalculation
-    - Housekeeping roll-up
-    - OTA reconciliation
-    """
-    audit_date_str = audit_date or datetime.now().date().isoformat()
-    datetime.fromisoformat(audit_date_str)
-
-    blocker = mapping_close_blocker(await load_mapping_issues(current_user.tenant_id, audit_date_str, database=db))
-    if blocker:
-        raise HTTPException(status_code=409, detail=blocker)
-
-    audit_results = {"audit_id": str(uuid.uuid4()), "audit_date": audit_date_str, "started_at": datetime.now(UTC).isoformat(), "status": "in_progress", "steps": []}
-
-    # Step 1: Post room charges
-    step1_result = await night_audit_post_room_charges(current_user.tenant_id, audit_date_str)
-    audit_results["steps"].append({"step": 1, "name": "Post Room Charges", "status": "completed", "details": step1_result})
-
-    # Step 2: Calculate daily revenue
-    step2_result = await night_audit_calculate_revenue(current_user.tenant_id, audit_date_str)
-    audit_results["steps"].append({"step": 2, "name": "Calculate Revenue", "status": "completed", "details": step2_result})
-
-    # Step 3: AR recalculation
-    step3_result = await night_audit_recalculate_ar(current_user.tenant_id)
-    audit_results["steps"].append({"step": 3, "name": "Recalculate AR", "status": "completed", "details": step3_result})
-
-    # Step 4: Housekeeping roll-up
-    step4_result = await night_audit_housekeeping_rollup(current_user.tenant_id, audit_date_str)
-    audit_results["steps"].append({"step": 4, "name": "Housekeeping Roll-up", "status": "completed", "details": step4_result})
-
-    # Step 5: OTA reconciliation
-    step5_result = await night_audit_ota_reconciliation(current_user.tenant_id, audit_date_str)
-    audit_results["steps"].append({"step": 5, "name": "OTA Reconciliation", "status": "completed", "details": step5_result})
-
-    # Complete audit
-    audit_results["status"] = "completed"
-    audit_results["completed_at"] = datetime.now(UTC).isoformat()
-
-    # Store audit record (Bug AA fix: insert mutates dict adding _id;
-    # recursively strip ObjectId / _id so JSON encoder doesn't crash)
-    def _clean_bson(obj):
-        try:
-            from bson import ObjectId
-        except Exception:
-            ObjectId = None  # type: ignore
-        if isinstance(obj, dict):
-            return {k: _clean_bson(v) for k, v in obj.items() if k != "_id"}
-        if isinstance(obj, list):
-            return [_clean_bson(v) for v in obj]
-        if ObjectId is not None and isinstance(obj, ObjectId):
-            return str(obj)
-        return obj
-
-    await db.night_audit_logs.insert_one(dict(audit_results))
-    return _clean_bson(audit_results)
+    """Kapatıldı: gece denetimi tek motordan (``/api/night-audit/run``) yapılır."""
+    # Üçüncü (eski) gece denetimi akışı: asıl denetimin kilit ve ön
+    # kontrollerini atlayıp oda ücretini ikinci kez yazabiliyordu.
+    raise HTTPException(
+        status_code=410,
+        detail={
+            "code": "night_audit_moved",
+            "message": "Gece denetimi yalnız Gece Denetimi ekranından çalıştırılır.",
+            "path": "/night-audit",
+        },
+    )
 
 
 @sub_router.post("/night-audit/start-audit")
