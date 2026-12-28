@@ -37,7 +37,7 @@ from modules.pms_core.deposit_operations import refresh_reports as _refresh_depo
 from modules.pms_core.deposit_operations import remaining as _deposit_remaining
 from modules.pms_core.deposit_operations import remember as _remember_deposit
 from modules.pms_core.deposit_operations import replay as _replay_deposit
-from modules.pms_core.guest_identity import find_existing_guest_by_identity
+from modules.pms_core.guest_identity import ensure_document_owner_matches, find_existing_guest_by_identity
 from modules.pms_core.reporting_financials import stamp_reporting_values
 from modules.pms_core.role_permission_service import (
     RolePermissionService,
@@ -6143,6 +6143,7 @@ async def add_reservation_guest(
     existing_guest = await find_existing_guest_by_identity(db.guests, tid, candidate)
     created = existing_guest is None
     if existing_guest:
+        ensure_document_owner_matches(existing_guest, candidate)
         guest_id = existing_guest["id"]
     else:
         guest_id = f"GST-{uuid.uuid4().hex[:8].upper()}"

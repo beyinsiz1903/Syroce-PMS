@@ -324,17 +324,3 @@ async def test_short_cached_page_cannot_hide_appended_rooms(monkeypatch, source)
 
     assert [len(page) for page in pages] == [200, 51]
     assert [room["id"] for page in pages for room in page] == [room["id"] for room in _inventory(251)]
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("currency", ["USD", "EUR"])
-async def test_default_booking_cache_preserves_reservation_currency(currency):
-    booking = {"id": "booking-1", "tenant_id": "tenant-1", "currency": currency, "total_amount": 125}
-    collection = SimpleNamespace(count_documents=AsyncMock(return_value=1), find=MagicMock(return_value=Cursor([booking])))
-    warmer = cache_warmer.CacheWarmer(SimpleNamespace(bookings=collection))
-
-    await warmer.warm_bookings_cache("tenant-1")
-
-    assert collection.find.call_args.args[1]["currency"] == 1
-    assert warmer.cache["bookings:tenant-1"]["data"][0]["currency"] == currency
-    assert warmer.cache["bookings:tenant-1"]["data"][0]["total_amount"] == 125

@@ -26,6 +26,7 @@ from core.pagination import PaginationParams, paginate
 from core.security import get_current_user
 from models.enums import CompanyStatus
 from models.schemas import Room, RoomCreate, User
+from modules.pms_core.room_occupancy import guest_in_room
 
 UPLOAD_DIR = Path(os.environ.get("UPLOAD_DIR", str(Path(__file__).resolve().parent.parent / "uploads")))
 
@@ -73,7 +74,7 @@ def _invalidate_room_list_caches(tenant_id: str) -> None:
         from cache_warmer import cache_warmer
 
         if cache_warmer:
-            cache_warmer.invalidate(f"rooms:{tenant_id}", f"room_map:{tenant_id}")
+            cache_warmer.invalidate(f"rooms:{tenant_id}")
     except Exception:
         logger.debug("pms_rooms: warmed room cache invalidation failed", exc_info=True)
 
@@ -1010,6 +1011,13 @@ async def update_room(
         )
         if duplicate:
             raise HTTPException(status_code=409, detail="Bu oda numarasi zaten kullaniliyor")
+    if safe.get("status", "occupied") != "occupied" and await guest_in_room(db, current_user.tenant_id, room_id):
+        current = await db.rooms.find_one({"id": room_id, "tenant_id": current_user.tenant_id}, {"_id": 0, "status": 1})
+        if (current or {}).get("status") != safe["status"]:
+            raise HTTPException(status_code=409, detail="Odada misafir var; oda durumu çıkış yapılmadan değiştirilemez")
+        safe.pop("status")
+        if not safe:
+            return await db.rooms.find_one({"id": room_id, "tenant_id": current_user.tenant_id}, {"_id": 0})
     result = await db.rooms.update_one(
         {"id": room_id, "tenant_id": current_user.tenant_id},
         {"$set": safe},
@@ -1181,7 +1189,7 @@ async def no_show_to_virtual_room(
 
     # Release previously assigned room if any — v109 round-9 IDOR.
     old_room_id = booking.get("room_id")
-    if old_room_id:
+    if old_room_id and not await guest_in_room(db, current_user.tenant_id, old_room_id):
         await db.rooms.update_one(
             {"id": old_room_id, "tenant_id": current_user.tenant_id},
             {"$set": {"status": "available", "current_booking_id": None}},

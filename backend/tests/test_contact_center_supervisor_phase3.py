@@ -332,16 +332,10 @@ async def test_supervisor_force_state_and_intervention(fake_db):
         action="listen",
         call_sid="CA_test_call"
     )
-    response_intervene = await voice_router.post_supervisor_intervene(payload_intervene, supervisor_user)
-    assert response_intervene["success"] is True
-
-    # Verify Audit Log was recorded
-    audit_entry = await fake_db.audit_logs.find_one({
-        "tenant_id": _TENANT,
-        "action": "supervisor_listen"
-    })
-    assert audit_entry is not None
-    assert audit_entry["entity_id"] == "CA_test_call"
+    # No conference is connected behind the button: it must not claim success.
+    with pytest.raises(HTTPException) as unavailable:
+        await voice_router.post_supervisor_intervene(payload_intervene, supervisor_user)
+    assert unavailable.value.status_code == 501
 
 
 @pytest.mark.asyncio

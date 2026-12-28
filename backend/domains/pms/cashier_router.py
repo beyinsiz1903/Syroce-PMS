@@ -21,6 +21,7 @@ from core.security import get_current_user
 from core.tenant_db import get_current_tenant_id, get_system_db
 from models.schemas import User
 from modules.pms_core.role_permission_service import (
+    require_any_op,
     require_module_role,  # v99 DW
     require_op,  # v94 DW
 )
@@ -137,7 +138,7 @@ def _safe_int(val, default=0):
 @router.get("/cashier/current-shift")
 async def get_current_shift(
     current_user: User = Depends(get_current_user),
-    _perm=Depends(require_op("view_finance_reports")),
+    _perm=Depends(require_any_op("post_payment", "view_finance_reports")),
 ):
     await _ensure_shift_indexes()
     from domains.pms.cashier_service import reconcile_open_shift_payments, summarize_shift_transactions
@@ -1136,7 +1137,7 @@ def _build_shift_report(shift: dict) -> dict:
 @router.get("/cashier/x-report")
 async def x_report(
     current_user: User = Depends(get_current_user),
-    _perm=Depends(require_op("view_finance_reports")),
+    _perm=Depends(require_any_op("post_payment", "view_finance_reports")),
 ):
     """Aktif vardiya için ara rapor (X-Raporu)."""
     shift = await db.cashier_shifts.find_one(
