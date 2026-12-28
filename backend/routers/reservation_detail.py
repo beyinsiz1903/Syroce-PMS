@@ -1321,6 +1321,36 @@ def _history_correlation_ids(history: list[dict]) -> set[str]:
     }
 
 
+_IDENTITY_FIELD_GROUPS = frozenset({"identity", "birth_date", "identity_photo"})
+
+
+def _hide_identity_without_folio_access(user: User, rows: list[dict | None]) -> list[dict | None]:
+    """Remove identity numbers for viewers who only follow bookings.
+
+    Reception, cashier and finance need them for check-in and invoicing. Sales
+    and revenue read the same screen without a folio permission, so they get the
+    identity mode of their data profile (hidden unless an admin opened it).
+    """
+    from security.guest_data_visibility import mask_guest_value, user_guest_data_visibility, visibility_mode_for_field
+
+    if RolePermissionService().check_permission(user.role, "view_folio", getattr(user, "granted_permissions", None)):
+        return rows
+    policy, _source = user_guest_data_visibility(user)
+
+    def protect(value):
+        if isinstance(value, list):
+            return [protect(item) for item in value]
+        if not isinstance(value, dict):
+            return value
+        protected = {}
+        for key, item in value.items():
+            group, mode = visibility_mode_for_field(policy, key)
+            protected[key] = mask_guest_value(item, group, mode) if group in _IDENTITY_FIELD_GROUPS else protect(item)
+        return protected
+
+    return [protect(row) for row in rows]
+
+
 # ── Endpoints ──
 
 
@@ -1536,6 +1566,8 @@ async def get_reservation_full_detail(booking_id: str, current_user: User = Depe
     except Exception:
         # Fail-open on decrypt errors: API still works, audit handled in service
         pass
+
+    booking, guest, *guests_list = _hide_identity_without_folio_access(current_user, [booking, guest, *guests_list])
 
     if is_cross_tenant:
         # Execute outside of the with block so it logs to the Super Admin's tenant

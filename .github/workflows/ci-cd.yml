@@ -1184,23 +1184,23 @@ jobs:
           FIRST=true
 
           smoke_check() {
-            local NAME="$1" EP="$2"
+            local NAME="$1" EP="$2" WANT="${3:-200}"
             local URL="${{ secrets.STAGING_URL }}${EP}"
             local T0=$(date +%s%N)
-            local CODE=$(curl -sf "$URL" -o /dev/null -w "%{http_code}" --max-time 15 2>/dev/null) || CODE="000"
+            local CODE=$(curl -s "$URL" -o /dev/null -w "%{http_code}" --max-time 15 2>/dev/null) || CODE="000"
             local T1=$(date +%s%N)
             local MS=$(( (T1 - T0) / 1000000 ))
-            local RES=$( [ "$CODE" = "200" ] && echo "OK" || echo "FAIL" )
+            local RES=$( [ "$CODE" = "$WANT" ] && echo "OK" || echo "FAIL" )
             echo "| \`${EP}\` | ${CODE} | ${MS}ms | ${RES} |" >> $GITHUB_STEP_SUMMARY
             if [ "$FIRST" = "true" ]; then FIRST=false; else SMOKE_JSON="${SMOKE_JSON},"; fi
             SMOKE_JSON="${SMOKE_JSON}{\"name\":\"${NAME}\",\"path\":\"${EP}\",\"status\":${CODE},\"latency_ms\":${MS},\"result\":\"${RES}\"}"
-            [ "$CODE" = "200" ] && return 0 || return 1
+            [ "$CODE" = "$WANT" ] && return 0 || return 1
           }
 
           smoke_check "Health API" "/api/health/" || FAIL=1
           smoke_check "Frontend" "/" || FAIL=1
           smoke_check "API Docs" "/api/docs" || echo "::warning::Docs endpoint not reachable (non-critical)"
-          smoke_check "Channel Health" "/api/ops/dashboard/channel-health" || FAIL=1
+          smoke_check "Ops requires login" "/api/ops/dashboard/channel-health" 401 || FAIL=1
 
           SMOKE_JSON="${SMOKE_JSON}]}"
           echo "$SMOKE_JSON" > /tmp/smoke_results.json
@@ -1249,6 +1249,7 @@ jobs:
           IS_ROLLBACK=$( [ "${{ job.status }}" != "success" ] && echo "true" || echo "false" )
           curl -sf -X POST "${{ secrets.BACKEND_API_URL }}/api/ops/deploys" \
             -H "Content-Type: application/json" \
+            -H "X-Deploy-Token: ${{ secrets.DEPLOY_EVENT_TOKEN }}" \
             -d "{
               \"sha\": \"${{ github.sha }}\",
               \"environment\": \"staging\",
@@ -1376,22 +1377,22 @@ jobs:
           FIRST=true
 
           smoke_check() {
-            local NAME="$1" EP="$2"
+            local NAME="$1" EP="$2" WANT="${3:-200}"
             local URL="${{ secrets.PRODUCTION_URL }}${EP}"
             local T0=$(date +%s%N)
-            local CODE=$(curl -sf "$URL" -o /dev/null -w "%{http_code}" --max-time 15 2>/dev/null) || CODE="000"
+            local CODE=$(curl -s "$URL" -o /dev/null -w "%{http_code}" --max-time 15 2>/dev/null) || CODE="000"
             local T1=$(date +%s%N)
             local MS=$(( (T1 - T0) / 1000000 ))
-            local RES=$( [ "$CODE" = "200" ] && echo "OK" || echo "FAIL" )
+            local RES=$( [ "$CODE" = "$WANT" ] && echo "OK" || echo "FAIL" )
             echo "| \`${EP}\` | ${CODE} | ${MS}ms | ${RES} |" >> $GITHUB_STEP_SUMMARY
             if [ "$FIRST" = "true" ]; then FIRST=false; else SMOKE_JSON="${SMOKE_JSON},"; fi
             SMOKE_JSON="${SMOKE_JSON}{\"name\":\"${NAME}\",\"path\":\"${EP}\",\"status\":${CODE},\"latency_ms\":${MS},\"result\":\"${RES}\"}"
-            [ "$CODE" = "200" ] && return 0 || return 1
+            [ "$CODE" = "$WANT" ] && return 0 || return 1
           }
 
           smoke_check "Health API" "/api/health/" || FAIL=1
           smoke_check "Frontend" "/" || FAIL=1
-          smoke_check "Channel Health" "/api/ops/dashboard/channel-health" || FAIL=1
+          smoke_check "Ops requires login" "/api/ops/dashboard/channel-health" 401 || FAIL=1
 
           SMOKE_JSON="${SMOKE_JSON}]}"
           echo "$SMOKE_JSON" > /tmp/smoke_results.json
@@ -1440,6 +1441,7 @@ jobs:
           IS_ROLLBACK=$( [ "${{ job.status }}" != "success" ] && echo "true" || echo "false" )
           curl -sf -X POST "${{ secrets.BACKEND_API_URL }}/api/ops/deploys" \
             -H "Content-Type: application/json" \
+            -H "X-Deploy-Token: ${{ secrets.DEPLOY_EVENT_TOKEN }}" \
             -d "{
               \"sha\": \"${{ github.sha }}\",
               \"environment\": \"production\",

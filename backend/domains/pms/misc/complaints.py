@@ -719,7 +719,12 @@ async def get_rooms_for_complaints(current_user: User = Depends(get_current_user
 
 
 @sub_router.get("/service/complaints-guests")
-async def get_guests_for_complaints(q: str | None = None, current_user: User = Depends(get_current_user)):
+async def get_guests_for_complaints(
+    q: str | None = None,
+    current_user: User = Depends(get_current_user),
+    _perm=Depends(require_op("manage_sales")),
+):
+    from security.guest_data_visibility import protect_guest_row
     from security.search_normalize import prefix_condition
 
     query = {"tenant_id": current_user.tenant_id}
@@ -730,11 +735,14 @@ async def get_guests_for_complaints(q: str | None = None, current_user: User = D
     if q and (cond := prefix_condition("name", q)):
         query.update(cond)
     guests = [decrypt_guest_doc(g) for g in await db.guests.find(query, {"_id": 0, "id": 1, "name": 1, "email": 1, "phone": 1, "vip_status": 1}).sort("name", 1).to_list(100)]
-    return {"guests": guests}
+    return {"guests": [protect_guest_row(g, current_user) for g in guests]}
 
 
 @sub_router.get("/service/complaints-bookings")
-async def get_active_bookings_for_complaints(current_user: User = Depends(get_current_user)):
+async def get_active_bookings_for_complaints(
+    current_user: User = Depends(get_current_user),
+    _perm=Depends(require_op("manage_sales")),
+):
     bookings = (
         await db.bookings.find(
             {"tenant_id": current_user.tenant_id, "status": {"$in": ["checked_in", "confirmed"]}},
