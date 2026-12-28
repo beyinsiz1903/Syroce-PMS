@@ -358,6 +358,16 @@ Token almak icin `/api/auth/login` endpoint'ini kullanin.
             headers["X-Syroce-Release"] = release
             headers["X-Syroce-Workers"] = getattr(application.state, "release_worker_status", "standby")
             headers["X-Syroce-In-Flight-HTTP"] = str(getattr(application.state, "release_http_requests", 0))
+        try:
+            from bootstrap.router_registry import required_router_failures
+
+            failed = required_router_failures()
+        except Exception:
+            failed = []
+        if failed:
+            # Started with ROUTER_LOAD_STRICT=0: serve, but say which modules are missing.
+            headers["X-Syroce-Router-Failures"] = str(len(failed))
+            return JSONResponse({"status": "degraded", "failed_routers": [f"{item['module']}.{item['attr']}" for item in failed]}, headers=headers)
         return JSONResponse({"status": "ready"}, headers=headers)
 
     # ── Cosmetic favicon (kill noisy 404s in logs) ──────────────────

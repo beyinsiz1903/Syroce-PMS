@@ -54,6 +54,14 @@ otelin PMS'ine internetten ulaşılabilmesi gerekir. Port açmadan, ücretsiz Cl
 3. `CORS_ORIGINS` satırına bu adresi virgülle ekleyin.
 4. `docker compose --profile tunnel up -d`
 
+### Kanal yöneticisi ve e-posta
+
+* Tünel adresini `.env` içinde `PUBLIC_APP_URL` satırına da yazın; kanal yöneticisine
+  verilecek geri çağrı adresleri ve e-posta bağlantıları bu adresle üretilir.
+* Kanal bağlantı bilgileri `.env`'e yazılmaz; PMS içinde Kanal Yöneticisi ekranından girilir.
+* E-posta ve SMS kurulumda kapalıdır (`MESSAGING_MODE=sandbox`, e-posta anahtarı boş).
+  Açmak için `.env` içindeki e-posta satırlarını doldurup `docker compose up -d` çalıştırın.
+
 ## Yedek
 
 * `backup` servisi her gece `BACKUP_TIME` saatinde `BACKUP_DIR` klasörüne tam yedek alır,

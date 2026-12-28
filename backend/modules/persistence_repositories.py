@@ -43,7 +43,9 @@ class MessagingDeliveryRepository:
         await coll.create_index([("tenant_id", 1), ("status", 1)])
         await coll.create_index([("tenant_id", 1), ("channel", 1)])
         await coll.create_index([("id", 1)], unique=True)
-        await coll.create_index([("status", 1), ("next_retry_at", 1)])
+        # Same key and name as bootstrap perf_indexes; a different name for the
+        # same key makes MongoDB refuse whichever runs second (IndexOptionsConflict).
+        await coll.create_index([("status", 1), ("next_retry_at", 1)], name="idx_messaging_delivery_due")
 
     async def get_retry_queue(self, tenant_id: str, limit: int = 50) -> list[dict]:
         now = datetime.now(UTC).isoformat()

@@ -25,12 +25,13 @@ class EmailService:
         self.mode = os.environ.get("EMAIL_MODE", "production")
 
         # AWS SES SMTP Settings
-        self.smtp_host = os.environ.get("SMTP_HOST", "email-smtp.eu-central-1.amazonaws.com")
-        self.smtp_port = int(os.environ.get("SMTP_PORT", "587"))
-        self.smtp_username = os.environ.get("SMTP_USERNAME", "")
-        self.smtp_password = os.environ.get("SMTP_PASSWORD", "")
-        self.sender_email = os.environ.get("SENDER_EMAIL", "info@syroce.com")
-        self.sender_name = os.environ.get("SENDER_NAME", "Syroce")
+        # An on-prem .env passes unset values as empty strings; treat those as unset.
+        self.smtp_host = os.environ.get("SMTP_HOST") or "email-smtp.eu-central-1.amazonaws.com"
+        self.smtp_port = int(os.environ.get("SMTP_PORT") or "587")
+        self.smtp_username = os.environ.get("SMTP_USERNAME") or ""
+        self.smtp_password = os.environ.get("SMTP_PASSWORD") or ""
+        self.sender_email = os.environ.get("SENDER_EMAIL") or "info@syroce.com"
+        self.sender_name = os.environ.get("SENDER_NAME") or "Syroce"
 
         logger.info(f"📧 Email Service initialized in {self.mode} mode")
         if self.mode == "production" and self.smtp_username:

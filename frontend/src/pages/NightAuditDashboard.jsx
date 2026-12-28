@@ -85,6 +85,8 @@ const NightAuditDashboard = ({ user, tenant, onLogout }) => {
     max_retries: 2,
     notify_on_complete: true,
     notify_on_failure: true,
+    auto_no_show: "off",
+    early_close_from: null,
   });
   const [scheduleStatus, setScheduleStatus] = useState(null);
   const [runOptions, setRunOptions] = useState({
@@ -788,6 +790,38 @@ const NightAuditDashboard = ({ user, tenant, onLogout }) => {
                   <option value="Europe/Moscow">Europe/Moscow (UTC+3)</option>
                   <option value="Asia/Dubai">Asia/Dubai (UTC+4)</option>
                   <option value="UTC">UTC</option>
+                </select>
+              </div>
+
+              {/* Unarrived reservations */}
+              <div>
+                <label className="text-xs text-gray-600 mb-1.5 block font-medium">Gelmeyen rezervasyonlar</label>
+                <select
+                  data-testid="schedule-auto-no-show-select"
+                  value={schedule.auto_no_show || "off"}
+                  onChange={(e) => setSchedule({ ...schedule, auto_no_show: e.target.value })}
+                  className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400 bg-white"
+                >
+                  <option value="off">Personel karar versin (denetim bekler)</option>
+                  <option value="non_guaranteed">Garantisizleri otomatik no-show yap</option>
+                  <option value="all">Hepsini otomatik no-show yap</option>
+                </select>
+                <p className="mt-1 text-xs text-gray-500">No-show ücreti rezervasyonun iptal politikasında tanımlıysa folyoya yansır.</p>
+              </div>
+
+              {/* Early close */}
+              <div>
+                <label className="text-xs text-gray-600 mb-1.5 block font-medium">Gece yarısından önce gün kapatma</label>
+                <select
+                  data-testid="schedule-early-close-select"
+                  value={schedule.early_close_from || ""}
+                  onChange={(e) => setSchedule({ ...schedule, early_close_from: e.target.value || null })}
+                  className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400 bg-white"
+                >
+                  <option value="">Kapalı (gece yarısından sonra)</option>
+                  {["21:00", "22:00", "22:30", "23:00", "23:30"].map((value) => (
+                    <option key={value} value={value}>{value} sonrası</option>
+                  ))}
                 </select>
               </div>
 

@@ -9,7 +9,9 @@
     "resolveJsonModule": true,
     "outDir": ".unit-build",
     "rootDir": "src",
-    "types": ["node"]
+    "types": [
+      "node"
+    ]
   },
   "include": [
     "src/navigation/__tests__/routeGateRefresh.test.ts",
@@ -72,6 +74,8 @@
     "src/utils/quickidErrors.ts",
     "src/utils/__tests__/quickidErrors.test.ts",
     "src/cache/posQueueCore.ts",
-    "src/cache/__tests__/posQueueCore.test.ts"
+    "src/cache/__tests__/posQueueCore.test.ts",
+    "src/utils/serverAddress.ts",
+    "src/utils/__tests__/serverAddress.test.ts"
   ]
 }

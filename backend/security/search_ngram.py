@@ -70,8 +70,10 @@ def normalize_ngram_value(value) -> str | None:
         return None
     if not isinstance(value, str):
         value = str(value)
+    from security.search_normalize import fold_search_text
+
     s = unicodedata.normalize("NFKC", value).casefold()
-    s = unicodedata.normalize("NFKC", s).strip()
+    s = fold_search_text(unicodedata.normalize("NFKC", s)).strip()
     return s or None
 
 
