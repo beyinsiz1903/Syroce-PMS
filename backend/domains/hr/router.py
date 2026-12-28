@@ -15,6 +15,7 @@ import io
 import logging
 import re
 import uuid
+from decimal import Decimal
 from datetime import UTC, date, datetime, timedelta, timezone
 from typing import Any, Literal
 
@@ -31,7 +32,7 @@ from core.database import db, get_motor_database
 from core.entitlements.enforcement import get_tenant_limit, require_feature
 from core.entitlements.quota import QuotaExceededException, bootstrap_hr_active_employees, release_quota, reserve_quota
 from core.security import get_current_user
-from domains.hr.salary import DAILY_CEILING, SalaryAgreement, from_gross, json_values, money
+from domains.hr.salary import STATUTORY_MODE, SalaryAgreement, from_gross, json_values, money, params_for
 from domains.hr.salary import calculate as calculate_salary
 from security.encrypted_lookup import decrypt_user_doc
 from security.upload_validator import validate_document_bytes
@@ -1728,6 +1729,69 @@ async def _payroll_collect_advances(tenant_id: str, period_month: str) -> dict[s
     return by_staff
 
 
+_ROLL_FORWARD_SOURCE_NOTE = "Otomatik devir: {source}"
+
+
+async def _roll_forward_agreement(tenant_id, staff, agreement, period_month, lv_map):
+    """Carry a monthly agreement into ``period_month`` only when its statutory
+    context is certain. Returns ``(agreement, None)`` or ``(None, reason)``.
+
+    Certain means: monthly unit, agreement month earlier than the period, no
+    approved leave in the period (SGK days = 30), not hired during/after the
+    period, and opening tax bases known: zero in January (GVK cumulative base
+    restarts each year), otherwise the closing base of this staff member's
+    statutory row in the previous month's LOCKED payroll run.
+    """
+    if agreement.unit != "monthly":
+        return None, "Saatlik ücret anlaşması her ay çalışılan saatle yeniden girilmeli"
+    if agreement.period_month > period_month:
+        return None, f"Ücret anlaşması {agreement.period_month} dönemi için kayıtlı; bu ay için ayrıca girin"
+    if lv_map.get(staff["id"], {}).get("requests"):
+        return None, "Bu ay onaylı izin var; SGK gününü ücret anlaşmasında bu ay için doğrulayın"
+    hire_date = str(staff.get("hire_date") or "")[:7]
+    if hire_date and hire_date >= period_month:
+        return None, "Personel bu ay işe başlamış; SGK günü ve açılış matrahını bu ay için girin"
+    try:
+        params_for(period_month)
+    except ValueError as exc:
+        return None, str(exc)
+    year, month = int(period_month[:4]), int(period_month[5:7])
+    if month == 1:
+        opening_tax = Decimal(0)
+        opening_exemption = Decimal(0)
+        source = f"{period_month} yeni vergi yılı, açılış matrahları sıfır"
+    else:
+        prev_month = f"{year}-{month - 1:02d}"
+        prev_run = await db.payroll_runs.find_one(
+            {"tenant_id": tenant_id, "period_month": prev_month, "status": "locked", "rows.staff_id": staff["id"]},
+            {"_id": 0, "id": 1, "rows": 1},
+            sort=[("locked_at", -1)],
+        )
+        prev_row = next((r for r in (prev_run or {}).get("rows") or [] if r.get("staff_id") == staff["id"]), None)
+        calc = (prev_row or {}).get("tax_calculation") or {}
+        if not prev_row or prev_row.get("calculation_mode") != STATUTORY_MODE or calc.get("closing_tax_base") is None:
+            return None, f"{prev_month} kilitli gerçek bordrosu yok; bu ayın açılış matrahını ücret anlaşmasına girin"
+        opening_tax = money(calc["closing_tax_base"])
+        opening_exemption = money(calc.get("opening_exemption_base") or 0)
+        if (prev_row.get("salary_agreement") or {}).get("minimum_wage_exemption"):
+            opening_exemption += params_for(prev_month).min_base
+        source = f"{prev_month} kilitli bordro kapanış matrahı"
+    try:
+        rolled = SalaryAgreement.model_validate(
+            {
+                **agreement.model_dump(),
+                "period_month": period_month,
+                "opening_tax_base": opening_tax,
+                "opening_exemption_base": opening_exemption,
+                "insurance_days": 30,
+                "source_note": _ROLL_FORWARD_SOURCE_NOTE.format(source=source)[:300],
+            }
+        )
+    except ValidationError:
+        return None, "Ücret anlaşması bu aya otomatik taşınamadı; bu ay için yeniden girin"
+    return rolled, None
+
+
 async def _build_payroll_v2(
     tenant_id: str,
     month: str | None,
@@ -1738,6 +1802,8 @@ async def _build_payroll_v2(
     period_month, base = await _build_payroll(month, tenant_id)
     base = list(base)
     agreements = {}
+    agreement_issues: dict[str, str] = {}
+    lv_map = await _payroll_collect_leaves(tenant_id, period_month)
     async for staff in db.staff_members.find({"tenant_id": tenant_id, "salary_agreement": {"$ne": None}}):
         raw_agreement = staff.get("salary_agreement")
         if not raw_agreement:
@@ -1745,31 +1811,49 @@ async def _build_payroll_v2(
         # A malformed agreement for a different, explicitly identified month
         # must not block this period's preview. Validate the full statutory
         # payload only when it belongs to the requested period.
-        if isinstance(raw_agreement, dict) and raw_agreement.get("period_month") and raw_agreement["period_month"] != period_month:
-            continue
-        try:
-            agreement = SalaryAgreement.model_validate(raw_agreement)
-        except ValidationError as exc:
-            raise HTTPException(
-                status_code=422,
-                detail=f"{staff.get('name') or staff['id']} ücret anlaşması geçersiz: {exc.errors()[0]['msg']}",
-            ) from exc
-        # The opening cumulative tax bases belong to one specific payroll
-        # month. A future/past agreement must not break previews for every
-        # other month. Any attendance row in those months remains a legacy
-        # estimate and is still blocked from finalization.
-        if agreement.period_month != period_month:
-            continue
-        agreements[staff["id"]] = staff
+        other_month = isinstance(raw_agreement, dict) and raw_agreement.get("period_month") and raw_agreement["period_month"] != period_month
+        if other_month:
+            try:
+                agreement = SalaryAgreement.model_validate(raw_agreement)
+            except ValidationError:
+                agreement = None
+        else:
+            try:
+                agreement = SalaryAgreement.model_validate(raw_agreement)
+            except ValidationError as exc:
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"{staff.get('name') or staff['id']} ücret anlaşması geçersiz: {exc.errors()[0]['msg']}",
+                ) from exc
+        if agreement is not None and agreement.period_month != period_month:
+            # Opening cumulative tax bases belong to one payroll month. A
+            # monthly agreement is carried forward only when the next month's
+            # statutory context is certain (see _roll_forward_agreement);
+            # otherwise the staff member still appears, flagged and blocked
+            # from finalization, instead of silently vanishing.
+            rolled, reason = await _roll_forward_agreement(tenant_id, staff, agreement, period_month, lv_map)
+            if rolled is None:
+                agreement_issues[staff["id"]] = reason
+            else:
+                staff = {**staff, "salary_agreement": rolled.model_dump(), "_agreement_rolled_forward": True}
+                agreement = rolled
+        elif agreement is None:
+            agreement_issues[staff["id"]] = "Ücret anlaşması başka bir dönem için kayıtlı ve geçerli değil; bu ay için yeniden girin"
+        if agreement is not None and agreement.period_month == period_month:
+            agreements[staff["id"]] = staff
+        monthly_contract = (agreement is not None and agreement.unit == "monthly") or (
+            isinstance(raw_agreement, dict) and raw_agreement.get("unit") == "monthly"
+        )
         # Monthly contractual pay does not require an attendance clock-in.
-        if staff.get("active", True) and staff["id"] not in {r["staff_id"] for r in base}:
-            base.extend(
-                _compute_payroll_for_month(
-                    [{"staff_id": staff["id"], "total_hours": 0}],
-                    {staff["id"]: staff},
-                    period_month,
+        if staff.get("active", True) and monthly_contract and staff["id"] not in {r["staff_id"] for r in base}:
+            if staff["id"] in agreements or staff["id"] in agreement_issues:
+                base.extend(
+                    _compute_payroll_for_month(
+                        [{"staff_id": staff["id"], "total_hours": 0}],
+                        {staff["id"]: staff},
+                        period_month,
+                    )
                 )
-            )
     ot_map = await _payroll_collect_overtime(tenant_id, period_month)
     # Approved overtime is payable even without an attendance row that month.
     # Build zero-attendance bases using the same tariff calculation, without
@@ -1791,7 +1875,6 @@ async def _build_payroll_v2(
                 period_month,
             )
         )
-    lv_map = await _payroll_collect_leaves(tenant_id, period_month)
     adv_map = await _payroll_collect_advances(tenant_id, period_month)
 
     if {ex["staff_id"] for ex in (extras or [])} - {r["staff_id"] for r in base}:
@@ -1808,6 +1891,8 @@ async def _build_payroll_v2(
     for row in enriched:
         staff = agreements.get(row["staff_id"])
         row["calculation_mode"] = "legacy_approximate"
+        if row["staff_id"] in agreement_issues:
+            row["agreement_issue"] = agreement_issues[row["staff_id"]]
         if not staff:
             continue
         try:
@@ -1831,7 +1916,7 @@ async def _build_payroll_v2(
             ot_pay = money(ot_hours * hourly * money(1.5))
             bonus = sum((money(ex["amount"]) for ex in own_extras if ex["kind"] == "bonus"), money(0))
             deductions = sum((money(ex["amount"]) for ex in own_extras if ex["kind"] in ("advance", "deduction")), money(0))
-            if bonus and base_gross + ot_pay + bonus > DAILY_CEILING * a.insurance_days:
+            if bonus and base_gross + ot_pay + bonus > params_for(a.period_month).daily_ceiling * a.insurance_days:
                 raise ValueError("Tavanı aşan prim için sonraki aylara SGK devri ayrıca hesaplanmalı")
             result = from_gross(base_gross + ot_pay + bonus, a)
             if deductions > result["net_salary"]:
@@ -1840,7 +1925,8 @@ async def _build_payroll_v2(
             result["total_deductions"] += deductions
             result.update(
                 {
-                    "calculation_mode": "statutory_2026",
+                    "calculation_mode": STATUTORY_MODE,
+                    "agreement_rolled_forward": bool(staff.get("_agreement_rolled_forward")),
                     "salary_agreement": a.model_dump(),
                     "hourly_rate": money(hourly),
                     "overtime_rate": money(hourly * money(1.5)),
@@ -1864,8 +1950,8 @@ async def _build_payroll_v2(
             raise HTTPException(status_code=422, detail=f"{staff.get('name', row['staff_id'])}: {detail}") from exc
     summary = {
         "accounting_version": 2,
-        "total_employer_contributions": round(sum(r.get("employer_contributions", 0) for r in enriched), 2) if all(r["calculation_mode"] == "statutory_2026" for r in enriched) else None,
-        "total_employer_cost": round(sum(r.get("employer_cost", r["gross_pay"]) for r in enriched), 2) if all(r["calculation_mode"] == "statutory_2026" for r in enriched) else None,
+        "total_employer_contributions": round(sum(r.get("employer_contributions", 0) for r in enriched), 2) if all(r["calculation_mode"] == STATUTORY_MODE for r in enriched) else None,
+        "total_employer_cost": round(sum(r.get("employer_cost", r["gross_pay"]) for r in enriched), 2) if all(r["calculation_mode"] == STATUTORY_MODE for r in enriched) else None,
         "staff_count": len(enriched),
         "total_gross": round(sum(r["gross_pay"] for r in enriched), 2),
         "total_net": round(sum(r["net_salary"] for r in enriched), 2),
@@ -1935,8 +2021,9 @@ def _payroll_statutory_issues(rows: list[dict]) -> list[str]:
         return ["Bordroda personel satırı bulunmuyor"]
     issues: list[str] = []
     for row in rows:
-        if row.get("calculation_mode") != "statutory_2026":
-            issues.append(f"{row.get('staff_name') or row.get('staff_id')}: gerçek 2026 ücret anlaşması/matrahı eksik")
+        if row.get("calculation_mode") != STATUTORY_MODE:
+            reason = row.get("agreement_issue") or "gerçek ücret anlaşması/matrahı eksik"
+            issues.append(f"{row.get('staff_name') or row.get('staff_id')}: {reason}")
             continue
         missing = [key for key in _STATUTORY_PAYROLL_FIELDS if row.get(key) is None]
         if missing:
@@ -2476,8 +2563,9 @@ async def export_payroll_run_xlsx(
         for col, key in enumerate(("sgk_employer", "unemployment_employer", "employer_contributions", "employer_cost"), 12):
             value = row.get(key)
             ws.cell(row=r_idx, column=col, value=float(value) if value is not None else None)
-        is_statutory = row.get("calculation_mode") == "statutory_2026"
-        ws.cell(row=r_idx, column=16, value="Gerçek 2026 / standart 4/a" if is_statutory else "Yaklaşık hesap")
+        is_statutory = row.get("calculation_mode") == STATUTORY_MODE
+        tax_year = (row.get("tax_calculation") or {}).get("tax_year") or str(row.get("period_month") or "")[:4] or "2026"
+        ws.cell(row=r_idx, column=16, value=f"Gerçek {tax_year} / standart 4/a" if is_statutory else "Yaklaşık hesap")
         ws.cell(
             row=r_idx,
             column=17,
