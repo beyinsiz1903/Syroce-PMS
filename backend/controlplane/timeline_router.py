@@ -10,15 +10,20 @@ Primary debug entry point: GET /api/ops/timeline/external/{external_id}
 
 import logging
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query
 
 from core.database import db
+from security.ops_guard import require_platform_ops_access
 
 from .timeline_reader import get_timeline_reader
 
 logger = logging.getLogger("controlplane.timeline_router")
 
-router = APIRouter(prefix="/api/ops/timeline", tags=["Event Timeline"])
+router = APIRouter(
+    prefix="/api/ops/timeline",
+    tags=["Event Timeline"],
+    dependencies=[Depends(require_platform_ops_access)],
+)
 
 
 # ── Fixed routes first (before the catch-all) ──────────────────────

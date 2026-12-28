@@ -42,7 +42,7 @@ def effective_permissions(user):
     from modules.pms_core.role_permission_service import RolePermissionService
 
     role = getattr(user.role, "value", user.role)
-    return sorted(set(RolePermissionService().get_user_permissions(role)) | set(user.granted_permissions or []))
+    return sorted(set(RolePermissionService().get_user_permissions(role)) | set(getattr(user, "granted_permissions", None) or []))
 
 
 def can_access_page(user, key):
@@ -85,6 +85,12 @@ def enforce_request_access(user, path, method):
         "/api/pms/rooms": ("rooms", "calendar", "bookings", "frontdesk", "housekeeping"),
         "/api/pms/room-blocks": ("rooms", "calendar", "housekeeping"),
         "/api/pms/bookings": ("bookings", "calendar", "frontdesk", "cashier", "reports"),
+        # Reservation detail and search carry guest identity, contact and folio
+        # data: the same workspaces as the booking list, never housekeeping,
+        # maintenance or general staff accounts.
+        "/api/pms/reservations": ("bookings", "calendar", "frontdesk", "cashier", "reports"),
+        "/api/reservations": ("bookings", "calendar", "frontdesk", "cashier", "reports"),
+        "/api/reservations/search": ("bookings", "calendar", "frontdesk", "cashier", "reports", "contact_center"),
         "/api/pms/guests": ("guests", "bookings", "calendar", "frontdesk"),
         "/api/pms/calendar/rates": ("calendar",),
         "/api/folio": ("cashier", "invoice"),

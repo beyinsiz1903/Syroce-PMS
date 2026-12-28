@@ -306,6 +306,7 @@ async def kbs_guest_list(
     status: str | None = Query(None, description="Booking status filtresi"),
     limit: int = Query(200, le=500),
     current_user: User = Depends(get_current_user),
+    _perm=Depends(require_op("checkin")),  # identity data: arrivals staff only
 ):
     """KBS bildirimine girecek misafir listesi (oturumdaki kullanıcının oteli için)."""
     tenant_id = current_user.tenant_id
@@ -620,6 +621,7 @@ async def kbs_list_reports(
     date_to: str | None = Query(None),
     limit: int = Query(100, le=500),
     current_user: User = Depends(get_current_user),
+    _perm=Depends(require_op("checkin")),  # identity data: arrivals staff only
 ):
     """Geçmiş KBS raporları (oturumdaki kullanıcının oteli için)."""
     tenant_id = current_user.tenant_id
@@ -643,6 +645,7 @@ async def kbs_list_reports(
 async def kbs_get_report(
     report_id: str,
     current_user: User = Depends(get_current_user),
+    _perm=Depends(require_op("checkin")),  # identity data: arrivals staff only
 ):
     tenant_id = current_user.tenant_id
     if not tenant_id:
