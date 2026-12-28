@@ -60,7 +60,7 @@ export default function SalaryAgreementFields({ value, onChange }) {
         </select>
       </label>
       {input('amount', `${value.unit === 'monthly' ? 'Aylık (30 gün)' : 'Saatlik'} ${value.basis === 'net' ? 'net' : 'brüt'} tutar (TRY)`, { type: 'number', min: '0.01', step: '0.01' })}
-      {input('period_month', 'Hesaplama / matrah dönemi', { type: 'month', min: '2026-01', max: '2026-12' })}
+      {input('period_month', 'Hesaplama / matrah dönemi', { type: 'month', min: '2026-01', max: '2027-12' })}
       {input('insurance_days', 'SGK ve ücret günü (ücretsiz izin düşülmüş)', { type: 'number', min: 1, max: 30, step: 1 })}
       {input('paid_hours', 'Dönemin ücretli normal saati (mesai hariç)', { type: 'number', min: '0.01', max: 400, step: '0.01' })}
       {input('opening_tax_base', 'Dönem başı gerçek kümülatif GV matrahı', { type: 'number', min: 0, step: '0.01' })}

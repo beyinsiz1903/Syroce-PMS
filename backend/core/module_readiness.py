@@ -149,6 +149,8 @@ MODULE_CHECKS: dict[str, dict] = {
                       check("spa_rooms", "SPA odası", "spa_rooms", filter={"active": True}, path="/spa-wellness"),
                       check("spa_therapists", "Terapist", "spa_therapists", filter={"active": True}, path="/spa-wellness")],
             "usage": [check("spa_30d", "Son 30 günde randevu", "spa_appointments", days=30)]},
+    "golf": {"setup": [check("golf_courses", "Golf sahası", "golf_courses", filter={"active": {"$ne": False}}, path="/golf")],
+             "usage": [check("golf_30d", "Son 30 günde tee time", "golf_tee_bookings", days=30)]},
     "mice": {"setup": [check("mice_spaces", "Toplantı / etkinlik alanı", "mice_spaces", path="/app/mice")],
              "usage": [check("mice_30d", "Son 30 günde etkinlik / fırsat", ["mice_events", "mice_opportunities"], days=30)]},
     "academy": {"usage": [check("academy_assignments", "Eğitim ataması", "academy_assignments")]},

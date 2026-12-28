@@ -186,6 +186,8 @@ PLAN_MODULE_DEFAULTS: dict[str, dict[str, bool]] = {
         # ADD-ON MODULES
         "spa": False,
         "mice": False,
+        "golf": False,
+        "hr": False,
         "academy": False,
         # Syroce Contact Center — eklenti modül, tüm planlarda varsayılan KAPALI.
         "contact_center": False,
@@ -253,6 +255,8 @@ PLAN_MODULE_DEFAULTS: dict[str, dict[str, bool]] = {
         # ADD-ON MODULES (sold separately, super-admin enables per-tenant)
         "spa": False,
         "mice": False,
+        "golf": False,
+        "hr": False,
         "academy": False,
         # Syroce Contact Center — eklenti modül, tüm planlarda varsayılan KAPALI.
         "contact_center": False,
@@ -320,6 +324,8 @@ PLAN_MODULE_DEFAULTS: dict[str, dict[str, bool]] = {
         # ADD-ON MODULES (sold separately, super-admin enables per-tenant)
         "spa": False,
         "mice": False,
+        "golf": False,
+        "hr": False,
         "academy": False,
         # Syroce Contact Center — eklenti modül, tüm planlarda varsayılan KAPALI.
         "contact_center": False,
@@ -388,6 +394,8 @@ PLAN_MODULE_DEFAULTS: dict[str, dict[str, bool]] = {
         # ADD-ON MODULES (sold separately, super-admin enables per-tenant)
         "spa": False,
         "mice": False,
+        "golf": False,
+        "hr": False,
         "academy": False,
         # Syroce Contact Center — eklenti modül, tüm planlarda varsayılan KAPALI.
         "contact_center": False,

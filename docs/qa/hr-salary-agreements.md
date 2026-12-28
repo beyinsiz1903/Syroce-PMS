@@ -6,7 +6,7 @@ Personel Yönetimi → Düzenle → Ücret anlaşması: aylık/saatlik ve net/br
 Net ve brüt karşılığı sunucudaki tek hesaplayıcıdan otomatik gösterilir.
 Yetki: manage_hr; önizleme salt okunur, bordro veya muhasebe fişi oluşturmaz.
 
-Standart özel sektör 4/a, 45 saat/hafta, emekli olmayan çalışan, TRY, 2026, aynı ay tek
+Standart özel sektör 4/a, 45 saat/hafta, emekli olmayan çalışan, TRY, 2026-2027, aynı ay tek
 toplu ücret tahakkuku kapsamındadır. Kullanıcı bu profili açıkça doğrular.
 SGDP, stajyer, engellilik/şahıs sigortası/sendika indirimi, BES, özel yardım
 istisnaları, geçmiş dönem SGK prim devri ve işveren maliyeti hesaplanmaz.
@@ -15,9 +15,14 @@ Bu sürüm bir yasal beyanname/SGK gönderim sistemi değildir.
 Gerçek açılış GV matrahı ve asgari ücret istisna matrahı önceki bordro/devir
 belgesinden girilir; kaynak notu zorunludur. Boş giriş sıfır sayılmaz.
 Eski yaklaşık bordrolardan gerçek matrah türetilmez. Ocakta önceki yıl matrahı
-taşınamaz. Kaydedilen bağlam yalnız seçili ay için geçerlidir; sonraki ay
-matrah/gün/saat tekrar doğrulanmadan hesap engellenir. Otomatik matrah devri
-bu değişiklikte yoktur. Önizleme girdinin doğruluğunu dış kaynaktan doğrulayamaz.
+taşınamaz. Kaydedilen bağlam seçili ay içindir. Aylık anlaşma sonraki aya
+yalnız bağlam kesinse otomatik taşınır: ay izin kaydı yoksa (SGK günü 30),
+personel o ay işe başlamadıysa ve açılış matrahı biliniyorsa. Ocakta açılış
+matrahları sıfırdır; diğer aylarda önceki ayın KİLİTLİ gerçek bordrosundaki
+kapanış matrahı ve istisna matrahı (+ o yılın asgari ücret matrahı) kullanılır.
+Bağlam kesin değilse personel bordroda kaybolmaz: satır nedenle işaretlenir ve
+kesinleştirme engellenir. Saatlik anlaşma her ay yeniden girilir. Önizleme
+girdinin doğruluğunu dış kaynaktan doğrulayamaz.
 
 Aylık tutar 30 günlük anlaşmadır; doğrulanmış SGK/ücret günü ile orantılanır.
 Ücretsiz izin günleri bu güne önceden yansıtılmalıdır; çelişki bloklanır.
@@ -51,6 +56,23 @@ tarafından karşılanan farkı hatalı işçi kesintisine çevirmek yerine redd
   [Kamu kurumu 2026 oran tablosu](https://strateji.erdogan.edu.tr/Files/Images/damga-vergisi-oranlari-212026091729.pdf).
 - 45 saat/hafta için aylık ücretin saatliğe dönüşümünde 225 saat esası.
   [ÇSGB teftiş raporu](https://www.csgb.gov.tr/medias/6048/2014_63.pdf).
+
+## 2027 parametreleri (28 Aralık 2026 itibarıyla)
+
+- Brüt asgari ücret 42.966 TL (günlük 1.432,20 TL × 30); net 36.521,10 TL.
+  Asgari Ücret Tespit Komisyonu Kararı 2026/1, Resmî Gazete 25.12.2026 sayı 33471,
+  yürürlük 01.01.2027. [ÇSGB duyurusu](https://www.csgb.gov.tr/cgm/haberler/22122026/).
+- SGK günlük tavan 12.889,80 TL, aylık 386.694 TL: 5510 s.K. md. 82'de üst sınır
+  1.1.2026'dan itibaren günlük alt sınırın 9 katıdır (7566 s.K. md. 24,
+  SGK Genelgesi 2026/2). SGK'nın 2027 tutar genelgesi yayımlandığında karşılaştırın.
+- Asgari ücret gelir/damga vergisi istisna matrahı 2027 asgari ücretinden türetilir
+  (42.966 × 0,85 = 36.521,10 TL).
+- Gelir vergisi tarifesi (GVK 103 ücret dilimleri): bu tarih itibarıyla GİB 2027
+  tarifesini yayımlamadı. Kodda tahmini dilim YOKTUR. Dilimler yayımlanınca
+  `PAYROLL_TR_TAX_BRACKETS_2027` ayarına
+  `[[üst sınır, oran], ..., [null, 0.40]]` biçiminde girilir; ayar boşken 2027
+  bordrosu "tarife tanımlı değil" nedeniyle kesinleştirilemez. Tarife kesinleşince
+  koda da eklenmelidir.
 
 ## Veri güvenliği ve uyumluluk
 

@@ -541,10 +541,20 @@ async def create_appointment(
 
     therapist_id = body.therapist_id
     room_id = body.room_id
+    zone = await hotel_zone(db, tenant_id)
+
+    if therapist_id:
+        therapist = await db.spa_therapists.find_one({"id": therapist_id, "tenant_id": tenant_id, "active": {"$ne": False}})
+        if not therapist:
+            raise HTTPException(422, "Aktif bir terapist seçin.")
+        if not _on_shift(therapist, starts, ends, zone):
+            raise _off_shift_error(therapist)
 
     # ── Auto-pick (best-effort outside the lock; final check is atomic) ──
     if not therapist_id:
         async for t in db.spa_therapists.find({"tenant_id": tenant_id, "active": True}):
+            if not _on_shift(t, starts, ends, zone):
+                continue
             if service["category"] in (t.get("specialties") or []) or not t.get("specialties"):
                 if not await _check_conflict(tenant_id, therapist_id=t["id"], room_id=None, start=starts, end=ends):
                     therapist_id = t["id"]
@@ -664,6 +674,7 @@ async def reschedule_appointment(
 
     therapist_id = body.therapist_id or original.get("therapist_id")
     room_id = original.get("room_id")
+    zone = await hotel_zone(db, tenant_id)
     from shared_kernel.audit_helper import audit_log
 
     async def update_schedule(session) -> dict:
@@ -682,12 +693,14 @@ async def reschedule_appointment(
         start = body.starts_at.astimezone(UTC) if body.starts_at else old_start
         end = start + (old_end - old_start)
         update = {}
+        therapist = await db.spa_therapists.find_one(
+            {"id": therapist_id, "tenant_id": tenant_id, "active": {"$ne": False}}, session=session,
+        )
+        if therapist_id != current.get("therapist_id") and not therapist:
+            raise HTTPException(422, "Aktif bir terapist seçin.")
+        if therapist and (start != old_start or therapist_id != current.get("therapist_id")) and not _on_shift(therapist, start, end, zone):
+            raise _off_shift_error(therapist)
         if therapist_id != current.get("therapist_id"):
-            therapist = await db.spa_therapists.find_one(
-                {"id": therapist_id, "tenant_id": tenant_id, "active": {"$ne": False}}, session=session,
-            )
-            if not therapist:
-                raise HTTPException(422, "Aktif bir terapist seçin.")
             specialties = therapist.get("specialties")
             category = current.get("service_category")
             if specialties and category and category not in specialties:
@@ -1057,6 +1070,17 @@ def _therapist_shifts(therapist: dict, day: date, zone: ZoneInfo) -> list[tuple[
         shifts.append((datetime.combine(shift_day, start, zone).astimezone(UTC),
                        datetime.combine(end_day, end, zone).astimezone(UTC)))
     return shifts
+
+
+def _on_shift(therapist: dict, start: datetime, end: datetime, zone: ZoneInfo) -> bool:
+    """True when [start, end) fits inside one of the therapist's shifts."""
+    local_day = start.astimezone(zone).date()
+    return any(shift_start <= start and end <= shift_end for shift_start, shift_end in _therapist_shifts(therapist, local_day, zone))
+
+
+def _off_shift_error(therapist: dict) -> HTTPException:
+    hours = f"{therapist.get('work_start') or '09:00'}-{therapist.get('work_end') or '21:00'}"
+    return HTTPException(409, f"Terapist bu saatte çalışmıyor (çalışma saati {hours}). Başka bir saat veya terapist seçin.")
 
 
 @router.get("/availability")

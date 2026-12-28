@@ -1,9 +1,18 @@
 """Versioned Turkish wage calculation. Never infer an employee's opening tax base.
 
-Scope: TRY, 2026, ordinary private-sector 4/a employee, one monthly payment.
+Scope: TRY, 2026-2027, ordinary private-sector 4/a employee, one monthly payment.
 Sources and exclusions: docs/qa/hr-salary-agreements.md.
+
+Each tax year has its own statutory parameter set (minimum wage, SGK premium
+base ceiling, income-tax brackets). A year whose official income-tax brackets
+are not published yet carries ``brackets=None``; the payroll then refuses to
+calculate until the brackets are entered through the
+``PAYROLL_TR_TAX_BRACKETS_<YEAR>`` setting. Values are never guessed.
 """
 
+import json
+import os
+from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Literal
 
@@ -11,10 +20,92 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 D = Decimal
 CENT = D("0.01")
-MIN_WAGE = D("33030")
-DAILY_CEILING = D("9909")
-MIN_BASE = D("28075.50")
-VERSION = "tr-2026-standard-4a-v2"
+# Stored payroll rows keep this identifier for every statutory year so locked
+# runs, exports and the accounting bridge keep matching old snapshots.
+STATUTORY_MODE = "statutory_2026"
+
+
+@dataclass(frozen=True)
+class YearParams:
+    year: int
+    min_wage: Decimal  # monthly gross minimum wage (30 days)
+    daily_ceiling: Decimal  # SGK daily premium base upper limit
+    brackets: tuple | None  # ((upper or None, rate), ...) for GVK 103 wage income
+    version: str
+
+    @property
+    def min_base(self):
+        # Minimum wage income-tax base: gross minus 14% SGK and 1% unemployment.
+        return (self.min_wage * D(".85")).quantize(CENT, rounding=ROUND_HALF_UP)
+
+
+_BRACKETS_2026 = ((D(190000), D(".15")), (D(400000), D(".20")), (D(1500000), D(".27")), (D(5300000), D(".35")), (None, D(".40")))
+
+YEAR_PARAMS = {
+    # 2026: ÇSGB 2026 minimum wage, SGK 2026/2 circular, GİB 2026 tariff.
+    2026: YearParams(2026, D("33030"), D("9909"), _BRACKETS_2026, "tr-2026-standard-4a-v2"),
+    # 2027: Asgari Ücret Tespit Komisyonu 2026/1 (RG 25.12.2026, 33471): daily
+    # 1.432,20 TL -> monthly 42.966 TL. SGK ceiling = 9 x daily lower limit
+    # (5510 art. 82 as amended by 7566 art. 24) -> 12.889,80 TL/day.
+    # Income-tax brackets: not published when this was written -> setting.
+    2027: YearParams(2027, D("42966"), D("12889.80"), None, "tr-2027-standard-4a-v1"),
+}
+SUPPORTED_YEARS = tuple(sorted(YEAR_PARAMS))
+
+# Backwards-compatible 2026 names.
+MIN_WAGE = YEAR_PARAMS[2026].min_wage
+DAILY_CEILING = YEAR_PARAMS[2026].daily_ceiling
+MIN_BASE = YEAR_PARAMS[2026].min_base
+VERSION = YEAR_PARAMS[2026].version
+
+
+class TaxParamsMissing(ValueError):
+    """Official parameters for the year are not available in code or settings."""
+
+
+def brackets_setting_name(year):
+    return f"PAYROLL_TR_TAX_BRACKETS_{year}"
+
+
+def _parse_brackets(raw, year):
+    """Parse ``[[190000, 0.15], ..., [null, 0.40]]`` from the year setting."""
+    name = brackets_setting_name(year)
+    try:
+        rows = json.loads(raw)
+        parsed = tuple((None if upper is None else D(str(upper)), D(str(rate))) for upper, rate in rows)
+    except (ValueError, TypeError, ArithmeticError) as exc:
+        raise TaxParamsMissing(f"{name} ayarı okunamadı; örnek: [[190000, 0.15], [400000, 0.20], [null, 0.40]]") from exc
+    uppers = [u for u, _ in parsed[:-1]]
+    if (
+        len(parsed) < 2
+        or parsed[-1][0] is not None
+        or any(u is None or u <= 0 for u in uppers)
+        or uppers != sorted(set(uppers))
+        or any(not (D(0) < r < D(1)) for _, r in parsed)
+    ):
+        raise TaxParamsMissing(f"{name} ayarı geçersiz: artan üst sınırlar, son dilim null ve 0-1 arası oranlar olmalı")
+    return parsed
+
+
+def params_for(period_month):
+    year = int(str(period_month)[:4])
+    if year not in YEAR_PARAMS:
+        raise TaxParamsMissing(f"{year} yılı bordro parametreleri tanımlı değil")
+    params = YEAR_PARAMS[year]
+    if params.brackets is None:
+        raw = os.environ.get(brackets_setting_name(year), "").strip()
+        if not raw:
+            raise TaxParamsMissing(
+                f"{year} gelir vergisi tarifesi henüz tanımlı değil. GİB'in yayımladığı ücret gelirleri "
+                f"dilimlerini {brackets_setting_name(year)} ayarına girin; tahmini dilimle hesap yapılmaz"
+            )
+        params = YearParams(params.year, params.min_wage, params.daily_ceiling, _parse_brackets(raw, year), params.version)
+    return params
+
+
+def brackets_source(period_month):
+    year = int(str(period_month)[:4])
+    return "code" if YEAR_PARAMS.get(year) and YEAR_PARAMS[year].brackets is not None else f"setting:{brackets_setting_name(year)}"
 
 
 def money(value):
@@ -27,7 +118,7 @@ class SalaryAgreement(BaseModel):
     basis: Literal["gross", "net"]
     amount: Decimal = Field(gt=0, le=10000000, decimal_places=2)
     # Explicit period-bound inputs, not defaults masquerading as actual history.
-    period_month: str = Field(pattern=r"^2026-(0[1-9]|1[0-2])$")
+    period_month: str = Field(pattern=r"^20(2[6-9])-(0[1-9]|1[0-2])$")
     opening_tax_base: Decimal = Field(ge=0, le=1000000000, decimal_places=2)
     opening_exemption_base: Decimal = Field(ge=0, le=400000, decimal_places=2)
     minimum_wage_exemption: bool
@@ -38,43 +129,48 @@ class SalaryAgreement(BaseModel):
 
     @model_validator(mode="after")
     def check_context(self):
-        month = int(self.period_month[-2:])
+        year, month = int(self.period_month[:4]), int(self.period_month[-2:])
+        if year not in YEAR_PARAMS:
+            raise ValueError(f"{year} yılı bordro parametreleri tanımlı değil")
+        min_base = YEAR_PARAMS[year].min_base
         if month == 1 and (self.opening_tax_base or self.opening_exemption_base):
             raise ValueError("Ocak açılış matrahları sıfır olmalı; önceki yıl taşınamaz")
-        if self.opening_exemption_base > MIN_BASE * (month - 1):
+        if self.opening_exemption_base > min_base * (month - 1):
             raise ValueError("Asgari ücret istisna matrahı önceki ayların üst sınırını aşıyor")
         if len(self.source_note.strip()) < 3:
             raise ValueError("Matrahın bordro/belge kaynağını belirtin")
         return self
 
 
-def tariff(base):
-    """2026 GVK103 wage (not non-wage) brackets, unrounded running tax."""
+def tariff(base, brackets=_BRACKETS_2026):
+    """GVK103 wage (not non-wage) brackets, unrounded running tax."""
     total, lower = D(0), D(0)
-    for upper, rate in [(190000, "0.15"), (400000, "0.20"), (1500000, "0.27"), (5300000, "0.35"), (None, "0.40")]:
-        taxable = max(D(0), min(base, D(upper)) - lower) if upper else max(D(0), base - lower)
-        total += taxable * D(rate)
+    for upper, rate in brackets:
+        taxable = max(D(0), min(base, upper) - lower) if upper is not None else max(D(0), base - lower)
+        total += taxable * rate
         if upper is None or base <= upper:
             break
-        lower = D(upper)
+        lower = upper
     return total
 
 
 def from_gross(gross, agreement):
     a = agreement
+    p = params_for(a.period_month)
+    min_wage, min_base, brackets = p.min_wage, p.min_base, p.brackets
     gross = money(gross)
     # Below-floor wages need employer-paid shortfall handling, not excess employee withholding.
-    if gross < MIN_WAGE / 30 * a.insurance_days:
+    if gross < min_wage / 30 * a.insurance_days:
         raise ValueError("Brüt ücret SGK gün tabanının altında; ücret/gün bilgilerini kontrol edin")
-    premium_base = min(gross, DAILY_CEILING * a.insurance_days)
+    premium_base = min(gross, p.daily_ceiling * a.insurance_days)
     sgk, unemployment = money(premium_base * D(".14")), money(premium_base * D(".01"))
     base = gross - sgk - unemployment
-    computed_tax = money(tariff(a.opening_tax_base + base) - tariff(a.opening_tax_base))
+    computed_tax = money(tariff(a.opening_tax_base + base, brackets) - tariff(a.opening_tax_base, brackets))
     exemption = D(0)
     if a.minimum_wage_exemption:
-        exemption = min(computed_tax, money(tariff(a.opening_exemption_base + MIN_BASE) - tariff(a.opening_exemption_base)))
+        exemption = min(computed_tax, money(tariff(a.opening_exemption_base + min_base, brackets) - tariff(a.opening_exemption_base, brackets)))
     income_tax = computed_tax - exemption
-    stamp = money(max(D(0), gross - (MIN_WAGE if a.minimum_wage_exemption else 0)) * D(".00759"))
+    stamp = money(max(D(0), gross - (min_wage if a.minimum_wage_exemption else 0)) * D(".00759"))
     deductions = sgk + unemployment + income_tax + stamp
     employer_sgk = money(premium_base * D(".2175"))
     employer_unemployment = money(premium_base * D(".02"))
@@ -92,7 +188,9 @@ def from_gross(gross, agreement):
         "employer_contributions": employer_sgk + employer_unemployment,
         "employer_cost": gross + employer_sgk + employer_unemployment,
         "tax_calculation": {
-            "version": VERSION,
+            "version": p.version,
+            "tax_year": p.year,
+            "tax_brackets_source": brackets_source(a.period_month),
             "period_month": a.period_month,
             "opening_tax_base": a.opening_tax_base,
             "current_tax_base": base,
@@ -116,7 +214,7 @@ def calculate(agreement):
     if a.basis == "gross":
         return from_gross(target, a)
     # Search cents, not floats; choose a gross giving the promised net to a cent.
-    low = int(MIN_WAGE / 30 * a.insurance_days * 100)
+    low = int(params_for(a.period_month).min_wage / 30 * a.insurance_days * 100)
     high = max(low, int(target * 300))
     if from_gross(D(low) / 100, a)["net_salary"] > target:
         raise ValueError("Net ücret SGK gün tabanının altında; ücret/gün bilgilerini kontrol edin")

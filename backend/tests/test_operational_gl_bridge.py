@@ -56,9 +56,11 @@ async def test_night_audit_bridge_posts_daily_accrual_and_collections(monkeypatc
 
 
 @pytest.mark.asyncio
-async def test_night_audit_bridge_is_disabled_until_configured(monkeypatch):
+@pytest.mark.parametrize(("account", "reason"), [(None, "no_ledger"), ({"_id": 1}, "not_configured")])
+async def test_night_audit_bridge_is_disabled_until_configured(monkeypatch, account, reason):
     database = SimpleNamespace(
         gl_operational_mappings=_collection(one=None),
+        gl_accounts=_collection(one=account),
         night_audit_runs=_collection(),
     )
     post = AsyncMock()
@@ -71,7 +73,9 @@ async def test_night_audit_bridge_is_disabled_until_configured(monkeypatch):
         run_id="run-1",
     )
 
-    assert result == {"status": "skipped", "reason": "not_configured"}
+    # Only a hotel that keeps a ledger is warned that revenue was not posted.
+    assert result == {"status": "skipped", "reason": reason}
+    assert database.night_audit_runs.update_one.await_args.args[1] == {"$set": {"gl_bridge_status": reason}}
     post.assert_not_awaited()
 
 

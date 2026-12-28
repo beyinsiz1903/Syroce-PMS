@@ -69,7 +69,8 @@ if docker compose exec -T backend python scripts/bootstrap_superadmin.py check -
   echo "   Bu hesap zaten var, atlanıyor."
 else
   docker compose exec backend python scripts/bootstrap_superadmin.py create \
-    --email "$admin_email" --create-tenant "$hotel_name"
+    --email "$admin_email" --create-tenant "$hotel_name" \
+    --addon-modules "$(get_env SYROCE_ADDON_MODULES)"
 fi
 
 say "Kurulum bitti"

@@ -67,7 +67,7 @@ export default function HRPayrollTab({ exportMonth, setExportMonth, handlePayrol
                       </ol>
                       <p className="text-xs text-amber-700">
                         <AlertCircle className="w-3 h-3 inline mr-1" />
-                        Ücret anlaşması tamamlanan personelde 2026 kademeli gelir vergisi, kümülatif matrah,
+                        Ücret anlaşması tamamlanan personelde dönem yılının (2026/2027) kademeli gelir vergisi, kümülatif matrah,
                         asgari ücret gelir/damga vergisi istisnası, SGK tavanı ve işveren primleri uygulanır.
                         Anlaşması eksik personel yalnızca “yaklaşık hesap” olarak önizlenir; kesinleştirme ve muhasebe aktarımı engellenir.
                       </p>
@@ -151,7 +151,7 @@ export default function HRPayrollTab({ exportMonth, setExportMonth, handlePayrol
                           <div>
                             <p className="font-semibold">Bu bordro gerçek matrahla kesinleştirmeye hazır değil.</p>
                             <p className="mt-1">
-                              {selectedRun.rows?.length ? `${selectedRunStatutoryIssues.map(row => row.staff_name || row.staff_id).join(', ')} için dönem ücret anlaşması, açılış vergi/istisna matrahı ve SGK günü bilgilerini tamamlayın.` : 'Bordroda personel satırı bulunmuyor.'}
+                              {selectedRun.rows?.length ? `${selectedRunStatutoryIssues.map(row => row.agreement_issue ? `${row.staff_name || row.staff_id} (${row.agreement_issue})` : (row.staff_name || row.staff_id)).join(', ')} için dönem ücret anlaşması, açılış vergi/istisna matrahı ve SGK günü bilgilerini tamamlayın.` : 'Bordroda personel satırı bulunmuyor.'}
                             </p>
                           </div>
                         </div>

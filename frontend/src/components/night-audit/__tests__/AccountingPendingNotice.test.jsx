@@ -15,7 +15,12 @@ describe('AccountingPendingNotice', () => {
     render(<AccountingPendingNotice runs={[{ ...run, dry_run: true, business_date: '2026-10-25' }, run]} />);
     expect(screen.getByRole('status')).toHaveTextContent('2026-10-24');
   });
-  it.each([[], [{ ...run, dry_run: true }], [{ ...run, is_dry_run: true }], [{ ...run, status: 'running' }], [{ ...run, gl_bridge_status: 'posted' }]].map(runs => [runs]))('does not invent a pending close: %j', runs => {
+  it('says when a hotel with a ledger closed the day with posting switched off', () => {
+    render(<AccountingPendingNotice runs={[{ ...run, gl_bridge_status: 'not_configured' }]} />);
+    expect(screen.getByRole('status')).toHaveTextContent('2026-10-24 günü kapandı; gelirler muhasebeye aktarılmadı');
+    expect(screen.getByRole('link', { name: "Genel Muhasebe'ye git" })).toHaveAttribute('href', '/app/general-ledger');
+  });
+  it.each([[], [{ ...run, dry_run: true }], [{ ...run, is_dry_run: true }], [{ ...run, status: 'running' }], [{ ...run, gl_bridge_status: 'posted' }], [{ ...run, gl_bridge_status: 'no_ledger' }]].map(runs => [runs]))('does not invent a pending close: %j', runs => {
     render(<AccountingPendingNotice runs={runs} />);
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
