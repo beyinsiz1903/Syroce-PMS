@@ -147,9 +147,14 @@ async def run_night_audit(
     # the PMS date prematurely, even when all validations were skipped.
     from core.night_audit_hardened import early_close_allowed
 
-    schedule = await db.night_audit_schedules.find_one(
-        {"tenant_id": current_user.tenant_id},
-        {"_id": 0, "timezone": 1, "early_close_from": 1},
+    schedule_collection = getattr(db, "night_audit_schedules", None)
+    schedule = (
+        await schedule_collection.find_one(
+            {"tenant_id": current_user.tenant_id},
+            {"_id": 0, "timezone": 1, "early_close_from": 1},
+        )
+        if schedule_collection is not None
+        else None
     ) or {}
     try:
         local_now = datetime.now(ZoneInfo(schedule.get("timezone") or "Europe/Istanbul"))
