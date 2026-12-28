@@ -11326,7 +11326,7 @@
     "title": "Bank Reconciliation",
     "importTitle": "Import statement file",
     "downloadTemplate": "Download CSV template",
-    "instructions": "Upload a UTF-8 CSV. Enter amounts without group separators. Use positive amounts for deposits and negative amounts for withdrawals.",
+    "instructions": "Upload the bank's MT940 statement or the UTF-8 CSV template. In the CSV, enter amounts without group separators; deposits are positive and withdrawals negative. An MT940 file whose opening and closing balances do not add up is refused.",
     "noAccounts": "Add an active bank account in Accounting to import a statement.",
     "accountsError": "Could not load bank accounts.",
     "account": "Bank account",

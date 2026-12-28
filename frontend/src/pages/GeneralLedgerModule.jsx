@@ -21,6 +21,7 @@ import { GeneralLedgerOverview } from '@/pages/accounting/GeneralLedgerOverview'
 import { JournalSourceDetails } from '@/pages/accounting/JournalSourceDetails';
 import { VoucherPolicyControls } from '@/pages/accounting/VoucherPolicyControls';
 import OperationalValuationCard from '@/pages/accounting/OperationalValuationCard';
+import ErpJournalExportCard from '@/pages/accounting/ErpJournalExportCard';
 import { Plus, Save, FileText, AlertCircle, CalendarRange, LockKeyhole, Unlock, RotateCcw, Landmark, TrendingUp, PackageOpen, Cable, ReceiptText, Send, CheckCircle2, XCircle, ShieldCheck } from 'lucide-react';
 
 export const GL_ENDPOINTS = {
@@ -2102,6 +2103,7 @@ const GeneralLedgerModule = () => {
         </TabsContent>
 
         <TabsContent value="integrations" className="space-y-5">
+          <ErpJournalExportCard />
           {integrationFailures.length > 0 && (
             <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800" role="alert">
               Yüklenemeyen ayarlar: <strong>{integrationFailures.join(', ')}</strong>. İlgili ayarlar doğrulanmadan kaydetme işlemi kapatıldı.
