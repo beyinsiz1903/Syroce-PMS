@@ -509,6 +509,7 @@ ASSIGNABLE_ROLES_BY_TIER: dict[str, list[str]] = {
         "housekeeping",
         "finance",
         "procurement",
+        "maintenance_technician",
         "staff",
     ],
     "enterprise": [
@@ -519,6 +520,8 @@ ASSIGNABLE_ROLES_BY_TIER: dict[str, list[str]] = {
         "finance",
         "procurement",
         "sales",
+        "maintenance_technician",
+        "revenue_manager",
         "staff",
     ],
 }
@@ -531,6 +534,8 @@ _ROLE_LABELS_TR: dict[str, str] = {
     "finance": "Muhasebe",
     "procurement": "Satinalma",
     "sales": "Satis",
+    "maintenance_technician": "Teknisyen",
+    "revenue_manager": "Gelir Muduru",
     "staff": "Personel",
 }
 

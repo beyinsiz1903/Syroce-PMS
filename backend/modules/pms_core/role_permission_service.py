@@ -129,6 +129,14 @@ OPERATION_PERMISSIONS = {
 MODULE_ROLES = {
     "housekeeping": {UserRole.HOUSEKEEPING, UserRole.SUPERVISOR, UserRole.ADMIN, UserRole.SUPER_ADMIN},
     "maintenance": {UserRole.SUPERVISOR, UserRole.ADMIN, UserRole.SUPER_ADMIN},
+    # Field work on work orders and planned maintenance. Managers keep the
+    # "maintenance" set above for SLA and schedule settings.
+    "maintenance_field": {
+        UserRole.MAINTENANCE_TECHNICIAN,
+        UserRole.SUPERVISOR,
+        UserRole.ADMIN,
+        UserRole.SUPER_ADMIN,
+    },
     "frontdesk": {UserRole.FRONT_DESK, UserRole.SUPERVISOR, UserRole.ADMIN, UserRole.SUPER_ADMIN},
     # Sales CRM is a distinct workspace.  Its read models must be available to
     # the people who can manage sales records (sales and finance), rather than

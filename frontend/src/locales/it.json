@@ -1312,6 +1312,8 @@
     "emailNotifications": "Notifiche Email",
     "pushNotifications": "Notifiche Push",
     "roles": {
+      "maintenance_technician": "Tecnico",
+      "revenue_manager": "Revenue manager",
       "admin": "Amministratore",
       "supervisor": "Supervisore",
       "front_desk": "Reception",

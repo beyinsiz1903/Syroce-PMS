@@ -107,6 +107,8 @@ const ROLE_COLORS = {
   sales: 'bg-rose-50 text-rose-700 ring-1 ring-rose-200',
   revenue: 'bg-slate-100 text-slate-700 ring-1 ring-slate-300',
   maintenance: 'bg-slate-100 text-slate-700 ring-1 ring-slate-300',
+  maintenance_technician: 'bg-slate-100 text-slate-700 ring-1 ring-slate-300',
+  revenue_manager: 'bg-slate-100 text-slate-700 ring-1 ring-slate-300',
   fnb: 'bg-rose-50 text-rose-700 ring-1 ring-rose-200',
   spa: 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200',
   concierge: 'bg-sky-50 text-sky-700 ring-1 ring-sky-200',

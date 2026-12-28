@@ -302,6 +302,8 @@ export const ROLE_LABELS = {
   finance: 'Finans',
   procurement: 'Satın Alma',
   sales: 'Satış',
+  maintenance_technician: 'Teknisyen',
+  revenue_manager: 'Gelir Müdürü',
   staff: 'Personel',
 };
 

@@ -1312,6 +1312,8 @@
     "emailNotifications": "إشعارات البريد الإلكتروني",
     "pushNotifications": "إشعارات الدفع",
     "roles": {
+      "maintenance_technician": "فني",
+      "revenue_manager": "مدير الإيرادات",
       "admin": "مشرف",
       "supervisor": "مشرف عام",
       "front_desk": "الاستقبال",

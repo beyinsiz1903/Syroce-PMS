@@ -41,6 +41,8 @@ const ROLE_DEFAULT_MODULE_SCOPES = Object.freeze({
   procurement: ['procurement', 'stock'],
   staff: [],
   call_center_agent: ['contact_center'],
+  maintenance_technician: ['maintenance', 'tasks'],
+  revenue_manager: ['channel_manager', 'reports'],
 });
 
 const COMMON_ROUTE_PATHS = new Set([

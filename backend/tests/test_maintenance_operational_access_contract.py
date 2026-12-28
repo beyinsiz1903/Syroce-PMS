@@ -7,10 +7,10 @@ def test_sensitive_maintenance_reads_are_not_login_only():
     """Costs, staff activity and asset health must use their write-side permission."""
     expected_permissions = {
         # Shared with reception for fault follow-up; costs are hidden below.
-        maintenance_router.get_maintenance_work_orders: 'require_any_module("housekeeping", "frontdesk")',
+        maintenance_router.get_maintenance_work_orders: 'require_any_module("housekeeping", "frontdesk", "maintenance_field")',
         maintenance_router.get_repeat_issues: 'require_module_role("housekeeping")',
         maintenance_router.get_maintenance_sla: 'require_module_role("housekeeping")',
-        maintenance_router.get_maintenance_tasks: 'require_module_role("housekeeping")',
+        maintenance_router.get_maintenance_tasks: 'require_any_module("housekeeping", "maintenance_field")',
         maintenance_router.get_maintenance_parts_inventory: 'require_op("manage_sales")',
         maintenance_router.list_maintenance_assets: 'require_op("view_system_diagnostics")',
         maintenance_router.list_preventive_plans: 'require_op("view_system_diagnostics")',
@@ -32,7 +32,7 @@ def test_shared_work_order_list_hides_costs_from_non_managers():
 def test_work_order_reporting_allows_front_desk_without_exposing_the_board():
     source = inspect.getsource(maintenance_router.create_maintenance_work_order)
 
-    assert 'require_any_module("housekeeping", "frontdesk")' in source
+    assert 'require_any_module("housekeeping", "frontdesk", "maintenance_field")' in source
 
 
 def test_iot_commands_are_tenant_owned_and_traceable():

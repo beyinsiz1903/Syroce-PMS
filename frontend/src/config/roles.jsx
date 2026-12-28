@@ -15,6 +15,7 @@ export const ROLES_BY_TIER = {
     { value: "housekeeping", label: "Kat Hizmetleri", description: "Oda durumları, temizlik görevleri" },
     { value: "finance", label: "Muhasebe", description: "Fatura, ödeme, finansal raporlar" },
     { value: "procurement", label: "Satınalma", description: "Tedarikçi, satınalma talebi/siparişi, mal kabul" },
+    { value: "maintenance_technician", label: "Teknisyen", description: "İş emirleri, planlı bakım, yedek parça" },
     { value: "staff", label: "Personel", description: "Kullanıcıya özel erişim" },
   ],
   enterprise: [
@@ -25,6 +26,8 @@ export const ROLES_BY_TIER = {
     { value: "finance", label: "Muhasebe", description: "Fatura, ödeme, raporlar" },
     { value: "procurement", label: "Satınalma", description: "Tedarikçi, satınalma talebi/siparişi, mal kabul" },
     { value: "sales", label: "Satış", description: "Kurumsal satış, grup rezervasyon" },
+    { value: "maintenance_technician", label: "Teknisyen", description: "İş emirleri, planlı bakım, yedek parça" },
+    { value: "revenue_manager", label: "Gelir Müdürü", description: "Fiyatlar, kanal fiyatları, gelir raporları" },
     { value: "staff", label: "Personel", description: "Teknik, restoran, spa vb. departmanlar için kullanıcıya özel erişim" },
   ],
 };

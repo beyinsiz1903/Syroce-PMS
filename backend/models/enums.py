@@ -23,6 +23,8 @@ class UserRole(str, Enum):
     AGENCY_ADMIN = "agency_admin"  # Agency admin - can manage agency
     AGENCY_AGENT = "agency_agent"  # Agency staff - can create requests
     CALL_CENTER_AGENT = "call_center_agent"  # Çağrı merkezi temsilcisi (Contact Center)
+    MAINTENANCE_TECHNICIAN = "maintenance_technician"  # Teknisyen: iş emirleri, planlı bakım, yedek parça
+    REVENUE_MANAGER = "revenue_manager"  # Gelir müdürü: fiyat, kanal fiyatları, gelir raporları
 
 
 class Permission(str, Enum):
@@ -578,6 +580,19 @@ ROLE_PERMISSIONS = {
         Permission.MANAGE_PROCUREMENT,
     ],
     UserRole.STAFF: [Permission.VIEW_BOOKINGS, Permission.VIEW_HK_BOARD],
+    # Teknisyen iş emri ve bakım ekranlarını kullanır; oda durumunu görür ama
+    # rezervasyon, folyo ve fiyat izni yoktur.
+    UserRole.MAINTENANCE_TECHNICIAN: [Permission.VIEW_HK_BOARD],
+    # Gelir müdürü fiyatları ve kanal fiyatlarını yönetir, gelir raporlarını
+    # okur. Folyo, ödeme ve sistem ayarı izni yoktur.
+    UserRole.REVENUE_MANAGER: [
+        Permission.VIEW_BOOKINGS,
+        Permission.OVERRIDE_RATE,
+        Permission.VIEW_COMPANIES,
+        Permission.VIEW_REPORTS,
+        Permission.VIEW_FINANCIAL_REPORTS,
+        Permission.EXPORT_DATA,
+    ],
     UserRole.CALL_CENTER_AGENT: [
         # Çağrı merkezi temsilcisi: konuşmaları görür/yönetir + rezervasyon arar.
         Permission.VIEW_BOOKINGS,
