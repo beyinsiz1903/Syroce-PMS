@@ -75,6 +75,9 @@ const CashierTab = ({ user }) => {
   const [showPaidOutDialog, setShowPaidOutDialog] = useState(false);
   const [openingAmount, setOpeningAmount] = useState('');
   const [closingCounts, setClosingCounts] = useState(emptyCounts);
+  // Döviz kasası: her döviz kendi biriminde sayılır, vardiyanın kayıtlı kuruyla TL'ye çevrilir.
+  const [expectedByCurrency, setExpectedByCurrency] = useState({});
+  const [foreignCounts, setForeignCounts] = useState({});
   const [closingNote, setClosingNote] = useState('');
   const [handoverTarget, setHandoverTarget] = useState({ email: '', password: '', note: '' });
   const [manualTxn, setManualTxn] = useState({ amount: '', method: 'cash', description: '', currency: 'TRY', fx_rate: '1' });
@@ -165,6 +168,7 @@ const CashierTab = ({ user }) => {
       setShift(res.data.shift || null);
       setTransactions(res.data.transactions || []);
       setShiftSummary(res.data.summary || null);
+      setExpectedByCurrency(res.data.expected_by_currency || {});
       return res.data.shift || null;
     } catch (err) {
       setShift(null);
@@ -211,8 +215,12 @@ const CashierTab = ({ user }) => {
         expected_amount: expectedCash,
         counted_amount: calcTotal(closingCounts),
         denomination_counts: closingCounts,
+        ...(Object.keys(expectedByCurrency).length ? {
+          foreign_counts: Object.fromEntries(Object.keys(expectedByCurrency).map(cur => [cur, Number(foreignCounts[cur] || 0)]))
+        } : {}),
         notes: closingNote
       });
+      setForeignCounts({});
       toast.success('Kasa vardiyası kapatıldı');
       setShowCloseDialog(false);
       setClosingCounts(emptyCounts());
@@ -444,7 +452,11 @@ const CashierTab = ({ user }) => {
   const onlineSummary = methodSummary('online') || methodFallback('online');
   const countedTotal = calcTotal(closingCounts);
   const expectedCash = shift ? Math.round((Number(shift.opening_amount || 0) + cashInTotal - cashOutTotal) * 100) / 100 : 0;
-  const difference = Math.round((countedTotal - expectedCash) * 100) / 100;
+  const foreignCountedTry = Object.entries(expectedByCurrency).reduce((sum, [cur, row]) => {
+    const rate = Number(row?.expected) ? Number(row.try_value) / Number(row.expected) : 0;
+    return sum + Math.round(Number(foreignCounts[cur] || 0) * rate * 100) / 100;
+  }, 0);
+  const difference = Math.round((countedTotal + foreignCountedTry - expectedCash) * 100) / 100;
   const shiftBusinessDate = shift?.business_date ? String(shift.business_date).slice(0, 10) : (shift?.opened_at ? cashierCalendarDay(shift.opened_at) : '');
   const staleShift = Boolean(shiftBusinessDate && shiftBusinessDate < todayIso());
 
@@ -839,6 +851,14 @@ const CashierTab = ({ user }) => {
           </DialogHeader>
           <div className="space-y-4 py-2">
             <DenominationGrid counts={closingCounts} setCounts={setClosingCounts} />
+            {Object.keys(expectedByCurrency).length > 0 && <div className="space-y-2 rounded-lg border p-3" data-testid="cashier-foreign-count">
+              <p className="text-xs text-gray-600">Kasadaki dövizi kendi biriminde sayın. Vardiyada kaydedilen kurla TL toplamına eklenir.</p>
+              {Object.entries(expectedByCurrency).map(([cur, row]) => <div key={cur} className="flex items-center gap-2">
+                <Label htmlFor={`cashier-foreign-${cur}`} className="w-24 text-xs">{cur} (beklenen {Number(row?.expected || 0).toFixed(2)})</Label>
+                <Input id={`cashier-foreign-${cur}`} type="number" min="0" step="0.01" className="h-8 text-xs"
+                  value={foreignCounts[cur] ?? ''} onChange={e => setForeignCounts(prev => ({ ...prev, [cur]: e.target.value }))} />
+              </div>)}
+            </div>}
             <div className="bg-gray-50 rounded-lg p-3 space-y-1">
               <div className="flex justify-between text-sm">
                 <span className="text-gray-600">{t('cm.components_pms_CashierTab.sayilan_tutar')}</span>
