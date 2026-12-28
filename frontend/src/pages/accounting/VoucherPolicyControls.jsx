@@ -8,7 +8,7 @@ export const VOUCHER_POLICY_ENDPOINT = '/gl/voucher-policy';
 
 export function VoucherPolicyControls({ onChange }) {
   const [data, setData] = useState(null);
-  const [mode, setMode] = useState('authorized_self');
+  const [mode, setMode] = useState('dual_control');
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');

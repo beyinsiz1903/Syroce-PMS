@@ -997,13 +997,18 @@ class AccountingSetupOpeningBalanceIn(BaseModel):
     idempotency_key: str = Field(..., min_length=8, max_length=120)
 
 
+DEFAULT_VOUCHER_APPROVAL_MODE = "dual_control"
+
 _VOUCHER_STATUSES = {"draft", "submitted", "approved", "rejected", "posting", "posted", "cancelled"}
 
 
 async def _voucher_approval_policy(tenant_id: str) -> dict:
     row = await db.gl_voucher_policies.find_one({"_id": f"voucher-policy:{tenant_id}", "tenant_id": tenant_id}, {"_id": 0})
     if row is None:
-        return {"mode": "authorized_self", "version": 0}
+        # Until a manager chooses otherwise, the person who prepares a voucher
+        # cannot approve it (separation of duties). A one-person office can
+        # switch to authorized_self; that change is versioned and audited.
+        return {"mode": DEFAULT_VOUCHER_APPROVAL_MODE, "version": 0}
     # A damaged setting must not silently weaken the property's controls.
     if row.get("mode") not in {"authorized_self", "dual_control"} or not isinstance(row.get("version"), int) or row["version"] < 1:
         raise HTTPException(status_code=409, detail="Fiş onay politikası geçersiz; yönetici kontrolü gerekli")
@@ -3144,6 +3149,12 @@ async def initialize_accounting_setup(current_user: User = Depends(get_current_u
         raise HTTPException(status_code=409, detail="Önce yasal şirket ve mali yıl bilgilerini kaydedin")
     await initialize_chart_of_accounts(current_user=current_user)
     await initialize_periods(FiscalYearIn(fiscal_year=int(profile["fiscal_year"])), current_user=current_user)
+    # Once the standard chart exists, hotel revenue goes to the ledger by
+    # default: the bridge is switched on with the standard accounts, checked
+    # like any saved mapping. A mapping the accountant already saved (on or
+    # off) is left exactly as it is.
+    if await db.gl_operational_mappings.find_one({"tenant_id": tenant_id}, {"_id": 1}) is None:
+        await update_operational_gl_mapping(OperationalMappingIn(enabled=True), current_user=current_user)
     return await _accounting_setup_state(tenant_id)
 
 

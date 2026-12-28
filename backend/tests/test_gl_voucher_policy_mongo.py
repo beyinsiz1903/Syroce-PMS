@@ -23,13 +23,13 @@ def bind(monkeypatch, db):
 
 async def test_real_policy_concurrent_first_save_has_one_winner_and_no_cross_tenant_change(ledger_db, monkeypatch):
     bind(monkeypatch, ledger_db)
-    body = gl.VoucherApprovalPolicyIn(mode="dual_control", version=0, reason="Tesis yönetiminin açık tercihi")
+    body = gl.VoucherApprovalPolicyIn(mode="authorized_self", version=0, reason="Tesis yönetiminin açık tercihi")
     results = await asyncio.gather(*(gl.save_voucher_approval_policy(body, current_user=actor(name, "admin")) for name in ["one", "two"]), return_exceptions=True)
     assert sum(isinstance(result, dict) for result in results) == 1
     errors = [result for result in results if isinstance(result, HTTPException)]
     assert len(errors) == 1 and errors[0].status_code == 409
     assert await ledger_db.gl_voucher_policies.count_documents({}) == 1
-    assert (await gl.get_voucher_approval_policy(current_user=actor(tenant="B")))["policy"] == {"mode": "authorized_self", "version": 0}
+    assert (await gl.get_voucher_approval_policy(current_user=actor(tenant="B")))["policy"] == {"mode": "dual_control", "version": 0}
     assert await ledger_db.audit_logs.count_documents({"tenant_id": "A", "action": "gl_voucher_policy_changed"}) == 1
 
 
@@ -42,6 +42,7 @@ async def test_real_self_finalization_seals_one_journal_and_records_reason_and_a
     payload = gl.VoucherCreateIn(date="2026-10-24", memo="Yapay sunum bütçesi; gerçek banka tahsilatı değil", lines=[
         gl.JournalLineIn(account_code="770", debit=200), gl.JournalLineIn(account_code="336", credit=200),
     ])
+    await ledger_db.gl_voucher_policies.insert_one({"_id": "voucher-policy:A", "tenant_id": "A", "mode": "authorized_self", "version": 1})
     voucher = (await gl.create_voucher(payload, current_user=actor()))["voucher"]
     reason = gl.VoucherActionIn(reason="Yapay sunum bütçesi ve belge tutarları kontrol edildi")
     first = await gl.finalize_voucher(voucher["id"], reason, current_user=actor())

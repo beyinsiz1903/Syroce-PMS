@@ -108,11 +108,16 @@ async def post_night_audit_daily_to_gl(
 ) -> dict:
     mapping = await get_operational_mapping(db, tenant_id)
     if not mapping["enabled"] or not mapping["auto_night_audit"]:
+        # A hotel that keeps no ledger here is not warned; one that has a
+        # chart of accounts but posting switched off is ("not_configured"),
+        # so the day's revenue is not left out of the books unnoticed.
+        keeps_ledger = await db.gl_accounts.find_one({"tenant_id": tenant_id, "active": True}, {"_id": 1}) is not None
+        status = "not_configured" if keeps_ledger else "no_ledger"
         await db.night_audit_runs.update_one(
             {"tenant_id": tenant_id, "id": run_id},
-            {"$set": {"gl_bridge_status": "not_configured"}},
+            {"$set": {"gl_bridge_status": status}},
         )
-        return {"status": "skipped", "reason": "not_configured"}
+        return {"status": "skipped", "reason": status}
 
     charges = await db.folio_charges.find(
         {
