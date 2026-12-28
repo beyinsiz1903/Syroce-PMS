@@ -143,3 +143,68 @@ async def test_api_error_500(mock_client_cls, mock_repo, mock_config):
     assert updates.get("status_poll_retryable") is True
     assert updates.get("next_status_check_at") is not None
     assert updates.get("status_check_attempt_count") == 1
+
+
+def _archive_record() -> InvoiceSync:
+    record = create_mock_sync()
+    record.document_kind = InvoiceDocumentKind.E_ARCHIVE
+    return record
+
+
+@patch("core.integrations.invoice_status_service.NilveraHttpClient")
+async def test_archive_uses_earchive_status_endpoint_and_waiting_is_pending(mock_client_cls, mock_repo, mock_config):
+    mock_client = AsyncMock()
+    mock_client.get.return_value = {"StatusCode": "waiting", "StatusDetail": "Kuyrukta", "ReportStatus": "NotReported", "CancelStatus": False}
+    mock_client_cls.return_value.__aenter__.return_value = mock_client
+
+    await InvoiceStatusService.process_polled_record(_archive_record(), "worker-1")
+
+    called_path = mock_client.get.call_args.args[0]
+    assert called_path.startswith("/earchive/Invoices/")
+    assert called_path.endswith("/Status")
+    updates = mock_repo.call_args[0][3]
+    assert "state" not in updates
+    assert updates.get("provider_status_code") == "waiting"
+
+
+@patch("core.integrations.invoice_status_service.NilveraHttpClient")
+async def test_archive_unknown_keeps_polling(mock_client_cls, mock_repo, mock_config):
+    mock_client = AsyncMock()
+    mock_client.get.return_value = {"StatusCode": "unknown", "StatusDetail": None, "CancelStatus": False}
+    mock_client_cls.return_value.__aenter__.return_value = mock_client
+
+    await InvoiceStatusService.process_polled_record(_archive_record(), "worker-1")
+
+    updates = mock_repo.call_args[0][3]
+    assert updates.get("reconciliation_required") is not True
+    assert updates.get("next_status_check_at") is not None
+
+
+@patch("core.integrations.invoice_status_service.NilveraHttpClient")
+@patch("core.integrations.invoice_status_service.event_bus")
+async def test_archive_succeed_is_accepted(mock_event_bus, mock_client_cls, mock_repo, mock_config):
+    mock_client = AsyncMock()
+    mock_client.get.return_value = {"StatusCode": "succeed", "StatusDetail": "Başarılı", "CancelStatus": False}
+    mock_client_cls.return_value.__aenter__.return_value = mock_client
+    mock_event_bus.publish = AsyncMock()
+
+    with patch("core.integrations.nilvera_gl_automation.handle_outgoing_invoice_accepted", new=AsyncMock()):
+        await InvoiceStatusService.process_polled_record(_archive_record(), "worker-1")
+
+    updates = mock_repo.call_args[0][3]
+    assert updates.get("state") == InvoiceSyncState.ACCEPTED.value
+
+
+@patch("core.integrations.invoice_status_service.NilveraHttpClient")
+@patch("core.integrations.invoice_status_service.event_bus")
+async def test_archive_cancel_status_is_cancelled(mock_event_bus, mock_client_cls, mock_repo, mock_config):
+    mock_client = AsyncMock()
+    mock_client.get.return_value = {"StatusCode": "succeed", "StatusDetail": "İptal", "CancelStatus": True}
+    mock_client_cls.return_value.__aenter__.return_value = mock_client
+    mock_event_bus.publish = AsyncMock()
+
+    with patch("core.integrations.nilvera_gl_automation.handle_outgoing_invoice_cancelled", new=AsyncMock()):
+        await InvoiceStatusService.process_polled_record(_archive_record(), "worker-1")
+
+    updates = mock_repo.call_args[0][3]
+    assert updates.get("state") == InvoiceSyncState.CANCELLED.value

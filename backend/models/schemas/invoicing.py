@@ -70,6 +70,17 @@ class InvoiceItem(BaseModel):
     kdv_rate: Decimal | None = None
     kdv_amount: Decimal | None = None
     other_taxes: list[TaxDetail] | None = None
+    # KDV istisnası (KDV oranı 0 olan satırlar). GİB kod listesindeki 3 haneli
+    # istisna kodu ve açıklaması. Nilvera'da belge düzeyinde gönderilir, bu
+    # yüzden aynı faturadaki tüm 0 KDV'li satırlar aynı kodu taşımalıdır.
+    kdv_exemption_code: str | None = None
+    kdv_exemption_reason: str | None = None
+
+
+# e-Belge fatura tipleri. ISTISNA: KDV veya konaklama vergisi istisnası olan
+# satış (ör. diplomatik konaklama). KONAKLAMAVERGISI: hizmetten önce vergisiz
+# kesilmiş fatura için sonradan yalnız konaklama vergisini hesaplayan fatura.
+EDocumentInvoiceType = Literal["SATIS", "IADE", "TEVKIFAT", "ISTISNA", "KONAKLAMAVERGISI"]
 
 
 class InvoiceCreate(BaseModel):
@@ -102,7 +113,7 @@ class InvoiceCreate(BaseModel):
 
     # E-document document-level snapshot fields
     document_kind: Literal["E_INVOICE", "E_ARCHIVE"] | None = None
-    invoice_type: Literal["SATIS", "IADE", "TEVKIFAT"] | None = None
+    invoice_type: EDocumentInvoiceType | None = None
     profile: Literal["TEMELFATURA", "TICARIFATURA", "EARSIVFATURA"] | None = None
     series: str | None = None
     currency: str | None = None
@@ -113,6 +124,12 @@ class InvoiceCreate(BaseModel):
     other_tax_total: Decimal | None = None
     payable_total: Decimal | None = None
     tax_data_complete: bool = False
+    # Konaklama vergisi istisna/muafiyet sebebi kodu (ör. "001" Diplomatik
+    # İstisna). Doluysa fatura tipi ISTISNA olmalıdır.
+    accommodation_tax_exemption_code: str | None = None
+    # e-Arşiv gönderim bilgisi: NORMAL/INTERNET satış ve KAGIT/ELEKTRONIK teslim.
+    sales_platform: Literal["NORMAL", "INTERNET"] | None = None
+    send_type: Literal["KAGIT", "ELEKTRONIK"] | None = None
 
     # Return linkage fields
     return_origin: Literal["INCOMING_PURCHASE", "OUTGOING_SALE", "MANUAL"] | None = None
@@ -175,7 +192,7 @@ class Invoice(BaseModel):
 
     # E-document document-level snapshot fields
     document_kind: Literal["E_INVOICE", "E_ARCHIVE"] | None = None
-    invoice_type: Literal["SATIS", "IADE", "TEVKIFAT"] | None = None
+    invoice_type: EDocumentInvoiceType | None = None
     profile: Literal["TEMELFATURA", "TICARIFATURA", "EARSIVFATURA"] | None = None
     series: str | None = None
     currency: str | None = None
@@ -186,6 +203,12 @@ class Invoice(BaseModel):
     other_tax_total: Decimal | None = None
     payable_total: Decimal | None = None
     tax_data_complete: bool = False
+    # Konaklama vergisi istisna/muafiyet sebebi kodu (ör. "001" Diplomatik
+    # İstisna). Doluysa fatura tipi ISTISNA olmalıdır.
+    accommodation_tax_exemption_code: str | None = None
+    # e-Arşiv gönderim bilgisi: NORMAL/INTERNET satış ve KAGIT/ELEKTRONIK teslim.
+    sales_platform: Literal["NORMAL", "INTERNET"] | None = None
+    send_type: Literal["KAGIT", "ELEKTRONIK"] | None = None
 
     # Return linkage fields
     return_origin: Literal["INCOMING_PURCHASE", "OUTGOING_SALE", "MANUAL"] | None = None

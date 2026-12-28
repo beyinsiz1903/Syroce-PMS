@@ -21,6 +21,15 @@ class NilveraSellerConfig(BaseModel):
     address: str = Field(..., min_length=1)
     city: str = Field(..., min_length=1)
     country: str = Field(..., min_length=1)
+    # İlçe e-Fatura/e-Arşiv belgesinde satıcı adresi için zorunludur. Eski
+    # kayıtları bozmamak için burada isteğe bağlı; gönderimde eksikse açık
+    # hata verilir.
+    district: str | None = Field(default=None, min_length=1)
+    # GİB'e tanımlı 3 harfli seri önekleri (ör. "SYE", "SYA"). Boşsa "SYR".
+    e_invoice_series: str | None = Field(default=None, pattern=r"^[A-Z0-9]{3}$")
+    e_archive_series: str | None = Field(default=None, pattern=r"^[A-Z0-9]{3}$")
+    # e-Fatura senaryosu: TEMELFATURA (alıcı onayı yok) veya TICARIFATURA.
+    e_invoice_profile: str | None = Field(default=None, pattern=r"^(TEMELFATURA|TICARIFATURA)$")
 
     # Optional fields or formatting could go here if needed.
     # Currently just ensuring no empty strings or missing data for the critical fields.

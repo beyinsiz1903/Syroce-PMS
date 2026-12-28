@@ -51,9 +51,64 @@ async def test_prepare_dispatch_unsupported_kind():
             tenant_id="t1",
             invoice_id="i1",
             provider=InvoiceProvider.NILVERA,
-            document_kind="E_ARCHIVE" # type: ignore
+            document_kind="E_DESPATCH" # type: ignore
         )
     assert "Unsupported document kind" in str(exc.value)
+
+
+@pytest.mark.asyncio
+async def test_prepare_dispatch_e_archive_kind_accepted(mock_db, monkeypatch):
+    mock_db.invoices.find_one = AsyncMock(return_value={
+        "id": "inv_a",
+        "tenant_id": "t1",
+        "invoice_type": "SATIS",
+        "document_kind": "E_ARCHIVE",
+    })
+    created = {}
+
+    async def _create(tenant_id, model):
+        created["model"] = model
+        return model, True
+
+    monkeypatch.setattr(
+        "core.integrations.invoice_dispatch_service.InvoiceSyncRepository.create_prepared", _create
+    )
+    result = await InvoiceDispatchService.prepare_dispatch(
+        tenant_id="t1",
+        invoice_id="inv_a",
+        provider=InvoiceProvider.NILVERA,
+        document_kind=InvoiceDocumentKind.E_ARCHIVE,
+    )
+    assert result.created is True
+    assert created["model"].document_kind == InvoiceDocumentKind.E_ARCHIVE
+
+
+@pytest.mark.asyncio
+async def test_prepare_dispatch_kind_mismatch_rejected(mock_db, monkeypatch):
+    mock_db.invoices.find_one = AsyncMock(return_value={
+        "id": "inv_b",
+        "tenant_id": "t1",
+        "invoice_type": "SATIS",
+        "document_kind": "E_INVOICE",
+    })
+    with pytest.raises(IntegrationValidationError) as exc:
+        await InvoiceDispatchService.prepare_dispatch(
+            tenant_id="t1",
+            invoice_id="inv_b",
+            provider=InvoiceProvider.NILVERA,
+            document_kind=InvoiceDocumentKind.E_ARCHIVE,
+        )
+    assert "does not match" in str(exc.value)
+
+
+def test_to_nilvera_json_keeps_amounts_numeric():
+    from datetime import UTC, datetime
+    from decimal import Decimal
+
+    from core.integrations.invoice_dispatch_service import to_nilvera_json
+
+    out = to_nilvera_json({"A": Decimal("1120.00"), "B": [Decimal("20.50")], "D": datetime(2026, 1, 1, tzinfo=UTC)})
+    assert out == {"A": 1120, "B": [20.5], "D": "2026-01-01T00:00:00+00:00"}
 
 @pytest.mark.asyncio
 async def test_prepare_dispatch_invoice_not_found(mock_db, monkeypatch):
@@ -80,7 +135,7 @@ async def test_prepare_dispatch_unsupported_invoice_type(mock_db, monkeypatch):
             provider=InvoiceProvider.NILVERA,
             document_kind=InvoiceDocumentKind.E_INVOICE
         )
-    assert "Only SATIS invoices are supported" in str(exc.value)
+    assert "Only SATIS and ISTISNA invoices are supported" in str(exc.value)
 
 @pytest.mark.asyncio
 async def test_prepare_dispatch_duplicate_recovery(mock_db, monkeypatch):

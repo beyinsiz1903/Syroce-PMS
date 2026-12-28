@@ -11,8 +11,10 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 
 const emptyNilveraSeller = {
-  vkn: '', name: '', tax_office: '', address: '', city: '', country: 'Türkiye',
+  vkn: '', name: '', tax_office: '', address: '', district: '', city: '', country: 'Türkiye',
+  e_archive_series: '', e_invoice_series: '', e_invoice_profile: 'TEMELFATURA',
 };
+const optionalNilveraSellerKeys = ['district', 'e_archive_series', 'e_invoice_series', 'e_invoice_profile'];
 
 const defaultNilveraAccounting = {
   incoming_mode: 'review', outgoing_mode: 'review',
@@ -147,7 +149,13 @@ const TenantProvisioningModal = ({ open, onOpenChange, tenant, onSuccess }) => {
       const sellerRequiredKeys = ['vkn', 'name', 'tax_office', 'address', 'city'];
       const sellerStarted = sellerRequiredKeys.some((key) => String(nilveraSeller[key] || '').trim());
       if (sellerStarted) {
-        payload.seller = nilveraSeller;
+        const seller = { ...nilveraSeller };
+        optionalNilveraSellerKeys.forEach((key) => {
+          const value = String(seller[key] || '').trim();
+          if (value) seller[key] = key.endsWith('_series') ? value.toUpperCase() : value;
+          else delete seller[key];
+        });
+        payload.seller = seller;
       }
       await axios.put(`/admin/tenants/${tenantId}/integrations/nilvera`, payload);
       toast.success('Nilvera ayarları şifreli kaydedildi; dış servis çağrısı yapılmadı');
@@ -304,13 +312,21 @@ const TenantProvisioningModal = ({ open, onOpenChange, tenant, onSuccess }) => {
                 </div>
                 {[
                   ['vkn', 'VKN/TCKN'], ['name', 'Firma unvanı'], ['tax_office', 'Vergi dairesi'],
-                  ['address', 'Adres'], ['city', 'Şehir'], ['country', 'Ülke'],
+                  ['address', 'Adres'], ['district', 'İlçe'], ['city', 'Şehir'], ['country', 'Ülke'],
+                  ['e_archive_series', 'e-Arşiv serisi (3 karakter)'], ['e_invoice_series', 'e-Fatura serisi (3 karakter)'],
                 ].map(([key, label]) => (
                   <div key={key}>
                     <Label>{label}</Label>
-                    <Input className="mt-1" value={nilveraSeller[key]} onChange={(event) => setNilveraSeller((current) => ({ ...current, [key]: event.target.value }))} />
+                    <Input className="mt-1" value={nilveraSeller[key] || ''} onChange={(event) => setNilveraSeller((current) => ({ ...current, [key]: event.target.value }))} />
                   </div>
                 ))}
+                <div>
+                  <Label>e-Fatura senaryosu</Label>
+                  <select className="mt-1 w-full rounded-md border px-3 py-2 text-sm" value={nilveraSeller.e_invoice_profile || 'TEMELFATURA'} onChange={(event) => setNilveraSeller((current) => ({ ...current, e_invoice_profile: event.target.value }))}>
+                    <option value="TEMELFATURA">Temel fatura</option>
+                    <option value="TICARIFATURA">Ticari fatura</option>
+                  </select>
+                </div>
               </div>
               <div className="flex justify-end">
                 <Button variant="outline" onClick={saveNilvera} disabled={saving === 'nilvera'}>

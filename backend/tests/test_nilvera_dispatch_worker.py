@@ -96,7 +96,7 @@ async def test_dispatch_service_retryable_error(mock_db, monkeypatch):
 
     mock_db.tenant_settings.find_one = AsyncMock(return_value={
         "tenant_id": tenant_id,
-        "nilvera": {"enabled": True, "api_key_enc": "dummy", "seller": {"vkn": "1111111111", "name": "N", "tax_office": "O", "address": "A", "city": "C", "country": "TR"}}
+        "nilvera": {"enabled": True, "api_key_enc": "dummy", "seller": {"vkn": "1111111111", "name": "N", "tax_office": "O", "address": "A", "city": "C", "district": "D", "country": "TR"}}
     })
 
     mock_db.invoices.find_one = AsyncMock(return_value={
@@ -165,7 +165,7 @@ async def test_dispatch_service_permanent_error(mock_db, monkeypatch):
 
     mock_db.tenant_settings.find_one = AsyncMock(return_value={
         "tenant_id": tenant_id,
-        "nilvera": {"enabled": True, "api_key_enc": "dummy", "seller": {"vkn": "1111111111", "name": "N", "tax_office": "O", "address": "A", "city": "C", "country": "TR"}}
+        "nilvera": {"enabled": True, "api_key_enc": "dummy", "seller": {"vkn": "1111111111", "name": "N", "tax_office": "O", "address": "A", "city": "C", "district": "D", "country": "TR"}}
     })
 
     mock_db.invoices.find_one = AsyncMock(return_value={
@@ -226,7 +226,7 @@ async def test_dispatch_service_409_duplicate(mock_db, monkeypatch):
         "updated_at": datetime.now(UTC)
     })
 
-    mock_db.tenant_settings.find_one = AsyncMock(return_value={"tenant_id": tenant_id, "nilvera": {"enabled": True, "api_key_enc": "dummy", "seller": {"vkn": "1111111111", "name": "N", "tax_office": "O", "address": "A", "city": "C", "country": "TR"}}})
+    mock_db.tenant_settings.find_one = AsyncMock(return_value={"tenant_id": tenant_id, "nilvera": {"enabled": True, "api_key_enc": "dummy", "seller": {"vkn": "1111111111", "name": "N", "tax_office": "O", "address": "A", "city": "C", "district": "D", "country": "TR"}}})
     mock_db.invoices.find_one = AsyncMock(return_value={
         "id": str(uuid.uuid4()), "tenant_id": tenant_id, "invoice_number": "T1", "invoice_type": "SATIS",
         "profile": "TICARIFATURA", "series": "ABC", "currency": "TRY", "issue_date": datetime.now(UTC),
@@ -360,7 +360,7 @@ async def test_dispatch_service_success(mock_db, monkeypatch):
 
     mock_db.tenant_settings.find_one = AsyncMock(return_value={
         "tenant_id": tenant_id,
-        "nilvera": {"enabled": True, "api_key_enc": "dummy", "seller": {"vkn": "1111111111", "name": "N", "tax_office": "O", "address": "A", "city": "C", "country": "TR"}}
+        "nilvera": {"enabled": True, "api_key_enc": "dummy", "seller": {"vkn": "1111111111", "name": "N", "tax_office": "O", "address": "A", "city": "C", "district": "D", "country": "TR"}}
     })
 
     mock_db.invoices.find_one = AsyncMock(return_value={
