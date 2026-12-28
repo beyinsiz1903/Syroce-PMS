@@ -51,6 +51,7 @@ async def test_automatic_assignment_refuses_to_save_when_a_resource_is_busy(monk
     monkeypatch.setattr(spa, "get_system_db", lambda: database)
     monkeypatch.setattr(spa, "_check_conflict", conflict)
     monkeypatch.setattr(spa, "with_resource_locks", locked)
+    monkeypatch.setattr(spa, "hotel_zone", AsyncMock(return_value=ZoneInfo("Europe/Istanbul")))
     appointment = spa.AppointmentIn(service_id="massage", starts_at="2026-11-10T08:05:00Z", guest_name="Sentetik Misafir")
     user = SimpleNamespace(tenant_id="hotel", username="operator")
 
