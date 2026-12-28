@@ -159,6 +159,8 @@ async def mobile_quick_checkin(
             "message": "Guest checked in successfully",
             "booking_id": booking_id,
             "checked_in_at": result.get("checked_in_at"),
+            "kbs_missing_fields": result.get("kbs_missing_fields", []),
+            "kbs_unregistered_occupants": result.get("kbs_unregistered_occupants", 0),
         }
     except CheckInError as e:
         raise HTTPException(status_code=400, detail=str(e))

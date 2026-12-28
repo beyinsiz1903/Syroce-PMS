@@ -135,7 +135,7 @@ const FeedbackSystem = () => {
     setBookingSearch('');
     setBookingsLoading(true);
     try {
-      const res = await axios.get('/bookings');
+      const res = await axios.get('/pms/bookings');
       const list = res.data?.bookings || res.data || [];
       setBookings(Array.isArray(list) ? list.filter(b => b.guest_email).slice(0, 200) : []);
     } catch {

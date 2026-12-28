@@ -107,17 +107,6 @@ const MobileMaintenance = ({
     setRefreshing(true);
     loadData();
   };
-  const handleTaskUpdate = async (taskId, newStatus) => {
-    try {
-      await axios.put(`/tasks/${taskId}`, {
-        status: newStatus
-      });
-      toast.success('Görev durumu güncellendi');
-      loadData();
-    } catch (error) {
-      toast.error('Güncelleme başarısız');
-    }
-  };
   const handleCreateTask = async formData => {
     try {
       await axios.post('/maintenance/mobile/quick-issue', {
@@ -480,7 +469,7 @@ const MobileMaintenance = ({
                             <History className="w-3 h-3" />
                           </Button>}
                       </div>
-                      {task.status !== 'completed' && <Button size="sm" onClick={() => handleTaskUpdate(task.id, task.status === 'new' ? 'in_progress' : 'completed')} className="bg-indigo-600 hover:bg-indigo-700">
+                      {task.status !== 'completed' && <Button size="sm" onClick={() => handleTaskStatusUpdate(task.id, task.status === 'new' ? 'in_progress' : 'completed')} className="bg-indigo-600 hover:bg-indigo-700">
                           {task.status === 'new' ? 'Başla' : 'Tamamla'}
                         </Button>}
                     </div>
@@ -524,7 +513,7 @@ const MobileMaintenance = ({
                     </Badge>
                     {task.status !== 'completed' && <Button size="sm" onClick={e => {
                 e.stopPropagation();
-                handleTaskUpdate(task.id, task.status === 'new' ? 'in_progress' : 'completed');
+                handleTaskStatusUpdate(task.id, task.status === 'new' ? 'in_progress' : 'completed');
               }} variant="outline">
                         {task.status === 'new' ? 'Başla' : 'Tamamla'}
                       </Button>}

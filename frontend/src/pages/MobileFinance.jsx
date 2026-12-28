@@ -185,12 +185,12 @@ const MobileFinance = ({ user }) => {
 
   const loadPLDetail = async () => {
     try {
-      const currentMonth = new Date().toISOString().slice(0, 7); // YYYY-MM
-      const res = await axios.get(`/finance/pl-detail?month=${currentMonth}`);
+      // No dates: the server uses the month of the hotel's open business day.
+      const res = await axios.get('/finance/profit-loss');
       setPlData(res.data);
       setPlDetailModalOpen(true);
     } catch (error) {
-      toast.error('P&L');
+      toast.error('Kâr / zarar raporu yüklenemedi');
     }
   };
 
@@ -279,33 +279,6 @@ const MobileFinance = ({ user }) => {
   };
 
 
-  const downloadPLReport = async () => {
-    try {
-      const currentMonth = new Date().toISOString().slice(0, 7);
-      const response = await axios.get(`/finance/pl-detail/pdf?month=${currentMonth}`, {
-        responseType: 'blob'
-      });
-      
-      // Create download link
-      const url = window.URL.createObjectURL(new Blob([response.data]));
-      const link = document.createElement('a');
-      link.href = url;
-      link.setAttribute('download', `P&L_Report_${currentMonth}.pdf`);
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      window.URL.revokeObjectURL(url);
-      
-      toast.success('İndirildi');
-    } catch (error) {
-      // Fallback: Create a simple HTML print version
-      toast.info('Yazdırılıyor...');
-      setTimeout(() => {
-        window.print();
-      }, 500);
-    }
-  };
-
   const searchKey = value => String(value || '').toLocaleLowerCase('tr-TR').normalize('NFD').replace(/\p{M}/gu, '').replace(/ı/g, 'i');
   const filteredReceivables = (pendingReceivables?.receivables || []).filter(row =>
     [row.guest_name, row.folio_number, row.room_number].some(value => searchKey(value).includes(searchKey(receivableQuery.trim()))));
@@ -348,7 +321,7 @@ const MobileFinance = ({ user }) => {
     loadData, handleRefresh, handleRecordPayment, formatCurrency, formatPercent,
     loadPLDetail, loadCashierShiftReport, loadCashFlowDetail, loadRiskDetails,
     loadFolioExtract, loadEnhancedInvoices,
-    getRiskColor, getRiskIcon, downloadPLReport,
+    getRiskColor, getRiskIcon,
   };
 
   return (
@@ -389,12 +362,12 @@ const MobileFinance = ({ user }) => {
               <Home className="w-5 h-5" />
             </Button>
             <Button
-              aria-label="Aylık Özet PDF"
+              aria-label="Kâr / zarar detayı"
               variant="ghost"
               size="sm"
-              onClick={downloadPLReport}
+              onClick={loadPLDetail}
               className="text-foreground hover:bg-accent p-2"
-              title="Aylık Özet PDF"
+              title="Kâr / zarar detayı"
             >
               <FileDown className="w-5 h-5" />
             </Button>

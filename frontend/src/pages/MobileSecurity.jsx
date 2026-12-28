@@ -21,6 +21,7 @@ import {
   Home
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { hasSuperAdminRole } from '@/utils/moduleAccess';
 
 const MobileSecurity = ({ user }) => {
   const { t } = useTranslation();
@@ -179,13 +180,15 @@ const MobileSecurity = ({ user }) => {
       <div className="p-4 space-y-4">
         {/* Quick Access Tools */}
         <div className="grid grid-cols-2 gap-3">
-          <Button 
-            className="h-20 flex flex-col items-center justify-center bg-gradient-to-br from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white"
-            onClick={() => navigate('/system/performance')}
-          >
-            <Activity className="w-6 h-6 mb-1" />
-            <span className="text-xs font-semibold">Performans</span>
-          </Button>
+          {hasSuperAdminRole(user) && (
+            <Button 
+              className="h-20 flex flex-col items-center justify-center bg-gradient-to-br from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white"
+              onClick={() => navigate('/system/performance')}
+            >
+              <Activity className="w-6 h-6 mb-1" />
+              <span className="text-xs font-semibold">Performans</span>
+            </Button>
+          )}
           
           <Button 
             className="h-20 flex flex-col items-center justify-center bg-gradient-to-br from-gray-700 to-gray-900 hover:from-gray-800 hover:to-black text-white"

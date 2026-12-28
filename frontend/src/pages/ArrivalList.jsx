@@ -1,4 +1,5 @@
 import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
+import { warnKbsAfterCheckin } from '@/lib/kbsIdentity';
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
@@ -161,8 +162,9 @@ const ArrivalList = ({ user, tenant, onLogout }) => {
     if (!await confirmDialog({ message: `${booking.guest_name || booking.id.slice(0, 8)} için check-in yapılsın mı?` })) return;
     setBusyId(booking.id);
     try {
-      await axios.post('/pms-core/check-in', { booking_id: booking.id });
+      const response = await axios.post('/pms-core/check-in', { booking_id: booking.id });
       toast.success('Check-in tamamlandı');
+      warnKbsAfterCheckin(response);
       loadTodayArrivals();
     } catch (e) {
       const detail = e.response?.data?.detail;

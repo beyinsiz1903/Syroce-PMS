@@ -15,8 +15,8 @@ class RoomCreate(BaseModel):
     room_number: str
     room_type: str
     floor: int
-    capacity: int
-    base_price: float
+    capacity: int = Field(..., ge=1, le=100)
+    base_price: float = Field(..., ge=0, le=1e9)
     amenities: list[str] = []
 
     # Extended fields

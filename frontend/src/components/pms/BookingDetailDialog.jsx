@@ -1,4 +1,5 @@
 import { interfaceLabel } from '@/utils/interfaceLabel';
+import { warnKbsAfterCheckin } from '@/lib/kbsIdentity';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import axios from 'axios';
@@ -105,8 +106,9 @@ const BookingDetailDialog = ({ open, onClose, booking, guests, rooms, companies,
     if (!await confirmDialog({ message: 'Bu rezervasyon için check-in yapılsın mı?' })) return;
     setCheckingIn(true);
     try {
-      await axios.post(`/frontdesk/checkin/${booking.id}?create_folio=true`);
+      const response = await axios.post(`/frontdesk/checkin/${booking.id}?create_folio=true`);
       toast.success('Check-in tamamlandı');
+      warnKbsAfterCheckin(response);
       if (onBookingUpdated) onBookingUpdated();
       onClose();
     } catch (err) {

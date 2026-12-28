@@ -21,7 +21,7 @@ const PhotoUploadComponent = ({
   const [preview, setPreview] = useState(null);
   const [qualityScore, setQualityScore] = useState(photoType === 'after' ? 9 : 0);
   const [notes, setNotes] = useState('');
-  const { uploadMedia, uploading } = useMediaCapture();
+  const { uploadRoomPhoto, uploading } = useMediaCapture();
 
   const handleCapture = (e) => {
     const file = e.target.files[0];
@@ -42,22 +42,12 @@ const PhotoUploadComponent = ({
     }
 
     try {
-      const metadata = {
-        room_id: roomId,
-        room_number: roomNumber,
-        photo_type: photoType,
-        notes: showNotes ? notes.trim() : undefined,
-        quality_score: photoType === 'after' ? qualityScore : undefined,
-        captured_at: new Date().toISOString()
-      };
-
-      const result = await uploadMedia({
+      const result = await uploadRoomPhoto({
         file: photo,
-        module: 'housekeeping',
-        entityId: roomId,
-        mediaType: 'photo',
-        qaRequired: photoType !== 'before',
-        metadata
+        roomId,
+        photoType,
+        qualityScore: photoType === 'after' ? qualityScore : undefined,
+        notes: showNotes ? notes.trim() : undefined
       });
 
       if (result.offlineQueued) {
@@ -74,7 +64,8 @@ const PhotoUploadComponent = ({
       if (onUploadComplete) onUploadComplete(result);
     } catch (error) {
       console.error('Media upload failed', error);
-      toast.error('Fotoğraf yüklenemedi');
+      const detail = error?.response?.data?.detail;
+      toast.error(typeof detail === 'string' ? detail : 'Fotoğraf yüklenemedi');
     }
   };
 

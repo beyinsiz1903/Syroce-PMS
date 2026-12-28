@@ -15,8 +15,8 @@ from models.enums import (
 class LoyaltyProgramCreate(BaseModel):
     guest_id: str
     tier: LoyaltyTier = LoyaltyTier.BRONZE
-    points: int = 0
-    lifetime_points: int = 0
+    points: int = Field(0, ge=0)
+    lifetime_points: int = Field(0, ge=0)
 
 
 class LoyaltyProgram(BaseModel):

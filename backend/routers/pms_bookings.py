@@ -30,7 +30,7 @@ from core.pagination import PaginationParams, paginate
 from core.security import get_current_user
 from core.tenant_db import get_db_for_tenant
 from core.utils import generate_folio_number, generate_qr_code, generate_time_based_qr_token
-from modules.pms_core.guest_identity import ensure_document_owner_matches, find_existing_guest_by_identity
+from modules.pms_core.guest_identity import ensure_document_owner_matches, ensure_valid_national_id, find_existing_guest_by_identity
 from modules.pms_core.role_permission_service import require_op  # v82 DR
 from modules.pms_core.room_occupancy import enforce_room_capacity
 
@@ -286,6 +286,7 @@ async def create_quick_booking(
             ensure_document_owner_matches(matched_guest, identity_candidate)
             guest_id = matched_guest["id"]
         else:
+            ensure_valid_national_id({**identity_candidate, "id_type": data.guest_id_type, "nationality": data.guest_nationality})
             # Deterministic guest_id from idempotency key so retries with the same
             # Idempotency-Key produce the same guest_id (otherwise the downstream
             # request_hash differs and idempotency check fails).
@@ -1029,6 +1030,7 @@ async def create_multi_room_booking(
                 payload.arrival_date, payload.departure_date, payload.currency, row.get('total_amount'), row.get('revenue_quote_hash'))
 
     if not guest_id:
+        ensure_valid_national_id(payload.guest.model_dump())
         guest = Guest(tenant_id=current_user.tenant_id, **payload.guest.model_dump())
         guest_dict = guest.model_dump()
         guest_dict['created_at'] = guest_dict['created_at'].isoformat()

@@ -300,7 +300,7 @@ async def assignment_options(current_user: User = Depends(get_current_user)) -> 
             {
                 "id": row.get("id"),
                 "name": row.get("name") or row.get("email") or "—",
-                "role": _norm_role(row.get("role")),
+                "role": str(getattr(row.get("role"), "value", row.get("role")) or ""),
             }
         )
     courses = [academy.public_course_summary(c) for c in await academy.list_system_courses_for(tenant_id)]

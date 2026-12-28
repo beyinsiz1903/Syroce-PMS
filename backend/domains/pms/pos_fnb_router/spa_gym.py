@@ -18,7 +18,7 @@ from core.spa_mice_authz import require_finance
 from models.schemas import User
 from modules.pms_core.role_permission_service import require_module_role
 
-router = APIRouter(tags=["pos_spa_gym"])
+router = APIRouter(prefix="/api", tags=["pos_spa_gym"])
 
 # --- Models ---
 
