@@ -118,6 +118,38 @@ async def test_wristband_required(noon):
     assert quote["net"] == 960 and quote["all_inclusive"]["wristband_checked"]
 
 
+@pytest.mark.asyncio
+async def test_wristband_rule_survives_commit_requote(noon):
+    """The sale transaction re-quotes from the stored quote; it must still
+    carry the scanned code, otherwise every wristband room charge got 409."""
+    rule = {**RULE, "require_wristband": True}
+    booking = {"id": "b1", "meal_plan": "AI", "all_inclusive_wristband": "W-12"}
+    db = _db(booking, [rule])
+    db.bookings.update_one = AsyncMock()
+    quote = await checkout_benefits.quote_checkout(
+        db, "t", ORDER, {"post_to_folio": True, "booking_id": "b1", "wristband_code": " w-12 "}
+    )
+    assert quote["wristband_code"] == "W-12"
+    txn = {"id": "txn1", "created_at": "2026-07-01T09:00:00+00:00", "checkout_quote": quote}
+    await checkout_benefits.commit_benefits(db, "t", ORDER, txn, session=None)
+    db.bookings.update_one.assert_awaited()
+
+    # Wristband reassigned between quote and sale: the sale must refuse.
+    db.bookings.find_one = AsyncMock(return_value={**booking, "all_inclusive_wristband": "W-99"})
+    with pytest.raises(HTTPException) as exc:
+        await checkout_benefits.commit_benefits(db, "t", ORDER, txn, session=None)
+    assert exc.value.status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_quote_without_wristband_rule_has_no_code(noon):
+    db = _db({"id": "b1", "meal_plan": "AI"}, [RULE])
+    quote = await checkout_benefits.quote_checkout(
+        db, "t", ORDER, {"post_to_folio": True, "booking_id": "b1", "wristband_code": "W-12"}
+    )
+    assert "wristband_code" not in quote
+
+
 def test_folio_lines_zero_for_covered_and_money_for_rest():
     txn = {
         "amount": 960, "tax_amount": 160, "service_charge_amount": 0, "discount_amount": 0,
