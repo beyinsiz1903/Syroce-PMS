@@ -22,6 +22,8 @@ def user():
 
 @pytest_asyncio.fixture
 async def wired(db, monkeypatch):  # noqa: F811
+    # Fixed calendar dates below; the past-start rule has its own unit test.
+    monkeypatch.setattr(spa, '_ensure_not_past', lambda start: None)
     for name in ('spa_locks', 'spa_appointments', 'folio_charges', 'folio_postings', 'folios', 'bookings',
                  'payments', 'audit_logs', 'audit_chain_state'):
         await db.create_collection(name)
