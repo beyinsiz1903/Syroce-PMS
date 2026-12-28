@@ -4238,6 +4238,10 @@ async def update_staff_member(
             except ValueError as exc:
                 raise HTTPException(status_code=422, detail=str(exc)) from exc
         update = {k: v for k, v in json_values(payload.model_dump(exclude_unset=True)).items() if v is not None}
+        if payload.salary_agreement:
+            # exclude_unset also drops defaulted fields inside the agreement
+            # (e.g. bes_auto_enrollment); store the whole agreement as saved.
+            update["salary_agreement"] = json_values(payload.salary_agreement.model_dump())
         if not update:
             return {"success": True, "updated_fields": 0}
         update["updated_at"] = datetime.now(UTC).isoformat()
