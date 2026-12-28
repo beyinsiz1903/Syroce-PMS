@@ -145,8 +145,22 @@ async def run_night_audit(
     # A final close is only valid after the property's local calendar has
     # moved past the open business date.  Closing today's date would advance
     # the PMS date prematurely, even when all validations were skipped.
-    local_today = datetime.now(ZoneInfo("Europe/Istanbul")).date().isoformat()
-    if not request.dry_run and authoritative_bd >= local_today:
+    from core.night_audit_hardened import early_close_allowed
+
+    schedule = await db.night_audit_schedules.find_one(
+        {"tenant_id": current_user.tenant_id},
+        {"_id": 0, "timezone": 1, "early_close_from": 1},
+    ) or {}
+    try:
+        local_now = datetime.now(ZoneInfo(schedule.get("timezone") or "Europe/Istanbul"))
+    except Exception:
+        local_now = datetime.now(ZoneInfo("Europe/Istanbul"))
+    local_today = local_now.date().isoformat()
+    if (
+        not request.dry_run
+        and authoritative_bd >= local_today
+        and not early_close_allowed(authoritative_bd, local_now, schedule.get("early_close_from"))
+    ):
         raise HTTPException(
             status_code=409,
             detail={

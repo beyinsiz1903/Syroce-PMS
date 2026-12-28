@@ -7,7 +7,7 @@ import {
   me as apiMe,
   verifyTwoFactor as apiVerifyTwoFactor,
 } from '../api/auth';
-import { ApiError, clearAllAuthStorage, getToken } from '../api/client';
+import { ApiError, clearAllAuthStorage, getToken, loadServerAddress } from '../api/client';
 import { clearOfflineCache } from '../cache/persister';
 import { queryClient } from '../cache/queryClient';
 import { tr } from '../i18n/tr';
@@ -103,6 +103,7 @@ export const useAuthStore = create<AuthState>((set) => ({
   async hydrate() {
     const revision = currentAuthSession();
     set({ loading: true, error: null });
+    await loadServerAddress();
     const token = await getToken();
     if (!isCurrentAuthSession(revision)) return;
     if (!token) {

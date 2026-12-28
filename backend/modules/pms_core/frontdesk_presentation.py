@@ -4,7 +4,6 @@ No stored guest, booking, finance, external identity or audit source is renamed.
 The normal readers' tenant/visibility/deleted guards still apply.
 """
 import json
-import unicodedata
 from pathlib import Path
 
 from security.search_normalize import normalize_search_value
@@ -14,8 +13,8 @@ TENANT = REGISTRY["tenant_id"]
 
 
 def _fold(value):
-    text = normalize_search_value(value) or ""
-    return "".join(ch for ch in unicodedata.normalize("NFKD", text) if not unicodedata.combining(ch)).replace("ı", "i")
+    # normalize_search_value already folds Turkish letters and accents.
+    return normalize_search_value(value) or ""
 
 
 def guest_alias_matches(tenant_id, query):

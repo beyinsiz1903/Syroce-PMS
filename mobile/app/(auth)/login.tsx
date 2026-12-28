@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { getApiUrl, setServerAddress } from '../../src/api/client';
+import { ServerAddressError } from '../../src/utils/serverAddress';
 import { Image, KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -18,6 +20,22 @@ export default function LoginScreen() {
   const [password, setPassword] = useState('');
   const [twoFactorCode, setTwoFactorCode] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [server, setServer] = useState(getApiUrl());
+  const [serverDraft, setServerDraft] = useState('');
+  const [editingServer, setEditingServer] = useState(false);
+  const [serverError, setServerError] = useState<string | null>(null);
+  const onSaveServer = async () => {
+    setServerError(null);
+    try {
+      await setServerAddress(serverDraft);
+      setServer(getApiUrl());
+      setEditingServer(false);
+      haptic.success();
+    } catch (err) {
+      setServerError(err instanceof ServerAddressError ? err.message : 'Sunucu adresi kaydedilemedi.');
+      haptic.error();
+    }
+  };
   // Development-only preview is explicitly isolated from the live PMS.
   const demoPreview = demoPreviewEnabled(__DEV__, process.env.EXPO_PUBLIC_PREVIEW_MODE, process.env.EXPO_PUBLIC_API_URL);
   const onDemoSignIn = async () => {
@@ -146,6 +164,31 @@ export default function LoginScreen() {
               />
             </Card>
             )}
+            {!demoPreview && !pendingTwoFactorToken ? (
+              <Card style={{ gap: spacing.sm }}>
+                <Muted>Otel sunucusu: {server}</Muted>
+                {editingServer ? (
+                  <>
+                    <Field
+                      label="Sunucu adresi"
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      keyboardType="url"
+                      placeholder="https://pms.oteliniz.com"
+                      value={serverDraft}
+                      onChangeText={setServerDraft}
+                      accessibilityLabel="Sunucu adresi"
+                      testID="login-server-address"
+                    />
+                    {serverError ? <Body style={{ color: c.danger }} accessibilityLiveRegion="polite">{serverError}</Body> : null}
+                    <Button title="Kaydet" onPress={onSaveServer} fullWidth />
+                    <Button title="Varsayılana dön" variant="secondary" onPress={() => { setServerDraft(''); void setServerAddress(null).then(() => { setServer(getApiUrl()); setEditingServer(false); }); }} fullWidth />
+                  </>
+                ) : (
+                  <Button title="Sunucuyu değiştir" variant="secondary" onPress={() => { setServerDraft(server); setEditingServer(true); }} fullWidth />
+                )}
+              </Card>
+            ) : null}
             <LegalSupportLinks />
           </View>
         </ScrollView>

@@ -805,6 +805,8 @@ class NightAuditCoreService:
                 "max_retries": 2,
                 "notify_on_complete": True,
                 "notify_on_failure": True,
+                "auto_no_show": "off",
+                "early_close_from": None,
                 "last_auto_run": None,
                 "last_auto_run_status": None,
                 "next_scheduled_run": None,
@@ -825,6 +827,8 @@ class NightAuditCoreService:
             "max_retries": schedule_data.get("max_retries", 2),
             "notify_on_complete": schedule_data.get("notify_on_complete", True),
             "notify_on_failure": schedule_data.get("notify_on_failure", True),
+            "auto_no_show": schedule_data.get("auto_no_show") or "off",
+            "early_close_from": schedule_data.get("early_close_from") or None,
             "updated_at": now,
             "updated_by": ctx.actor_id,
         }

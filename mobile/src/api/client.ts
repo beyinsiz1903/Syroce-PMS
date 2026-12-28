@@ -1,6 +1,7 @@
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 import * as SecureStore from '../storage/secureStore';
+import { normalizeServerAddress, SERVER_ADDRESS_KEY } from '../utils/serverAddress';
 import { assertAuthSession, currentAuthSession, expireAuthSession, isCurrentAuthSession, writeForAuthSession } from '../state/authSession';
 
 const TOKEN_KEY = 'syroce.auth.token';
@@ -36,7 +37,33 @@ function readHostUri(): string | undefined {
   return legacy?.debuggerHost;
 }
 
+// Address the user chose on the login screen. It wins over the build default
+// because every hotel runs Syroce on its own server.
+let serverOverride: string | null = null;
+
+export async function loadServerAddress(): Promise<string | null> {
+  try {
+    const stored = await SecureStore.getItemAsync(SERVER_ADDRESS_KEY);
+    serverOverride = stored ? normalizeServerAddress(stored) : null;
+  } catch {
+    serverOverride = null;
+  }
+  return serverOverride;
+}
+
+/** Save (or clear with null) the hotel's server. Signs the device out first. */
+export async function setServerAddress(input: string | null): Promise<string | null> {
+  const next = input == null || input.trim() === '' ? null : normalizeServerAddress(input);
+  // A token from one hotel's server must never be sent to another.
+  await clearAllAuthStorage();
+  if (next) await SecureStore.setItemAsync(SERVER_ADDRESS_KEY, next);
+  else await SecureStore.deleteItemAsync(SERVER_ADDRESS_KEY);
+  serverOverride = next;
+  return next;
+}
+
 export function getApiUrl(): string {
+  if (serverOverride) return serverOverride;
   const url = process.env.EXPO_PUBLIC_API_URL;
   if (url && url.length > 0) return url.replace(/\/$/, '');
   // A release build must never silently target localhost when an EAS/local
@@ -55,7 +82,7 @@ export function getQuickIdUrl(): string {
   const url = process.env.EXPO_PUBLIC_QUICKID_URL;
   if (url && url.length > 0) return url.replace(/\/$/, '');
   const api = getApiUrl();
-  if (api === 'https://pms.syroce.com') return api;
+  if (api === 'https://pms.syroce.com' || api === serverOverride) return api;
   return api.replace(/:8000(\/|$)/, ':8099$1').replace(/:8000$/, ':8099');
 }
 

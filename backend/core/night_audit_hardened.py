@@ -124,6 +124,44 @@ def _partition_due_bookings(
     return due, invalid
 
 
+AUTO_NO_SHOW_SCOPES = {"off", "non_guaranteed", "all"}
+
+
+def early_close_allowed(bd: str, local_now: datetime, early_close_from: str | None) -> bool:
+    """The hotel may close today's business date from ``early_close_from`` (HH:MM, local).
+
+    Only today's date, never a future one, and only once the local clock has
+    reached that time. Unset or malformed means the default: after midnight.
+    """
+    if not early_close_from or bd != local_now.date().isoformat():
+        return False
+    try:
+        hour, minute = (int(part) for part in str(early_close_from).split(":"))
+    except ValueError:
+        return False
+    if not (18 <= hour <= 23 and 0 <= minute <= 59):
+        return False
+    return (local_now.hour, local_now.minute) >= (hour, minute)
+
+
+def auto_no_show_covers(booking: dict[str, Any], scope: str | None) -> bool:
+    """Whether the hotel lets the audit mark this unarrived booking as no-show."""
+    if scope == "all":
+        return True
+    if scope == "non_guaranteed":
+        return str(booking.get("status") or "").lower() != "guaranteed"
+    return False
+
+
+async def _auto_no_show_scope(tenant_id: str) -> str:
+    schedule_collection = getattr(db, "night_audit_schedules", None)
+    if schedule_collection is None:
+        return "off"
+    doc = await schedule_collection.find_one({"tenant_id": tenant_id}, {"_id": 0, "auto_no_show": 1}) or {}
+    scope = doc.get("auto_no_show")
+    return scope if scope in AUTO_NO_SHOW_SCOPES else "off"
+
+
 def _split_pending_arrivals(
     bookings: list[dict[str, Any]],
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
@@ -366,17 +404,18 @@ async def start_night_audit(
         schedule = (
             await schedule_collection.find_one(
                 {"tenant_id": tenant_id},
-                {"_id": 0, "timezone": 1},
+                {"_id": 0, "timezone": 1, "early_close_from": 1},
             )
             if schedule_collection is not None
             else None
         )
         timezone_name = (schedule or {}).get("timezone") or "Europe/Istanbul"
         try:
-            local_today = datetime.now(ZoneInfo(timezone_name)).date().isoformat()
+            local_now = datetime.now(ZoneInfo(timezone_name))
         except Exception:  # invalid legacy timezone must not make a close unsafe
-            local_today = datetime.now(ZoneInfo("Europe/Istanbul")).date().isoformat()
-        if bd >= local_today:
+            local_now = datetime.now(ZoneInfo("Europe/Istanbul"))
+        local_today = local_now.date().isoformat()
+        if bd >= local_today and not early_close_allowed(bd, local_now, (schedule or {}).get("early_close_from")):
             return {
                 "success": False,
                 "code": "BUSINESS_DATE_NOT_READY",
@@ -982,7 +1021,17 @@ async def _validate_preconditions(
         "check_in",
         bd,
     )
-    pending_with_room, pending_without_room = _split_pending_arrivals(pending_arrivals)
+    auto_scope = await _auto_no_show_scope(tenant_id)
+    auto_no_shows = [booking for booking in pending_arrivals if auto_no_show_covers(booking, auto_scope)]
+    if auto_no_shows:
+        warnings.append(
+            f"{len(auto_no_shows)} bekleyen geliş otel ayarı gereği bu denetimde no-show olarak işlenecek "
+            "(rezervasyondaki no-show ücreti varsa folyoya yansır)."
+        )
+    auto_ids = {booking.get("id") for booking in auto_no_shows}
+    pending_with_room, pending_without_room = _split_pending_arrivals(
+        [booking for booking in pending_arrivals if booking.get("id") not in auto_ids]
+    )
     if pending_with_room:
         blocking.append(
             f"{len(pending_with_room)} rezervasyonun giriş tarihi geçtiği halde check-in yapılmadı. "
@@ -1177,7 +1226,10 @@ async def _build_candidate_set(
         {
             "tenant_id": tenant_id,
             "status": {"$in": ["confirmed", "guaranteed"]},
-            "check_in": {"$lte": bd},
+            # Arrivals are stored as "YYYY-MM-DD" or "YYYY-MM-DDTHH:MM..."; "$lte bd"
+            # missed every same-day arrival stored with a time. Everything that
+            # sorts before the next day is due, matching the readiness check.
+            "check_in": {"$lt": (dt_date.fromisoformat(bd) + timedelta(days=1)).isoformat()},
         },
         {"_id": 0, "id": 1, "room_id": 1, "folio_id": 1, "guest_name": 1, "cancellation_policy": 1, "currency": 1},
     )
@@ -1482,7 +1534,17 @@ async def _post_no_show_item(tenant_id: str, item: dict, run_id: str) -> bool:
         return True
 
     try:
-        return await _run_posting_transaction(post)
+        posted = await _run_posting_transaction(post)
+        if posted:
+            # Same as a manual no-show: a terminal booking must not keep its
+            # room-night locks, or the rest of the stay stays unsellable.
+            try:
+                from core.atomic_booking import release_booking_nights
+
+                await release_booking_nights(tenant_id, item["booking_id"], reason="no_show:night_audit")
+            except Exception as release_error:
+                logger.warning("Failed to release night locks for audit no-show %s: %s", item["booking_id"], release_error)
+        return posted
 
     except Exception as e:
         logger.error("No-show posting failed for item %s: %s", item_id, e)
@@ -2039,7 +2101,24 @@ async def build_audit_preview(tenant_id: str, property_id: str | None = None) ->
         "check_in",
         bd,
     )
-    pending_with_room, pending_without_room = _split_pending_arrivals(pending_arrivals)
+    auto_scope = await _auto_no_show_scope(tenant_id)
+    auto_no_shows = [booking for booking in pending_arrivals if auto_no_show_covers(booking, auto_scope)]
+    if auto_no_shows:
+        warnings.append(
+            {
+                "category": "auto_no_show",
+                "label": "Otomatik no-show",
+                "message": (
+                    f"{len(auto_no_shows)} bekleyen geliş otel ayarı gereği gece denetiminde no-show olarak işlenecek."
+                ),
+                "count": len(auto_no_shows),
+                "items": await _sample_classified_bookings(tenant_id, auto_no_shows),
+            }
+        )
+    auto_ids = {booking.get("id") for booking in auto_no_shows}
+    pending_with_room, pending_without_room = _split_pending_arrivals(
+        [booking for booking in pending_arrivals if booking.get("id") not in auto_ids]
+    )
     if pending_with_room:
         blockers.append(
             {

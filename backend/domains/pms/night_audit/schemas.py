@@ -4,9 +4,9 @@ Pydantic models for night audit operations.
 """
 
 from enum import Enum
-from typing import Any
+from typing import Any, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class NightAuditStatus(str, Enum):
@@ -98,3 +98,9 @@ class NightAuditScheduleRequest(BaseModel):
     max_retries: int = 2
     notify_on_complete: bool = True
     notify_on_failure: bool = True
+    # Unarrived bookings the audit may mark as no-show by itself:
+    # "off" (staff decide, default), "non_guaranteed" or "all".
+    auto_no_show: Literal["off", "non_guaranteed", "all"] = "off"
+    # Local "HH:MM" (18:00-23:59) from which today's date may be closed.
+    # None keeps the default: the date is closed after midnight.
+    early_close_from: str | None = Field(default=None, pattern=r"^(1[89]|2[0-3]):[0-5][0-9]$")
