@@ -6,7 +6,7 @@ export function newSalaryAgreement() {
     unit: 'monthly', basis: 'gross', amount: '',
     period_month: new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Istanbul' }).slice(0, 7),
     opening_tax_base: '', opening_exemption_base: '',
-    minimum_wage_exemption: true, insurance_days: 30, paid_hours: '',
+    minimum_wage_exemption: true, bes_auto_enrollment: false, insurance_days: 30, paid_hours: '',
     source_note: '', standard_4a_confirmed: false,
   };
 }
@@ -69,14 +69,17 @@ export default function SalaryAgreementFields({ value, onChange }) {
     {input('source_note', 'Matrah kaynağı (ör. önceki ay bordro no / devir belgesi)', { maxLength: 300, minLength: 3 })}
     <label className="flex gap-2 text-xs"><input type="checkbox" checked={value.minimum_wage_exemption}
       onChange={e => set('minimum_wage_exemption', e.target.checked)} />Asgari ücret vergi istisnası bu işverende uygulanır</label>
+    <label className="flex gap-2 text-xs"><input type="checkbox" checked={!!value.bes_auto_enrollment}
+      onChange={e => set('bes_auto_enrollment', e.target.checked)} />BES otomatik katılım: prime esas kazancın %3'ü netten kesilir (cayan çalışanda kapatın)</label>
     <label className="flex gap-2 text-xs"><input type="checkbox" required checked={value.standard_4a_confirmed}
       onChange={e => set('standard_4a_confirmed', e.target.checked)} />Standart özel sektör 4/a, 45 saat/hafta, emekli değil; özel indirim/istisna ve aynı ay başka ücret ödemesi yok. Matrah ve gün bilgilerini doğruladım.</label>
-    <p className="text-xs text-slate-500">Boş matrah sıfır kabul edilmez. Sıfırsa açıkça 0 girin. Sonuç yalnız seçili dönem ve girilen matrah için geçerlidir; sonraki ay yeniden doğrulama gerekir. Ek mesai/prim bu önizlemeye dahil değildir. SGDP, engellilik indirimi, BES ve özel yardım istisnaları kapsam dışıdır.</p>
+    <p className="text-xs text-slate-500">Boş matrah sıfır kabul edilmez. Sıfırsa açıkça 0 girin. Sonuç yalnız seçili dönem ve girilen matrah için geçerlidir; sonraki ay yeniden doğrulama gerekir. Ek mesai/prim bu önizlemeye dahil değildir. Net anlaşmada BES kesintisi öncesi net esas alınır. SGDP, engellilik indirimi ve özel yardım istisnaları kapsam dışıdır.</p>
     <div aria-live="polite" className="rounded bg-slate-50 p-3 text-sm">
       {current?.data ? <>
         <p>Hesaplanan dönem brütü: <strong>{fmt(current.data.gross_pay)}</strong></p>
         <p>Hesaplanan dönem neti: <strong>{fmt(current.data.net_salary)}</strong></p>
         <p className="text-xs mt-1">SGK: {fmt(current.data.sgk_employee)} · İşsizlik: {fmt(current.data.unemployment)} · GV: {fmt(current.data.income_tax)} · Damga: {fmt(current.data.stamp_tax)}</p>
+        {Number(current.data.bes_contribution) > 0 && <p className="text-xs">BES kesintisi: {fmt(current.data.bes_contribution)} (BES öncesi net: {fmt(current.data.net_before_bes)})</p>}
         <p className="text-xs">Dönem sonu GV matrahı: {fmt(current.data.tax_calculation.closing_tax_base)}</p>
         <p className="text-xs">İşveren SGK: {fmt(current.data.sgk_employer)} · İşveren işsizlik: {fmt(current.data.unemployment_employer)} · İşveren maliyeti: {fmt(current.data.employer_cost)}</p>
         <p className="text-xs">İşveren hesabı teşviksiz standart 4/a (%21,75 + %2). Teşvik ve özel rejimler uygulanmaz.</p>

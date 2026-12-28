@@ -143,6 +143,9 @@ export default function HRPayrollTab({ exportMonth, setExportMonth, handlePayrol
                         <Button size="sm" variant="outline" onClick={() => handleRunXlsx(selectedRun.id)} data-testid="btn-payroll-xlsx">
                           <FileDown className="w-4 h-4 mr-1.5" />XLSX İndir
                         </Button>
+                        {selectedRun.status === 'locked' && <Button size="sm" variant="outline" onClick={() => handleRunXlsx(selectedRun.id, 'muhsgk')} data-testid="btn-payroll-muhsgk">
+                          <FileDown className="w-4 h-4 mr-1.5" />MUHSGK Tablosu
+                        </Button>}
                       </div>
                     </div>
                     {selectedRun.status === 'draft' && !selectedRunCanFinalize && <div className="m-3 rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900" data-testid="payroll-statutory-warning">
