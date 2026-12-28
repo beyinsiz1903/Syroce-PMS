@@ -45,6 +45,7 @@ const ROUTE_OVERRIDES = {
   audit_trail: '/audit-timeline',
   gm_dashboards: '/executive',
   spa: '/spa-wellness',
+  golf: '/golf',
   mice: '/app/mice',
   academy: '/app/academy',
   contact_center: '/app/call-center',

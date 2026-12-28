@@ -286,6 +286,7 @@ export const MODULE_GROUPS = [
     color: 'pink',
     items: [
       { key: 'spa', label: 'Spa & Wellness', hint: 'Hizmet kataloğu, terapist & oda yönetimi, randevu defteri, folio entegrasyonu', tier: 'addon', addon: true, monthly: 39, setup: 99, alwaysPaid: true },
+      { key: 'golf', label: 'Golf', hint: 'Saha ve tee-time rezervasyonları, oyuncular, turnuvalar, folio entegrasyonu', tier: 'addon', addon: true, quoteRequired: true },
       { key: 'mice', label: 'MICE & Banquet', hint: 'Toplantı/balo salonları, catering menüleri, kurumsal CRM, etkinlik yönetimi', tier: 'addon', addon: true, monthly: 59, setup: 149, alwaysPaid: true },
       { key: 'academy', label: 'Syroce Academy', hint: 'Departmana özel personel eğitimi, ders sonu sınav ve otomatik PDF sertifika', tier: 'addon', addon: true, monthly: 19, alwaysPaid: true },
       { key: 'contact_center', label: 'Syroce İletişim Merkezi', hint: 'Çok kanallı iletişim — WhatsApp, çağrı, web ve sosyal medya; tek gelen kutusu', tier: 'addon', addon: true, monthly: 89, setup: 199, alwaysPaid: true, usageNote: 'Telefon ve mesaj kullanımı ayrıca yansıtılır.' },
