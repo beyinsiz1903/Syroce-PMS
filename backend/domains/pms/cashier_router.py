@@ -150,8 +150,10 @@ async def get_current_shift(
         txns = list(shift.pop("transactions", []) or [])
         summary = summarize_shift_transactions(txns)
         # En yeni önce
+        foreign = {cur: {"expected": b["expected_minor"] / 100, "try_value": b["try_minor"] / 100}
+                   for cur, b in expected_cash_by_currency({"transactions": txns}).items()}
         txns.sort(key=lambda t: t.get("created_at") or "", reverse=True)
-        return {"shift": shift, "transactions": txns[:200], "summary": summary}
+        return {"shift": shift, "transactions": txns[:200], "summary": summary, "expected_by_currency": foreign}
     return {"shift": None, "transactions": [], "summary": None}
 
 
@@ -226,7 +228,8 @@ async def close_shift(
     if not shift:
         raise HTTPException(404, "Kasa vardiyası bulunamadı.")
     if shift.get("status") == "closed" and shift_id and shift.get("closed_by_id") == current_user.id and (
-        shift.get("closing_amount"), shift.get("closing_notes"), shift.get("closing_denominations") or {}
+        shift.get("closing_try_amount", shift.get("closing_amount")), shift.get("closing_notes"),
+        shift.get("closing_denominations") or {},
     ) == (counted_amount, notes, denominations or {}):
         return _close_shift_response(shift)
     if shift.get("status") != "open":
@@ -241,13 +244,22 @@ async def close_shift(
     )
     if "expected_amount" in body and (type(body["expected_amount"]) not in {int, float} or body["expected_amount"] != expected):
         raise HTTPException(409, "Sayım sırasında kasa hareketleri değişti. Güncel beklenen tutarı kontrol edin.")
-    difference = round(counted_amount - expected, 2)
-    if abs(difference) >= 50 and not notes:
+    currency_counts, foreign_booked_minor, foreign_counted_minor = _foreign_count(body, shift)
+    # With a per-currency count, counted_amount is the TL drawer only; foreign
+    # notes are valued at the shift's own booked rate into the TL total.
+    closing_total = round(counted_amount + foreign_counted_minor / 100, 2)
+    difference = round(closing_total - expected, 2)
+    try_difference = round(counted_amount - (expected - foreign_booked_minor / 100), 2)
+    if (abs(try_difference) >= 50 or any(row["difference"] for row in currency_counts.values())) and not notes:
+        raise HTTPException(400, "50 TL ve üzeri kasa farkında veya döviz farkında açıklama zorunludur.")
+    if currency_counts and abs(difference) >= 50 and not notes:
         raise HTTPException(400, "50 TL ve üzeri kasa farkında açıklama zorunludur.")
     close_business_date = (await ensure_business_date_initialized(db, current_user.tenant_id))["business_date"]
     values = {
-        "status": "closed", "closed_at": now.isoformat(), "closing_amount": counted_amount,
+        "status": "closed", "closed_at": now.isoformat(), "closing_amount": closing_total,
         "expected_amount": expected, "difference": difference, "closing_denominations": denominations or {},
+        **({"currency_counts": currency_counts, "closing_try_amount": counted_amount,
+            "try_difference": try_difference} if currency_counts else {}),
         "closed_by": current_user.email, "closed_by_name": getattr(current_user, "name", None) or current_user.email,
         "closed_by_id": current_user.id, "closing_notes": notes, "closed_business_date": close_business_date,
     }
@@ -265,11 +277,64 @@ async def close_shift(
     return _close_shift_response(values)
 
 
+def expected_cash_by_currency(shift: dict) -> dict[str, dict]:
+    """Cash that should be in the drawer per currency, in that currency's own units.
+
+    ``cash_in``/``cash_out`` hold TRY equivalents, so a drawer with dollars and
+    euros can't be checked against a TRY count alone. Each foreign currency
+    keeps its net amount and the TRY value booked for it, which gives the rate
+    used to value the counted notes back into the shift total.
+    """
+    buckets: dict[str, dict] = {}
+    for txn in shift.get("transactions") or []:
+        if (txn.get("method") or "").lower() != "cash":
+            continue
+        currency = (txn.get("currency") or "TRY").upper()
+        if currency == "TRY":
+            continue
+        sign = 1 if txn.get("direction") == "in" else -1
+        bucket = buckets.setdefault(currency, {"expected_minor": 0, "try_minor": 0})
+        bucket["expected_minor"] += sign * round(_safe_float(txn.get("original_amount") or txn.get("amount")) * 100)
+        bucket["try_minor"] += sign * round(_safe_float(txn.get("amount")) * 100)
+    return {cur: b for cur, b in buckets.items() if b["expected_minor"] or b["try_minor"]}
+
+
+def _foreign_count(body: dict, shift: dict) -> tuple[dict, int, int]:
+    """Validate a per-currency count. Returns detail, foreign TRY booked, foreign TRY counted."""
+    raw = body.get("foreign_counts")
+    expected = expected_cash_by_currency(shift)
+    if raw is None:
+        return {}, 0, 0
+    if not isinstance(raw, dict) or len(raw) > 20:
+        raise HTTPException(400, "Döviz sayımı geçersiz.")
+    missing = sorted(set(expected) - set(raw))
+    if missing:
+        raise HTTPException(422, "Kasada beklenen dövizler sayılmadı: " + ", ".join(missing))
+    detail, booked, counted_try = {}, 0, 0
+    for currency, amount in raw.items():
+        if not isinstance(currency, str) or not re.fullmatch(r"[A-Z]{3}", currency) or currency == "TRY":
+            raise HTTPException(400, "Döviz kodu üç büyük harf olmalı; TL kupür sayımına girer.")
+        counted = round(_cashier_number(amount, f"{currency} sayımı") * 100)
+        bucket = expected.get(currency, {"expected_minor": 0, "try_minor": 0})
+        exp_minor, try_minor = bucket["expected_minor"], bucket["try_minor"]
+        rate = (try_minor / exp_minor) if exp_minor else None
+        if counted and rate is None:
+            raise HTTPException(422, f"Vardiyada {currency} hareketi yok; sayılan {currency} için kur bilinmiyor.")
+        value = round(counted * rate) if rate else 0
+        booked += try_minor
+        counted_try += value
+        detail[currency] = {"expected": exp_minor / 100, "counted": counted / 100, "difference": (counted - exp_minor) / 100,
+                            "rate": round(rate, 6) if rate else None, "counted_try": value / 100}
+    return detail, booked, counted_try
+
+
 def _close_shift_response(shift: dict) -> dict:
     return {
         "status": "closed", "counted_amount": shift["closing_amount"], "expected_amount": shift["expected_amount"],
         "difference": shift["difference"], "closed_at": shift["closed_at"], "closed_by": shift["closed_by"],
         "closed_by_name": shift.get("closed_by_name"), "closing_notes": shift["closing_notes"],
+        **({"currency_counts": shift["currency_counts"], "try_difference": shift.get("try_difference")}
+           if shift.get("currency_counts") else {}),
     }
 
 
