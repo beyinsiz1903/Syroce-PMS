@@ -35,7 +35,7 @@ def _expected_count():
 
 
 def test_iter_register_yields_once_per_router(monkeypatch):
-    monkeypatch.setattr(router_registry, "_safe_import", lambda m, a: object())
+    monkeypatch.setattr(router_registry, "_safe_import", lambda m, a, **_kw: object())
     app = _StubApp()
     steps = list(router_registry._iter_register(app, None))
     assert len(steps) == _expected_count()
@@ -43,7 +43,7 @@ def test_iter_register_yields_once_per_router(monkeypatch):
 
 
 def test_register_routers_sync_parity(monkeypatch):
-    monkeypatch.setattr(router_registry, "_safe_import", lambda m, a: object())
+    monkeypatch.setattr(router_registry, "_safe_import", lambda m, a, **_kw: object())
     app = _StubApp()
     router_registry.register_routers(app, None)
     assert len(app.included) == _expected_count()

@@ -74,7 +74,7 @@ def companion_field(field: str) -> str:
 
 
 def normalize_search_value(value) -> str | None:
-    """NFKC-normalize, strip and lowercase a value for storage/matching.
+    """NFKC-normalize, strip, lowercase and Turkish/accent-fold a value.
 
     Returns None for empty / whitespace-only input. Mirrors the
     strip()+lower() normalization used by the encrypted-field search hash so the
@@ -82,10 +82,24 @@ def normalize_search_value(value) -> str | None:
     """
     if value is None:
         return None
-    s = unicodedata.normalize("NFKC", str(value)).strip().lower()
+    s = fold_search_text(unicodedata.normalize("NFKC", str(value)).strip().lower())
     if not s:
         return None
     return s[:_MAX_LEN]
+
+
+def fold_search_text(text: str) -> str:
+    """Make search blind to Turkish letters and accents.
+
+    Python lowercases "İ" to "i" plus a combining dot and keeps "ı" apart from
+    "i", so "İSTANBUL", "IŞIK" and "Işık" never matched what a receptionist
+    types. Decompose, drop combining marks and fold dotless ı into i: "Şükrü",
+    "ŞÜKRÜ" and "sukru" become the same key. Applied identically when a
+    document is stored and when a query is built.
+    """
+    decomposed = unicodedata.normalize("NFKD", text)
+    stripped = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+    return unicodedata.normalize("NFC", stripped).replace("ı", "i")
 
 
 def _dotted_get(doc: dict, path: str):

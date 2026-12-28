@@ -36,7 +36,8 @@ logger = logging.getLogger(__name__)
 
 # Bump when the field set in NORMALIZED_SEARCH_FIELDS changes so the backfill
 # re-runs to populate newly-added companion fields.
-_BACKFILL_VERSION = 1
+# v2: Turkish/accent folding changed the stored key; recompute every row once.
+_BACKFILL_VERSION = 2
 _PROGRESS_COLLECTION = "search_normalize_backfill"
 _BATCH = 500
 
@@ -66,21 +67,35 @@ async def ensure_search_normalize_indexes(raw_db) -> list[str]:
     return created
 
 
+def _dotted_value(doc: dict, path: str):
+    current = doc
+    for part in path.split("."):
+        if not isinstance(current, dict):
+            return None
+        current = current.get(part)
+    return current
+
+
 async def _backfill_collection(raw_db, collection: str, fields: list[str]) -> int:
     coll = raw_db[collection]
     # Only visit docs missing at least one companion field (one-time scan; cheap
     # no-op once complete because the match set becomes empty).
-    missing_filter = {"$or": [{companion_field(f): {"$exists": False}} for f in fields]}
+    # v2 visits every row once (the fold changed existing keys) and writes only
+    # the rows whose stored companion differs; the version marker then stops it.
     projection = {"_id": 1}
     for f in fields:
         # project the source path so we can normalize without a 2nd read
         projection[f.split(".")[0]] = 1
+        if "." not in f:
+            # A nested companion already comes with its parent document;
+            # projecting both paths is a MongoDB path collision.
+            projection[companion_field(f)] = 1
 
     updated = 0
     ops: list[UpdateOne] = []
-    cursor = coll.find(missing_filter, projection)
+    cursor = coll.find({}, projection)
     async for doc in cursor:
-        sets = build_normalized_updates(doc, fields)
+        sets = {key: value for key, value in build_normalized_updates(doc, fields).items() if _dotted_value(doc, key) != value}
         if not sets:
             continue
         ops.append(UpdateOne({"_id": doc["_id"]}, {"$set": sets}))
@@ -122,7 +137,8 @@ async def backfill_search_normalize_fields(raw_db) -> dict[str, int]:
 # Mirrors the prefix-companion index/backfill above for the INFIX (substring)
 # trigram field. PII-safe: only PLAINTEXT name fields, raw (un-hashed) tokens.
 
-_NGRAM_BACKFILL_VERSION = 1
+# v2: Turkish/accent folding changed the trigrams; recompute every row once.
+_NGRAM_BACKFILL_VERSION = 2
 _NGRAM_PROGRESS_COLLECTION = "ngram_backfill"
 
 
@@ -150,17 +166,16 @@ async def ensure_ngram_indexes(raw_db) -> list[str]:
 async def _backfill_ngram_collection(raw_db, collection: str, source_fields: list[str]) -> int:
     coll = raw_db[collection]
     target = NGRAM_TARGET_FIELD[collection]
-    missing_filter = {target: {"$exists": False}}
-    projection = {"_id": 1}
+    projection = {"_id": 1, target: 1}
     for f in source_fields:
         projection[f] = 1
 
     updated = 0
     ops: list[UpdateOne] = []
-    cursor = coll.find(missing_filter, projection)
+    cursor = coll.find({}, projection)
     async for doc in cursor:
         tokens = ngram_tokens_for_doc(doc, collection)
-        if not tokens:
+        if not tokens or sorted(tokens) == sorted(doc.get(target) or []):
             continue
         ops.append(UpdateOne({"_id": doc["_id"]}, {"$set": {target: tokens}}))
         if len(ops) >= _BATCH:

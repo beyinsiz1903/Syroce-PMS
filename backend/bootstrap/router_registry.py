@@ -69,16 +69,62 @@ ROUTER_MODULE_SCOPES: dict[str, str] = {
 }
 
 
-def _safe_import(module_path: str, attr: str):
+# Every router that failed to import or mount during the last registration.
+# Read by /health/ready so a half-loaded server is visible instead of silently
+# answering 404 for a whole module.
+ROUTER_LOAD_FAILURES: list[dict] = []
+
+
+class RouterLoadError(RuntimeError):
+    """A required router could not be loaded while strict loading is on."""
+
+
+def router_load_strict() -> bool:
+    """ROUTER_LOAD_STRICT=1/0 wins; otherwise strict only in production."""
+    explicit = os.getenv("ROUTER_LOAD_STRICT", "").strip().lower()
+    if explicit in {"1", "true", "yes", "on"}:
+        return True
+    if explicit in {"0", "false", "no", "off"}:
+        return False
+    return any(os.getenv(key, "").strip().lower() in {"production", "prod", "live"} for key in ("APP_ENV", "ENVIRONMENT"))
+
+
+def _record_failure(module_path: str, attr: str, stage: str, error: Exception, required: bool) -> None:
+    ROUTER_LOAD_FAILURES.append({
+        "module": module_path, "attr": attr, "stage": stage, "required": required,
+        "error": f"{type(error).__name__}: {error}"[:300],
+    })
+    log = logger.error if required else logger.warning
+    log("Router %s failed [%s.%s]: %s", stage, module_path, attr, error)
+
+
+def required_router_failures() -> list[dict]:
+    return [item for item in ROUTER_LOAD_FAILURES if item["required"]]
+
+
+def _safe_import(module_path: str, attr: str, *, required: bool = True):
     """Import a router attribute from a module, returning None on failure."""
     try:
         mod = importlib.import_module(module_path)
         router = getattr(mod, attr)
         return router
     except Exception as e:
-        logger.info(f"⚠️  Router import failed [{module_path}.{attr}]: {e}")
+        _record_failure(module_path, attr, "import", e, required)
         traceback.print_exc()
         return None
+
+
+def _finish_registration() -> None:
+    failures = required_router_failures()
+    if not failures:
+        return
+    names = ", ".join(f"{item['module']}.{item['attr']}" for item in failures)
+    logger.error("%d required router(s) failed to load: %s", len(failures), names)
+    if router_load_strict():
+        raise RouterLoadError(
+            f"{len(failures)} required router(s) failed to load: {names}. "
+            "Fix the error above, or set ROUTER_LOAD_STRICT=0 to start without them."
+        )
 
 
 def _router_dependencies(module_path: str, declared: list | None, attr: str = "router") -> list:
@@ -390,6 +436,7 @@ def _should_mount_router(module_path: str) -> bool:
 
 def _iter_register(app: FastAPI, api_router, require_super_admin_dep: Callable = None):
     """Generator core for router mounting with cooperative yield points."""
+    ROUTER_LOAD_FAILURES.clear()
     for mod_path, attr, tags, prefix_override, deps in _EXTRACTED_ROUTERS:
         if not _should_mount_router(mod_path):
             logger.info("  Exely compatibility webhook disabled in production")
@@ -407,11 +454,11 @@ def _iter_register(app: FastAPI, api_router, require_super_admin_dep: Callable =
                 app.include_router(router, **kwargs)
                 logger.info(f"  ✅ {mod_path}")
             except Exception as e:
-                logger.info(f"  ❌ {mod_path}: {e}")
+                _record_failure(mod_path, attr, "mount", e, True)
         yield
 
     for mod_path, attr, tags, prefix, guard in _OPTIONAL_ROUTERS:
-        router = _safe_import(mod_path, attr)
+        router = _safe_import(mod_path, attr, required=False)
         if router is not None:
             kwargs = {"tags": tags}
             if prefix:
@@ -422,8 +469,9 @@ def _iter_register(app: FastAPI, api_router, require_super_admin_dep: Callable =
                 app.include_router(router, **kwargs)
                 logger.info(f"  ✅ {mod_path} (optional)")
             except Exception as e:
-                logger.info(f"  ❌ {mod_path}: {e}")
+                _record_failure(mod_path, attr, "mount", e, False)
         yield
+    _finish_registration()
 
 
 def register_routers(app: FastAPI, api_router, require_super_admin_dep: Callable = None) -> None:

@@ -28,6 +28,22 @@ x-backend-env: &backend-env
   # Yedeği aşağıdaki "backup" servisi alır; uygulamanın kendi S3 yedeği kapalı.
   BACKUP_ENABLED: "false"
   MESSAGING_MODE: ${MESSAGING_MODE:-sandbox}
+  # İnternetten erişilen adres (tünel). Kanal yöneticisi geri çağrıları,
+  # e-posta bağlantıları ve QR linkleri bunu kullanır. Boşsa bu linkler üretilmez.
+  PUBLIC_APP_URL: ${PUBLIC_APP_URL:-}
+  # E-posta: anahtar boşken e-posta gönderilmez, yalnız günlüğe "gönderilmedi" yazılır.
+  RESEND_API_KEY: ${RESEND_API_KEY:-}
+  RESEND_FROM: ${RESEND_FROM:-}
+  RESEND_WEBHOOK_SECRET: ${RESEND_WEBHOOK_SECRET:-}
+  SMTP_HOST: ${SMTP_HOST:-}
+  SMTP_PORT: ${SMTP_PORT:-587}
+  SMTP_USERNAME: ${SMTP_USERNAME:-}
+  SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+  SENDER_EMAIL: ${SENDER_EMAIL:-}
+  SENDER_NAME: ${SENDER_NAME:-}
+  # Bir router yüklenemezse sunucu açılmaz (APP_ENV=production). Geçici olarak
+  # eksik modülle açmak için 0 yapın; /health/ready "degraded" döner.
+  ROUTER_LOAD_STRICT: ${ROUTER_LOAD_STRICT:-}
   # e-Fatura (Nilvera) ayarı zorunlu okunur; boşsa backend açılmaz.
   # Entegratör anahtarları girilene kadar kapalı kalır.
   NILVERA_ENABLED: ${NILVERA_ENABLED:-false}
