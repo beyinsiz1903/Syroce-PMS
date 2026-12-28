@@ -16,6 +16,9 @@ import { Image, RefreshCw, ShieldCheck, CheckCircle2, XCircle } from 'lucide-rea
 import PhotoUploadComponent from './PhotoUploadComponent';
 import { useTranslation } from 'react-i18next';
 
+const PHOTO_TYPES = { before: 'Önce', after: 'Sonra', inspection: 'Kontrol', issue: 'Hasar', damage: 'Hasar' };
+const QA_LABELS = { qa_pending: 'Bekliyor', approved: 'Onaylandı', rejected: 'Reddedildi' };
+
 const HousekeepingQualityPanel = ({ rooms = [] }) => {
   const { t } = useTranslation();
   const emptyState = (
@@ -62,21 +65,11 @@ const HousekeepingQualityPanel = ({ rooms = [] }) => {
   const fetchRoomPhotos = async (roomId) => {
     setLoadingRoomPhotos(true);
     try {
-      const res = await axios.get('/media/list', {
-        params: {
-          module: 'housekeeping',
-          entity_id: roomId
-        }
-      });
-      setRoomPhotos(res.data.items || []);
+      const res = await axios.get('/housekeeping/photos/feed', { params: { room_id: roomId } });
+      setRoomPhotos(res.data?.photos || []);
     } catch (error) {
-      // 404 (henüz medya servisi yok) → sessizce boş liste; diğer hatalarda toast
-      if (error?.response?.status === 404) {
-        setRoomPhotos([]);
-      } else {
-        console.error('Room photo fetch failed', error);
-        toast.error('Oda fotoğrafları yüklenemedi');
-      }
+      console.error('Room photo fetch failed', error);
+      toast.error('Oda fotoğrafları yüklenemedi');
     } finally {
       setLoadingRoomPhotos(false);
     }
@@ -85,32 +78,20 @@ const HousekeepingQualityPanel = ({ rooms = [] }) => {
   const fetchRecentPhotos = async () => {
     setLoadingFeed(true);
     try {
-      const res = await axios.get('/media/list', {
-        params: {
-          module: 'housekeeping'
-        }
-      });
-      const items = res.data.items || [];
-      setRecentPhotos(items.slice(0, 6));
+      const res = await axios.get('/housekeeping/photos/feed', { params: { limit: 6 } });
+      setRecentPhotos(res.data?.photos || []);
     } catch (error) {
-      // 404 → medya servisi yok, sessizce boş feed
-      if (error?.response?.status !== 404) {
-        console.error('Photo feed load failed', error);
-      }
+      console.error('Photo feed load failed', error);
       setRecentPhotos([]);
     } finally {
       setLoadingFeed(false);
     }
   };
 
-  const handleQAAction = async (mediaId, action, score) => {
-    setQaActionLoading((prev) => ({ ...prev, [mediaId]: true }));
+  const handleQAAction = async (photoId, action, score) => {
+    setQaActionLoading((prev) => ({ ...prev, [photoId]: true }));
     try {
-      await axios.post('/media/qa/review', {
-        media_id: mediaId,
-        action,
-        score
-      });
+      await axios.post(`/housekeeping/photos/${encodeURIComponent(photoId)}/review`, { action, score });
       toast.success(action === 'approve' ? 'Onaylandı' : 'Reddedildi');
       if (selectedRoomId) {
         fetchRoomPhotos(selectedRoomId);
@@ -120,7 +101,7 @@ const HousekeepingQualityPanel = ({ rooms = [] }) => {
       console.error('QA action failed', error);
       toast.error('QA işlemi başarısız');
     } finally {
-      setQaActionLoading((prev) => ({ ...prev, [mediaId]: false }));
+      setQaActionLoading((prev) => ({ ...prev, [photoId]: false }));
     }
   };
 
@@ -129,9 +110,7 @@ const HousekeepingQualityPanel = ({ rooms = [] }) => {
   }
 
   const qualityScore =
-    roomPhotos.find(
-      (photo) => photo.metadata?.photo_type === 'after' && photo.metadata?.quality_score
-    )?.metadata?.quality_score ?? null;
+    roomPhotos.find((photo) => photo.photo_type === 'after' && photo.quality_score)?.quality_score ?? null;
 
   return (
     <Card>
@@ -224,7 +203,7 @@ const HousekeepingQualityPanel = ({ rooms = [] }) => {
                   : '--'}
               </p>
               <p className="text-xs text-gray-500 mt-1">
-                {roomPhotos[0]?.metadata?.captured_by || '—'}
+                {roomPhotos[0]?.uploaded_by_name || '—'}
               </p>
             </CardContent>
           </Card>
@@ -246,17 +225,16 @@ const HousekeepingQualityPanel = ({ rooms = [] }) => {
           ) : roomPhotos.length ? (
             <div className="grid gap-4 md:grid-cols-3">
               {roomPhotos.slice(0, 6).map((photo) => {
-                const metadata = photo.metadata || {};
                 const isPending = photo.qa_status === 'qa_pending';
                 return (
                   <div
                     key={photo.id}
                     className="border rounded-lg overflow-hidden bg-white space-y-2"
                   >
-                    {photo.storage_url ? (
+                    {photo.inline_preview ? (
                       <img
-                        src={photo.storage_url}
-                        alt={metadata.photo_type || photo.media_type}
+                        src={photo.inline_preview}
+                        alt={PHOTO_TYPES[photo.photo_type] || photo.photo_type}
                         className="h-32 w-full object-cover"
                       />
                     ) : (
@@ -264,10 +242,10 @@ const HousekeepingQualityPanel = ({ rooms = [] }) => {
                     )}
                     <div className="px-3 pb-3 space-y-2 text-xs">
                       <div className="flex items-center justify-between">
-                        <Badge variant="outline">{metadata.photo_type || photo.media_type}</Badge>
-                        {metadata.quality_score && (
+                        <Badge variant="outline">{PHOTO_TYPES[photo.photo_type] || photo.photo_type}</Badge>
+                        {photo.quality_score && (
                           <span className="font-semibold text-blue-600">
-                            {metadata.quality_score}/10
+                            {photo.quality_score}/10
                           </span>
                         )}
                       </div>
@@ -278,10 +256,10 @@ const HousekeepingQualityPanel = ({ rooms = [] }) => {
                             : '--'}
                         </p>
                         <p className="text-gray-500 text-[11px] truncate">
-                          {metadata.notes || 'Not yok'}
+                          {photo.notes || 'Not yok'}
                         </p>
                         <p className="text-[11px] text-gray-500">
-                          QA: {photo.qa_status || '—'}
+                          Kalite onayı: {QA_LABELS[photo.qa_status] || '—'}
                         </p>
                       </div>
                       {isPending && (
@@ -291,7 +269,7 @@ const HousekeepingQualityPanel = ({ rooms = [] }) => {
                             className="flex-1 bg-green-50 text-green-700 hover:bg-green-100"
                             disabled={qaActionLoading[photo.id]}
                             onClick={() =>
-                              handleQAAction(photo.id, 'approve', metadata.quality_score)
+                              handleQAAction(photo.id, 'approve', photo.quality_score)
                             }
                           >
                             {qaActionLoading[photo.id] ? (
@@ -358,7 +336,7 @@ const HousekeepingQualityPanel = ({ rooms = [] }) => {
                   )}
                   <div className="p-2 text-[11px]">
                     <p className="font-semibold">{t('cm.components_HousekeepingQualityPanel.oda_e4b47')} {photo.room_number || '--'}</p>
-                    <p className="text-gray-500 capitalize">{photo.photo_type}</p>
+                    <p className="text-gray-500">{PHOTO_TYPES[photo.photo_type] || photo.photo_type}</p>
                   </div>
                 </div>
               ))}

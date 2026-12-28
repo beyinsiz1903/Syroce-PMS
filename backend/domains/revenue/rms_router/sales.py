@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from pymongo.errors import DuplicateKeyError
 
 from core.audit import log_audit_event
@@ -72,8 +72,8 @@ class GroupBookingCreate(BaseModel):
     event_date: str
     start_date: str
     end_date: str
-    total_rooms: int
-    total_guests: int
+    total_rooms: int = Field(..., ge=0, le=5000)
+    total_guests: int = Field(..., ge=0, le=100000)
     contact_person: str
     contact_email: str
     contact_phone: str
@@ -90,6 +90,11 @@ async def create_group_booking(
     """Create a new group booking"""
     current_user = await get_current_user(credentials)
 
+    from modules.pms_core.stay_dates import ensure_stay_range
+
+    # A wedding or a one-day meeting may start and end on the same day.
+    ensure_stay_range(booking.start_date, booking.end_date, allow_same_day=True)
+    ensure_stay_range(booking.event_date, booking.event_date, allow_same_day=True)
     booking_id = str(uuid.uuid4())
     group_booking = {
         "id": booking_id,

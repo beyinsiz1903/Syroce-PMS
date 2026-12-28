@@ -1,4 +1,5 @@
 import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
+import { warnKbsAfterCheckin } from '@/lib/kbsIdentity';
 /**
  * Custom Hook for PMS Data with React Query
  * Optimized data fetching for PMS module
@@ -151,10 +152,11 @@ export const useCheckIn = () => {
       const response = await axios.post(`/frontdesk/checkin/${bookingId}`);
       return response.data;
     },
-    onSuccess: () => {
+    onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.pms.all });
       queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all });
       toast.success('Check-in completed successfully');
+      warnKbsAfterCheckin(data);
     },
     onError: (error) => {
       toast.error(displayErrorMessage(`Check-in failed: ${error.response?.data?.detail || error.message}`));

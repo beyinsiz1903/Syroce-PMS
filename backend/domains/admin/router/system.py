@@ -51,6 +51,7 @@ def _invalidate_admin_tenants_cache(tenant_id: str | None) -> None:
 require_super_admin = require_super_admin_guard()
 from models.enums import ROLE_PERMISSIONS, Permission, UserRole
 from models.schemas import User
+from security.ops_guard import require_platform_ops_access
 
 
 def _has_permission(role: UserRole | str, perm: Permission) -> bool:
@@ -230,7 +231,7 @@ router = APIRouter(prefix="/api", tags=["Admin / Operations"])
 
 # ── GET /system/performance ──
 @router.get("/system/performance")
-async def get_system_performance(minutes: int = 10, current_user: User = Depends(get_current_user)):
+async def get_system_performance(minutes: int = 10, current_user: User = Depends(require_platform_ops_access)):
     """
     Get real-time system performance metrics powered by APM middleware.
     Returns: CPU, RAM, API response times, request rates, rate limiting, errors
@@ -375,7 +376,7 @@ async def get_rate_limit_status(current_user: User = Depends(get_current_user)):
 
 # ── GET /system/db-stats ──
 @router.get("/system/db-stats")
-async def get_database_stats(current_user: User = Depends(get_current_user)):
+async def get_database_stats(current_user: User = Depends(require_platform_ops_access)):
     """Get database optimization and performance statistics.
 
     Degrades gracefully (HTTP 200 + partial payload) when an individual

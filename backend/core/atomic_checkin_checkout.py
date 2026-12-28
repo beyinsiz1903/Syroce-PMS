@@ -277,6 +277,8 @@ async def check_in_booking_atomic(
     except Exception as e:
         logger.warning("KBS auto-enqueue (checkin) failed: %s", e)
 
+    from core.kbs_readiness import checkin_notice
+
     return {
         "success": True,
         "booking_id": booking_id,
@@ -284,6 +286,7 @@ async def check_in_booking_atomic(
         "room_number": room_number,
         "checked_in_at": now_iso,
         "kbs_queued": kbs_queued,
+        **await checkin_notice(db, tenant_id, booking_id),
     }
 
 

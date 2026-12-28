@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import logging
 from datetime import UTC, datetime, timedelta
 
 from fastapi import HTTPException
 
 from core.kbs_payload_builder import build_kbs_payload_snapshot
-from core.kbs_payload_validation import validate_kbs_payload
+from core.kbs_payload_validation import _is_turkish_nationality, validate_kbs_payload
+
+logger = logging.getLogger("core.kbs_readiness")
 
 
 def closed_lock_cleanup_query() -> dict:
@@ -23,7 +26,7 @@ def identity_issues(payload: dict, action: str = "checkin") -> list[str]:
     from core.kbs_jandarma import JandarmaError, _country, _date
 
     _, missing = validate_kbs_payload({**payload, "room_number": "preflight", "check_in": "2000-01-01", "check_out": "2000-01-02"}, action)
-    from core.kbs_payload_validation import _is_foreign_identity_card, _is_turkish_nationality
+    from core.kbs_payload_validation import _is_foreign_identity_card
 
     if action == "checkin" and not _is_turkish_nationality(payload.get("nationality")) and not _is_foreign_identity_card(payload.get("id_type")):
         if len(str(payload.get("guest_name") or "").split()) < 2 and "guest_name" not in missing:
@@ -70,6 +73,28 @@ async def booking_readiness(database, tenant_id: str, booking_id: str, action: s
         "unregistered_occupants": unregistered,
         "guests": guests,
     }
+
+
+async def checkin_notice(database, tenant_id: str, booking_id: str) -> dict:
+    """What reception still has to complete before KBS can be notified.
+
+    Returned with a finished check-in, so it must never raise, and it carries
+    field names only: check-in responses may be kept for idempotent replays.
+    """
+    empty = {"kbs_missing_fields": [], "kbs_unregistered_occupants": 0}
+    try:
+        tenant = await database.tenants.find_one({"id": tenant_id}, {"_id": 0, "country": 1}) or {}
+        country = str(tenant.get("country") or "").strip()
+        if country.upper() != "TURKEY" and not _is_turkish_nationality(country):
+            return empty
+        readiness = await booking_readiness(database, tenant_id, booking_id)
+        return {
+            "kbs_missing_fields": sorted({field for guest in readiness["guests"] for field in guest["missing_fields"]}),
+            "kbs_unregistered_occupants": readiness["unregistered_occupants"],
+        }
+    except Exception:
+        logger.warning("KBS readiness could not be read after check-in: booking=%s", booking_id, exc_info=True)
+        return empty
 
 
 async def checkin_confirmed(database, job: dict) -> bool:

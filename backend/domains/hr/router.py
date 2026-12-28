@@ -736,6 +736,20 @@ async def create_leave_request(
     if total_days > 365 or (payload.total_days is not None and payload.total_days != total_days):
         raise HTTPException(400, "İzin gün sayısı tarih aralığıyla uyuşmalı ve 365 günü aşmamalı")
 
+    overlap = await db.leave_requests.find_one(
+        {
+            "tenant_id": current_user.tenant_id,
+            "staff_id": payload.staff_id,
+            "status": {"$in": [*LEAVE_OPEN_STATUSES, *LEAVE_APPROVED_STATUSES]},
+            "start_date": {"$lte": payload.end_date},
+            "end_date": {"$gte": payload.start_date},
+        },
+        {"_id": 0, "start_date": 1, "end_date": 1, "status": 1},
+    )
+    if overlap:
+        state = "onaylı" if overlap["status"] in LEAVE_APPROVED_STATUSES else "onay bekleyen"
+        raise HTTPException(409, f"Bu personelin {overlap['start_date']} → {overlap['end_date']} tarihlerinde {state} izni var")
+
     leave = {
         "id": str(uuid.uuid4()),
         "tenant_id": current_user.tenant_id,
@@ -4876,6 +4890,24 @@ class ShiftPayload(BaseModel):
 # onayda `shift_schedules` üstüne status='on_leave' satırı upsert eder;
 # bu helper o satırları (veya klasik leave_requests) tarama yapar.
 LEAVE_APPROVED_STATUSES = ("approved", "hr_approved")
+LEAVE_OPEN_STATUSES = ("pending", "dept_approved")
+
+
+async def _open_leave_warning(tenant_id: str, staff_id: str, staff_name: str | None, first_day: str, last_day: str) -> str | None:
+    """Karar bekleyen izin vardiyayı engellemez; planlayan kişi uyarılır."""
+    doc = await db.leave_requests.find_one(
+        {
+            "tenant_id": tenant_id,
+            "staff_id": staff_id,
+            "status": {"$in": list(LEAVE_OPEN_STATUSES)},
+            "start_date": {"$lte": last_day},
+            "end_date": {"$gte": first_day},
+        },
+        {"_id": 0, "start_date": 1, "end_date": 1},
+    )
+    if not doc:
+        return None
+    return f"{staff_name or 'Personel'} için {doc['start_date']} → {doc['end_date']} tarihlerinde onay bekleyen izin talebi var"
 
 
 async def _staff_has_approved_leave_on(
@@ -5042,7 +5074,8 @@ async def create_shift_v2(
         )
         raise
     item.pop("_id", None)
-    return {"success": True, "shift": item}
+    warning = await _open_leave_warning(current_user.tenant_id, payload.staff_id, staff.get("name"), payload.shift_date, end_date)
+    return {"success": True, "shift": item, "warning": warning}
 
 
 @router.get("/hr/shifts", dependencies=[Depends(require_feature("hr", "shift"))])
@@ -5224,6 +5257,7 @@ async def create_shifts_bulk(
 
     created: list[dict] = []
     skipped: list[dict] = []
+    warnings: list[str] = []
     now_iso_base = datetime.now(UTC).isoformat()
 
     for staff_id in payload.staff_ids:
@@ -5350,6 +5384,10 @@ async def create_shifts_bulk(
                     "shift_date": d_iso,
                 }
             )
+            last_day = (date.fromisoformat(d_iso) + timedelta(days=1)).isoformat() if payload.crosses_midnight else d_iso
+            warning = await _open_leave_warning(current_user.tenant_id, staff_id, staff.get("name"), d_iso, last_day)
+            if warning and warning not in warnings:
+                warnings.append(warning)
 
     return {
         "success": True,
@@ -5357,6 +5395,7 @@ async def create_shifts_bulk(
         "skipped_count": len(skipped),
         "created": created,
         "skipped": skipped,
+        "warnings": warnings,
     }
 
 

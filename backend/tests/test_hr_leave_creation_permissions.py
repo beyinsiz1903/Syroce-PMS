@@ -13,7 +13,7 @@ def persistence(monkeypatch):
     verify = AsyncMock(return_value={"id": "staff-qa", "name": "QA"})
     insert = AsyncMock()
     monkeypatch.setattr(hr, "_verify_staff_in_tenant", verify)
-    monkeypatch.setattr(hr, "db", SimpleNamespace(leave_requests=SimpleNamespace(insert_one=insert)))
+    monkeypatch.setattr(hr, "db", SimpleNamespace(leave_requests=SimpleNamespace(insert_one=insert, find_one=AsyncMock(return_value=None))))
     monkeypatch.setattr(hr, "_notify_hr_managers", AsyncMock())
     return verify, insert
 

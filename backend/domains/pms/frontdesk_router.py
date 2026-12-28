@@ -1106,6 +1106,9 @@ async def create_walk_in_booking(
                     raise HTTPException(422, {'error': 'kbs_payload_incomplete', 'missing_fields': missing_identity,
                         'message': 'Eşleşen mevcut misafirin kimlik bilgilerini önce tamamlayın.'})
         else:
+            from modules.pms_core.guest_identity import ensure_valid_national_id
+
+            ensure_valid_national_id({"id_number": req.guest_id_number, "id_type": req.id_type, "nationality": req.nationality})
             # Create new guest
             new_guest = Guest(
                 tenant_id=current_user.tenant_id,
@@ -1198,6 +1201,8 @@ async def create_walk_in_booking(
             "kbs_notified": kbs_notified,
             "kbs_reference": kbs_reference,
             'kbs_queued': checkin_result.get('kbs_queued', False),
+            'kbs_missing_fields': checkin_result.get('kbs_missing_fields', []),
+            'kbs_unregistered_occupants': checkin_result.get('kbs_unregistered_occupants', 0),
         }
         await guard.complete(result)
         return result

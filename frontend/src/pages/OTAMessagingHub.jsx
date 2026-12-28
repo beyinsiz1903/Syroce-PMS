@@ -1,5 +1,5 @@
 import { interfaceLabel } from '@/utils/interfaceLabel';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -9,8 +9,15 @@ import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { MessageSquare, Send, Inbox, Archive, User, FileText } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { cachedTenantCurrency, formatCurrency } from '@/lib/currency';
 
-const OTAMessagingHub = () => {
+const fillTemplate = (text, values) => Object.entries(values).reduce(
+  // An unknown value stays visible as a placeholder; it is never invented.
+  (result, [key, value]) => (value ? result.replace(new RegExp(`\\{\\{?\\s*${key}\\s*\\}?\\}`, 'gi'), () => String(value)) : result),
+  text,
+);
+
+const OTAMessagingHub = ({ tenant }) => {
   const { t } = useTranslation();
   const [conversations, setConversations] = useState([]);
   const [selectedConversation, setSelectedConversation] = useState(null);
@@ -20,7 +27,8 @@ const OTAMessagingHub = () => {
   const [loading, setLoading] = useState(false);
   const [templates, setTemplates] = useState([]);
   const [showTemplates, setShowTemplates] = useState(false);
-  const [upsellData, setUpsellData] = useState(null);
+  const [upsellOffer, setUpsellOffer] = useState(null);
+  const offerBookingRef = useRef(null);
 
   useEffect(() => {
     loadConversations();
@@ -31,7 +39,7 @@ const OTAMessagingHub = () => {
   useEffect(() => {
     if (selectedConversation) {
       loadMessages(selectedConversation.id);
-      loadUpsellForGuest(selectedConversation.guest_id);
+      loadUpsellForBooking(selectedConversation.booking_id);
     }
   }, [selectedConversation]);
 
@@ -51,40 +59,31 @@ const OTAMessagingHub = () => {
     }
   };
 
-  const loadUpsellForGuest = async (guestId) => {
-    if (!guestId) return;
+  const loadUpsellForBooking = async (bookingId) => {
+    offerBookingRef.current = bookingId;
+    setUpsellOffer(null);
+    if (!bookingId) return;
     try {
-      // Get AI upsell recommendations for this guest
-      const response = await axios.get(`/ai/upsell/recommendations?guest_id=${guestId}`);
-      setUpsellData(response.data);
+      const response = await axios.get('/ai/upsell/offers', { params: { status: 'pending' } });
+      if (offerBookingRef.current !== bookingId) return; // Another guest was opened meanwhile.
+      setUpsellOffer((response.data?.offers || []).find((offer) => offer.booking_id === bookingId) || null);
     } catch (error) {
-      console.error('Failed to load upsell data:', error);
-      setUpsellData(null);
+      console.error('Failed to load upsell offers:', error);
     }
   };
 
+  const offerPrice = upsellOffer ? formatCurrency(upsellOffer.price, upsellOffer.currency || cachedTenantCurrency()) : '';
+
   const applyTemplate = (template) => {
-    let message = template.content;
-    
-    // If it's an upgrade offer template and we have upsell data, auto-fill
-    if (template.name.toLowerCase().includes('upgrade') && upsellData) {
-      const bestOffer = upsellData.offers?.[0]; // Get highest priority offer
-      if (bestOffer) {
-        message = message
-          .replace('{UPGRADE_TYPE}', bestOffer.type || 'Room Upgrade')
-          .replace('{PRICE}', bestOffer.price || '99')
-          .replace('{BENEFITS}', bestOffer.description || 'Enhanced comfort and amenities');
-      }
-    }
-    
-    // Replace other placeholders
-    message = message
-      .replace('{GUEST_NAME}', selectedConversation?.guest_name || 'Guest')
-      .replace('{HOTEL_NAME}', 'Finance Test Hotel');
-    
-    setNewMessage(message);
+    setNewMessage(fillTemplate(template.content || '', {
+      guest_name: selectedConversation?.guest_name,
+      hotel_name: tenant?.property_name || tenant?.name,
+      upgrade_type: upsellOffer?.target_item || upsellOffer?.type,
+      price: offerPrice,
+      benefits: upsellOffer?.reason,
+    }));
     setShowTemplates(false);
-    toast.success('Template applied with AI upsell data!');
+    toast.success('Şablon mesaja eklendi; göndermeden önce kontrol edin');
   };
 
   const loadConversations = async () => {
@@ -272,32 +271,23 @@ const OTAMessagingHub = () => {
                     className="text-xs"
                   >
                     <FileText className="w-3 h-3 mr-2" />
-                    Message Templates {upsellData && '(Upsell Available)'}
+                    Mesaj şablonları {upsellOffer && '(teklif var)'}
                   </Button>
                   
                   {showTemplates && (
                     <div className="mt-2 p-3 bg-gray-50 rounded-lg border space-y-2 max-h-48 overflow-y-auto">
-                      {/* Upgrade Offer Template (AI-Powered) */}
-                      <div 
-                        onClick={() => applyTemplate({
-                          name: 'Upgrade Offer',
-                          content: `Dear {GUEST_NAME},\n\nWe have an exclusive upgrade opportunity for you! \n\nUpgrade Type: {UPGRADE_TYPE}\nSpecial Price: ${upsellData?.offers?.[0]?.price || '99'}\n\n{BENEFITS}\n\nThis offer is valid for 24 hours. Reply YES to confirm!\n\nBest regards,\n{HOTEL_NAME}`
-                        })}
-                        className="p-3 bg-white rounded border hover:border-green-500 cursor-pointer hover:shadow-md transition"
-                      >
-                        <div className="flex items-center justify-between mb-1">
-                          <span className="font-semibold text-sm">Upgrade Offer</span>
-                          {upsellData && (
-                            <Badge className="bg-green-500 text-xs">AI-Powered</Badge>
-                          )}
+                      {/* Only a saved, still pending offer of this reservation is shown. */}
+                      {upsellOffer && (
+                        <div
+                          onClick={() => applyTemplate({
+                            content: 'Sayın {GUEST_NAME},\n\nRezervasyonunuz için size özel bir teklifimiz var: {UPGRADE_TYPE}\nFiyat: {PRICE}\n\nKabul ederseniz bu mesajı yanıtlamanız yeterli.\n\n{HOTEL_NAME}'
+                          })}
+                          className="p-3 bg-white rounded border hover:border-green-500 cursor-pointer hover:shadow-md transition"
+                        >
+                          <span className="font-semibold text-sm">Bekleyen teklif</span>
+                          <p className="text-xs text-gray-600">{upsellOffer.target_item || upsellOffer.type} · {offerPrice}</p>
                         </div>
-                        <p className="text-xs text-gray-600">
-                          {upsellData ? 
-                            `Auto-filled with AI upsell: ${upsellData.offers?.[0]?.type || 'Room Upgrade'} - $${upsellData.offers?.[0]?.price || '99'}` :
-                            'Exclusive upgrade offer template'
-                          }
-                        </p>
-                      </div>
+                      )}
 
                       {/* Other Templates */}
                       {templates.map((template, idx) => (
@@ -332,20 +322,12 @@ const OTAMessagingHub = () => {
                         handleSendMessage();
                       }
                     }}
-                    className={upsellData ? 'border-green-300' : ''}
+                    className={upsellOffer ? 'border-green-300' : ''}
                   />
                   <Button onClick={handleSendMessage} disabled={loading || !newMessage.trim()}>
                     <Send className="w-4 h-4" />
                   </Button>
                 </div>
-                
-                {/* Upsell Data Indicator */}
-                {upsellData && upsellData.offers?.length > 0 && (
-                  <div className="mt-2 p-2 bg-green-50 border border-green-200 rounded text-xs">
-                    AI Upsell Available: {upsellData.offers[0].type} - ${upsellData.offers[0].price} 
-                    <span className="text-green-700 ml-2">({Math.round(upsellData.offers[0].confidence * 100)}% confidence)</span>
-                  </div>
-                )}
               </div>
             </>
           ) : (

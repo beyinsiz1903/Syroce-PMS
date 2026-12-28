@@ -237,17 +237,17 @@ async def test_identity_update_is_tenant_person_and_visibility_scoped_and_requeu
         assert (await client.put(path, json={"id_number": "bad"})).status_code == 422
         assert await db.kbs_reports.count_documents({"tenant_id": tid, "_kind": "queue_job"}) == 0
         user.tenant_id = tid + "-other"
-        assert (await client.put(path, json={"id_number": "12345678901"})).status_code == 404
+        assert (await client.put(path, json={"id_number": "10000000146"})).status_code == 404
         user.tenant_id = tid
-        assert (await client.put(path.replace(gid, "unrelated"), json={"id_number": "12345678901"})).status_code == 404
+        assert (await client.put(path.replace(gid, "unrelated"), json={"id_number": "10000000146"})).status_code == 404
         user.guest_data_visibility["identity"] = "hidden"
-        assert (await client.put(path, json={"id_number": "12345678901"})).status_code == 403
+        assert (await client.put(path, json={"id_number": "10000000146"})).status_code == 403
         user.guest_data_visibility["identity"] = "full"
-        result = await client.put(path, json={"id_number": "12345678901"})
+        result = await client.put(path, json={"id_number": "10000000146"})
         assert result.status_code == 200, result.text
-        assert result.json()["ready"] and "12345678901" not in result.text
+        assert result.json()["ready"] and "10000000146" not in result.text
         assert await db.kbs_reports.count_documents({"tenant_id": tid, "_kind": "queue_job", "guest_id": gid}) == 1
-        assert "12345678901" not in str(kbs.log_audit_event.call_args)
+        assert "10000000146" not in str(kbs.log_audit_event.call_args)
 
 
 async def test_managed_checkin_rejects_missing_information_before_any_frontdesk_write(ready, monkeypatch):

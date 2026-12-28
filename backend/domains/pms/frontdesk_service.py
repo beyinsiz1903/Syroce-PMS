@@ -16,6 +16,7 @@ from core.business_date_service import ensure_business_date_initialized
 from core.business_date_transition_guard import enforce_business_date_transition
 from core.channel_mapping_issues import is_mapping_hold
 from core.kbs_auto_enqueue import auto_enqueue_kbs
+from core.kbs_readiness import booking_readiness, checkin_notice
 from domains.pms.frontdesk_financials import calculate_departure_balance
 from domains.pms.lock_bridge.service import CMD_ENCODE, CMD_REVOKE, enqueue_lock_command
 from modules.pms_core.operational_snapshot_service import build_operational_snapshot
@@ -169,7 +170,6 @@ class FrontdeskService:
         # Only a tenant that has explicitly adopted the cloud KBS workflow
         # gets the strict identity gate. Unconfigured/international hotels are
         # not silently opted into a new governmental integration.
-        from core.kbs_readiness import booking_readiness
 
         if await self._db.kbs_cloud_configs.find_one({'tenant_id': ctx.tenant_id, 'id': 'kbs_cloud_jandarma'}, {'_id': 1}):
             readiness = await booking_readiness(self._db, ctx.tenant_id, booking_id)
@@ -283,6 +283,7 @@ class FrontdeskService:
                 "room_number": room.get("room_number"),
                 "kbs_queued": bool(kbs_job),
                 "kbs_job_id": _kbs_job_id(kbs_job),
+                **await checkin_notice(self._db, ctx.tenant_id, booking_id),
             }
         )
 
@@ -503,7 +504,6 @@ class FrontdeskService:
             return ServiceResult.fail("Kanal kaydı henüz PMS'e kabul edilmedi; önce eşleştirmeyi inceleyin", "CHANNEL_MAPPING_REQUIRED")
         if booking.get("status") not in {"confirmed", "guaranteed"}:
             return ServiceResult.fail("Rezervasyon check-in için uygun durumda değil", "INVALID_BOOKING_STATUS")
-        from core.kbs_readiness import booking_readiness
         if await self._db.kbs_cloud_configs.find_one({'tenant_id': ctx.tenant_id, 'id': 'kbs_cloud_jandarma'}, {'_id': 1}):
             readiness = await booking_readiness(self._db, ctx.tenant_id, booking["id"])
             if not readiness['ready']:
@@ -535,6 +535,7 @@ class FrontdeskService:
                 "booking": booking,
                 "kbs_queued": bool(kbs_job),
                 "kbs_job_id": _kbs_job_id(kbs_job),
+                **await checkin_notice(self._db, ctx.tenant_id, booking["id"]),
             }
         )
 

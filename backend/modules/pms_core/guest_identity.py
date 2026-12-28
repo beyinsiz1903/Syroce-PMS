@@ -91,6 +91,31 @@ def ensure_document_owner_matches(existing: dict[str, Any], candidate: dict[str,
     )
 
 
+def ensure_valid_national_id(candidate: dict[str, Any], stored: dict[str, Any] | None = None) -> None:
+    """Refuse a mistyped Turkish identity number before it is saved.
+
+    Foreign documents are never checked, and a number that is already on file
+    does not block an unrelated edit of the same guest.
+    """
+    from core.kbs_payload_validation import _is_turkish_nationality
+    from services.quick_id_embedded import _is_valid_tckn
+
+    if "id_number" not in candidate:
+        return
+    number = str(candidate.get("id_number") or "").strip()
+    if not number or (stored and number == str(stored.get("id_number") or "").strip()):
+        return
+    merged = {**(stored or {}), **{key: value for key, value in candidate.items() if value is not None}}
+    nationality = str(merged.get("nationality") or "").strip()
+    id_type = str(merged.get("id_type") or "").strip().lower()
+    if not _is_turkish_nationality(nationality):
+        return
+    if id_type not in {"tc", "tckn", "tc_kimlik", "national_id"} and (id_type or not nationality):
+        return
+    if not _is_valid_tckn(number):
+        raise HTTPException(422, "T.C. kimlik numarası geçersiz; kimlik belgesinden kontrol edin")
+
+
 def _canonical_guest_rank(guest: dict[str, Any]) -> tuple:
     identity_count = len(guest_identity_tokens(guest))
     return (

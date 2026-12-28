@@ -1,4 +1,5 @@
 import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
+import { warnKbsAfterCheckin } from '@/lib/kbsIdentity';
 import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight, BedDouble, Building2, CalendarDays, FileText, Mail,
@@ -194,8 +195,9 @@ const ReservationSidebar = ({
     setCheckinAlertOpen(false);
     setActionBusy('checkin');
     try {
-      await axios.post(`/frontdesk/checkin/${booking.id}?create_folio=true`);
+      const response = await axios.post(`/frontdesk/checkin/${booking.id}?create_folio=true`);
       toast.success('Misafirin girişi yapıldı');
+      warnKbsAfterCheckin(response);
       finishQuickAction();
       onClose?.();
     } catch (error) {

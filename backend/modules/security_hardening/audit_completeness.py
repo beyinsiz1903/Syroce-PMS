@@ -136,8 +136,8 @@ class AuditCompletenessService:
             "total_entries": total,
             "top_actions": [
                 {
-                    "action": r["_id"]["action"],
-                    "entity_type": r["_id"]["entity_type"],
+                    "action": r["_id"].get("action"),
+                    "entity_type": r["_id"].get("entity_type"),
                     "count": r["count"],
                     "latest": r["latest"],
                 }

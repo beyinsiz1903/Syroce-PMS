@@ -513,6 +513,15 @@ async def list_appointments(
     return {"appointments": [doc async for doc in cur]}
 
 
+# A guest who walks in is often recorded while the treatment has already begun.
+_PAST_START_GRACE = timedelta(minutes=60)
+
+
+def _ensure_not_past(start: datetime) -> None:
+    if start < datetime.now(UTC) - _PAST_START_GRACE:
+        raise HTTPException(422, "Randevu saati geçmişte olamaz. Tarih ve saati kontrol edin.")
+
+
 @router.post("/appointments")
 async def create_appointment(
     body: AppointmentIn,
@@ -541,6 +550,7 @@ async def create_appointment(
             raise HTTPException(409, 'SPA hizmeti ve rezervasyon para birimi farklı')
 
     starts = body.starts_at if body.starts_at.tzinfo else body.starts_at.replace(tzinfo=UTC)
+    _ensure_not_past(starts)
     ends = starts + timedelta(minutes=service["duration_minutes"])
 
     therapist_id = body.therapist_id
@@ -695,6 +705,8 @@ async def reschedule_appointment(
         if old_start is None or old_end is None or old_end <= old_start:
             raise HTTPException(409, "Randevunun mevcut başlangıç veya bitiş saati doğrulanamadı.")
         start = body.starts_at.astimezone(UTC) if body.starts_at else old_start
+        if start != old_start:
+            _ensure_not_past(start)
         end = start + (old_end - old_start)
         update = {}
         therapist = await db.spa_therapists.find_one(
