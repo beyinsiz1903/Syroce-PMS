@@ -25,8 +25,6 @@ class CacheWarmer:
         # Run all warming tasks in parallel
         await asyncio.gather(
             self.warm_rooms_cache(tenant_id),
-            self.warm_bookings_cache(tenant_id),
-            self.warm_guest_room_maps_cache(tenant_id),
             self.warm_dashboard_cache(tenant_id),
             self.warm_housekeeping_endpoints(tenant_id),
             self.warm_frontdesk_endpoints(tenant_id),
@@ -35,76 +33,11 @@ class CacheWarmer:
 
         logger.info(f"✅ Cache warming complete for tenant: {tenant_id}")
 
-    async def warm_guest_room_maps_cache(self, tenant_id: str):
-        """Pre-build guest_id→name and room_id→{number,type} maps per tenant.
-
-        Why: the bookings list endpoint (cache-hit path) needs to enrich
-        each booking row with guest_name and room_number. Doing that as
-        two batched Atlas round-trips per request adds ~500ms (Atlas is
-        cross-region). Pre-building these maps once and serving from RAM
-        cuts the bookings endpoint from ~1.8s to ~200ms.
-
-        TTL is short (20s) — same as the other warmed caches — so a
-        renamed guest or renumbered room shows up within a few seconds.
-        For instant invalidation after a mutation, callers can use
-        :meth:`invalidate` with key ``guest_map:{tenant_id}`` /
-        ``room_map:{tenant_id}``.
-        """
-        try:
-            # Guests: project the minimum we need to compute a display name
-            guest_map: dict[str, str] = {}
-            async for g in self.db.guests.find(
-                {"tenant_id": tenant_id},
-                {"_id": 0, "id": 1, "name": 1, "first_name": 1, "last_name": 1},
-            ):
-                gid = g.get("id")
-                if not gid:
-                    continue
-                nm = g.get("name") or f"{g.get('first_name', '')} {g.get('last_name', '')}".strip()
-                # Walk-in placeholder ("C4", "V4 Refund", "X" gibi) reddet — caller
-                # boyle bir id icin map'te bulamadiginda display fallback ("Misafir
-                # <SHORTID>") devreye girer.
-                from core.guest_name_utils import is_placeholder_guest_name
-
-                if nm and not is_placeholder_guest_name(nm):
-                    guest_map[gid] = nm
-
-            # Rooms: project number + type for the booking row
-            room_map: dict[str, dict] = {}
-            async for r in self.db.rooms.find(
-                {"tenant_id": tenant_id},
-                {"_id": 0, "id": 1, "room_number": 1, "room_type": 1},
-            ):
-                rid = r.get("id")
-                if not rid:
-                    continue
-                room_map[rid] = {
-                    "room_number": r.get("room_number"),
-                    "room_type": r.get("room_type"),
-                }
-
-            # TTL is generous (180s) so the entry stays warm BETWEEN the
-            # background refresh cycles (default 120s). If TTL were shorter
-            # than the refresh interval, every Nth request would miss the
-            # cache and fall back to a slow Atlas round-trip — which is
-            # exactly the regression we just fixed for the bookings list.
-            self.cache[f"guest_map:{tenant_id}"] = {
-                "data": guest_map,
-                "expires_at": datetime.utcnow() + timedelta(seconds=180),
-            }
-            self.cache[f"room_map:{tenant_id}"] = {
-                "data": room_map,
-                "expires_at": datetime.utcnow() + timedelta(seconds=180),
-            }
-            logger.info(f"  ✅ Guest/Room maps warmed for tenant {tenant_id[:8]}: {len(guest_map)} guests, {len(room_map)} rooms")
-        except Exception as e:
-            logger.info(f"  ❌ Guest/Room map warming failed: {e}")
-
     def invalidate(self, *cache_keys: str) -> int:
         """Drop cache entries by key. Returns number of entries removed.
 
         Use after a mutation that would make a warmed entry stale (e.g.
-        renaming a guest → ``invalidate(f"guest_map:{tenant_id}")``).
+        renaming a guest → ``invalidate(f"rooms:{tenant_id}")``).
         Safe to call with keys that aren't present.
         """
         removed = 0
@@ -207,75 +140,6 @@ class CacheWarmer:
             logger.info("Rooms cache warmed for tenant %s: %s rooms", tenant_id[:8], len(rooms))
         except Exception as e:
             logger.info(f"  ❌ Rooms cache warming failed: {e}")
-
-    async def warm_bookings_cache(self, tenant_id: str):
-        """Pre-warm bookings cache"""
-        try:
-            # Check total bookings
-            total_bookings = await self.db.bookings.count_documents({})
-            logger.info(f"  🔍 Total bookings in DB: {total_bookings}")
-
-            today = datetime.now(UTC)
-            (today - timedelta(days=30)).isoformat()  # Wider range
-            (today + timedelta(days=30)).isoformat()
-
-            projection = {
-                "_id": 0,
-                "id": 1,
-                "guest_id": 1,
-                "room_id": 1,
-                "room_type": 1,
-                "check_in": 1,
-                "check_out": 1,
-                "status": 1,
-                "total_amount": 1,
-                "currency": 1,
-                "rate_type": 1,
-                "market_segment": 1,
-                "booking_source": 1,
-                "tenant_id": 1,
-                "guest_name": 1,
-                "room_number": 1,
-                "source_channel": 1,
-                "channel": 1,
-                "origin": 1,
-                "adults": 1,
-                "children": 1,
-                "children_ages": 1,
-                "children_ages_complete": 1,
-                "guests_count": 1,
-                "property_id": 1,
-                "provider_group_reservation_id": 1,
-                "provider_version_key": 1,
-                "exely_demographics": 1,
-                "ota_confirmation": 1,
-                "special_requests": 1,
-                "base_rate": 1,
-                "paid_amount": 1,
-            }
-
-            # Get all bookings without date filter if none found
-            bookings = await self.db.bookings.find({}, projection).limit(50).to_list(50)
-
-            if bookings and len(bookings) > 0:
-                # Cache for all tenants
-                tenants = {b.get("tenant_id") for b in bookings if b.get("tenant_id")}
-                for t_id in tenants:
-                    tenant_bookings = [b for b in bookings if b.get("tenant_id") == t_id]
-                    cache_key = f"bookings:{t_id}"
-                    self.cache[cache_key] = {
-                        "data": tenant_bookings,
-                        # TTL=180s lives ONE refresh cycle longer than the
-                        # 120s background interval, so the entry never goes
-                        # cold between refreshes. Without this, every ~6th
-                        # request would fall back to a 1.8s Atlas query.
-                        "expires_at": datetime.utcnow() + timedelta(seconds=180),
-                    }
-                    logger.info(f"  ✅ Bookings cache warmed for tenant {t_id[:8]}: {len(tenant_bookings)} bookings")
-            else:
-                logger.info("  ⚠️ No bookings found in database")
-        except Exception as e:
-            logger.info(f"  ❌ Bookings cache warming failed: {e}")
 
     async def warm_dashboard_cache(self, tenant_id: str):
         """Pre-warm dashboard cache"""
@@ -437,16 +301,7 @@ class CacheWarmer:
                 if cycle % full_every == 0:
                     await self.warm_all_caches(tenant_id)
                 else:
-                    # Hafif refresh: dashboard + bookings + guest/room maps.
-                    # The latter three MUST be refreshed every cycle —
-                    # otherwise their 180s TTL outlives the warm copy and
-                    # the bookings endpoint goes cold every other minute.
-                    await asyncio.gather(
-                        self.warm_dashboard_cache(tenant_id),
-                        self.warm_bookings_cache(tenant_id),
-                        self.warm_guest_room_maps_cache(tenant_id),
-                        return_exceptions=True,
-                    )
+                    await self.warm_dashboard_cache(tenant_id)
             except Exception as e:
                 logger.info(f"Background cache refresh error: {e}")
 

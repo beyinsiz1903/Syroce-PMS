@@ -9,7 +9,9 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from fastapi import HTTPException, Request, status
 
 from core.database import db
+from core.occupancy_pricing import find_occupancy_rule
 from core.reservation_mutability import ensure_reservation_mutable
+from modules.pms_core.room_occupancy import enforce_room_capacity
 from modules.reservations.events import RESERVATION_MODIFIED_EVENT
 from modules.reservations.repository import ReservationsRepository
 from shared_kernel.audit_helper import audit_log
@@ -563,6 +565,14 @@ class UpdateReservationService:
             effective_adults = update_data.get("adults", existing_booking.get("adults") or 0) or 0
             effective_children = update_data.get("children", existing_booking.get("children") or 0) or 0
             derived_guests_count = max(1, effective_adults + effective_children)
+            previous_adults = existing_booking.get("adults") or 0
+            previous_total = previous_adults + (existing_booking.get("children") or 0)
+            if effective_adults > previous_adults or effective_adults + effective_children > previous_total:
+                target_room_id = update_data.get("room_id") or existing_booking.get("room_id")
+                target_room = await self.repository.get_room_for_tenant(tenant_id, target_room_id) if target_room_id else None
+                if target_room:
+                    enforce_room_capacity(target_room, effective_adults, effective_children,
+                        await find_occupancy_rule(db, tenant_id, target_room))
             if existing_booking.get("guests_count") != derived_guests_count:
                 update_data["guests_count"] = derived_guests_count
             else:

@@ -16,6 +16,7 @@ import { interfaceLabel } from '@/utils/interfaceLabel';
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Phone, PhoneIncoming, PhoneOutgoing, Mic, MicOff, Grid, MessageCircle, PhoneForwarded } from "lucide-react";
 import axios from "axios";
+import { toast } from "sonner";
 import { websocket } from "@/lib/websocket";
 import CallHistory from "./CallHistory";
 import CallbackQueue from "./CallbackQueue";
@@ -1136,7 +1137,7 @@ export default function Softphone({ user, hideLauncher = false }) {
                 e.preventDefault();
                 try {
                   await axios.post("/contact-center/agents/disposition", {
-                    call_id: lastCallSid || "CA_mock_dispo_sid",
+                    call_id: lastCallSid || null,
                     disposition: dispositionReason,
                     notes: dispositionNotes,
                     tags: dispositionTags.split(",").map(t => t.trim()).filter(Boolean),
@@ -1154,6 +1155,7 @@ export default function Softphone({ user, hideLauncher = false }) {
                   setAgentStateDuration(0);
                 } catch (err) {
                   console.error(err);
+                  toast.error("Çağrı değerlendirmesi kaydedilemedi. Lütfen tekrar deneyin.");
                 }
               }} className="space-y-3 flex-1 flex flex-col justify-between">
                 <div className="space-y-2.5">

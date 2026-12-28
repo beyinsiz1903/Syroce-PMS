@@ -3,7 +3,11 @@
 from __future__ import annotations
 
 import re
+import unicodedata
+from difflib import SequenceMatcher
 from typing import Any
+
+from fastapi import HTTPException
 
 from security.encrypted_lookup import decrypt_guest_doc, guest_pii_or_conditions
 
@@ -42,6 +46,49 @@ def guest_identity_tokens(guest: dict[str, Any], *, include_name_fallback: bool 
         if name:
             tokens.add(f"name-only:{name}")
     return tokens
+
+
+def _name_parts(value: Any) -> list[str]:
+    text = str(value or "").replace("ı", "i").replace("İ", "I")
+    plain = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode().casefold()
+    return re.findall(r"[a-z0-9]+", plain)
+
+
+def names_may_be_same_person(first: Any, second: Any) -> bool:
+    """Tolerate spelling, a missing middle name and a changed surname.
+
+    A shared surname alone is not enough: that is how relatives look.
+    """
+    left, right = _name_parts(first), _name_parts(second)
+    if not left or not right:
+        return True
+    if "".join(left) == "".join(right) or sorted(left) == sorted(right):
+        return True
+    given_left, given_right = left[:-1] or left, right[:-1] or right
+    return any(SequenceMatcher(None, a, b).ratio() >= 0.8 for a in given_left for b in given_right)
+
+
+def ensure_document_owner_matches(existing: dict[str, Any], candidate: dict[str, Any]) -> None:
+    """Stop when a document number belongs to a differently named guest.
+
+    A mistyped number would otherwise silently attach the stay to someone else.
+    """
+    documents = {
+        token
+        for token in guest_identity_tokens(existing) & guest_identity_tokens(candidate)
+        if token.startswith("document:")
+    }
+    registered = existing.get("name") or f"{existing.get('first_name', '')} {existing.get('last_name', '')}".strip()
+    if not documents or names_may_be_same_person(registered, candidate.get("name")):
+        return
+    initials = " ".join(f"{part[0]}***" for part in str(registered).split())
+    raise HTTPException(
+        status_code=409,
+        detail=(
+            f"Bu kimlik numarası başka bir misafire kayıtlı ({initials}). "
+            "Numarayı kontrol edin; doğruysa kayıtlı misafiri seçin."
+        ),
+    )
 
 
 def _canonical_guest_rank(guest: dict[str, Any]) -> tuple:

@@ -27,6 +27,7 @@ from modules.pms_core.role_permission_service import (
     require_module_role,  # v89 DW
     require_op,  # v88 DW
 )
+from modules.pms_core.room_occupancy import guest_in_room
 
 # ============= POS / F&B ENDPOINTS =============
 
@@ -528,8 +529,9 @@ async def assign_room_mobile(
         },
     )
 
-    # Update room status to blocked
-    await db.rooms.update_one({"id": room_id, "tenant_id": current_user.tenant_id}, {"$set": {"status": "blocked", "updated_at": datetime.now(UTC)}})
+    # Update room status to blocked, unless the previous guest is still in it
+    if not await guest_in_room(db, current_user.tenant_id, room_id):
+        await db.rooms.update_one({"id": room_id, "tenant_id": current_user.tenant_id}, {"$set": {"status": "blocked", "updated_at": datetime.now(UTC)}})
 
     return {"message": "Room assigned successfully", "booking_id": booking_id, "room_id": room_id, "room_number": room.get("room_number")}
 

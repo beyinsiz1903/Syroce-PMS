@@ -22,6 +22,7 @@ from core.security import _is_super_admin, get_current_user, security
 from modules.pms_core.role_permission_service import (
     require_module_role,  # v89 DW
 )
+from modules.pms_core.room_occupancy import set_cleaning_status
 
 # ============================================================================
 # MOBILE ENDPOINTS - Department-Based Mobile Dashboard APIs
@@ -292,7 +293,7 @@ async def create_quick_task_mobile(
 
     # Update room status if needed
     if task_type == "cleaning":
-        await db.rooms.update_one({"id": room_id, "tenant_id": current_user.tenant_id}, {"$set": {"status": "cleaning"}})
+        await set_cleaning_status(db, current_user.tenant_id, room_id, "cleaning")
 
     # Task #328: notify the assignee on their mobile device (mirrors the
     # HousekeepingStateService.create_housekeeping_task push). Reuses the
@@ -767,7 +768,7 @@ async def start_cleaning_timer(
     await db.cleaning_timers.insert_one(timer)
 
     # Update room status
-    await db.rooms.update_one({"id": room_id, "tenant_id": current_user.tenant_id}, {"$set": {"status": "cleaning"}})
+    await set_cleaning_status(db, current_user.tenant_id, room_id, "cleaning")
 
     return {"message": "Cleaning started", "timer_id": timer_id, "room_number": canonical_room_number, "started_at": timer["started_at"].isoformat()}
 
@@ -818,7 +819,7 @@ async def stop_cleaning_timer(
     )
 
     # Update room status
-    await db.rooms.update_one({"id": room_id, "tenant_id": current_user.tenant_id}, {"$set": {"status": "clean"}})
+    await set_cleaning_status(db, current_user.tenant_id, room_id, "clean")
 
     return {
         "message": "Cleaning completed",

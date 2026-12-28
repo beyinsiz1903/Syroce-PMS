@@ -13,7 +13,7 @@ from domains.channel_manager.providers.exely import demographics as demo
 from domains.channel_manager.providers.exely import read_reservation as read
 from domains.channel_manager.providers.exely import read_reservation_router as api
 from tests.test_exely_connection_controls import local_mongo as local_mongo
-from tests.test_exely_reservation_lifecycle import _Collection, _project
+from tests.test_exely_reservation_lifecycle import _Collection
 
 pytestmark = pytest.mark.exely_failure_stress
 
@@ -753,22 +753,6 @@ async def test_automatic_batch_only_reads_enabled_scoped_future_unverified_booki
     assert scope["booking_source"] == "exely" and scope["status"] == "confirmed"
     assert scope["exely_demographics.status"] == {"$ne": "verified"}
     assert "$gte" in scope["check_out"]
-
-
-async def test_warmed_booking_projection_preserves_all_demographic_provenance(scenario):
-    from cache_warmer import CacheWarmer
-
-    _, reservation, booking, remote = scenario
-    booking = {**booking, "exely_demographics": (await demo.reconciliation_plan("tenant-a", CONNECTION, reservation, remote))[0]["proof"]}
-    def find(_query, projection):
-        cursor = SimpleNamespace(to_list=AsyncMock(return_value=[_project(booking, projection)]))
-        cursor.limit = lambda _count: cursor
-        return cursor
-    warmer = CacheWarmer(SimpleNamespace(bookings=SimpleNamespace(count_documents=AsyncMock(return_value=1), find=find)))
-    await warmer.warm_bookings_cache("tenant-a")
-    warmed = warmer.cache["bookings:tenant-a"]["data"][0]
-    for key in ("room_type", "property_id", "provider_group_reservation_id", "provider_version_key", "children_ages", "guests_count", "exely_demographics"):
-        assert warmed[key] == booking[key]
 
 
 @pytest.mark.parametrize("body", [b"not-json", b"[]", b" " * 2_000_001])
