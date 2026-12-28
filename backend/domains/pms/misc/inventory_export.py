@@ -14,7 +14,6 @@ from modules.pms_core.module_scope_service import require_module_scope
 from modules.pms_core.role_permission_service import require_op
 
 from ._common import (
-    cached,
     get_folio_details,
     has_permission,
 )
@@ -132,7 +131,7 @@ async def seed_hotel_amenities(
 
 
 @sub_router.get("/export/folio/{folio_id}")
-@cached(ttl=600, key_prefix="export_folio")  # Cache for 10 min
+# Not cached: an exported folio must show the current ledger.
 async def export_folio_csv(
     folio_id: str,
     current_user: User = Depends(get_current_user),

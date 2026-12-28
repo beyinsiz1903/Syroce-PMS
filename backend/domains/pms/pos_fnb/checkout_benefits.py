@@ -124,6 +124,11 @@ async def quote_checkout(db, tenant_id, order, options, session=None):
     }
     if all_inclusive:
         quote["all_inclusive"] = all_inclusive
+        if all_inclusive.get("wristband_checked"):
+            # commit_benefits re-quotes from this stored quote inside the sale
+            # transaction; without the scanned code that re-quote refused the
+            # wristband rule and the room charge could never close.
+            quote["wristband_code"] = str(options.get("wristband_code") or "").strip().upper()
     if booking_id and options.get("folio_id"):
         target = await db.folios.find_one({"tenant_id": tenant_id, "id": options["folio_id"],
             "booking_id": booking_id, "status": "open", "folio_type": {"$in": ["guest", None]}},

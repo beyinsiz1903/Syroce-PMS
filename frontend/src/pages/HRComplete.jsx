@@ -261,9 +261,11 @@ const HRComplete = ({ user }) => {
   }, []);
 
   const updateSeveranceCap = async () => {
-    const current = severanceCap?.daily_cap || '';
+    const pendingCap = severanceCap?.pending_period?.monthly_cap;
+    const current = pendingCap ? (pendingCap / 30).toFixed(2) : '';
+    const period = severanceCap?.pending_period_label || 'Resmi tavanı kodda olmayan';
     const input = await promptDialog({
-      message: 'Yeni günlük kıdem tazminatı tavanı (TL):',
+      message: `${period} dönemi için günlük kıdem tazminatı tavanı (TL). Yalnız resmi genelgedeki değeri girin; yayımlanmış dönemlerde resmi tablo kullanılır:`,
       defaultValue: String(current),
     });
     if (input === null) return;
@@ -274,8 +276,8 @@ const HRComplete = ({ user }) => {
     }
     try {
       setSavingSeverance(true);
-      await axios.put('/hr/settings/severance-cap', { daily_cap: val });
-      toast.success('Kıdem tavanı güncellendi');
+      const saved = await axios.put('/hr/settings/severance-cap', { daily_cap: val });
+      toast.success(`${saved.data?.period || period} kıdem tavanı kaydedildi`);
       loadSeveranceCap();
     } catch (err) {
       toast.error(displayErrorMessage(err.response?.data?.detail || 'Güncellenemedi'));
@@ -2167,7 +2169,7 @@ const HRComplete = ({ user }) => {
                         ₺{Number(severanceCap.daily_cap || 0).toLocaleString('tr-TR', { minimumFractionDigits: 2 })}
                       </div>
                       {severanceCap.is_default && (
-                        <div className="absolute top-0 right-0 bg-amber-100 text-amber-700 text-[9px] font-bold px-2 py-0.5 rounded-bl-lg">VARSAYILAN</div>
+                        <div className="absolute top-0 right-0 bg-amber-100 text-amber-700 text-[9px] font-bold px-2 py-0.5 rounded-bl-lg">RESMİ TABLO</div>
                       )}
                     </div>
                     <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">

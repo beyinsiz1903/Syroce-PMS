@@ -274,9 +274,11 @@ const HRComplete = () => {
     } catch {/* yetki yoksa sessiz geç */}
   }, []);
   const updateSeveranceCap = async () => {
-    const current = severanceCap?.daily_cap || '';
+    const pendingCap = severanceCap?.pending_period?.monthly_cap;
+    const current = pendingCap ? (pendingCap / 30).toFixed(2) : '';
+    const period = severanceCap?.pending_period_label || 'Resmi tavanı kodda olmayan';
     const input = await promptDialog({
-      message: 'Yeni günlük kıdem tazminatı tavanı (TL):',
+      message: `${period} dönemi için günlük kıdem tazminatı tavanı (TL). Yalnız resmi genelgedeki değeri girin; yayımlanmış dönemlerde resmi tablo kullanılır:`,
       defaultValue: String(current)
     });
     if (input === null) return;
@@ -287,10 +289,10 @@ const HRComplete = () => {
     }
     try {
       setSavingSeverance(true);
-      await axios.put('/hr/settings/severance-cap', {
+      const saved = await axios.put('/hr/settings/severance-cap', {
         daily_cap: val
       });
-      toast.success('Kıdem tavanı güncellendi');
+      toast.success(`${saved.data?.period || period} kıdem tavanı kaydedildi`);
       loadSeveranceCap();
     } catch (err) {
       toast.error(displayErrorMessage(err.response?.data?.detail || 'Güncellenemedi'));
