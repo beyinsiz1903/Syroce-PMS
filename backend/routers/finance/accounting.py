@@ -2581,6 +2581,23 @@ async def generate_invoice_from_folio(
     return {"invoice": invoice, "message": "Invoice generated from folio successfully", "efatura_generated": request.include_efatura}
 
 
+NILVERA_STATE_MESSAGES = {
+    "PREPARED": "Nilvera gönderimi kuyrukta",
+    "QUEUED": "Nilvera gönderimi kuyrukta",
+    "SENDING": "Nilvera'ya gönderiliyor",
+    "SUBMITTED": "Nilvera'ya iletildi, GİB sonucu bekleniyor",
+    "ACCEPTED": "GİB tarafından kabul edildi",
+    "REJECTED": "Reddedildi",
+    "CANCELLED": "İptal edildi",
+    "RETRYABLE_ERROR": "Geçici hata, tekrar denenecek",
+    "PERMANENT_ERROR": "Gönderilemedi, fatura bilgilerini kontrol edin",
+    "CONFIGURATION_ERROR": "Nilvera API anahtarı veya yetki hatası",
+    "RECONCILIATION_REQUIRED": "Sonuç belirsiz, Nilvera ile karşılaştırılıyor",
+    "SAFE_TO_RETRY": "Tekrar gönderilecek",
+    "MANUAL_REVIEW_REQUIRED": "Elle inceleme gerekiyor",
+}
+
+
 @router.get("/accounting/invoices/{invoice_id}/efatura-status")
 async def get_invoice_efatura_status(invoice_id: str, current_user: User = Depends(get_current_user)):
     """Get E-Fatura status for accounting invoice"""
@@ -2597,6 +2614,24 @@ async def get_invoice_efatura_status(invoice_id: str, current_user: User = Depen
     # it even before/without an efatura_records mirror so the accounting screen
     # can show queued and failed states, not only successfully cut documents.
     inv_status = invoice.get("efatura_status")
+
+    if invoice.get("nilvera_dispatch_id"):
+        from core.integrations.invoice_sync_repository import InvoiceSyncRepository
+
+        record = await InvoiceSyncRepository.get_by_id(current_user.tenant_id, invoice["nilvera_dispatch_id"])
+        if record:
+            return {
+                "invoice_id": invoice_id,
+                "invoice_number": invoice.get("invoice_number"),
+                "efatura_status": inv_status,
+                "provider": "nilvera",
+                "document_kind": record.document_kind.value,
+                "dispatch_state": record.state.value,
+                "provider_document_id": record.provider_document_id,
+                "provider_status": record.provider_status,
+                "efatura_error": getattr(record, "last_error_message", None),
+                "message": NILVERA_STATE_MESSAGES.get(record.state.value, record.state.value),
+            }
 
     if not efatura:
         return {
@@ -2734,6 +2769,81 @@ async def generate_efatura_for_invoice(
     )
 
     return {"message": "E-Fatura XML uretildi", "efatura_uuid": ettn, "efatura_status": "xml_ready", "invoice_number": invoice.get("invoice_number")}
+
+
+class NilveraSendRequest(BaseModel):
+    """İsteğe bağlı alıcı ve istisna bilgileri; boş bırakılanlar faturadan alınır."""
+
+    model_config = ConfigDict(extra="forbid")
+    buyer_tax_number: str | None = None
+    buyer_legal_name: str | None = None
+    buyer_tax_office: str | None = None
+    buyer_address: str | None = None
+    buyer_district: str | None = None
+    buyer_city: str | None = None
+    buyer_country_name: str | None = None
+    buyer_email: str | None = None
+    kdv_exemption_code: str | None = Field(default=None, pattern=r"^\d{3}$")
+    kdv_exemption_reason: str | None = None
+    accommodation_tax_exemption_code: str | None = Field(default=None, pattern=r"^\d{3}$")
+
+
+@router.post("/accounting/invoices/{invoice_id}/send-nilvera")
+async def send_invoice_via_nilvera(
+    invoice_id: str,
+    request: NilveraSendRequest | None = None,
+    current_user: User = Depends(get_current_user),
+    _perm=Depends(require_op("post_charge")),
+):
+    """Faturayı Nilvera üzerinden e-Fatura veya e-Arşiv olarak gönderim kuyruğuna alır.
+
+    Alıcı e-Fatura mükellefiyse (Nilvera mükellef sorgusu) e-Fatura, değilse
+    e-Arşiv kesilir. Konaklama vergisi oda satırına 0059 vergisi olarak
+    eklenir. Gönderimi arka plandaki Nilvera gönderim çalışanı yapar; durum
+    ``efatura-status`` ucundan izlenir. Aynı fatura ikinci kez kuyruğa alınmaz.
+    """
+    from core.integrations.nilvera.accounting_bridge import AccountingBridgeError, queue_accounting_invoice
+    from core.integrations.nilvera.errors import NilveraApiError
+
+    invoice = await db.accounting_invoices.find_one({"id": invoice_id, "tenant_id": current_user.tenant_id}, {"_id": 0, "booking_id": 1})
+    if not invoice:
+        raise HTTPException(status_code=404, detail="Invoice not found")
+    await ensure_booking_invoiceable(db, current_user.tenant_id, invoice.get("booking_id"))
+
+    try:
+        result = await queue_accounting_invoice(
+            current_user.tenant_id,
+            invoice_id,
+            overrides=request.model_dump(exclude_none=True) if request else None,
+        )
+    except LookupError:
+        raise HTTPException(status_code=404, detail="Invoice not found") from None
+    except AccountingBridgeError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    except NilveraApiError as exc:
+        status = 502 if (exc.http_status or 500) >= 500 else 424
+        raise HTTPException(status_code=status, detail="Nilvera mükellef sorgusu başarısız oldu; biraz sonra tekrar deneyin") from None
+
+    try:
+        from core.audit import log_audit_event
+
+        await log_audit_event(
+            tenant_id=current_user.tenant_id,
+            user_id=current_user.id,
+            action="invoice_nilvera_queued",
+            entity_type="accounting_invoice",
+            entity_id=invoice_id,
+            details=f"Nilvera {result['document_kind']} gönderimi kuyruğa alındı",
+            severity="info",
+        )
+    except Exception:
+        logger.exception("audit log for send-nilvera failed")
+
+    kind_label = "e-Fatura" if result["document_kind"] == "E_INVOICE" else "e-Arşiv"
+    return {
+        "message": f"{kind_label} gönderimi kuyruğa alındı" if result["created"] else f"{kind_label} gönderimi zaten kuyrukta",
+        **result,
+    }
 
 
 @router.get("/efatura/invoices")

@@ -23,6 +23,7 @@ class InvoiceSyncState(StrEnum):
 
 class InvoiceDocumentKind(StrEnum):
     E_INVOICE = "E_INVOICE"
+    E_ARCHIVE = "E_ARCHIVE"
 
 
 class InvoiceProvider(StrEnum):
