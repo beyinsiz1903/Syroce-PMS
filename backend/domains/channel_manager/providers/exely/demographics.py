@@ -334,10 +334,6 @@ async def apply_plan(tenant_id: str, connection: dict[str, Any], reservation: di
         changed = await db.bookings.update_one(fence, {"$set": fields, "$inc": {"_version": 1}})
         _require(changed.matched_count == 1, "EXELY_READ_CONCURRENT_BOOKING_CHANGE")
         from cache_manager import cache
-        from cache_warmer import cache_warmer
-
-        if cache_warmer:
-            cache_warmer.invalidate(f"bookings:{tenant_id}")
         for prefix in ("bookings", "dashboard", "reports"):
             cache.safe_invalidate(tenant_id, prefix)
         readback = await db.bookings.find_one({"tenant_id": tenant_id, "id": booking["id"]}, {"_id": 0})

@@ -30,8 +30,9 @@ from core.pagination import PaginationParams, paginate
 from core.security import get_current_user
 from core.tenant_db import get_db_for_tenant
 from core.utils import generate_folio_number, generate_qr_code, generate_time_based_qr_token
-from modules.pms_core.guest_identity import find_existing_guest_by_identity
+from modules.pms_core.guest_identity import ensure_document_owner_matches, find_existing_guest_by_identity
 from modules.pms_core.role_permission_service import require_op  # v82 DR
+from modules.pms_core.room_occupancy import enforce_room_capacity
 
 try:
     from security.encrypted_lookup import decrypt_booking_doc
@@ -264,6 +265,8 @@ async def create_quick_booking(
     room = await db.rooms.find_one({"id": data.room_id, "tenant_id": tenant_id}, {"_id": 0})
     if not room:
         raise HTTPException(status_code=404, detail="Oda bulunamadi")
+    # Checked before a guest profile is created for a stay that cannot be booked.
+    enforce_room_capacity(room, data.adults, data.children, await find_occupancy_rule(db, tenant_id, room))
 
     # 2) Use existing guest or create new one
     if data.guest_id:
@@ -280,6 +283,7 @@ async def create_quick_booking(
         }
         matched_guest = await find_existing_guest_by_identity(db.guests, tenant_id, identity_candidate)
         if matched_guest:
+            ensure_document_owner_matches(matched_guest, identity_candidate)
             guest_id = matched_guest["id"]
         else:
             # Deterministic guest_id from idempotency key so retries with the same
@@ -558,80 +562,8 @@ async def get_bookings(
                 b["room_number"] = room_num_map.get(b["room_id"], "")
         return {"bookings": bookings, "total": len(bookings)}
 
-    # Check pre-warmed cache for default query (no filters)
-    if not full_history and not start_date and not end_date and not status and offset == 0:
-        from cache_warmer import cache_warmer
-
-        if cache_warmer:
-            cached_data = cache_warmer.get_cached(f"bookings:{current_user.tenant_id}")
-            if cached_data:
-                page = [dict(b) for b in cached_data[:limit]]
-                # Batch-fetch guests and rooms once. Prefer the pre-warmed
-                # tenant-scoped maps from cache_warmer (RAM, ~0ms). Fall back
-                # to a tenant-filtered Atlas query only when the maps were
-                # not warmed yet OR a booking references an id that wasn't
-                # in the warm snapshot (newly-created guest, etc.). This is
-                # what cuts the bookings endpoint from ~1.8s to ~200ms.
-                # guests koleksiyonu otorite — bookings.guest_name eski sync artigi
-                # ("V4 Refund" gibi) olabilir. TUM guest_id'ler icin lookup yap,
-                # gercek isim varsa booking.guest_name'i override et.
-                all_guest_ids = {b["guest_id"] for b in page if b.get("guest_id")}
-                room_ids = {b["room_id"] for b in page if b.get("room_id")}
-
-                warm_guest_map = cache_warmer.get_cached(f"guest_map:{current_user.tenant_id}") or {}
-                warm_room_map = cache_warmer.get_cached(f"room_map:{current_user.tenant_id}") or {}
-
-                from core.guest_name_utils import display_guest_name, is_placeholder_guest_name
-
-                guest_map: dict[str, str] = {gid: warm_guest_map[gid] for gid in all_guest_ids if gid in warm_guest_map}
-                room_map: dict[str, dict] = {rid: warm_room_map[rid] for rid in room_ids if rid in warm_room_map}
-
-                # Atlas fallback ONLY for ids the warm snapshot didn't cover.
-                still_missing_guests = all_guest_ids - guest_map.keys()
-                if still_missing_guests:
-                    # Always scope batch lookups by tenant_id — the cache key is
-                    # tenant-scoped but the lookup must be too, both for
-                    # multi-tenant isolation AND to hit the
-                    # (tenant_id, id) compound index instead of scanning by id.
-                    async for g in db.guests.find(
-                        {"id": {"$in": list(still_missing_guests)}, "tenant_id": current_user.tenant_id},
-                        {"_id": 0, "id": 1, "name": 1, "first_name": 1, "last_name": 1},
-                    ):
-                        nm = g.get("name") or f"{g.get('first_name', '')} {g.get('last_name', '')}".strip()
-                        # Walk-in placeholder reddet — display fallback devreye girsin.
-                        if nm and not is_placeholder_guest_name(nm):
-                            guest_map[g["id"]] = nm
-                still_missing_rooms = room_ids - room_map.keys()
-                if still_missing_rooms:
-                    async for r in db.rooms.find(
-                        {"id": {"$in": list(still_missing_rooms)}, "tenant_id": current_user.tenant_id},
-                        {"_id": 0, "id": 1, "room_number": 1, "room_type": 1},
-                    ):
-                        room_map[r["id"]] = r
-                rate_map = {"advance_purchase": "promotional", "member": "promotional"}
-                segment_map = {"business": "corporate"}
-                bookings = []
-                for booking in page:
-                    if booking.get("guest_id") and booking["guest_id"] in guest_map:
-                        booking["guest_name"] = guest_map[booking["guest_id"]]
-                    elif is_placeholder_guest_name(booking.get("guest_name")):
-                        # Placeholder ("C4", "V4 Refund", "X") veya bos → fallback
-                        booking["guest_name"] = display_guest_name(booking.get("guest_name"), booking.get("guest_id"))
-                    if booking.get("room_id"):
-                        room = room_map.get(booking["room_id"])
-                        if room:
-                            booking["room_number"] = room.get("room_number", "Unknown Room")
-                            if not booking.get("room_type"):
-                                booking["room_type"] = room.get("room_type")
-                        elif not booking.get("room_number"):
-                            booking["room_number"] = "Unknown Room"
-                    if booking.get("rate_type") in rate_map:
-                        booking["rate_type"] = rate_map[booking["rate_type"]]
-                    if booking.get("market_segment") in segment_map:
-                        booking["market_segment"] = segment_map[booking["market_segment"]]
-                    bookings.append(booking)
-                return bookings
-
+    # Always read live: a cached page hid new reservations and check-ins for
+    # minutes and only ever held a few rows across all hotels.
     return await reservation_read_service.list_reservations(
         tenant_id=current_user.tenant_id,
         limit=limit,
@@ -1067,6 +999,10 @@ async def create_multi_room_booking(
             "room_type_code": 1,
             "room_type_name": 1,
             "type": 1,
+            "room_number": 1,
+            "capacity": 1,
+            "max_occupancy": 1,
+            "max_adults": 1,
             "_id": 0,
         },
     ).to_list(length=len(requested_room_ids))
@@ -1075,6 +1011,10 @@ async def create_multi_room_booking(
     missing = [r for r in requested_room_ids if r not in found_set]
     if missing:
         raise HTTPException(status_code=404, detail=f"Oda(lar) bulunamadi: {missing[:5]}")
+    for row in payload.rooms:
+        selected = found_by_id[row["room_id"]]
+        enforce_room_capacity(selected, row.get("adults", 1), row.get("children", 0),
+            await find_occupancy_rule(tenant_db, current_user.tenant_id, selected))
 
     revenue_quotes = {}
     for index, row in enumerate(payload.rooms):

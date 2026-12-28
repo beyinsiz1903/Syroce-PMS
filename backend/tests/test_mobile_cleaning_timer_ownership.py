@@ -41,12 +41,13 @@ async def test_attendant_cannot_stop_another_attendants_timer(monkeypatch):
 async def test_supervisor_can_stop_stranded_timer_with_audit_marker(monkeypatch):
     cleaning_timers = SimpleNamespace(find_one=AsyncMock(return_value=_timer()), update_one=AsyncMock())
     rooms = SimpleNamespace(update_one=AsyncMock())
+    bookings = SimpleNamespace(find_one=AsyncMock(return_value=None))
     monkeypatch.setattr(
         housekeeping,
         "get_current_user",
         AsyncMock(return_value=SimpleNamespace(id="supervisor-1", username="lead", tenant_id="tenant-1", role="supervisor")),
     )
-    monkeypatch.setattr(housekeeping, "db", SimpleNamespace(cleaning_timers=cleaning_timers, rooms=rooms))
+    monkeypatch.setattr(housekeeping, "db", SimpleNamespace(cleaning_timers=cleaning_timers, rooms=rooms, bookings=bookings))
 
     await housekeeping.stop_cleaning_timer("room-101", credentials=None)
 

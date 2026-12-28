@@ -18,6 +18,7 @@ from core.occupancy_pricing import (
 from core.utils import generate_folio_number, generate_qr_code, generate_time_based_qr_token
 from models.enums import FolioType
 from models.schemas import BookingCreate, Folio, RateOverrideLog
+from modules.pms_core.room_occupancy import enforce_room_capacity
 from modules.reservations.repository import ReservationsRepository
 from shared_kernel.audit_helper import audit_log
 from shared_kernel.idempotency import ensure_idempotent_request
@@ -97,6 +98,18 @@ class CreateReservationService:
                     detail=f"Gecersiz tarih formati: {_e}",
                 )
 
+            # Same-day stays exist only as day use.
+            same_day_use = (
+                check_out_dt.date() == check_in_dt.date()
+                and booking_data.rate_type is not None
+                and getattr(booking_data.rate_type, "value", booking_data.rate_type) == "day_use"
+            )
+            if check_out_dt.date() <= check_in_dt.date() and not same_day_use:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Çıkış tarihi giriş tarihinden sonra olmalıdır",
+                )
+
             # Geçmiş tarih kontrolü — bugün veya business_date'den hangisi ilerdeyse onu kullan
             from core.database import db as _db
             tenant_settings = await _db.tenant_settings.find_one(
@@ -116,6 +129,12 @@ class CreateReservationService:
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail=f"Gecmis tarihe rezervasyon yapilamaz (minimum: {effective_min_date})"
                 )
+            enforce_room_capacity(
+                room,
+                booking_data.adults,
+                booking_data.children,
+                await find_occupancy_rule(_db, tenant_context.tenant_id, room),
+            )
             booking_id = str(uuid.uuid4())
             now_ts = datetime.now(UTC)
 

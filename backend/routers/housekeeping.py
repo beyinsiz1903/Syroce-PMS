@@ -41,6 +41,7 @@ from modules.pms_core.housekeeping_work_plan import (
     transition_owned_task,
 )
 from modules.pms_core.role_permission_service import require_op  # v77 Bug DM
+from modules.pms_core.room_occupancy import guest_in_room
 from modules.pms_core.stay_night_metrics import is_physical_room
 from shared_kernel.idempotency import (
     begin_idempotency,
@@ -880,13 +881,24 @@ async def update_room_status_hk(
     if notes:
         update_data["hk_notes"] = notes
 
+    # A guest is staying: record the cleaning state, keep the room occupied.
+    occupied = new_status != "occupied" and await guest_in_room(db, current_user.tenant_id, room_id)
+    if occupied:
+        update_data.pop("status")
+
     await db.rooms.update_one(
         {"id": room_id, "tenant_id": current_user.tenant_id},  # v109 round-9 IDOR
         {"$set": update_data},
     )
     _invalidate_hk_caches(current_user.tenant_id)
 
-    return {"message": f"Room {room['room_number']} status updated to {new_status}", "room_number": room["room_number"], "new_status": new_status}
+    message = (
+        f"Oda {room['room_number']} temizlik durumu güncellendi; odada misafir olduğu için oda dolu kalır."
+        if occupied
+        else f"Room {room['room_number']} status updated to {new_status}"
+    )
+    return {"message": message, "room_number": room["room_number"], "new_status": new_status,
+            "room_status": room.get("status") if occupied else new_status, "occupied": occupied}
 
 
 @router.post("/housekeeping/assign")

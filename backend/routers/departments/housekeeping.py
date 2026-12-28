@@ -29,6 +29,7 @@ from core.utils import create_excel_workbook, excel_response
 from models.schemas import User, _ensure_hotel_context
 from modules.pms_core.reporting_dates import date_period_match
 from modules.pms_core.role_permission_service import RolePermissionService, require_op
+from modules.pms_core.room_occupancy import set_cleaning_status
 from modules.pms_core.stay_night_metrics import as_date
 from modules.reservations.services.arrival_preparation import (
     CompleteArrivalPreparation,
@@ -149,9 +150,9 @@ async def start_cleaning_timer(
     await db.housekeeping_tasks.insert_one(task)
 
     # Update room status — v109 round-9 IDOR: scope by tenant.
-    await db.rooms.update_one(
-        {"id": room_id, "tenant_id": current_user.tenant_id},
-        {"$set": {"status": "cleaning", "assigned_cleaner": task["assigned_to"], "cleaning_started_at": task["started_at"], "current_task_id": task_id}},
+    await set_cleaning_status(
+        db, current_user.tenant_id, room_id, "cleaning",
+        {"assigned_cleaner": task["assigned_to"], "cleaning_started_at": task["started_at"], "current_task_id": task_id},
     )
 
     # v95.2 — yeni timer başlayınca aktif timer + performance cache invalidasyon
@@ -203,9 +204,9 @@ async def complete_cleaning_timer(
     )
 
     # Update room status — v109 round-9 IDOR: scope by tenant.
-    await db.rooms.update_one(
-        {"id": task["room_id"], "tenant_id": current_user.tenant_id},
-        {"$set": {"status": "inspected", "cleaning_completed_at": completed_at.isoformat(), "last_cleaned": completed_at.isoformat(), "current_task_id": None}},
+    await set_cleaning_status(
+        db, current_user.tenant_id, task["room_id"], "inspected",
+        {"cleaning_completed_at": completed_at.isoformat(), "last_cleaned": completed_at.isoformat(), "current_task_id": None},
     )
 
     # v95.2 — timer kapandıktan sonra cache invalidasyon
