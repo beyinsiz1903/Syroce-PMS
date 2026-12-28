@@ -57,6 +57,19 @@ ROUTE_MODULE_MAP: dict[str, str | tuple[str, ...]] = {
     # Super-admin enables per-tenant from Admin > Modül Yönetimi.
     "/api/spa": "spa",
     "/api/mice": "mice",
+    # Golf, like spa: a paid add-on, closed until the hotel is licensed.
+    "/api/golf": "golf",
+    # HR (personnel, shifts, leave, payroll) is an add-on as well. Its routes
+    # also carry per-feature checks; this gate is the module licence itself.
+    "/api/hr/": "hr",
+    # General ledger and the books behind it come with the "invoices" module,
+    # the same key the menu uses for Genel Muhasebe: plans without it (Mini,
+    # PMS Lite) do not reach the ledger.
+    "/api/gl/": "invoices",
+    "/api/ap/": "invoices",
+    "/api/budget": "invoices",
+    "/api/fixed-assets": "invoices",
+    "/api/payroll-gl/": "invoices",
     # Syroce Academy — add-on training module, default OFF for all tiers.
     "/api/academy/": "academy",
     # Syroce Contact Center — omnichannel add-on, default OFF for all tiers.

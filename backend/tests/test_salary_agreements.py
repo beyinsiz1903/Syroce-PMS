@@ -76,7 +76,8 @@ def test_cumulative_tax_changes_net():
         {"amount": "Infinity"},
         {"opening_tax_base": -1},
         {"standard_4a_confirmed": False},
-        {"period_month": "2027-01"},
+        {"period_month": "2028-01"},
+        {"period_month": "2025-12"},
         {"opening_tax_base": 1},
         {"opening_exemption_base": 1},
         {"insurance_days": 0},
@@ -117,10 +118,15 @@ async def test_monthly_salary_without_attendance_and_tenant_scope(monkeypatch):
     assert rows[0]["gross_pay"] == 50000
     assert rows[0]["net_salary"] == float(calculate(a)["net_salary"])
     assert rows[0]["calculation_mode"] == "statutory_2026"
+    # February: no locked January run to take the closing tax base from, so the
+    # monthly employee stays visible but flagged and blocked from finalization.
+    monkeypatch.setattr(hr.db, "payroll_runs", SimpleNamespace(find_one=AsyncMock(return_value=None)), raising=False)
     hr._build_payroll.return_value = ("2026-02", [])
     _, rows, summary = await hr._build_payroll_v2("qa", "2026-02")
-    assert rows == []
-    assert summary["staff_count"] == 0
+    assert summary["staff_count"] == 1
+    assert rows[0]["calculation_mode"] == "legacy_approximate"
+    assert "2026-01 kilitli" in rows[0]["agreement_issue"]
+    assert hr._payroll_statutory_issues(rows)
 
 
 @pytest.mark.asyncio
