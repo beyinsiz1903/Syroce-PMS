@@ -11,7 +11,7 @@
     if (value) outgoing.set(key, value.slice(0, 120));
   }
   const isResource = path => path && path.length <= 200
-    && /^\/otel-programi(?:\/[a-z0-9-]+)+\/?$/.test(path);
+    && /^\/otel-programi(?:(?:\/[a-z0-9-]+)+\/?)?$/.test(path);
   const firstPath = incoming.get('landing_path');
   const landingPath = isResource(firstPath) ? firstPath : window.location.pathname;
   if (isResource(landingPath)) outgoing.set('landing_path', landingPath);
