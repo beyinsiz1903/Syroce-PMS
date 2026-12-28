@@ -184,3 +184,43 @@ test('patched tunnel UUID rejects out-of-bounds v3/v5/v6 writes without partial 
     }
   }
 });
+
+test('patched SVG CSS selector keeps the default-export contract react-native-svg uses', () => {
+  const svgRequire = createRequire(require.resolve('react-native-svg/package.json'));
+  const cssSelectModule = svgRequire('css-select');
+  const cssSelect = cssSelectModule.default ?? cssSelectModule;
+  assert.equal(typeof cssSelect, 'function');
+  // Minimal tree adapter in the shape react-native-svg passes as cssSelectOpts.adapter.
+  const root = { name: 'svg', attrs: {}, children: [] };
+  const style = { name: 'style', attrs: {}, children: [], parent: root };
+  const circle = { name: 'circle', attrs: { class: 'dot', fill: 'red' }, children: [], parent: root };
+  root.children.push(style, circle);
+  const adapter = {
+    isTag: () => true,
+    getChildren: node => node.children,
+    getParent: node => node.parent ?? null,
+    getName: node => node.name,
+    getAttributeValue: (node, name) => node.attrs[name],
+    hasAttrib: (node, name) => name in node.attrs,
+    getSiblings: node => (node.parent ? node.parent.children : [node]),
+    getText: () => '',
+    removeSubsets: nodes => nodes,
+    existsOne: (test, nodes) => nodes.some(node => test(node) || adapter.existsOne(test, node.children)),
+    findAll: (test, nodes) => nodes.flatMap(node => [...(test(node) ? [node] : []), ...adapter.findAll(test, node.children)]),
+    findOne: (test, nodes) => adapter.findAll(test, nodes)[0] ?? null,
+  };
+  const options = { xmlMode: true, adapter };
+  assert.deepEqual(cssSelect('style', root, options), [style]);
+  assert.deepEqual(cssSelect('circle.dot[fill=red]', root, options), [circle]);
+  assert.deepEqual(cssSelect('rect', root, options), []);
+});
+
+test('patched HTTP cache policy stays loadable by the tunnel request cache', () => {
+  const cacheRequire = createRequire(createRequire(require.resolve('@expo/ngrok')).resolve('got'));
+  const policyRequire = createRequire(cacheRequire.resolve('cacheable-request'));
+  const CachePolicy = policyRequire('http-cache-semantics');
+  const policy = new CachePolicy({ url: '/', method: 'GET', headers: {} },
+    { status: 200, headers: { 'cache-control': 'max-age=60' } });
+  assert.equal(policy.storable(), true);
+  assert.ok(policy.timeToLive() > 0);
+});
