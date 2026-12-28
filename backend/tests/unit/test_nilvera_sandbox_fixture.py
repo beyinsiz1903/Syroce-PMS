@@ -554,6 +554,7 @@ def test_fixture_payload_matches_official_send_model_contract_shape():
         "InvoiceSerieOrNumber",
         "CurrencyCode",
         "ExchangeRate",
+        "TaxExemptionReasonInfo",
         "LineExtensionAmount",
         "GeneralKDV1Total",
         "GeneralKDV8Total",
