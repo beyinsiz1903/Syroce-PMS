@@ -1,0 +1,137 @@
+"""Her şey dahil: board plan rules, server-side quote and zero folio lines."""
+
+import os
+from datetime import datetime
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock
+from zoneinfo import ZoneInfo
+
+import pytest
+from fastapi import HTTPException
+
+os.environ.setdefault("JWT_SECRET", "unit-test-secret-key-at-least-32-chars!!")
+
+from domains.pms.pos_extensions import pos_all_inclusive as ai  # noqa: E402
+from domains.pms.pos_fnb import checkout_benefits  # noqa: E402
+from domains.pms.pos_fnb.folio_lines import checkout_lines  # noqa: E402
+
+IST = ZoneInfo("Europe/Istanbul")
+RULE = {
+    "id": "r1", "name": "AI bar", "plan_codes": ["AI", "UAI"], "outlet_ids": ["bar"],
+    "categories": ["drinks"], "item_ids": [], "excluded_item_ids": ["champagne"],
+    "start_time": "10:00", "end_time": "23:00", "require_wristband": False, "active": True,
+}
+LINES = [
+    {"line_id": "l1", "item_id": "beer", "category": "drinks", "item_name": "Bira", "quantity": 2, "unit_price": 100, "total": 200, "tax_rate": 0.2},
+    {"line_id": "l2", "item_id": "champagne", "category": "drinks", "item_name": "Şampanya", "quantity": 1, "unit_price": 500, "total": 500, "tax_rate": 0.2},
+    {"line_id": "l3", "item_id": "cigar", "category": "retail", "item_name": "Puro", "quantity": 1, "unit_price": 300, "total": 300, "tax_rate": 0.2},
+]
+
+
+def test_rule_validation_normalises_codes_and_times():
+    rule = ai.AllInclusiveRule(name="x", plan_codes=["ai", " uai", "AI"], categories=["Drinks"])
+    assert rule.plan_codes == ["AI", "UAI"]
+    assert rule.categories == ["drinks"]
+    with pytest.raises(ValueError):
+        ai.AllInclusiveRule(name="x", plan_codes=["A I"])
+    with pytest.raises(ValueError):
+        ai.AllInclusiveRule(name="x", plan_codes=["AI"], start_time="25:00")
+
+
+def test_pick_rule_by_plan_outlet_and_hours():
+    noon = datetime(2026, 7, 1, 12, 0, tzinfo=IST)
+    assert ai.pick_rule([RULE], {"meal_plan": "ai"}, "bar", noon) == RULE
+    assert ai.pick_rule([RULE], {"rate_plan": "UAI"}, "bar", noon) == RULE
+    assert ai.pick_rule([RULE], {"meal_plan": "BB"}, "bar", noon) is None
+    assert ai.pick_rule([RULE], {"meal_plan": "AI"}, "restaurant", noon) is None
+    assert ai.pick_rule([RULE], {"meal_plan": "AI"}, "bar", datetime(2026, 7, 1, 23, 30, tzinfo=IST)) is None
+    assert ai.pick_rule([{**RULE, "active": False}], {"meal_plan": "AI"}, "bar", noon) is None
+
+
+def test_overnight_window():
+    late = {**RULE, "start_time": "22:00", "end_time": "02:00"}
+    assert ai.within_hours(datetime(2026, 7, 1, 1, 0, tzinfo=IST), late["start_time"], late["end_time"])
+    assert not ai.within_hours(datetime(2026, 7, 1, 12, 0, tzinfo=IST), late["start_time"], late["end_time"])
+
+
+def test_split_lines_respects_exclusions():
+    included, chargeable = ai.split_lines(RULE, LINES)
+    assert [line["line_id"] for line in included] == ["l1"]
+    assert [line["line_id"] for line in chargeable] == ["l2", "l3"]
+
+
+def _cursor(rows):
+    cursor = MagicMock()
+    cursor.to_list = AsyncMock(return_value=rows)
+    return cursor
+
+
+def _db(booking, rules):
+    rule_coll = MagicMock()
+    rule_coll.find.return_value = _cursor(rules)
+    return SimpleNamespace(
+        hotel_settings=SimpleNamespace(find_one=AsyncMock(return_value={"currency": "TRY", "timezone": "Europe/Istanbul"})),
+        bookings=SimpleNamespace(find_one=AsyncMock(return_value=booking)),
+        pos_all_inclusive_rules=rule_coll,
+    )
+
+
+ORDER = {"id": "o1", "outlet_id": "bar", "order_items": LINES, "grand_total": 1200, "tax_amount": 200, "effective_tax_amount": 200}
+
+
+@pytest.fixture
+def noon(monkeypatch):
+    async def fixed(_db, _tenant, _instant):
+        return datetime(2026, 7, 1, 12, 0, tzinfo=IST)
+
+    monkeypatch.setattr("domains.pms.pos_extensions.pos_happy_hour.hotel_local_time", fixed)
+
+
+@pytest.mark.asyncio
+async def test_quote_charges_only_uncovered_lines(noon):
+    db = _db({"id": "b1", "meal_plan": "AI"}, [RULE])
+    quote = await checkout_benefits.quote_checkout(db, "t", ORDER, {"post_to_folio": True, "booking_id": "b1"})
+    assert quote["gross"] == 1200
+    assert quote["net"] == 960  # şampanya 600 + puro 360
+    assert quote["tax_amount"] == 160
+    assert quote["all_inclusive"]["included_line_ids"] == ["l1"]
+    assert quote["all_inclusive"]["included_amount"] == 240
+
+
+@pytest.mark.asyncio
+async def test_quote_without_board_plan_is_unchanged(noon):
+    db = _db({"id": "b1", "meal_plan": "BB"}, [RULE])
+    quote = await checkout_benefits.quote_checkout(db, "t", ORDER, {"post_to_folio": True, "booking_id": "b1"})
+    assert quote["net"] == 1200 and "all_inclusive" not in quote
+
+
+@pytest.mark.asyncio
+async def test_wristband_required(noon):
+    rule = {**RULE, "require_wristband": True}
+    db = _db({"id": "b1", "meal_plan": "AI", "all_inclusive_wristband": "W-12"}, [rule])
+    with pytest.raises(HTTPException) as exc:
+        await checkout_benefits.quote_checkout(db, "t", ORDER, {"post_to_folio": True, "booking_id": "b1"})
+    assert exc.value.status_code == 409
+    quote = await checkout_benefits.quote_checkout(
+        db, "t", ORDER, {"post_to_folio": True, "booking_id": "b1", "wristband_code": "w-12"}
+    )
+    assert quote["net"] == 960 and quote["all_inclusive"]["wristband_checked"]
+
+
+def test_folio_lines_zero_for_covered_and_money_for_rest():
+    txn = {
+        "amount": 960, "tax_amount": 160, "service_charge_amount": 0, "discount_amount": 0,
+        "order_items": LINES, "chargeable_items": LINES[1:], "all_inclusive_items": LINES[:1],
+    }
+    lines = checkout_lines(txn)
+    assert sum(line["total"] for line in lines) == 960
+    covered = [line for line in lines if line.get("is_all_inclusive")]
+    assert len(covered) == 1 and covered[0]["total"] == 0
+    assert covered[0]["all_inclusive_original_amount"] == 240
+
+
+def test_folio_lines_when_everything_is_covered():
+    txn = {"amount": 0, "tax_amount": 0, "service_charge_amount": 0, "discount_amount": 0,
+           "order_items": LINES[:1], "chargeable_items": [], "all_inclusive_items": LINES[:1]}
+    lines = checkout_lines(txn)
+    assert len(lines) == 1 and lines[0]["total"] == 0 and lines[0]["is_all_inclusive"]

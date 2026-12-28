@@ -91,6 +91,7 @@ const POSWaiterTerminal = ({ user }) => {
   const [checkingCheckout, setCheckingCheckout] = useState(false);
   const checkoutChecking = useRef(false);
   const [couponCode, setCouponCode] = useState('');
+  const [wristbandCode, setWristbandCode] = useState('');
   const [loyaltyGuest, setLoyaltyGuest] = useState('');
   const [loyaltyPoints, setLoyaltyPoints] = useState('0');
   const [paymentCurrency, setPaymentCurrency] = useState('');
@@ -354,6 +355,7 @@ const POSWaiterTerminal = ({ user }) => {
     setCart([]);
     setActiveOrder(null);
     setRoomBooking(null);
+    setWristbandCode("");
     setGuestSearch('');
     clearSignature();
   };
@@ -489,7 +491,8 @@ const POSWaiterTerminal = ({ user }) => {
       if (queueScope && readQueue(queueScope).length) throw new Error('Bekleyen siparişler çözülmeden tahsilat yapılamaz.');
       const options = { ...(paymentMethod === 'room_charge' && roomBooking?.folio_id ? { folio_id: roomBooking.folio_id } : {}),
         coupon_code: couponCode || null, guest_id: loyaltyGuest || null,
-        loyalty_points: Number(loyaltyPoints || 0), currency_code: paymentCurrency || currency };
+        loyalty_points: Number(loyaltyPoints || 0), currency_code: paymentCurrency || currency,
+        ...(paymentMethod === 'room_charge' && wristbandCode ? { wristband_code: wristbandCode } : {}) };
       const quote = (await axios.post('/pos/v2/checkout/quote', {
         ...options, order_id: order.id, tip_amount: Number(tipAmount || 0),
         post_to_folio: paymentMethod === 'room_charge',
@@ -497,7 +500,7 @@ const POSWaiterTerminal = ({ user }) => {
       })).data;
       if (!quote?.quote_id) throw new Error('Ödeme özeti alınamadı.');
       const confirmation = paymentMethod === 'room_charge'
-        ? `Oda hesabına aktarım: ${formatCurrency(quote.payable, quote.base_currency, { decimals: 2 })}${quote.is_complimentary ? `\nTam ikram kapsamında: ${formatCurrency(quote.complimentary_discount, quote.base_currency, { decimals: 2 })}. Misafire borç yazılmayacak.` : ''}\n${roomBooking?.folio_id ? `Folyo: ${roomBooking.folio_number || roomBooking.folio_id} · ${roomBooking.guest_name}\n` : ''}Onaylıyor musunuz?`
+        ? `Oda hesabına aktarım: ${formatCurrency(quote.payable, quote.base_currency, { decimals: 2 })}${quote.all_inclusive ? `\nHer şey dahil kapsamında: ${formatCurrency(quote.all_inclusive.included_amount, quote.base_currency, { decimals: 2 })} (folyoya 0 yazılır).` : ''}${quote.is_complimentary ? `\nTam ikram kapsamında: ${formatCurrency(quote.complimentary_discount, quote.base_currency, { decimals: 2 })}. Misafire borç yazılmayacak.` : ''}\n${roomBooking?.folio_id ? `Folyo: ${roomBooking.folio_number || roomBooking.folio_id} · ${roomBooking.guest_name}\n` : ''}Onaylıyor musunuz?`
         : `Tahsilat: ${formatCurrency(quote.payable, quote.base_currency, { decimals: 2 })}\nKupon indirimi: ${quote.coupon_discount} · Puan indirimi: ${quote.loyalty_discount}\nÖdeme: ${formatCurrency(quote.amount_foreign, quote.currency_code, { decimals: 2 })} (kur: ${quote.rate_used}; döviz yuvarlama farkı: ${quote.fx_rounding_base || 0} ${quote.base_currency}). Onaylıyor musunuz?`;
       if (!await confirmDialog({ message: confirmation })) {
         if (signature) clearSignature();
@@ -999,6 +1002,13 @@ const POSWaiterTerminal = ({ user }) => {
                       </div>}
 
                     {roomBooking && <div className="space-y-1">
+                        <input
+                          className="w-full rounded border px-2 py-1 text-sm"
+                          placeholder="Bileklik kodu (her şey dahil, gerekiyorsa)"
+                          value={wristbandCode}
+                          onChange={(e) => setWristbandCode(e.target.value)}
+                          data-testid="wristband-code"
+                        />
                         <div className="flex items-center justify-between">
                           <span className="text-xs text-gray-600">{t("cm.pages_POSWaiterTerminal.misafir_imzasi")}</span>
                           <Button size="sm" variant="ghost" onClick={clearSignature} data-testid="signature-clear">
