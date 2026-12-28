@@ -1312,6 +1312,8 @@
     "emailNotifications": "Уведомления по эл. почте",
     "pushNotifications": "Push-уведомления",
     "roles": {
+      "maintenance_technician": "Техник",
+      "revenue_manager": "Менеджер по доходам",
       "admin": "Администратор",
       "supervisor": "Супервайзер",
       "front_desk": "Ресепшен",

@@ -623,12 +623,33 @@ def provider_catalog(api_keys: dict[str, str] | None = None) -> list[dict[str, A
     ]
 
 
+LOCAL_PROVIDER = "tesseract"
+EXTERNAL_PROVIDERS = ("gpt-4o-mini", "gemini-flash", "gpt-4o")
+
+
+def scan_chain(provider: str | None, smart_mode: bool, available: set[str], allow_external: bool) -> list[str]:
+    """Order of OCR tries. The ID image stays on the hotel's server first.
+
+    OpenAI and Gemini process data abroad, so they are tried only when the
+    caller passes ``allow_external`` (hotel setting plus the guest's consent),
+    and even then after the local reader unless staff picked one by name.
+    """
+    if not allow_external:
+        chain = [LOCAL_PROVIDER]
+    elif provider and provider in EXTERNAL_PROVIDERS:
+        chain = [provider] + ([LOCAL_PROVIDER, *(p for p in EXTERNAL_PROVIDERS if p != provider)] if smart_mode else [])
+    else:
+        chain = [LOCAL_PROVIDER, *EXTERNAL_PROVIDERS] if smart_mode or provider is None else [LOCAL_PROVIDER]
+    return [item for item in chain if item in available]
+
+
 async def scan_document(
     image_base64: str,
     *,
     provider: str | None,
     smart_mode: bool,
     api_keys: dict[str, str] | None = None,
+    allow_external: bool = False,
 ) -> dict[str, Any]:
     image_bytes, mime_type = _decode_image(image_base64)
     keys = api_keys or {}
@@ -636,15 +657,11 @@ async def scan_document(
     gemini_key = keys.get("gemini") or os.environ.get("GEMINI_API_KEY", "")
     available = {item["id"] for item in provider_catalog(keys) if item["available"]}
 
-    if provider:
-        chain = [provider]
-        if smart_mode:
-            chain.extend(item for item in ("gpt-4o-mini", "gemini-flash", "gpt-4o", "tesseract") if item != provider)
-    else:
-        chain = ["gpt-4o-mini", "gemini-flash", "gpt-4o", "tesseract"]
-    chain = [item for item in chain if item in available]
+    chain = scan_chain(provider, smart_mode, available, allow_external)
     if not chain:
-        raise RuntimeError("Kullanılabilir OCR sağlayıcısı yok; API anahtarı girin veya yerel OCR'ı etkinleştirin")
+        if not allow_external and available - {LOCAL_PROVIDER}:
+            raise RuntimeError("Yerel OCR kurulu değil. Dış servis yalnız otel izin verdiyse ve misafir onay verdiyse kullanılır; bilgileri elle girebilirsiniz")
+        raise RuntimeError("Kullanılabilir OCR sağlayıcısı yok; yerel OCR'ı kurun veya bilgileri elle girin")
 
     errors: list[str] = []
     quality_errors: list[str] = []
@@ -683,6 +700,7 @@ async def scan_document(
                         },
                         "provider": candidate,
                         "provider_info": {"name": candidate, "fallback_used": candidate != chain[0]},
+                        "external_used": candidate in EXTERNAL_PROVIDERS,
                     }
                 except Exception as exc:
                     errors.append(f"{candidate}: {exc}")

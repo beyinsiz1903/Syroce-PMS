@@ -56,6 +56,9 @@ export default function QuickIdScanDialog({
   const [result, setResult] = useState(null);
   const [serviceStatus, setServiceStatus] = useState(null);
   const [savePhoto, setSavePhoto] = useState(defaultSavePhoto);
+  // KVKK: kimlik görüntüsü varsayılan olarak bu sunucuda okunur. Yurt dışındaki
+  // OCR servisi yalnız otel açtıysa ve misafir ayrıca onay verdiyse kullanılır.
+  const [externalConsent, setExternalConsent] = useState(false);
   const [savingPhoto, setSavingPhoto] = useState(false);
   const [streamErr, setStreamErr] = useState(null);
   const [streamReady, setStreamReady] = useState(false);
@@ -187,7 +190,8 @@ export default function QuickIdScanDialog({
       const b64 = await fileToBase64(file);
       const res = await axios.post('/quick-id/scan', {
         image_base64: b64,
-        smart_mode: true
+        smart_mode: true,
+        external_ocr_consent: Boolean(serviceStatus?.allow_external_ocr && externalConsent)
       });
       setResult(res.data);
       onImageCaptured?.(b64);
@@ -389,6 +393,11 @@ export default function QuickIdScanDialog({
                 </div>
               </div>
             </div>}
+
+          {serviceStatus?.allow_external_ocr && !result && <label className="flex items-start gap-2 text-xs text-gray-700 bg-amber-50 border border-amber-200 rounded p-2 cursor-pointer" data-testid="quickid-external-consent">
+              <input type="checkbox" checked={externalConsent} onChange={e => setExternalConsent(e.target.checked)} className="rounded mt-0.5" />
+              <span>Misafir, kimliğin yurt dışındaki bir okuma servisine (OpenAI/Gemini) gönderilmesine ayrıca onay verdi. İşaretlemezseniz kimlik bu sunucuda okunur; okunamazsa bilgileri elle girin.</span>
+            </label>}
 
           {/* Save photo toggle */}
           {preview && doc && guestId && <label className="flex items-center gap-2 text-xs text-gray-700 bg-blue-50 border border-blue-200 rounded p-2 cursor-pointer">

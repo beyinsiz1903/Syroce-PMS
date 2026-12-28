@@ -2222,6 +2222,8 @@
     "emailNotifications": "E-posta Bildirimleri",
     "pushNotifications": "Push Bildirimleri",
     "roles": {
+      "maintenance_technician": "Teknisyen",
+      "revenue_manager": "Gelir Müdürü",
       "admin": "Yönetici",
       "supervisor": "Süpervizör",
       "front_desk": "Resepsiyon",

@@ -109,7 +109,7 @@ async def get_energy_consumption(
 async def create_maintenance_work_order(
     data: MaintenanceWorkOrder,
     current_user: User = Depends(get_current_user),
-    _perm=Depends(require_any_module("housekeeping", "frontdesk")),
+    _perm=Depends(require_any_module("housekeeping", "frontdesk", "maintenance_field")),
 ):
     """Create a new maintenance work order (from HK, Front Desk, GM, etc.)"""
     payload = data.model_dump()
@@ -141,7 +141,7 @@ def _can_manage_work_orders(user: User) -> bool:
     if _is_super_admin(user):
         return True
     role = getattr(user.role, "value", user.role)
-    allowed = {getattr(r, "value", r) for r in MODULE_ROLES.get("housekeeping", set())}
+    allowed = {getattr(r, "value", r) for key in ("housekeeping", "maintenance_field") for r in MODULE_ROLES.get(key, set())}
     return has_module_scope(user, "maintenance") and role in allowed
 
 
@@ -157,7 +157,7 @@ async def get_maintenance_work_orders(
     room_id: str | None = None,
     priority: str | None = None,
     current_user: User = Depends(get_current_user),
-    _perm=Depends(require_any_module("housekeeping", "frontdesk")),
+    _perm=Depends(require_any_module("housekeeping", "frontdesk", "maintenance_field")),
 ):
     """List maintenance work orders with basic filters.
 
@@ -192,7 +192,7 @@ async def list_work_order_assignees(current_user: User = Depends(_require_work_o
     items = [
         {"id": u["id"], "name": u.get("name") or "-", "role": u.get("role")}
         for u in users
-        if u.get("role") == "housekeeping" or has_module_scope(u, "maintenance")
+        if u.get("role") in {"housekeeping", "maintenance_technician"} or has_module_scope(u, "maintenance")
     ]
     items.sort(key=lambda u: (u["name"] or "").lower())
     return {"items": items}
@@ -206,7 +206,7 @@ async def update_maintenance_work_order(
     expected_status: Literal["open", "in_progress"] | None = None,
     assigned_to_user_id: str | None = None,
     current_user: User = Depends(get_current_user),
-    _perm=Depends(require_module_role("housekeeping")),  # v99 DW
+    _perm=Depends(require_any_module("housekeeping", "maintenance_field")),  # v99 DW
     _manager=Depends(_require_work_order_manager),
 ):
     """Update status/priority/assignee of a maintenance work order.
@@ -270,14 +270,14 @@ async def update_maintenance_work_order(
 
 @router.get("/maintenance/work-orders/{work_order_id}/costs")
 async def get_work_order_costs(work_order_id: str, current_user: User = Depends(get_current_user),
-                               _perm=Depends(require_module_role("housekeeping"))):
+                               _perm=Depends(require_any_module("housekeeping", "maintenance_field"))):
     return await work_order_cost_details(db, current_user.tenant_id, work_order_id)
 
 
 @router.post("/maintenance/work-orders/{work_order_id}/costs")
 async def add_work_order_cost(work_order_id: str, payload: WorkOrderCostIn,
                               current_user: User = Depends(get_current_user),
-                              _perm=Depends(require_module_role("housekeeping"))):
+                              _perm=Depends(require_any_module("housekeeping", "maintenance_field"))):
     return await record_work_order_cost(db, current_user.tenant_id, work_order_id, current_user.id, payload)
 
 
@@ -297,7 +297,7 @@ async def _require_work_order_media_scope(tenant_id: str, work_order_id: str) ->
 async def list_work_order_media(
     work_order_id: str,
     current_user: User = Depends(get_current_user),
-    _perm=Depends(require_module_role("housekeeping")),
+    _perm=Depends(require_any_module("housekeeping", "maintenance_field")),
 ):
     scope = await _require_work_order_media_scope(current_user.tenant_id, work_order_id)
     items = await db.maintenance_work_order_media.find(scope, _WORK_ORDER_MEDIA_PROJECTION).sort("created_at", -1).to_list(100)
@@ -314,7 +314,7 @@ async def add_work_order_media(
     media_type: Literal["photo", "video"] = Form("photo"),
     photo_type: Literal["before", "after", "general"] = Form("general"),
     current_user: User = Depends(get_current_user),
-    _perm=Depends(require_module_role("housekeeping")),
+    _perm=Depends(require_any_module("housekeeping", "maintenance_field")),
 ):
     from security.upload_validator import validate_image_bytes
 
@@ -349,7 +349,7 @@ async def get_work_order_media(
     work_order_id: str,
     media_id: str,
     current_user: User = Depends(get_current_user),
-    _perm=Depends(require_module_role("housekeeping")),
+    _perm=Depends(require_any_module("housekeeping", "maintenance_field")),
 ):
     scope = await _require_work_order_media_scope(current_user.tenant_id, work_order_id)
     item = await db.maintenance_work_order_media.find_one({**scope, "id": media_id}, {"_id": 0, "content": 1, "content_type": 1})
@@ -450,7 +450,7 @@ async def technician_submit_task(
     parts_used: list[dict] | None = None,
     photo_urls: list[str] | None = None,
     current_user: User = Depends(get_current_user),
-    _perm=Depends(require_module_role("housekeeping")),  # v101 DW
+    _perm=Depends(require_any_module("housekeeping", "maintenance_field")),  # v101 DW
 ):
     """Mobile technician app - submit task update"""
     task = await db.maintenance_tasks.find_one({"id": task_id, "tenant_id": current_user.tenant_id})
@@ -668,7 +668,7 @@ async def create_or_update_part(
 @cached(ttl=180, key_prefix="maintenance_tasks")  # Cache for 3 min
 async def get_maintenance_tasks(
     current_user: User = Depends(get_current_user),
-    _perm=Depends(require_module_role("housekeeping")),
+    _perm=Depends(require_any_module("housekeeping", "maintenance_field")),
 ):
     """Get all maintenance tasks"""
     try:

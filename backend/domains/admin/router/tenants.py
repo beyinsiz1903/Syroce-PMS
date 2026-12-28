@@ -108,8 +108,10 @@ def _svc_enc():
 ROLES_BY_TIER = {
     "mini": ["admin", "front_desk", "housekeeping"],
     "basic": ["admin", "front_desk", "housekeeping"],
-    "professional": ["admin", "supervisor", "front_desk", "housekeeping", "finance", "procurement", "staff"],
-    "enterprise": ["admin", "supervisor", "front_desk", "housekeeping", "finance", "procurement", "sales", "staff"],
+    "professional": ["admin", "supervisor", "front_desk", "housekeeping", "finance", "procurement",
+                     "maintenance_technician", "staff"],
+    "enterprise": ["admin", "supervisor", "front_desk", "housekeeping", "finance", "procurement", "sales",
+                   "maintenance_technician", "revenue_manager", "staff"],
 }
 
 PLAN_MONTHLY_PRICES = {"mini": 35.0, "basic": 79.0, "professional": 299.0, "enterprise": 799.0}

@@ -2174,6 +2174,8 @@
     "emailNotifications": "Email Notifications",
     "pushNotifications": "Push Notifications",
     "roles": {
+      "maintenance_technician": "Technician",
+      "revenue_manager": "Revenue Manager",
       "admin": "Admin",
       "supervisor": "Supervisor",
       "front_desk": "Front Desk",
