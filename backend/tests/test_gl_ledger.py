@@ -279,6 +279,41 @@ async def test_accounting_setup_profile_is_tenant_scoped_and_reports_blockers(_p
     assert _patch.gl_eledger_settings.docs[0]["legal_name"] == "The Canyon Turizm AŞ"
 
 
+def _setup_profile():
+    return gl.AccountingSetupProfileIn(
+        legal_name="The Canyon Turizm AŞ",
+        taxpayer_id="1234567890",
+        tax_office="Kartepe",
+        address="Kartepe Kocaeli",
+        city="Kocaeli",
+        fiscal_year=2026,
+        migration_date="2026-01-01",
+        opening_balance_required=False,
+    )
+
+
+async def test_setting_up_the_chart_turns_revenue_posting_on_with_standard_accounts(_patch):
+    await gl.save_accounting_setup_profile(_setup_profile(), current_user=_user("finance"))
+
+    state = await gl.initialize_accounting_setup(current_user=_user("finance"))
+
+    mapping = _patch.gl_operational_mappings.docs[0]
+    assert mapping["enabled"] is True and mapping["auto_night_audit"] is True and mapping["auto_pos"] is True
+    assert (mapping["revenue_account_code"], mapping["receivable_account_code"], mapping["tax_account_code"]) == ("600", "120", "391")
+    assert state["ready"] is True
+
+
+async def test_setup_keeps_a_mapping_the_accountant_already_saved(_patch):
+    await gl.save_accounting_setup_profile(_setup_profile(), current_user=_user("finance"))
+    await gl.initialize_chart_of_accounts(current_user=_user("finance"))
+    await gl.update_operational_gl_mapping(gl.OperationalMappingIn(enabled=False), current_user=_user("finance"))
+
+    await gl.initialize_accounting_setup(current_user=_user("finance"))
+
+    assert len(_patch.gl_operational_mappings.docs) == 1
+    assert _patch.gl_operational_mappings.docs[0]["enabled"] is False
+
+
 @pytest.mark.asyncio
 async def test_accounting_setup_opening_balance_is_draft_and_idempotent():
     payload = gl.AccountingSetupOpeningBalanceIn(
@@ -1571,10 +1606,18 @@ async def test_voucher_requires_maker_checker_before_posting(_patch):
     ]
 
 
+async def _allow_self_finalization(db, tenant=TENANT):
+    """The default is dual control; tests of the one-person setting opt in."""
+    await db.gl_voucher_policies.insert_one(
+        {"_id": f"voucher-policy:{tenant}", "tenant_id": tenant, "mode": "authorized_self", "version": 1}
+    )
+
+
 @pytest.mark.parametrize("role", ["finance", "admin", "super_admin"])
 @pytest.mark.parametrize("submit", [False, True])
 async def test_authorized_maker_can_finalize_own_voucher_once_with_reason(_patch, role, submit):
     await _seed_basic_coa()
+    await _allow_self_finalization(_patch)
     maker = _user(role, user_id="maker")
     voucher = (await gl.create_voucher(_voucher_payload(), current_user=maker))["voucher"]
     if submit:
@@ -1599,25 +1642,26 @@ async def test_voucher_policy_is_admin_only_versioned_tenant_scoped_and_audited(
     with pytest.raises(HTTPException) as exc:
         await gl.save_voucher_approval_policy(gl.VoucherApprovalPolicyIn(mode="dual_control", version=0, reason="Yetkisiz değişiklik"), current_user=_user("finance"))
     assert exc.value.status_code == 403
-    response = await gl.save_voucher_approval_policy(gl.VoucherApprovalPolicyIn(mode="dual_control", version=0, reason="İşletme tercihi"), current_user=_user("admin"))
+    response = await gl.save_voucher_approval_policy(gl.VoucherApprovalPolicyIn(mode="authorized_self", version=0, reason="Tek yetkili tercih edildi"), current_user=_user("admin"))
     assert response["policy"]["version"] == 1
-    assert audit.call_args.kwargs["after_value"]["reason"] == "İşletme tercihi"
+    assert audit.call_args.kwargs["after_value"]["reason"] == "Tek yetkili tercih edildi"
     other = _user("admin", tenant="tenant-B")
-    assert (await gl.get_voucher_approval_policy(current_user=other))["policy"]["mode"] == "authorized_self"
+    assert (await gl.get_voucher_approval_policy(current_user=other))["policy"]["mode"] == "dual_control"
     with pytest.raises(HTTPException) as stale:
-        await gl.save_voucher_approval_policy(gl.VoucherApprovalPolicyIn(mode="authorized_self", version=0, reason="Eski ekran"), current_user=_user("admin"))
+        await gl.save_voucher_approval_policy(gl.VoucherApprovalPolicyIn(mode="dual_control", version=0, reason="Eski ekran"), current_user=_user("admin"))
     assert stale.value.status_code == 409
-    await gl.save_voucher_approval_policy(gl.VoucherApprovalPolicyIn(mode="authorized_self", version=1, reason="Tek yetkili tercih edildi"), current_user=_user("admin"))
+    await gl.save_voucher_approval_policy(gl.VoucherApprovalPolicyIn(mode="dual_control", version=1, reason="İkinci kişi onayına dönüldü"), current_user=_user("admin"))
     assert (await gl.get_voucher_approval_policy(current_user=_user("admin")))["policy"]["version"] == 2
 
 
 async def test_dual_control_cannot_be_bypassed_by_finalize_and_rechecks_pending_approval(_patch):
     await _seed_basic_coa()
+    await _allow_self_finalization(_patch)
     maker, checker = _user("finance", user_id="maker"), _user("finance", user_id="checker")
     voucher = (await gl.create_voucher(_voucher_payload(), current_user=maker))["voucher"]
     await gl.submit_voucher(voucher["id"], gl.VoucherActionIn(reason="Kontrol için hazır"), current_user=maker)
     await gl.approve_voucher(voucher["id"], gl.VoucherActionIn(reason="Yetkili kendi kontrolü"), current_user=maker)
-    await gl.save_voucher_approval_policy(gl.VoucherApprovalPolicyIn(mode="dual_control", version=0, reason="Kontrol politikası değişti"), current_user=_user("admin"))
+    await gl.save_voucher_approval_policy(gl.VoucherApprovalPolicyIn(mode="dual_control", version=1, reason="Kontrol politikası değişti"), current_user=_user("admin"))
     with pytest.raises(HTTPException) as exc:
         await gl.finalize_voucher(voucher["id"], gl.VoucherActionIn(reason="Doğrudan kesinleştirme denemesi"), current_user=maker)
     assert exc.value.status_code == 409
@@ -1650,6 +1694,24 @@ async def test_finalization_preserves_closed_period_and_tenant_boundaries(_patch
     assert closed.value.status_code == 409
     assert not _patch.gl_journal_entries.docs
     assert (await gl.get_voucher(voucher["id"], current_user=maker))["voucher"]["status"] == "draft"
+
+
+async def test_by_default_the_maker_cannot_approve_own_voucher(_patch):
+    await _seed_basic_coa()
+    assert (await gl.get_voucher_approval_policy(current_user=_user("admin")))["policy"] == {"mode": "dual_control", "version": 0}
+    maker, checker = _user("finance", user_id="maker"), _user("finance", user_id="checker")
+    voucher = (await gl.create_voucher(_voucher_payload(), current_user=maker))["voucher"]
+    await gl.submit_voucher(voucher["id"], gl.VoucherActionIn(reason="Kontrol için hazır"), current_user=maker)
+    with pytest.raises(HTTPException) as own:
+        await gl.approve_voucher(voucher["id"], gl.VoucherActionIn(reason="Kendi fişim"), current_user=maker)
+    assert own.value.status_code == 409
+    assert "aynı fişi onaylayamaz" in own.value.detail
+    with pytest.raises(HTTPException) as direct:
+        await gl.finalize_voucher(voucher["id"], gl.VoucherActionIn(reason="Doğrudan kesinleştirme"), current_user=maker)
+    assert direct.value.status_code == 409
+    approved = await gl.approve_voucher(voucher["id"], gl.VoucherActionIn(reason="Bağımsız kontrol"), current_user=checker)
+    assert approved["voucher"]["approved_by"] == "checker"
+    assert approved["voucher"]["approval_mode"] == "dual_control"
 
 
 async def test_damaged_policy_does_not_fall_back_to_self_approval(_patch):
@@ -1900,6 +1962,7 @@ async def test_period_close_fails_when_journal_integrity_is_broken(_patch):
 
 async def test_late_source_document_keeps_closed_date_and_posts_only_to_open_period(_patch):
     await _seed_basic_coa()
+    await _allow_self_finalization(_patch)
     finance = _user("finance", user_id="finance-late-entry")
     await gl.initialize_periods(gl.FiscalYearIn(fiscal_year=2026), current_user=finance)
     await gl.close_period("tenant-A:2026:01", gl.PeriodActionIn(reason="Ocak kapanışı"), current_user=finance)
