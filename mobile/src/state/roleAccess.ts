@@ -119,11 +119,11 @@ export function canViewFinanceReports(raw: string | undefined): boolean {
 // (e.g. super_admin → gm) and would otherwise lose the distinction.
 const SPA_OPS_ROLES = ['super_admin', 'admin', 'supervisor', 'front_desk', 'staff'];
 const MICE_OPS_ROLES = ['super_admin', 'admin', 'supervisor', 'sales'];
-// Mirrors backend MODULE_ROLES["housekeeping"] in role_permission_service.py —
+// Mirrors backend MODULE_ROLES["housekeeping"] plus "maintenance_field" in role_permission_service.py —
 // the roles that pass require_module("housekeeping") for the maintenance
 // work-order create + technician-task endpoints. Cosmetic gating only; the
 // backend still enforces every write.
-const MAINTENANCE_OPS_ROLES = ['super_admin', 'admin', 'supervisor', 'housekeeping'];
+const MAINTENANCE_OPS_ROLES = ['super_admin', 'admin', 'supervisor', 'housekeeping', 'maintenance_technician'];
 // Task #331 (Faz 4) cosmetic gate. Mirrors backend MODULE_ROLES["pos"] in
 // role_permission_service.py — the roles that pass require_module("pos") for the
 // POS/F&B order open/close, table transfer and folio-post writes. Cosmetic

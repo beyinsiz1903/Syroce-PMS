@@ -12,6 +12,7 @@ import base64
 import hashlib
 import logging
 import os
+import uuid
 from datetime import UTC, datetime
 from urllib.parse import urlparse
 
@@ -246,16 +247,18 @@ def _demo_scan_result() -> dict:
 @router.get("/health")
 async def health(current_user=Depends(get_current_user)):
     """Quick-ID servisinin sağlığını kontrol eder."""
+    external = bool((await _load_settings()).get("allow_external_ocr"))
     if _use_embedded_scanner():
         result = embedded_health(await _resolve_api_keys())
-        return {**result, "service_key_configured": True, "disabled": False}
+        return {**result, "service_key_configured": True, "disabled": False, "allow_external_ocr": external}
     if not QUICKID_URL:
         return {"available": False, "service_key_configured": False, "disabled": True}
     try:
         async with httpx.AsyncClient(timeout=5.0) as client:
             r = await client.get(f"{QUICKID_URL}/api/health")
             if r.status_code == 200:
-                return {"available": True, "quickid": r.json(), "service_key_configured": bool(QUICKID_SERVICE_KEY)}
+                return {"available": True, "quickid": r.json(), "service_key_configured": bool(QUICKID_SERVICE_KEY),
+                        "allow_external_ocr": external}
     except Exception as e:
         logger.warning(f"Quick-ID erişilemiyor: {e}")
     return {"available": False, "service_key_configured": bool(QUICKID_SERVICE_KEY)}
@@ -275,16 +278,26 @@ async def scan_id(
         raise HTTPException(status_code=400, detail="image_base64 gerekli")
 
     api_keys = await _resolve_api_keys()
+    allow_external = await external_ocr_allowed(payload)
     chosen_provider = payload.get("provider") or api_keys.get("preferred_provider")
+    if not allow_external:
+        # KVKK: the ID image stays on this server unless the hotel allows a
+        # foreign OCR service and staff confirms the guest's consent.
+        api_keys = {**api_keys, "openai": "", "gemini": ""}
+        chosen_provider = "tesseract"
 
     if _use_embedded_scanner():
         try:
-            return await embedded_scan_document(
+            result = await embedded_scan_document(
                 image_b64,
                 provider=chosen_provider,
                 smart_mode=payload.get("smart_mode", True),
                 api_keys=api_keys,
+                allow_external=allow_external,
             )
+            if result.get("external_used"):
+                await _log_external_scan(current_user, result.get("provider"))
+            return result
         except ValueError as e:
             raise HTTPException(status_code=422, detail=str(e)) from e
         except TimeoutError as e:
@@ -307,7 +320,8 @@ async def scan_id(
     body = {
         "image_base64": image_b64,
         "provider": chosen_provider,
-        "smart_mode": payload.get("smart_mode", True),
+        "smart_mode": payload.get("smart_mode", True) if allow_external else False,
+        "allow_external": allow_external,
     }
 
     try:
@@ -390,6 +404,24 @@ class QuickIdSettingsUpdate(BaseModel):
     openai_api_key: str | None = None  # None: değiştirme; "": temizle
     gemini_api_key: str | None = None
     preferred_provider: str | None = None  # gpt-4o | gpt-4o-mini | gemini-flash | tesseract | None
+    allow_external_ocr: bool | None = None  # None: değiştirme
+
+
+async def external_ocr_allowed(payload: dict) -> bool:
+    """Foreign OCR needs both the hotel's setting and the guest's consent."""
+    if payload.get("external_ocr_consent") is not True:
+        return False
+    return bool((await _load_settings()).get("allow_external_ocr"))
+
+
+async def _log_external_scan(user, provider: str | None) -> None:
+    from shared_kernel.audit_helper import audit_log
+
+    try:
+        await audit_log(actor_id=getattr(user, "id", None), tenant_id=getattr(user, "tenant_id", ""), entity_type="id_scan",
+                        entity_id=str(uuid.uuid4()), action="id_scan_external_ocr", metadata={"provider": provider})
+    except Exception:  # noqa: BLE001 - the scan result must still reach the desk
+        logger.exception("Dış OCR kullanımı denetim kaydına yazılamadı")
 
 
 @router.get("/settings")
@@ -419,6 +451,7 @@ async def get_quick_id_settings(current_user=Depends(get_current_user)):
             "decrypt_failed": gemini_failed,
         },
         "preferred_provider": s.get("preferred_provider"),
+        "allow_external_ocr": bool(s.get("allow_external_ocr")),
         "updated_at": s.get("updated_at"),
         "updated_by": s.get("updated_by"),
         "demo_mode": QUICKID_DEMO_ENABLED and not (openai_dec or gemini_dec or env_openai or env_gemini),
@@ -453,6 +486,8 @@ async def update_quick_id_settings(
         if payload.preferred_provider not in valid:
             raise HTTPException(status_code=400, detail=f"Geçersiz sağlayıcı: {payload.preferred_provider}")
         update["preferred_provider"] = payload.preferred_provider or None
+    if payload.allow_external_ocr is not None:
+        update["allow_external_ocr"] = payload.allow_external_ocr
 
     if not update:
         raise HTTPException(status_code=400, detail="Güncellenecek alan yok")
@@ -829,13 +864,15 @@ async def precheckin_scan_public(request: Request, token_id: str = Path(..., pat
         "X-Acting-User": "guest-public",
         "Content-Type": "application/json",
     }
-    if _is_safe_quickid_transport(QUICKID_URL):
+    # Keys go to the scanner only when the hotel allows a foreign OCR service
+    # and the guest ticked that separate consent on the pre-check-in page.
+    if await external_ocr_allowed(payload) and _is_safe_quickid_transport(QUICKID_URL):
         if api_keys.get("openai"):
             headers["X-OpenAI-Key"] = api_keys["openai"]
         if api_keys.get("gemini"):
             headers["X-Gemini-Key"] = api_keys["gemini"]
 
-    body = {"image_base64": image_b64, "kvkk_consent": True}
+    body = {"image_base64": image_b64, "kvkk_consent": True, "allow_external": await external_ocr_allowed(payload)}
     try:
         async with httpx.AsyncClient(timeout=QUICKID_SCAN_TIMEOUT) as client:
             r = await client.post(

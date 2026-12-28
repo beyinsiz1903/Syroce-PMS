@@ -1312,6 +1312,8 @@
     "emailNotifications": "邮件通知",
     "pushNotifications": "推送通知",
     "roles": {
+      "maintenance_technician": "技术员",
+      "revenue_manager": "收益经理",
       "admin": "管理员",
       "supervisor": "主管",
       "front_desk": "前台",

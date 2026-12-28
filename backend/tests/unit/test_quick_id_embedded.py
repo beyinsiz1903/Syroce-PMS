@@ -71,6 +71,7 @@ def test_scan_uses_embedded_provider_without_persisting_image(monkeypatch):
             provider=None,
             smart_mode=True,
             api_keys={"openai": "secret"},
+            allow_external=True,
         )
     )
 
@@ -109,6 +110,7 @@ def test_hosted_provider_cannot_return_invalid_turkish_identity_data(monkeypatch
                 provider=None,
                 smart_mode=True,
                 api_keys={"openai": "secret"},
+                allow_external=True,
             )
         )
 
@@ -293,23 +295,68 @@ def test_proxy_uses_embedded_scanner_when_external_url_is_absent(monkeypatch):
     async def fake_keys():
         return {"openai": "secret", "gemini": "", "preferred_provider": "gpt-4o-mini"}
 
-    async def fake_scan(image_base64, *, provider, smart_mode, api_keys):
+    async def fake_scan(image_base64, *, provider, smart_mode, api_keys, allow_external):
         assert image_base64 == "image"
-        assert provider == "gpt-4o-mini"
-        assert smart_mode is True
-        assert api_keys["openai"] == "secret"
+        # Without the hotel setting and the guest's consent the image stays local.
+        assert provider == "tesseract"
+        assert allow_external is False
+        assert api_keys["openai"] == ""
         return {"success": True, "mode": "embedded", "documents": []}
+
+    async def fake_settings():
+        return {"allow_external_ocr": True}
 
     monkeypatch.setattr(quick_id_proxy, "QUICKID_URL", "")
     monkeypatch.setattr(quick_id_proxy, "QUICKID_MODE", "embedded")
     monkeypatch.setattr(quick_id_proxy, "QUICKID_EMBEDDED_ENABLED", True)
     monkeypatch.setattr(quick_id_proxy, "_resolve_api_keys", fake_keys)
+    monkeypatch.setattr(quick_id_proxy, "_load_settings", fake_settings)
     monkeypatch.setattr(quick_id_proxy, "embedded_scan_document", fake_scan)
 
     response = client.post("/api/quick-id/scan", json={"image_base64": "image"})
 
     assert response.status_code == 200
     assert response.json()["mode"] == "embedded"
+
+
+def test_proxy_sends_to_foreign_ocr_only_with_setting_and_consent(monkeypatch):
+    async def fake_keys():
+        return {"openai": "secret", "gemini": "", "preferred_provider": "gpt-4o-mini"}
+
+    seen = {}
+
+    async def fake_scan(image_base64, *, provider, smart_mode, api_keys, allow_external):
+        seen.update(provider=provider, allow_external=allow_external, key=api_keys["openai"])
+        return {"success": True, "mode": "embedded", "documents": [], "external_used": False}
+
+    settings = {"allow_external_ocr": False}
+
+    async def fake_settings():
+        return settings
+
+    monkeypatch.setattr(quick_id_proxy, "QUICKID_URL", "")
+    monkeypatch.setattr(quick_id_proxy, "QUICKID_MODE", "embedded")
+    monkeypatch.setattr(quick_id_proxy, "QUICKID_EMBEDDED_ENABLED", True)
+    monkeypatch.setattr(quick_id_proxy, "_resolve_api_keys", fake_keys)
+    monkeypatch.setattr(quick_id_proxy, "_load_settings", fake_settings)
+    monkeypatch.setattr(quick_id_proxy, "embedded_scan_document", fake_scan)
+
+    # Consent alone is not enough while the hotel keeps foreign OCR off.
+    client.post("/api/quick-id/scan", json={"image_base64": "image", "external_ocr_consent": True})
+    assert seen == {"provider": "tesseract", "allow_external": False, "key": ""}
+
+    settings["allow_external_ocr"] = True
+    client.post("/api/quick-id/scan", json={"image_base64": "image", "external_ocr_consent": True})
+    assert seen == {"provider": "gpt-4o-mini", "allow_external": True, "key": "secret"}
+
+
+def test_scan_chain_is_local_first():
+    available = {"tesseract", "gpt-4o-mini", "gemini-flash", "gpt-4o"}
+    assert embedded.scan_chain(None, True, available, False) == ["tesseract"]
+    assert embedded.scan_chain("gpt-4o", True, available, False) == ["tesseract"]
+    assert embedded.scan_chain(None, True, available, True)[0] == "tesseract"
+    assert embedded.scan_chain("gpt-4o", False, available, True) == ["gpt-4o"]
+    assert embedded.scan_chain(None, True, {"gpt-4o-mini"}, False) == []
 
 
 def test_proxy_returns_422_when_embedded_ocr_cannot_read_the_card(monkeypatch):

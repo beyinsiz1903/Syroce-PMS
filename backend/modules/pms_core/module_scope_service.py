@@ -58,6 +58,8 @@ ROLE_DEFAULT_MODULE_SCOPES: dict[str, frozenset[str]] = {
     "procurement": frozenset({"procurement", "stock"}),
     "staff": frozenset(),
     "call_center_agent": frozenset({"contact_center"}),
+    "maintenance_technician": frozenset({"maintenance", "tasks"}),
+    "revenue_manager": frozenset({"channel_manager", "reports"}),
 }
 
 _SCOPE_PATTERN = re.compile(r"^[a-z][a-z0-9_]{1,63}$")

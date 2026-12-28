@@ -163,6 +163,7 @@ _EXTRACTED_ROUTERS: list[tuple[str, str, list[str], str | None, list | None]] = 
     ("routers.pms", "router", ["pms"], None, None),
     ("routers.pms_rooms", "router", ["pms"], None, None),
     ("routers.pms_guests", "router", ["pms"], None, None),
+    ("routers.kvkk_consent_records", "router", ["KVKK"], None, None),
     ("routers.shift_handover", "router", ["pms"], None, None),
     ("routers.early_late_pricing", "router", ["pms"], None, None),
     ("routers.eod_report", "router", ["pms"], None, None),

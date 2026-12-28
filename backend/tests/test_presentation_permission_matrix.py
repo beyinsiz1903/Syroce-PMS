@@ -19,8 +19,8 @@ OPERATIONS = {
     'post_payment': MANAGERS | {'front_desk', 'finance'},
     'void_charge': ADMINS | {'finance'},
     'split_folio': ADMINS,
-    'view_reports': MANAGERS | {'front_desk', 'finance', 'sales', 'procurement'},
-    'view_finance_reports': MANAGERS | {'finance'},
+    'view_reports': MANAGERS | {'front_desk', 'finance', 'sales', 'procurement', 'revenue_manager'},
+    'view_finance_reports': MANAGERS | {'finance', 'revenue_manager'},
     'manage_pos_settings': ADMINS,
 }
 
