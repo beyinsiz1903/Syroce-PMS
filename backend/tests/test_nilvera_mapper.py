@@ -373,14 +373,17 @@ def test_invoice_type():
     assert exc.value.provider_code == "E_INVOICE_TYPE_UNSUPPORTED"
 
 
-def test_kdv_exemption_unsupported():
+def test_kdv_zero_without_exemption_code_rejected():
     invoice = create_valid_invoice()
     invoice.items[0].kdv_rate = Decimal("0")
+    invoice.items[0].kdv_amount = Decimal("0.00")
+    invoice.kdv_total = Decimal("0.00")
+    invoice.payable_total = Decimal("100.00")
     with pytest.raises(NilveraBusinessRuleError) as exc:
         NilveraInvoiceMapper.map_to_nilvera(
             invoice, create_valid_seller(), "urn:mail:receiver@example.com", uuid.uuid4()
         )
-    assert exc.value.provider_code == "E_INVOICE_KDV_EXEMPTION_UNSUPPORTED"
+    assert exc.value.provider_code == "E_INVOICE_KDV_EXEMPTION_REQUIRED"
 
 
 def test_kdv_rate_18_success():
@@ -400,12 +403,12 @@ def test_kdv_rate_18_success():
     assert payload.EInvoice.InvoiceInfo.KdvTotal == Decimal("18.00")
 
 
-def test_other_taxes_unsupported():
+def test_other_taxes_unsupported_code():
     invoice = create_valid_invoice()
     invoice.items[0].other_taxes = [
         TaxDetail(
-            tax_code="0059",
-            tax_name="Konaklama",
+            tax_code="0071",
+            tax_name="ÖTV",
             rate=Decimal("2"),
             taxable_amount=Decimal("100"),
             amount=Decimal("2"),

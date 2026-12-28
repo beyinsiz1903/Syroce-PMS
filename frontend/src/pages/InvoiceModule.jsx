@@ -255,6 +255,16 @@ const InvoiceModule = ({ user, tenant, onLogout }) => {
     }
   };
 
+  const sendViaNilvera = async (invoiceId) => {
+    try {
+      const response = await axios.post(`/accounting/invoices/${invoiceId}/send-nilvera`);
+      setInvoices(prev => prev.map(inv => (inv.id === invoiceId ? { ...inv, efatura_status: 'queued_nilvera', nilvera_document_kind: response.data?.document_kind } : inv)));
+      toast.success(response.data?.message || 'Nilvera gönderimi kuyruğa alındı');
+    } catch (error) {
+      toast.error(error?.response?.data?.detail || 'Nilvera gönderimi başlatılamadı');
+    }
+  };
+
   const reportEfaturaExternal = async (invoiceId) => {
     const previous = invoices;
     setInvoices(prev => prev.map(inv => (inv.id === invoiceId ? { ...inv, efatura_status: 'reported_externally' } : inv)));
@@ -417,6 +427,7 @@ const InvoiceModule = ({ user, tenant, onLogout }) => {
                             pending: { cls: 'bg-yellow-100 text-yellow-700', label: t('invoice.efatura.pending') || 'E-Fatura: Kuyrukta' },
                             xml_ready: { cls: 'bg-blue-100 text-blue-700', label: t('invoice.efatura.xmlReady') || 'E-Fatura: XML Hazır' },
                             reported_externally: { cls: 'bg-green-100 text-green-700', label: t('invoice.efatura.reportedExternally') || 'E-Fatura: Harici Bildirildi' },
+                            queued_nilvera: { cls: 'bg-indigo-100 text-indigo-700', label: invoice.nilvera_document_kind === 'E_INVOICE' ? 'e-Fatura: Nilvera kuyruğunda' : 'e-Arşiv: Nilvera kuyruğunda' },
                             error: { cls: 'bg-red-100 text-red-700', label: t('invoice.efatura.error') || 'E-Fatura: Hata' },
                           }[invoice.efatura_status] || { cls: 'bg-gray-100 text-gray-600', label: `E-Fatura: ${invoice.efatura_status}` };
                           return (
@@ -432,6 +443,13 @@ const InvoiceModule = ({ user, tenant, onLogout }) => {
                                   </Button>
                                   <Button size="sm" onClick={() => reportEfaturaExternal(invoice.id)} data-testid={`efatura-report-${invoice.id}`}>
                                     {t('invoice.efatura.reportExternal') || 'Harici Bildirildi İşaretle'}
+                                  </Button>
+                                </div>
+                              )}
+                              {['pending', 'xml_ready', 'error'].includes(invoice.efatura_status) && invoice.invoice_type === 'sales' && (
+                                <div className="mt-2">
+                                  <Button size="sm" variant="secondary" onClick={() => sendViaNilvera(invoice.id)} data-testid={`efatura-nilvera-${invoice.id}`}>
+                                    Nilvera ile gönder (e-Fatura / e-Arşiv)
                                   </Button>
                                 </div>
                               )}

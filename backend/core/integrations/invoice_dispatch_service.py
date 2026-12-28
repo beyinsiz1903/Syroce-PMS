@@ -1,5 +1,7 @@
 import uuid
 from datetime import UTC, datetime
+from decimal import Decimal
+from typing import Any
 
 from core.integrations.dispatch import generate_idempotency_key
 from core.integrations.errors import IntegrationNotFoundError, IntegrationValidationError
@@ -19,11 +21,32 @@ from models.schemas.invoice_sync import (
 )
 from models.schemas.invoicing import Invoice
 
+SENDABLE_INVOICE_TYPES = ("SATIS", "ISTISNA")
+
+
+def to_nilvera_json(value: Any) -> Any:
+    """Make a mapper dump JSON-safe while keeping amounts as JSON numbers.
+
+    httpx ``json=`` cannot encode Decimal or datetime. Pydantic's JSON mode
+    would turn Decimal into strings, which Nilvera's numeric fields may refuse.
+    Amounts carry at most 6 decimals, so ``float`` round-trips them exactly
+    in JSON text (shortest repr).
+    """
+    if isinstance(value, dict):
+        return {k: to_nilvera_json(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [to_nilvera_json(v) for v in value]
+    if isinstance(value, Decimal):
+        return int(value) if value == value.to_integral_value() else float(value)
+    if isinstance(value, datetime):
+        return value.isoformat()
+    return value
+
 
 class InvoiceDispatchService:
     @staticmethod
     async def prepare_dispatch(*, tenant_id: str, invoice_id: str, provider: InvoiceProvider, document_kind: InvoiceDocumentKind) -> PrepareDispatchResult:
-        if document_kind != InvoiceDocumentKind.E_INVOICE:
+        if document_kind not in (InvoiceDocumentKind.E_INVOICE, InvoiceDocumentKind.E_ARCHIVE):
             raise IntegrationValidationError(
                 f"Unsupported document kind: {document_kind}",
             )
@@ -36,9 +59,15 @@ class InvoiceDispatchService:
                 "Invoice not found",
             )
 
-        if invoice.get("invoice_type") != "SATIS":
+        if invoice.get("invoice_type") not in SENDABLE_INVOICE_TYPES:
             raise IntegrationValidationError(
-                "Only SATIS invoices are supported for dispatch.",
+                "Only SATIS and ISTISNA invoices are supported for dispatch.",
+            )
+
+        snapshot_kind = invoice.get("document_kind")
+        if snapshot_kind and snapshot_kind != str(document_kind):
+            raise IntegrationValidationError(
+                "Invoice document kind does not match the requested dispatch kind.",
             )
 
         idempotency_key = generate_idempotency_key(tenant_id, invoice_id, provider, document_kind)
@@ -137,11 +166,12 @@ class InvoiceDispatchService:
             or not seller_info.get("address")
             or not seller_info.get("city")
             or not seller_info.get("country")
+            or not seller_info.get("district")
         ):
             await _transition(
                 target_state=InvoiceSyncState.PERMANENT_ERROR,
                 update_fields={
-                    "last_error_message": "Tenant company info (VKN, Name, Tax Office, Address, City, Country) is incomplete. Cannot dispatch.",
+                    "last_error_message": "Tenant company info (VKN, Name, Tax Office, Address, District, City, Country) is incomplete. Cannot dispatch.",
                     "last_error_category": DispatchErrorCategory.VALIDATION,
                     "last_error_retryable": False,
                 },
@@ -154,6 +184,7 @@ class InvoiceDispatchService:
             tax_office=seller_info["tax_office"],
             country=seller_info["country"],
             city=seller_info["city"],
+            district=seller_info["district"],
             address=seller_info["address"],
         )
 
@@ -169,8 +200,15 @@ class InvoiceDispatchService:
             )
             return False
 
+        from core.integrations.nilvera.config import NilveraEndpoints
+
         try:
-            payload = NilveraInvoiceMapper.map_to_nilvera(invoice=invoice, seller=seller, customer_alias=customer_alias, request_uuid=uuid.UUID(sync_model.request_uuid))
+            if sync_model.document_kind == InvoiceDocumentKind.E_ARCHIVE:
+                payload = NilveraInvoiceMapper.map_to_nilvera_archive(invoice=invoice, seller=seller, request_uuid=uuid.UUID(sync_model.request_uuid))
+                send_endpoint = NilveraEndpoints.SEND_ARCHIVE_MODEL
+            else:
+                payload = NilveraInvoiceMapper.map_to_nilvera(invoice=invoice, seller=seller, customer_alias=customer_alias, request_uuid=uuid.UUID(sync_model.request_uuid))
+                send_endpoint = NilveraEndpoints.SEND_INVOICE_MODEL
         except Exception as e:
             await _transition(
                 target_state=InvoiceSyncState.PERMANENT_ERROR,
@@ -192,11 +230,9 @@ class InvoiceDispatchService:
         # 6. HTTP POST
         try:
             async with NilveraHttpClient(api_key=api_key) as client:
-                payload_dict = payload.model_dump(by_alias=True, exclude_none=True)
+                payload_dict = to_nilvera_json(payload.model_dump(mode="python", by_alias=True, exclude_none=True))
 
-                from core.integrations.nilvera.config import NilveraEndpoints
-
-                response_data = await client.post(NilveraEndpoints.SEND_INVOICE_MODEL, json=payload_dict, correlation_id=sync_model.request_uuid, retryable=False)
+                response_data = await client.post(send_endpoint, json=payload_dict, correlation_id=sync_model.request_uuid, retryable=False)
 
                 if not isinstance(response_data, dict):
                     raise NilveraApiError(message="Invalid provider response type: expected object", http_status=200, provider_code="INVALID_RESPONSE_TYPE", retryable=False)

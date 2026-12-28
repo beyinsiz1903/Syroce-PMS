@@ -31,6 +31,9 @@ class NilveraEndpoints:
     GET_COMPANY = "/general/Company"
     CHECK_TAX_NUMBER = "/general/GlobalCompany/Check/TaxNumber/{tax_number}"
     GET_CUSTOMER_INFO = "/general/GlobalCompany/GetGlobalCustomerInfo/{tax_number}"
+    # POST, gövde: ["VKN/TCKN", ...]; ?globalUserType=Invoice. Yanıt: e-Fatura
+    # mükellefinin TaxNumber, Title ve Aliases (Name, DeletionTime) listesi.
+    GLOBAL_CUSTOMER_ALIASES = "/general/GlobalCompany/GetGlobalCustomerInfo"
 
     # E-Invoice
     SEND_INVOICE_MODEL = "/einvoice/Send/Model"
@@ -38,6 +41,12 @@ class NilveraEndpoints:
     GET_SALE_INVOICE_STATUS = "/einvoice/Sale/{uuid}/Status"
     GET_SALE_INVOICE_DETAIL = "/einvoice/Sale/{uuid}/Details"
     GET_SALE_INVOICE_ENVELOPE_INFO = "/einvoice/Sale/{uuid}/EnvelopeInfo"
+
+    # E-Archive (e-Arşiv)
+    SEND_ARCHIVE_MODEL = "/earchive/Send/Model"
+    GET_ARCHIVE_INVOICE_STATUS = "/earchive/Invoices/{uuid}/Status"
+    GET_ARCHIVE_INVOICE_DETAIL = "/earchive/Invoices/{uuid}/Details"
+    CANCEL_ARCHIVE_INVOICE = "/earchive/Invoices/{uuid}/Cancel"
 
     # E-Invoice Drafts
     LIST_DRAFT_INVOICES = "/einvoice/Draft"
