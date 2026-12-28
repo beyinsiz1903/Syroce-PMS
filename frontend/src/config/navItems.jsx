@@ -351,6 +351,7 @@ export const NAV_ITEMS = [
     key: "golf",
     label: "Golf Operasyonu",
     path: "/golf",
+    moduleKey: "golf",
     moduleScopes: ["frontdesk"],
     tier: "basic",
     group: "operations",

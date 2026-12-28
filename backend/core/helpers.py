@@ -314,6 +314,8 @@ MODULE_DEFAULTS: dict[str, bool] = {
     # Add-on modules — sold separately, default OFF.
     "spa": False,
     "mice": False,
+    "golf": False,
+    "hr": False,
     "academy": False,
 }
 

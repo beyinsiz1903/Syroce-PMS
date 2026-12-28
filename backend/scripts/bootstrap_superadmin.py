@@ -81,6 +81,19 @@ _TENANT_MODULES = [
     "advanced_analytics",
 ]
 
+# Paid add-ons. A new hotel gets each one explicitly: closed unless it is
+# listed in --addon-modules (or SYROCE_ADDON_MODULES in .env), so nothing
+# that needs a licence opens by itself and every add-on follows one rule.
+ADDON_MODULES = ("spa", "pos_fnb", "golf", "hr")
+
+
+def parse_addon_modules(value: str | None) -> dict[str, bool]:
+    wanted = {part.strip().lower() for part in (value or "").split(",") if part.strip()}
+    unknown = sorted(wanted - set(ADDON_MODULES))
+    if unknown:
+        raise SystemExit(f"HATA: bilinmeyen ek modül: {', '.join(unknown)}. Geçerli olanlar: {', '.join(ADDON_MODULES)}")
+    return {key: key in wanted for key in ADDON_MODULES}
+
 
 def _now() -> str:
     return datetime.now(UTC).isoformat()
@@ -241,6 +254,8 @@ async def _resolve_tenant(db, args):
     if args.create_tenant:
         from core.hotel_ids import generate_unique_hotel_id
 
+        addons = parse_addon_modules(getattr(args, "addon_modules", None))
+
         hotel_id = await generate_unique_hotel_id(db)
         while hotel_id == "100001":  # reserved for the public demo hotel
             hotel_id = await generate_unique_hotel_id(db)
@@ -254,7 +269,7 @@ async def _resolve_tenant(db, args):
             "subscription_status": "active",
             "subscription_tier": "enterprise",
             "plan": "enterprise",
-            "modules": dict.fromkeys(_TENANT_MODULES, True),
+            "modules": {**dict.fromkeys(_TENANT_MODULES, True), **addons},
             "features": {},
             "created_at": _now(),
             "created_by": "bootstrap_superadmin",
@@ -377,6 +392,11 @@ def main(argv: list[str] | None = None) -> int:
     group.add_argument("--tenant-id")
     group.add_argument("--hotel-id")
     group.add_argument("--create-tenant", metavar="OTEL_ADI")
+    p_create.add_argument(
+        "--addon-modules",
+        default=os.environ.get("SYROCE_ADDON_MODULES", ""),
+        help="Yeni otelde açılacak ek modüller, virgülle: " + ",".join(ADDON_MODULES) + " (boşsa hepsi kapalı)",
+    )
 
     p_reset = sub.add_parser("reset-password", help="Var olan hesabın şifresini yenile")
     p_reset.add_argument("--email", required=True)
