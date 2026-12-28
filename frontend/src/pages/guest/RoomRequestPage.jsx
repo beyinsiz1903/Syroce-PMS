@@ -12,6 +12,7 @@ import { ICONS, LANGS, UI, LOCALE, DEPT_LABELS, DEPT_ICONS, DEPT_DESCRIPTIONS, E
 import { useGuestCart } from "./hooks/useGuestCart";
 import { ROOM_EXPERIENCE } from "./roomExperienceCopy";
 import GuestStayActivity, { HotelContact } from "./GuestStayActivity";
+import GuestActivityBooking from "./GuestActivityBooking";
 import { getLabel, getLocalizedText } from "./roomServiceLabels";
 import GuestGuide from "./GuestGuide";
 import { STAY_COPY } from "./stayCopy";
@@ -1117,6 +1118,7 @@ function RoomRequestExperience({ tenantId, roomId, token }) {
         {area === "guide" && <GuestGuide guide={meta.guide} lang={lang} copy={stayCopy} />}
         {guestSession && <GuestStayActivity key={guestSession} apiPath={apiPath} token={guestSession} t={t} lang={lang} copy={copy} stayCopy={stayCopy} area={area}
           phone={hotelPhone} onBrowse={() => changeArea("services")} onExpired={onExpired} onUnread={setUnread} refreshKey={refreshHistory} />}
+        {guestSession && area === "services" && <GuestActivityBooking key={`activities-${guestSession}`} apiPath={apiPath} token={guestSession} lang={lang} />}
         {guestSession && meta.requires_guest_identity && (
           <div className="mt-5 flex justify-end">
             <Button variant="ghost" size="sm" onClick={onExpired} disabled={submitting}>{stayCopy.signOut}</Button>
