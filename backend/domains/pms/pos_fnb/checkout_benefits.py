@@ -38,11 +38,16 @@ async def quote_checkout(db, tenant_id, order, options, session=None):
             raise HTTPException(422, "Oda hesabı için konaklayan misafiri seçin.")
         booking = await db.bookings.find_one(
             {"tenant_id": tenant_id, "id": booking_id, "status": {"$in": ["checked_in", "in_house"]}},
-            {"_id": 0, "id": 1, "is_complimentary": 1, "complimentary_scope": 1}, **kw,
+            {"_id": 0, "id": 1, "is_complimentary": 1, "complimentary_scope": 1, "meal_plan": 1,
+             "board_type": 1, "board_code": 1, "rate_plan": 1, "all_inclusive_wristband": 1}, **kw,
         )
         if not booking:
             raise HTTPException(409, "Oda hesabına yalnız giriş yapmış misafirlerin adisyonu aktarılabilir.")
         full_comp = bool(booking.get("is_complimentary") and booking.get("complimentary_scope") == "full")
+    all_inclusive, charge_gross = None, gross
+    charge_tax = order.get("effective_tax_amount", order.get("tax_amount", 0)) or 0
+    if booking_id and not full_comp:
+        all_inclusive, charge_gross, charge_tax = await _all_inclusive_part(db, tenant_id, order, booking, options, kw)
     coupon_code = str(options.get("coupon_code") or "").strip().upper()
     guest_id = options.get("guest_id")
     points = int(options.get("loyalty_points") or 0)
@@ -59,10 +64,10 @@ async def quote_checkout(db, tenant_id, order, options, session=None):
         coupon = await db.pos_coupons.find_one({"tenant_id": tenant_id, "code": coupon_code}, {"_id": 0}, **kw)
         if not coupon:
             raise HTTPException(409, "Kupon bulunamadı.")
-        valid, reason = _check_validity(coupon, gross, datetime.now(UTC))
+        valid, reason = _check_validity(coupon, charge_gross, datetime.now(UTC))
         if not valid:
             raise HTTPException(409, reason)
-        coupon_discount = money(_compute_discount(coupon, gross))
+        coupon_discount = money(_compute_discount(coupon, charge_gross))
     loyalty_discount, earned = 0.0, 0
     policy = {}
     if guest_id:
@@ -83,9 +88,9 @@ async def quote_checkout(db, tenant_id, order, options, session=None):
             loyalty_discount = money(Decimal(points) * Decimal(str(policy.get("redeem_value_per_point", .1))))
     elif points:
         raise HTTPException(422, "Puan kullanımı için misafir seçin.")
-    if loyalty_discount > money(gross - coupon_discount):
+    if loyalty_discount > money(charge_gross - coupon_discount):
         raise HTTPException(409, "Puan indirimi kalan adisyon tutarını aşamaz.")
-    net = money(gross - coupon_discount - loyalty_discount)
+    net = money(charge_gross - coupon_discount - loyalty_discount)
     complimentary_discount = net if full_comp else 0.0
     if full_comp:
         net = 0.0
@@ -115,8 +120,10 @@ async def quote_checkout(db, tenant_id, order, options, session=None):
         "points_earned": earned, "net": net, "tip_amount": tip, "payable": payable,
         "rate_used": rate, "rate_id": (rate_doc or {}).get("id"),
         "amount_foreign": money(Decimal(str(payable)) / Decimal(str(rate))),
-        "tax_amount": money(Decimal(str(order.get("effective_tax_amount", order.get("tax_amount", 0)) or 0)) * Decimal(str(net)) / Decimal(str(gross))) if gross else 0,
+        "tax_amount": money(Decimal(str(charge_tax)) * Decimal(str(net)) / Decimal(str(charge_gross))) if charge_gross else 0,
     }
+    if all_inclusive:
+        quote["all_inclusive"] = all_inclusive
     if booking_id and options.get("folio_id"):
         target = await db.folios.find_one({"tenant_id": tenant_id, "id": options["folio_id"],
             "booking_id": booking_id, "status": "open", "folio_type": {"$in": ["guest", None]}},
@@ -137,6 +144,42 @@ async def quote_checkout(db, tenant_id, order, options, session=None):
         "coupon": coupon, "policy": policy,
     })
     return quote
+
+
+async def _all_inclusive_part(db, tenant_id, order, booking, options, kw):
+    """Split the check into lines the board plan covers and lines it does not."""
+    from domains.pms.pos_extensions.pos_all_inclusive import pick_rule, split_lines, wristband_matches
+    from domains.pms.pos_extensions.pos_happy_hour import hotel_local_time
+
+    from .order_pricing import reprice_order
+
+    gross = money(order.get("grand_total"))
+    tax = order.get("effective_tax_amount", order.get("tax_amount", 0)) or 0
+    collection = getattr(db, "pos_all_inclusive_rules", None)
+    if collection is None:
+        return None, gross, tax
+    rules = await collection.find({"tenant_id": tenant_id, "active": {"$ne": False}}, {"_id": 0}, **kw).to_list(200)
+    if not rules:
+        return None, gross, tax
+    local_now = await hotel_local_time(db, tenant_id, datetime.now(UTC))
+    rule = pick_rule(rules, booking, order.get("outlet_id"), local_now)
+    included, chargeable = split_lines(rule, order.get("order_items") or [])
+    if not included:
+        return None, gross, tax
+    if rule.get("require_wristband") and not wristband_matches(booking, options.get("wristband_code")):
+        raise HTTPException(409, "Her şey dahil için misafirin bileklik kodunu okutun veya girin.")
+    priced = reprice_order(order, items=chargeable)
+    charge_gross = money(priced["grand_total"])
+    info = {
+        "rule_id": rule["id"], "rule_name": rule.get("name"),
+        "plan_codes": rule.get("plan_codes"),
+        "included_line_ids": [line.get("line_id") for line in included],
+        "included_amount": money(Decimal(str(gross)) - Decimal(str(charge_gross))),
+        "chargeable_discount_amount": priced["discount_amount"],
+        "chargeable_service_charge_amount": priced["service_charge_amount"],
+        "wristband_checked": bool(rule.get("require_wristband")),
+    }
+    return info, charge_gross, priced["effective_tax_amount"]
 
 
 async def commit_benefits(db, tenant_id, order, txn, session):

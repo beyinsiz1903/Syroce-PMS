@@ -626,6 +626,18 @@ class PosFnbServiceV2:
                 txn_doc["complimentary_original_amount"] = checkout_quote["gross"]
                 txn_doc["discount_amount"] += checkout_quote["complimentary_discount"]
                 txn_doc["service_charge_amount"] = 0
+            all_inclusive = checkout_quote.get("all_inclusive")
+            if all_inclusive:
+                included_ids = set(all_inclusive["included_line_ids"])
+                lines = order.get("order_items", [])
+                txn_doc["all_inclusive_items"] = [line for line in lines if line.get("line_id") in included_ids]
+                txn_doc["chargeable_items"] = [line for line in lines if line.get("line_id") not in included_ids]
+                txn_doc["all_inclusive_amount"] = all_inclusive["included_amount"]
+                txn_doc["discount_amount"] = round(
+                    all_inclusive["chargeable_discount_amount"]
+                    + checkout_quote["coupon_discount"] + checkout_quote["loyalty_discount"], 2
+                )
+                txn_doc["service_charge_amount"] = all_inclusive["chargeable_service_charge_amount"]
         txn_doc["request_hash"] = request_hash
         txn_doc["order_snapshot"] = {
             field: order.get(field) for field in ("grand_total", "order_items", "discount_amount", "service_charge_amount", 'table_number', 'outlet_id')
