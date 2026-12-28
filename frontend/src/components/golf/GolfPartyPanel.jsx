@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { golfStatusLabel } from './golfDisplay';
 import { greenFee } from './golfRates';
+import useGolfQuote from './useGolfQuote';
 import GolfTaxSettings from './GolfTaxSettings';
 import { formatCurrency } from '@/lib/currency';
 import { spaDateTimeInput } from '@/lib/spaTime';
@@ -132,7 +133,9 @@ export default function GolfPartyPanel({ courses, players, timezone }) {
   const carts = group.reduce((n, row) => n + Number(row.cart_count), 0);
   const greenTotal = group.reduce((sum, row) => sum + greenFee(course, players.find(p => p.id === row.player_id)), 0);
   const availableSlots = data.slots.filter(slot => slot.capacity - slot.booked >= group.length);
-  const quote = Math.round((greenTotal + carts * Number(course?.cart_fee || 0)) * 100) / 100;
+  const localQuote = Math.round((greenTotal + carts * Number(course?.cart_fee || 0)) * 100) / 100;
+  const quote = useGolfQuote({ courseId, teeTime: tee, partySize: group.length, cartCount: carts,
+    playerIds: group.map(row => row.player_id), fallback: localQuote }).price;
   return <Card>
     <CardHeader><CardTitle>Grup Rezervasyonu ve Oyuncu Folyoları</CardTitle></CardHeader>
     <CardContent className="space-y-5">

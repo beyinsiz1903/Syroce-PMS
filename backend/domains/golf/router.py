@@ -36,6 +36,8 @@ from core.scheduled_guest_services import timezone_for
 from core.security import get_current_user
 from core.spa_mice_authz import require_catalog, require_finance, require_spa_ops
 from core.tenant_db import get_system_db
+from domains.golf.extras import apply_price_rules
+from domains.golf.extras import router as extras_router
 from domains.golf.party import PlayerAccount, player_green_fee, price_player_accounts
 from domains.golf.scoring import router as scoring_router
 from domains.golf.tax import GolfTaxTariff, applicable_tariff, charge_accounts, golf_breakdown
@@ -44,6 +46,7 @@ from modules.pms_core.role_permission_service import require_role
 
 router = APIRouter(prefix="/api/golf", tags=["golf"])
 router.include_router(scoring_router)
+router.include_router(extras_router)
 
 _indexes_ready = False
 
@@ -614,6 +617,35 @@ async def _player_double_booked(
     return f"Oyuncu çakışması: {doc.get('lead_player') or guest_id} aynı tee saatinde başka bir rezervasyonda ({doc.get('course_name')})"
 
 
+@router.get("/price-quote")
+async def price_quote(
+    course_id: str = Query(...),
+    tee_time: datetime = Query(...),
+    party_size: int = Query(1, ge=1, le=8),
+    cart_count: int = Query(0, ge=0, le=8),
+    player_ids: list[str] = Query(default_factory=list),
+    current_user: User = Depends(get_current_user),
+) -> dict:
+    """Server price for a tee time, so the screen sends the fee the booking will use."""
+    db = get_system_db()
+    tenant_id = current_user.tenant_id
+    course = await db.golf_courses.find_one({"id": course_id, "tenant_id": tenant_id}, {"_id": 0})
+    if not course:
+        raise HTTPException(404, "Kurs bulunamadı")
+    zone = await timezone_for(db, tenant_id)
+    requested = (tee_time if tee_time.tzinfo else tee_time.replace(tzinfo=UTC)).astimezone(UTC)
+    priced = await apply_price_rules(db, tenant_id, course, requested.astimezone(zone))
+    base = money(priced.get("green_fee", 0))
+    roster = []
+    if player_ids:
+        roster = await db.golf_players.find({"tenant_id": tenant_id, "id": {"$in": player_ids}}, {"_id": 0}).to_list(len(player_ids))
+    green = base * party_size + sum(player_green_fee(priced, player) - base for player in roster)
+    total = green + money(priced.get("cart_fee", 0)) * cart_count
+    return {"green_fee": float(base), "list_green_fee": float(money(course.get("green_fee", 0))),
+            "price_rule": {"id": priced["price_rule_id"], "name": priced["price_rule_name"]} if priced.get("price_rule_id") else None,
+            "green_total": float(green), "price": float(total), "currency": course.get("currency", "TRY")}
+
+
 @router.post("/bookings")
 async def create_booking(
     body: TeeBookingIn,
@@ -687,6 +719,11 @@ async def create_booking(
         current_course = await db.golf_courses.find_one({"id": body.course_id, "tenant_id": tenant_id}, session=session)
         if not current_course or current_course.get("active") is False or current_course.get("currency") != course.get("currency"):
             raise HTTPException(409, "Saha bilgileri değişti. Tee çizelgesini yenileyin")
+        if not body.tournament_id and body.price_override is None:
+            current_course = await apply_price_rules(db, tenant_id, current_course, tee.astimezone(zone), session)
+            if current_course.get("price_rule_id"):
+                booking.update(price_rule_id=current_course["price_rule_id"], price_rule_name=current_course["price_rule_name"],
+                               list_green_fee=current_course["list_green_fee"])
         capacity = int(current_course["slot_capacity"])
         current_open, current_close = _course_hours(current_course, requested.astimezone(zone).date(), zone)
         current_step = timedelta(minutes=int(current_course["tee_interval_minutes"]))

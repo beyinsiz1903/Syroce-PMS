@@ -30,6 +30,7 @@ import { formatSpaTime, spaDateTimeInput, spaTimeZone, spaWallTimeToUtc } from '
 import AppointmentSettlements from '@/components/spa/AppointmentSettlements';
 import { SpaAvailability, SpaGuestHistory } from '@/components/spa/SpaOperationsPanels';
 import SpaResidentTarget from '@/components/spa/SpaResidentTarget';
+import { ActivityRequestsPanel, GiftVoucherPanel, HealthFormPanel, SpaRetailPanel } from '@/components/spa/SpaExtrasPanels';
 
 // Revenue per currency as the server keeps it (never added across currencies).
 export const revenueText = (summary, format) => {
@@ -355,6 +356,10 @@ const SpaWellness = ({ user, tenant, onLogout }) => {
           {hasGuestHistory && <TabsTrigger value="guest_history" data-testid="tab-guest-history">Misafir Geçmişi</TabsTrigger>}
           {hasAdvancedAvailability && <TabsTrigger value="availability" data-testid="tab-availability">Gelişmiş Müsaitlik</TabsTrigger>}
           {hasCrossDepartmentPackages && <TabsTrigger value="packages" data-testid="tab-packages">Çapraz Paketler</TabsTrigger>}
+          <TabsTrigger value="gift_vouchers" data-testid="tab-gift-vouchers">Hediye Çeki</TabsTrigger>
+          <TabsTrigger value="retail" data-testid="tab-retail">Mağaza</TabsTrigger>
+          <TabsTrigger value="health_forms" data-testid="tab-health-forms">Sağlık Formu</TabsTrigger>
+          <TabsTrigger value="online_requests" data-testid="tab-online-requests">Online Talepler</TabsTrigger>
         </TabsList>
 
         <TabsContent value="appointments" className="space-y-3" aria-busy={loading}>
@@ -549,6 +554,10 @@ const SpaWellness = ({ user, tenant, onLogout }) => {
         {hasAdvancedAvailability && <TabsContent value="availability">
           {activeTab === 'availability' && <SpaAvailability services={services} timeZone={timeZone} />}
         </TabsContent>}
+        <TabsContent value="gift_vouchers">{activeTab === 'gift_vouchers' && <GiftVoucherPanel />}</TabsContent>
+        <TabsContent value="retail">{activeTab === 'retail' && <SpaRetailPanel />}</TabsContent>
+        <TabsContent value="health_forms">{activeTab === 'health_forms' && <HealthFormPanel />}</TabsContent>
+        <TabsContent value="online_requests">{activeTab === 'online_requests' && <ActivityRequestsPanel kind="spa" />}</TabsContent>
         <TabsContent value="memberships">
           {activeTab === 'memberships' && <SpaMemberships currency={tenant?.currency || tenantCurrency} user={user} />}
         </TabsContent>
