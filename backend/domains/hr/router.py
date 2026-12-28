@@ -2659,6 +2659,148 @@ _PAYROLL_ME_ALLOWED_ROLES = frozenset(
 )
 
 
+MUHSGK_WORKSHEET_COLUMNS = (
+    ("tckn", "TC Kimlik No"),
+    ("name", "Ad Soyad"),
+    ("document_type", "Belge Türü"),
+    ("law_no", "Kanun No"),
+    ("insurance_days", "Prim Günü"),
+    ("missing_days", "Eksik Gün"),
+    ("missing_reason", "Eksik Gün Nedeni"),
+    ("wage", "Hak Edilen Ücret"),
+    ("premium_base", "Prime Esas Kazanç"),
+    ("sgk_employee", "SGK İşçi Payı"),
+    ("unemployment_employee", "İşsizlik İşçi Payı"),
+    ("tax_base", "GV Matrahı"),
+    ("cumulative_tax_base", "Kümülatif GV Matrahı"),
+    ("income_tax_before_exemption", "Hesaplanan GV"),
+    ("income_tax_exemption", "Asgari Ücret GV İstisnası"),
+    ("income_tax", "Kesilecek GV"),
+    ("stamp_tax", "Damga Vergisi"),
+    ("bes", "BES Kesintisi"),
+    ("note", "Kontrol Notu"),
+)
+
+
+def _decrypt_national_id(value) -> str:
+    if not value:
+        return ""
+    try:
+        from security.field_encryption import get_field_encryption_service
+
+        value = get_field_encryption_service().decrypt_value(value)
+    except Exception:
+        logger.debug("national_id decrypt unavailable", exc_info=True)
+    value = str(value or "")
+    return value if value.isdigit() and len(value) == 11 else ""
+
+
+def build_muhsgk_worksheet_rows(run: dict, staff_by_id: dict[str, dict]) -> list[dict]:
+    """Kilitli bordro anlık görüntüsünden MUHSGK çalışan satırları.
+
+    Değerler kaydedilmiş satırdan okunur, yeniden hesap yapılmaz. Belge türü
+    01 (tüm sigorta kolları) ve kanun no 00000 (teşviksiz) varsayılır; bordro
+    işveren hesabı da teşviksizdir. Eksik gün nedeni SGK kod listesinden
+    seçilmelidir, PMS bunu bilmediği için boş bırakılır ve notta belirtilir.
+    """
+    out = []
+    for row in run.get("rows") or []:
+        staff = staff_by_id.get(row.get("staff_id")) or {}
+        calc = row.get("tax_calculation") or {}
+        statutory = row.get("calculation_mode") == STATUTORY_MODE
+        notes = []
+        tckn = _decrypt_national_id(staff.get("national_id"))
+        if not tckn:
+            notes.append("TC kimlik no eksik")
+        if not statutory:
+            notes.append("gerçek matrahlı bordro değil, beyana alınamaz")
+        days = int(row.get("sgk_days") or calc.get("insurance_days") or 0)
+        missing = 30 - days if statutory else None
+        if missing:
+            notes.append("eksik gün nedeni kodunu seçin")
+        out.append(
+            {
+                "tckn": tckn,
+                "name": row.get("staff_name") or staff.get("name") or row.get("staff_id"),
+                "document_type": "01",
+                "law_no": "00000",
+                "insurance_days": days if statutory else None,
+                "missing_days": missing,
+                "missing_reason": "",
+                "wage": row.get("gross_pay") if statutory else None,
+                "premium_base": calc.get("premium_base"),
+                "sgk_employee": row.get("sgk_employee") if statutory else None,
+                "unemployment_employee": row.get("unemployment") if statutory else None,
+                "tax_base": calc.get("current_tax_base"),
+                "cumulative_tax_base": calc.get("closing_tax_base"),
+                "income_tax_before_exemption": calc.get("income_tax_before_exemption"),
+                "income_tax_exemption": calc.get("income_tax_exemption"),
+                "income_tax": row.get("income_tax") if statutory else None,
+                "stamp_tax": row.get("stamp_tax") if statutory else None,
+                "bes": row.get("bes_contribution") or 0,
+                "note": "; ".join(notes),
+            }
+        )
+    return out
+
+
+@router.get("/hr/payroll/runs/{run_id}/muhsgk.xlsx", dependencies=[Depends(require_feature("hr", "payroll"))])
+async def export_payroll_run_muhsgk_worksheet(
+    run_id: str,
+    current_user: User = Depends(get_current_user),
+    _perm=Depends(require_op("manage_hr")),
+):
+    """Muhtasar ve Prim Hizmet Beyannamesi için çalışma tablosu (XLSX).
+
+    GİB e-Beyanname'ye girişte ve mali müşavire teslimde kullanılır; resmi
+    beyanname dosyası değildir ve beyan göndermez. Yalnız kilitli bordrodan
+    üretilir. TC kimlik numarası içerdiği için manage_hr yetkisi ister.
+    """
+    from openpyxl import Workbook
+    from openpyxl.styles import Font
+
+    run = await db.payroll_runs.find_one({"id": run_id, "tenant_id": current_user.tenant_id}, {"_id": 0})
+    if not run:
+        raise HTTPException(status_code=404, detail="Bordro bulunamadı")
+    if run.get("status") != "locked":
+        raise HTTPException(status_code=409, detail="MUHSGK çalışma tablosu yalnız kilitli bordrodan alınır")
+    staff_ids = [r.get("staff_id") for r in run.get("rows") or [] if r.get("staff_id")]
+    staff_by_id = {
+        s["id"]: s
+        async for s in db.staff_members.find(
+            {"tenant_id": current_user.tenant_id, "id": {"$in": staff_ids}},
+            {"_id": 0, "id": 1, "name": 1, "national_id": 1},
+        )
+    }
+    rows = build_muhsgk_worksheet_rows(run, staff_by_id)
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Çalışanlar"
+    for col, (_, label) in enumerate(MUHSGK_WORKSHEET_COLUMNS, 1):
+        ws.cell(row=1, column=col, value=label).font = Font(bold=True)
+    for r_idx, row in enumerate(rows, 2):
+        for col, (key, _) in enumerate(MUHSGK_WORKSHEET_COLUMNS, 1):
+            value = row.get(key)
+            ws.cell(row=r_idx, column=col, value=float(value) if isinstance(value, Decimal) else value)
+    info = wb.create_sheet("Bilgi")
+    for line in (
+        f"Dönem: {run.get('period_month')}",
+        "Bu dosya GİB e-Beyanname'ye girişe yardımcı çalışma tablosudur; resmi beyanname dosyası değildir.",
+        "Belge türü 01 ve kanun no 00000 (teşviksiz) varsayıldı. Teşvik uygulanacaksa beyanda ayrıca seçin.",
+        "Eksik gün nedeni kodlarını SGK listesinden seçin. Beyanı göndermek işverenin veya mali müşavirin sorumluluğundadır.",
+    ):
+        info.append([line])
+    buf = io.BytesIO()
+    wb.save(buf)
+    await _audit(current_user, "payroll.export_muhsgk", "payroll_run", run_id, f"MUHSGK çalışma tablosu (satır={len(rows)})", severity="info")
+    return StreamingResponse(
+        iter([buf.getvalue()]),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="muhsgk_{run.get("period_month", run_id)}.xlsx"'},
+    )
+
+
 @router.get("/hr/payroll/me", dependencies=[Depends(require_feature("hr", "payroll"))])
 async def get_my_payroll(
     month: str | None = Query(None, pattern=r"^\d{4}-\d{2}$"),
@@ -5657,12 +5799,46 @@ async def delete_performance_template(
 
 # TR İş Kanunu m.41/3: yıllık fazla mesai üst sınırı 270 saat.
 TR_ANNUAL_OVERTIME_CAP_HOURS = 270
-# m.14 / m.17: kıdem tazminatı = 30 günlük brüt × tam yıl. Yasal tavan
-# (kıdem tazminatı tavanı) günlük üst sınır olarak uygulanır — 2026 yarıyıl
-# için yaklaşık 53.919,68 TL/aylık (1.797,32 TL/gün). Tenant override için
-# settings.severance_daily_cap kullanılabilir.
+# 1475 s. İş K. m.14: kıdem tazminatı = her tam yıl için 30 günlük brüt ücret,
+# yıldan artan süre orantılı. Bir yıl için ödenecek tutar, fesih tarihinde
+# yürürlükteki kıdem tazminatı tavanını geçemez. Tavanlar ÇSGB'nin resmi
+# "Kıdem Tazminatı Tavanı (1980-2026)" tablosundan alındı:
+# https://csgb.gov.tr/Media/ydelgoxf/kidem-tazminati-yillar-1980-2026.pdf
+# Yeni dönem tavanı yayımlanınca buraya eklenir; o zamana kadar tenant
+# ayarı (tenant_settings.severance_monthly_cap) kullanılır, tahmin yapılmaz.
 SEVERANCE_DAYS_PER_YEAR = 30
-TR_SEVERANCE_DAILY_CAP_DEFAULT = 1797.32  # 2026 H1 — günlük brüt tavanı
+TR_SEVERANCE_MONTHLY_CAPS: tuple[tuple[str, str, float], ...] = (
+    ("2025-01-01", "2025-06-30", 46655.43),
+    ("2025-07-01", "2025-12-31", 53919.68),
+    ("2026-01-01", "2026-06-30", 64948.77),
+    ("2026-07-01", "2026-12-31", 73729.87),
+)
+# Geriye dönük uyumluluk: eski sabit (2025/2. dönem tavanının günlük karşılığı).
+TR_SEVERANCE_DAILY_CAP_DEFAULT = round(53919.68 / 30, 2)
+
+
+def severance_monthly_cap_for(last_day: date) -> float | None:
+    """Fesih tarihindeki resmi kıdem tazminatı tavanı; bilinmiyorsa None."""
+    iso = last_day.isoformat()
+    for start, end, cap in TR_SEVERANCE_MONTHLY_CAPS:
+        if start <= iso <= end:
+            return cap
+    return None
+
+
+# Ayrılma nedenine göre kıdem tazminatı hakkı (1475 s. İş K. m.14).
+# due: işveren feshi (m.25/II hariç), emeklilik, ölüm.
+# not_due: istifa; yalnızca m.24 haklı neden, askerlik, yaş/emeklilik veya
+#   evlilik (kadın işçi, 1 yıl içinde) hallerinde doğar, bu durumda tutar elle girilir.
+# review: ikale ve belirli süreli sözleşmenin bitişi; sözleşme ve koşullara bağlı.
+SEVERANCE_ENTITLEMENT_BY_REASON = {
+    "dismiss": "due",
+    "retire": "due",
+    "death": "due",
+    "resign": "not_due",
+    "mutual": "review",
+    "end_of_contract": "review",
+}
 HR_ELEVATED_ROLES = {"admin", "owner", "supervisor", "manager", "hr", "finance"}
 # Belge boyut sınırı (MongoDB document ~16MB üst sınırı; güvenli marj).
 DOC_MAX_BYTES = 5 * 1024 * 1024
@@ -6497,7 +6673,26 @@ class TerminationPayload(BaseModel):
     notice_period_days: int = Field(0, ge=0, le=180)
     exit_interview_notes: str | None = Field(None, max_length=4000)
     severance_override: float | None = Field(None, ge=0, le=10_000_000)
+    # İşveren feshi 4857 s. İş K. m.25/II (ahlak ve iyi niyet kurallarına
+    # aykırılık) dayanıyorsa kıdem tazminatı doğmaz.
+    just_cause_article_25_ii: bool = False
     eligible_for_rehire: bool = True
+
+
+def _add_years(day: date, years: int) -> date:
+    try:
+        return day.replace(year=day.year + years)
+    except ValueError:  # 29 Şubat
+        return day.replace(year=day.year + years, day=28)
+
+
+def _service_years(hire: date, last: date) -> tuple[int, int]:
+    """Tam hizmet yılı ve kalan gün; işe giriş ve son gün dahil sayılır."""
+    end = last + timedelta(days=1)
+    full = 0
+    while _add_years(hire, full + 1) <= end:
+        full += 1
+    return full, (end - _add_years(hire, full)).days
 
 
 def _calc_severance_tr(
@@ -6505,43 +6700,91 @@ def _calc_severance_tr(
     last_day_str: str,
     monthly_gross: float,
     daily_cap: float | None = None,
+    *,
+    reason: str | None = None,
+    monthly_cap: float | None = None,
+    just_cause_article_25_ii: bool = False,
 ) -> dict:
-    """Türk İş K. m.14: kıdem tazminatı = 30 günlük brüt × tam yıl + orantılı.
+    """1475 s. İş K. m.14 kıdem tazminatı.
 
-    `daily_cap` parametresi yasal tavanı (2026 H1 için ~1.797,32 TL/gün)
-    uygular. Çalışanın günlük brüt ücreti tavanı aşıyorsa hesap tavandan
-    yapılır. Bu sayede yüksek maaşlı pozisyonlarda şişirilmiş tazminat
-    çıkmaz. İhbar tazminatı + birikmiş izin alacağı ayrı hesaplanır.
+    Her tam yıl için 30 günlük brüt, artan süre orantılı. Yıllık tutar fesih
+    tarihindeki resmi tavanı geçemez. Tavan önceliği: ``monthly_cap`` (tenant
+    ayarı) > ``daily_cap`` (eski tenant ayarı, x30) > resmi tablo. Fesih tarihi
+    tablonun dışındaysa ve tavan ayarı yoksa, ücret son bilinen tavanın
+    altında kalmadıkça tutar hesaplanmaz. Ayrılma nedeni hakkı belirler.
     """
+    entitlement = SEVERANCE_ENTITLEMENT_BY_REASON.get(reason or "dismiss", "review")
+    if reason == "dismiss" and just_cause_article_25_ii:
+        entitlement = "not_due"
+    base = {"entitlement": entitlement, "reason": reason}
     if not hire_date_str:
-        return {"years_of_service": 0, "severance_amount": 0, "note": "İşe başlama tarihi yok"}
+        return {**base, "years_of_service": 0, "severance_amount": 0, "note": "İşe başlama tarihi yok"}
     try:
-        hire = date.fromisoformat(hire_date_str)
+        hire = date.fromisoformat(str(hire_date_str)[:10])
         last = date.fromisoformat(last_day_str)
     except ValueError:
-        return {"years_of_service": 0, "severance_amount": 0, "note": "Geçersiz tarih"}
-    days = (last - hire).days
-    if days < 365:
+        return {**base, "years_of_service": 0, "severance_amount": 0, "note": "Geçersiz tarih"}
+    full_years, remainder_days = _service_years(hire, last)
+    if full_years < 1:
         return {
-            "years_of_service": round(days / 365, 2),
+            **base,
+            "years_of_service": round(remainder_days / 365, 2),
             "severance_amount": 0,
-            "note": "1 yıldan az kıdem — kıdem tazminatına hak kazanılmaz",
+            "note": "1 yıldan az kıdem, kıdem tazminatına hak kazanılmaz",
         }
-    years = days / 365.0
-    raw_daily = monthly_gross / 30.0
-    cap = daily_cap if (daily_cap is not None and daily_cap > 0) else TR_SEVERANCE_DAILY_CAP_DEFAULT
-    capped = raw_daily > cap
-    daily_gross = min(raw_daily, cap)
-    severance = round(years * SEVERANCE_DAYS_PER_YEAR * daily_gross, 2)
-    note = f"{years:.2f} yıl × 30 gün × {daily_gross:.2f} TL/gün"
+    years = full_years + remainder_days / 365.0
+    raw_monthly = float(monthly_gross)
+
+    if monthly_cap and monthly_cap > 0:
+        cap, cap_source = float(monthly_cap), "tenant_settings.severance_monthly_cap"
+    elif daily_cap and daily_cap > 0:
+        cap, cap_source = float(daily_cap) * 30, "tenant_settings.severance_daily_cap"
+    else:
+        cap = severance_monthly_cap_for(last)
+        cap_source = "ÇSGB kıdem tazminatı tavanı tablosu" if cap else None
+
+    if cap is None:
+        last_known = TR_SEVERANCE_MONTHLY_CAPS[-1]
+        if raw_monthly <= last_known[2]:
+            cap, cap_source = last_known[2], f"son yayımlanan tavan ({last_known[0]}), ücret altında kaldığı için etkisiz"
+        else:
+            return {
+                **base,
+                "years_of_service": round(years, 2),
+                "raw_daily_gross": round(raw_monthly / 30, 2),
+                "severance_amount": 0,
+                "cap_unknown": True,
+                "note": (
+                    f"{last.isoformat()} için kıdem tavanı henüz kodda yok ve ücret son bilinen tavanı aşıyor. "
+                    "Resmi tavanı tenant ayarına (severance_monthly_cap) girin veya tutarı elle yazın."
+                ),
+            }
+
+    capped = raw_monthly > cap
+    yearly = min(raw_monthly, cap)
+    computed = round(years * yearly, 2)
+    note = f"{years:.2f} yıl × {yearly:.2f} TL (30 günlük brüt)"
     if capped:
-        note += f" (yasal tavan uygulandı; ham günlük: {raw_daily:.2f} TL)"
+        note += f", yasal tavan uygulandı (ham: {raw_monthly:.2f} TL)"
+    severance = computed
+    if entitlement == "not_due":
+        severance = 0
+        note = (
+            "Bu ayrılma nedeninde kıdem tazminatı doğmaz. Haklı nedenle istifa (m.24), askerlik, emeklilik/yaş "
+            f"veya evlilik halinde tutarı elle girin. Hesaplanan tutar: {computed:.2f} TL"
+        )
+    elif entitlement == "review":
+        note += ". Ayrılma nedeni koşullara bağlı; ödemeden önce kontrol edin"
     return {
+        **base,
         "years_of_service": round(years, 2),
-        "daily_gross": round(daily_gross, 2),
-        "raw_daily_gross": round(raw_daily, 2),
+        "daily_gross": round(yearly / 30, 2),
+        "raw_daily_gross": round(raw_monthly / 30, 2),
         "daily_cap_applied": capped,
-        "daily_cap": round(cap, 2),
+        "daily_cap": round(cap / 30, 2),
+        "monthly_cap": round(cap, 2),
+        "cap_source": cap_source,
+        "computed_amount": computed,
         "severance_amount": severance,
         "note": note,
     }
@@ -6590,7 +6833,7 @@ async def terminate_staff(
     tenant_settings = (
         await db.tenant_settings.find_one(
             {"tenant_id": current_user.tenant_id},
-            {"_id": 0, "severance_daily_cap": 1},
+            {"_id": 0, "severance_daily_cap": 1, "severance_monthly_cap": 1},
         )
         or {}
     )
@@ -6599,6 +6842,9 @@ async def terminate_staff(
         payload.last_day,
         monthly_gross,
         daily_cap=tenant_settings.get("severance_daily_cap"),
+        reason=payload.reason,
+        monthly_cap=tenant_settings.get("severance_monthly_cap"),
+        just_cause_article_25_ii=payload.just_cause_article_25_ii,
     )
     final_severance = payload.severance_override if payload.severance_override is not None else severance_calc["severance_amount"]
 

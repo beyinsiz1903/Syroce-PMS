@@ -340,6 +340,7 @@ const StaffProfile = ({ user }) => {
       notice_period_days: 0,
       exit_interview_notes: '',
       severance_override: '',
+      just_cause_article_25_ii: false,
       eligible_for_rehire: true
     },
     outstanding: (equipmentPage.items || []).filter(it => it.status === 'assigned')
@@ -659,6 +660,7 @@ const StaffProfile = ({ user }) => {
               <div className="text-xs text-rose-700">{t("cm.pages_StaffProfile.k\u0131dem_\xF6denen")}<strong>{formatCurrency(termination.severance_paid || 0, 'TRY')}</strong>
                 {' '}{t("cm.pages_StaffProfile._k\u0131dem_s\xFCresi")}{termination.severance_calc?.years_of_service || 0}{t("cm.pages_StaffProfile.y\u0131l")}{termination.eligible_for_rehire ? ' • Tekrar işe alınabilir' : ' • Tekrar işe alınamaz'}
               </div>
+              {termination.severance_calc?.note && <div className="text-xs text-rose-600 mt-1">{termination.severance_calc.note}</div>}
             </div>
           </CardContent>
         </Card>}
@@ -1429,6 +1431,17 @@ const StaffProfile = ({ user }) => {
                 }
               })} placeholder={t("cm.pages_StaffProfile.otomatik_hesap_kullan")} /></div>
               </div>
+              {termDialog.form.reason === 'dismiss' && <label className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" checked={!!termDialog.form.just_cause_article_25_ii} onChange={e => setTermDialog({
+                ...termDialog,
+                form: {
+                  ...termDialog.form,
+                  just_cause_article_25_ii: e.target.checked
+                }
+              })} />
+                  İş Kanunu 25/II (ahlak ve iyi niyet kurallarına aykırılık) nedeniyle fesih, kıdem tazminatı ödenmez
+                </label>}
+              {termDialog.form.reason === 'resign' && <p className="text-xs text-amber-700">İstifada kıdem tazminatı otomatik hesaplanmaz. Haklı nedenle istifa, askerlik, emeklilik veya evlilik halinde tutarı elle girin.</p>}
               <div><Label>{t("cm.pages_StaffProfile.\xE7\u0131k\u0131\u015F_g\xF6r\xFC\u015Fmesi_notlar\u0131")}</Label><Textarea rows={4} value={termDialog.form.exit_interview_notes} onChange={e => setTermDialog({
               ...termDialog,
               form: {
