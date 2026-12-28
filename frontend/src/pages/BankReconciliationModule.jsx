@@ -93,7 +93,7 @@ function StatementImport({ onImported }) {
         </label>
         <label className="min-w-0 space-y-1 text-sm">
           {t('bankStatement.file')}
-          <Input type="file" accept=".csv,text/csv" disabled={busy || !accountId}
+          <Input type="file" accept=".csv,text/csv,.sta,.mt940,.940,.txt" disabled={busy || !accountId}
             onChange={event => { setFile(event.target.files?.[0] || null); resetPreview(); }} />
         </label>
         <Button type="submit" variant="outline" disabled={busy || !accountId || !file}>{t('bankStatement.preview')}</Button>

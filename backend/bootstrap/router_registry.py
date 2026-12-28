@@ -56,6 +56,7 @@ ROUTER_MODULE_SCOPES: dict[str, str] = {
     "domains.pms.calendar_router": "frontdesk",
     "domains.accounting.router": "finance",
     "domains.accounting.gl_router": "finance",
+    "domains.accounting.erp_export": "finance",
     "domains.accounting.ap_router": "finance",
     "domains.accounting.budget_router": "finance",
     "domains.accounting.fixed_asset_router": "finance",
@@ -229,6 +230,7 @@ _EXTRACTED_ROUTERS: list[tuple[str, str, list[str], str | None, list | None]] = 
     # Accounting (migrated from _legacy)
     ("domains.accounting.router", "router", ["Accounting"], None, None),
     ("domains.accounting.gl_router", "router", ["Accounting / GL"], None, None),
+    ("domains.accounting.erp_export", "router", ["Accounting / ERP export"], None, None),
     ("domains.accounting.ap_router", "router", ["Accounting / AP"], None, None),
     ("domains.accounting.budget_router", "router", ["Accounting / Budget"], None, None),
     ("domains.accounting.fixed_asset_router", "router", ["Accounting / Fixed Assets"], None, None),
