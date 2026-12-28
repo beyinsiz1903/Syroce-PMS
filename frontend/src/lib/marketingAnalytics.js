@@ -41,9 +41,18 @@ export function getLeadAttribution() {
   const sourcePath = params.get('landing_path');
   // Only accept a relative path for an internal Turkish product resource.
   const isProductResource = sourcePath && sourcePath.length <= 200
-    && /^\/otel-programi(?:\/[a-z0-9-]+)+\/?$/.test(sourcePath);
+    && /^\/otel-programi(?:(?:\/[a-z0-9-]+)+\/?)?$/.test(sourcePath);
   metadata.landing_path = isProductResource ? sourcePath : window.location.pathname.slice(0, 200);
   return metadata;
+}
+
+export function getProductPricingHref() {
+  const pricingPath = '/otel-programi/fiyatlar/';
+  const metadata = getLeadAttribution();
+  if (!UTM_KEYS.some(key => metadata[key]) && metadata.landing_path === '/otel-programi') {
+    return pricingPath;
+  }
+  return pricingPath + '?' + new URLSearchParams(metadata).toString();
 }
 
 export function initMarketingAnalytics() {
