@@ -11,13 +11,15 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
-  TrendingUp, AlertTriangle, Lock, Unlock, Save, Users
+  TrendingUp, AlertTriangle, Lock, Unlock, Save, Users, Plus, Trash2
 } from 'lucide-react';
 import { cachedTenantCurrency } from '@/lib/currency';
 
 const DAY_KEYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 const RT_KEYS = ['standard', 'deluxe', 'cornerSuite', 'juniorSuite', 'kingSuite'];
 
+const emptyRestriction = () => ({ date_from: '', date_to: '', stop_sell: false, closed_to_arrival: false, closed_to_departure: false, min_stay: '' });
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 const defaultOverbooking = () => ({ enabled: false, max_percentage: 5, walk_compensation: 'upgrade_nearby', walk_amount: 0 });
 const numeric = (value, minimum = 0, maximum = 1e9, integer = false) => {
   if (typeof value === 'boolean' || value == null || String(value).trim() === '') throw new Error('Invalid value');
@@ -44,6 +46,7 @@ const RevenueControls = ({ rooms = [] }) => {
   const [hurdleRates, setHurdleRates] = useState({});
   const [dayPricing, setDayPricing] = useState({});
   const [overbooking, setOverbooking] = useState(defaultOverbooking());
+  const [restrictions, setRestrictions] = useState({});
   const [revisions, setRevisions] = useState({});
   const [conflict, setConflict] = useState(false);
   const [walking, setWalking] = useState(false);
@@ -64,10 +67,11 @@ const RevenueControls = ({ rooms = [] }) => {
     try {
       const res = await axios.get('/revenue/settings');
       if (version !== loadVersion.current) return;
-      if (!['hurdle_rates', 'day_pricing', 'overbooking'].every(key => typeof res.data.section_revisions?.[key] === 'string' && res.data.section_revisions[key].length === 64)) throw new Error('Missing section versions');
+      if (!['hurdle_rates', 'day_pricing', 'overbooking', 'restrictions'].every(key => typeof res.data.section_revisions?.[key] === 'string' && res.data.section_revisions[key].length === 64)) throw new Error('Missing section versions');
       setHurdleRates(res.data.hurdle_rates || {});
       setDayPricing(res.data.day_pricing || {});
       setOverbooking({ ...defaultOverbooking(), ...res.data.overbooking });
+      setRestrictions(res.data.restrictions || {});
       setRevisions(res.data.section_revisions || {});
       setConflict(false);
       setSettingsLoaded(true);
@@ -85,6 +89,7 @@ const RevenueControls = ({ rooms = [] }) => {
   const unsupported = {
     hurdle: Object.keys(hurdleRates).some(key => !roomTypeKeys.includes(key)),
     daypricing: Object.keys(dayPricing).some(key => !roomTypeKeys.includes(key)),
+    restrictions: Object.keys(restrictions).some(key => !roomTypeKeys.includes(key)),
   };
   const roomTypeLabel = key => roomTypeLabels[key] || (RT_KEYS.includes(key) ? tr(`roomTypes.${key}`) : key);
 
@@ -98,9 +103,15 @@ const RevenueControls = ({ rooms = [] }) => {
     }));
   };
 
+  const updateRestriction = (rt, index, field, value) => {
+    setRestrictions(prev => ({ ...prev, [rt]: (prev[rt] || []).map((row, i) => (i === index ? { ...row, [field]: value } : row)) }));
+  };
+  const addRestriction = rt => setRestrictions(prev => ({ ...prev, [rt]: [...(prev[rt] || []), emptyRestriction()] }));
+  const removeRestriction = (rt, index) => setRestrictions(prev => ({ ...prev, [rt]: (prev[rt] || []).filter((_, i) => i !== index) }));
+
   const saveAll = async (section) => {
     if (savingRef.current || !settingsLoaded || conflict) return;
-    const field = { hurdle: 'hurdle_rates', daypricing: 'day_pricing', overbooking: 'overbooking' }[section];
+    const field = { hurdle: 'hurdle_rates', daypricing: 'day_pricing', overbooking: 'overbooking', restrictions: 'restrictions' }[section];
     let value;
     try {
       if (!roomTypeKeys.length) throw new Error('Missing inventory');
@@ -110,6 +121,13 @@ const RevenueControls = ({ rooms = [] }) => {
       else if (field === 'day_pricing') value = Object.fromEntries(roomTypeKeys.map(rt => [rt, Object.fromEntries(DAY_KEYS.map(day => [day, {
         rate: numeric(dayPricing[rt]?.[day]?.rate ?? 0), min_stay: numeric(dayPricing[rt]?.[day]?.min_stay ?? 1, 1, 365, true)
       }]))]));
+      else if (field === 'restrictions') value = Object.fromEntries(roomTypeKeys.filter(rt => (restrictions[rt] || []).length).map(rt => [rt, restrictions[rt].map(row => {
+        if (!ISO_DAY.test(row.date_from || '') || !ISO_DAY.test(row.date_to || '') || row.date_to < row.date_from) throw new Error('Invalid dates');
+        const minStay = row.min_stay === '' || row.min_stay == null ? null : numeric(row.min_stay, 1, 365, true);
+        const clean = { date_from: row.date_from, date_to: row.date_to, stop_sell: !!row.stop_sell, closed_to_arrival: !!row.closed_to_arrival, closed_to_departure: !!row.closed_to_departure, min_stay: minStay };
+        if (!clean.stop_sell && !clean.closed_to_arrival && !clean.closed_to_departure && !clean.min_stay) throw new Error('Empty restriction');
+        return clean;
+      })]));
       else value = { enabled: overbooking.enabled, max_percentage: numeric(overbooking.max_percentage, 0, 20, true), walk_amount: numeric(overbooking.walk_amount), walk_compensation: overbooking.walk_compensation };
     } catch { toast.error(t('pmsComponents.revenue.validationError', { defaultValue: 'Check room types and numeric limits. Blank, negative or fractional limits are not accepted.' })); return; }
     savingRef.current = true;
@@ -117,7 +135,7 @@ const RevenueControls = ({ rooms = [] }) => {
     try {
       const res = await axios.put('/revenue/settings', { [field]: value, expected_revisions: { [field]: revisions[field] } });
       setRevisions(prev => ({ ...prev, ...res.data.section_revisions }));
-      toast.success(section === 'hurdle' ? tr('hurdleSaved') : section === 'daypricing' ? tr('dayPricingSaved') : tr('overbookingSaved'));
+      toast.success(section === 'hurdle' ? tr('hurdleSaved') : section === 'daypricing' ? tr('dayPricingSaved') : section === 'restrictions' ? t('pmsComponents.revenue.restrictionsSaved', { defaultValue: 'Date restrictions saved.' }) : tr('overbookingSaved'));
     } catch (error) {
       if (error.response?.status === 409) setConflict(true);
       toast.error(tr('saveError'));
@@ -156,9 +174,9 @@ const RevenueControls = ({ rooms = [] }) => {
           <TrendingUp className="h-5 w-5" /> {tr('title')}
         </h2>
       </div>
-      <div role="note" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">{t('pmsComponents.revenue.planningNote', { defaultValue: 'Planning only: these settings do not automatically apply rates, minimum stays, booking price blocks or overbooking permissions. Use the operational rate/inventory screens for those changes.' })}</div>
+      <div role="note" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">{t('pmsComponents.revenue.appliedNote', { defaultValue: 'The public booking page applies these day prices, BAR minimums and date restrictions automatically. At the front desk they apply when "apply revenue plan" is selected on the reservation. Overbooking is planning only and does not change availability.' })}</div>
       {!roomTypeKeys.length && <div role="alert">{t('pmsComponents.revenue.noInventory', { defaultValue: 'Physical room inventory is required; settings cannot be saved.' })}</div>}
-      {(unsupported.hurdle || unsupported.daypricing) && <div role="alert">{t('pmsComponents.revenue.unknownTypes', { defaultValue: 'Stored settings reference room types outside the physical inventory. The affected section cannot be saved; existing values are retained.' })}</div>}
+      {(unsupported.hurdle || unsupported.daypricing || unsupported.restrictions) && <div role="alert">{t('pmsComponents.revenue.unknownTypes', { defaultValue: 'Stored settings reference room types outside the physical inventory. The affected section cannot be saved; existing values are retained.' })}</div>}
       {conflict && <div role="alert" className="rounded border border-red-300 p-3">{t('pmsComponents.revenue.conflict', { defaultValue: 'Settings changed in another session. Reload before saving.' })}<Button onClick={loadSettings}>{tr('retry')}</Button></div>}
 
       <fieldset disabled={saving} className="min-w-0">
@@ -167,6 +185,7 @@ const RevenueControls = ({ rooms = [] }) => {
         <TabsList className="flex w-full justify-start overflow-x-auto">
           <TabsTrigger className="shrink-0" value="hurdle">{tr('hurdleTab')}</TabsTrigger>
           <TabsTrigger className="shrink-0" value="daypricing">{tr('dayPricingTab')}</TabsTrigger>
+          <TabsTrigger className="shrink-0" value="restrictions">{t('pmsComponents.revenue.restrictionsTab', { defaultValue: 'Date restrictions' })}</TabsTrigger>
           <TabsTrigger className="shrink-0" value="overbooking">{tr('overbookingTab')}</TabsTrigger>
         </TabsList>
 
@@ -200,7 +219,7 @@ const RevenueControls = ({ rooms = [] }) => {
               </div>
               <p className="text-xs text-muted-foreground mt-2">
                 <AlertTriangle className="h-3 w-3 inline mr-1" />
-                {t('pmsComponents.revenue.planningShort', { defaultValue: 'Saved for planning; no automatic booking-price enforcement.' })}
+                {t('pmsComponents.revenue.appliedShort', { defaultValue: 'An active BAR is the lowest price the revenue plan quotes, on the booking page and at the desk when the plan is applied.' })}
               </p>
             </CardContent>
           </Card>
@@ -248,6 +267,39 @@ const RevenueControls = ({ rooms = [] }) => {
                   ))}
                 </div>
               </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="restrictions" className="space-y-4">
+          <Card>
+            <CardHeader className="pb-2">
+              <div className="flex items-center justify-between">
+                <CardTitle className="text-sm">{t('pmsComponents.revenue.restrictionsTitle', { defaultValue: 'Stop sell, closed to arrival or departure, minimum nights' })}</CardTitle>
+                <Button size="sm" onClick={() => saveAll('restrictions')} disabled={cannotSave || unsupported.restrictions}><Save className="h-3 w-3 mr-1" /> {tr('save')}</Button>
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <p className="text-xs text-muted-foreground">{t('pmsComponents.revenue.restrictionsHelp', { defaultValue: 'Dates include both ends. Stop sell closes every night in the range; closed to arrival or departure applies to the check-in or check-out day; minimum nights applies to stays arriving in the range and replaces the weekday minimum when it is higher.' })}</p>
+              {roomTypeKeys.map(rt => (
+                <div key={rt} className="rounded border p-2">
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="font-medium text-sm">{roomTypeLabel(rt)}</span>
+                    <Button size="sm" variant="outline" onClick={() => addRestriction(rt)} disabled={(restrictions[rt] || []).length >= 100}><Plus className="h-3 w-3 mr-1" /> {t('pmsComponents.revenue.addRestriction', { defaultValue: 'Add restriction' })}</Button>
+                  </div>
+                  {(restrictions[rt] || []).map((row, index) => (
+                    <div key={index} className="flex flex-wrap items-center gap-2 border-t py-2 text-xs">
+                      <Input aria-label={`${roomTypeLabel(rt)} ${t('pmsComponents.revenue.dateFrom', { defaultValue: 'From' })}`} type="date" className="w-36 h-8 text-xs" value={row.date_from} onChange={e => updateRestriction(rt, index, 'date_from', e.target.value)} />
+                      <Input aria-label={`${roomTypeLabel(rt)} ${t('pmsComponents.revenue.dateTo', { defaultValue: 'To' })}`} type="date" className="w-36 h-8 text-xs" value={row.date_to} onChange={e => updateRestriction(rt, index, 'date_to', e.target.value)} />
+                      {[['stop_sell', t('pmsComponents.revenue.stopSell', { defaultValue: 'Stop sell' })], ['closed_to_arrival', t('pmsComponents.revenue.closedToArrival', { defaultValue: 'Closed to arrival' })], ['closed_to_departure', t('pmsComponents.revenue.closedToDeparture', { defaultValue: 'Closed to departure' })]].map(([key, label]) => (
+                        <label key={key} className="flex items-center gap-1"><input type="checkbox" checked={!!row[key]} onChange={e => updateRestriction(rt, index, key, e.target.checked)} />{label}</label>
+                      ))}
+                      <label className="flex items-center gap-1">{tr('minStayLabel')}<Input aria-label={`${roomTypeLabel(rt)} ${tr('minStayLabel')}`} type="number" min="1" max="365" step="1" className="w-16 h-8 text-xs" value={row.min_stay ?? ''} onChange={e => updateRestriction(rt, index, 'min_stay', e.target.value)} /></label>
+                      <Button size="sm" variant="ghost" aria-label={t('pmsComponents.revenue.removeRestriction', { defaultValue: 'Remove restriction' })} onClick={() => removeRestriction(rt, index)}><Trash2 className="h-3 w-3" /></Button>
+                    </div>
+                  ))}
+                </div>
+              ))}
             </CardContent>
           </Card>
         </TabsContent>

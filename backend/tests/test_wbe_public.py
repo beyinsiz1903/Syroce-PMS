@@ -54,6 +54,8 @@ def client(monkeypatch):
         guests=FakeCollection(),
         folios=FakeCollection(),
         audit_logs=FakeCollection(),
+        revenue_settings=FakeCollection(),
+        hotel_settings=FakeCollection(),
     )
     monkeypatch.setattr(wbe, "db", fake_db)
     monkeypatch.setattr(wbe, "create_booking_atomic", AsyncMock())
