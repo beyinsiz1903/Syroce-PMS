@@ -31,6 +31,9 @@ const TABS = [{ id: "stock", label: "Stok kurtarma" }, {
   id: "happyhour",
   label: "Happy Hour"
 }, {
+  id: "allinclusive",
+  label: "Her Şey Dahil"
+}, {
   id: "coupons",
   label: "Kuponlar"
 }, {
@@ -123,7 +126,8 @@ const LABELS = {
   currency_code: 'Para birimi', base_currency: 'Tesis para birimi', rate_to_base: 'Kur', valid_at: 'Geçerlilik',
   code: 'Kod', name: 'Ad', active: 'Etkin', status: 'Durum', balance: 'Puan bakiyesi',
   discount_type: 'İndirim türü', discount_value: 'İndirim', used_count: 'Kullanım', max_uses: 'Kullanım limiti',
-  min_amount: 'Asgari tutar', start_time: 'Başlangıç', end_time: 'Bitiş', days_of_week: 'Günler',
+  min_amount: 'Asgari tutar', plan_codes: 'Pansiyon kodları', categories: 'Kategoriler', item_ids: 'Ürünler',
+  excluded_item_ids: 'Hariç ürünler', outlet_ids: 'Satış noktaları', require_wristband: 'Bileklik zorunlu', start_time: 'Başlangıç', end_time: 'Bitiş', days_of_week: 'Günler',
   guest_id: 'Misafir numarası', points: 'Puan', kind: 'İşlem', created_at: 'Oluşturulma', updated_at: 'Güncellenme',
   earn_points_per_unit: 'Birim tutar başına puan', redeem_value_per_point: 'Puan karşılığı',
   min_redeem_points: 'Asgari kullanım', lifetime_earned: 'Toplam kazanılan', lifetime_redeemed: 'Toplam kullanılan',
@@ -256,6 +260,76 @@ function HappyHourTab() {
       }}>{t("cm.pages_POSExtensions.kaydet")}</Btn>
       </Section>
       <Section title={t("cm.pages_POSExtensions.tan\u0131ml\u0131_kurallar")}><ResultTable data={rules} /></Section>
+    </>;
+}
+const splitList = value => String(value || "").split(",").map(item => item.trim()).filter(Boolean);
+export function AllInclusiveTab() {
+  const [name, setName] = useState("Her şey dahil bar");
+  const [plans, setPlans] = useState("AI, UAI");
+  const [categories, setCategories] = useState("");
+  const [items, setItems] = useState("");
+  const [excluded, setExcluded] = useState("");
+  const [outlets, setOutlets] = useState("");
+  const [start, setStart] = useState("10:00");
+  const [end, setEnd] = useState("23:00");
+  const [wristband, setWristband] = useState(false);
+  const [rules, setRules] = useState([]);
+  const [bookingId, setBookingId] = useState("");
+  const [code, setCode] = useState("");
+  const load = async () => {
+    const r = await apiFetch("/api/pos/ext/all-inclusive/rules");
+    if (r.ok) setRules(r.body.rules || []);
+  };
+  useEffect(() => {
+    load();
+  }, []);
+  return <>
+      <Section title="Pansiyona göre ücretsiz ürünler">
+        <p className="mb-3 text-sm text-gray-600">Oda hesabına aktarılan adisyonda, misafirin pansiyon kodu bu kurala uyuyorsa seçilen ürünler folyoya 0 TL yazılır; diğer ürünler normal fiyatla aktarılır.</p>
+        <Input label="Kural adı" value={name} onChange={setName} />
+        <Input label="Pansiyon kodları (virgülle)" value={plans} onChange={setPlans} placeholder="AI, UAI" />
+        <Input label="Dahil kategoriler (virgülle)" value={categories} onChange={setCategories} placeholder="drinks, snacks" />
+        <Input label="Dahil ürün numaraları (virgülle)" value={items} onChange={setItems} />
+        <Input label="Hariç ürün numaraları (virgülle)" value={excluded} onChange={setExcluded} />
+        <Input label="Satış noktaları (boş: hepsi)" value={outlets} onChange={setOutlets} />
+        <Input label="Başlangıç (SS:DD)" value={start} onChange={setStart} />
+        <Input label="Bitiş (SS:DD)" value={end} onChange={setEnd} />
+        <label className="mb-3 flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={wristband} onChange={e => setWristband(e.target.checked)} data-testid="all-inclusive-wristband-required" />
+          Bileklik kodu zorunlu
+        </label>
+        <Btn onClick={async () => {
+        await apiFetch("/api/pos/ext/all-inclusive/rules", {
+          method: "POST",
+          body: JSON.stringify({
+            name,
+            plan_codes: splitList(plans),
+            categories: splitList(categories),
+            item_ids: splitList(items),
+            excluded_item_ids: splitList(excluded),
+            outlet_ids: splitList(outlets),
+            start_time: start,
+            end_time: end,
+            require_wristband: wristband
+          })
+        });
+        await load();
+      }}>Kaydet</Btn>
+      </Section>
+      <Section title="Tanımlı her şey dahil kuralları">
+        <ResultTable data={rules} />
+        {rules.map(rule => <div key={rule.id} className="mt-2"><Btn variant="outline" onClick={async () => { await apiFetch(`/api/pos/ext/all-inclusive/rules/${rule.id}`, { method: "DELETE" }); await load(); }}>{rule.name} kuralını sil</Btn></div>)}
+      </Section>
+      <Section title="Bileklik ver">
+        <Input label="Rezervasyon numarası" value={bookingId} onChange={setBookingId} />
+        <Input label="Bileklik kodu (boş: kaldır)" value={code} onChange={setCode} />
+        <Btn onClick={async () => {
+        await apiFetch("/api/pos/ext/all-inclusive/wristbands", {
+          method: "POST",
+          body: JSON.stringify({ booking_id: bookingId, code: code || null })
+        });
+      }}>Kaydet</Btn>
+      </Section>
     </>;
 }
 function CouponsTab() {
@@ -495,6 +569,7 @@ const TAB_COMPONENTS = {
   stock: StockTab,
   currency: CurrencyTab,
   happyhour: HappyHourTab,
+  allinclusive: AllInclusiveTab,
   coupons: CouponsTab,
   loyalty: LoyaltyTab,
   shifts: ShiftsTab,

@@ -31,6 +31,29 @@ def checkout_lines(transaction):
                  "vat_amount": 0, "tax_amount": 0, "tax_breakdown": {"vat": 0}, "total": 0,
                  "is_complimentary": True, "complimentary_original_amount": row["total"],
                  "complimentary_original_vat": row["vat_amount"]} for row in checkout_lines(original)]
+    if "chargeable_items" in transaction:
+        # Her şey dahil: only the uncovered lines carry money; covered lines
+        # are written as zero lines with their menu value for reporting.
+        paid = [] if not transaction["chargeable_items"] else checkout_lines(
+            {key: value for key, value in transaction.items() if key not in ("chargeable_items", "all_inclusive_items")}
+            | {"order_items": transaction["chargeable_items"]}
+        )
+        covered = []
+        for row in transaction.get("all_inclusive_items") or []:
+            net = rounded(row.get("total", Decimal(str(row.get("unit_price", 0) or 0)) * Decimal(str(row.get("quantity", 1) or 0))))
+            vat = rounded(net * Decimal(str(row.get("tax_rate") or 0)))
+            covered.append({
+                "line_no": len(paid) + len(covered),
+                "charge_category": row.get("category") or "fnb",
+                "item_id": row.get("item_id"),
+                "description": f"{row.get('item_name') or row.get('name') or 'Yiyecek–içecek'} (her şey dahil)",
+                "quantity": row.get("quantity", 1),
+                "amount": 0, "subtotal": 0, "discount_amount": 0, "vat_amount": 0, "tax_amount": 0,
+                "tax_breakdown": {"vat": 0}, "total": 0,
+                "is_all_inclusive": True,
+                "all_inclusive_original_amount": float(net + vat),
+            })
+        return paid + covered
     rows = transaction.get("order_items") or transaction.get("items") or []
     gross = rounded(transaction.get("amount", transaction.get("total_amount", 0)))
     # amount is net of tip on canonical sales; legacy rows may only have total.
