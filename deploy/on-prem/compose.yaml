@@ -139,7 +139,16 @@ services:
     environment:
       <<: *runtime
       CELERY_PROCESS_ROLE: beat
-    command: ["celery", "-A", "celery_app", "beat", "--loglevel=info", "--schedule=/tmp/celerybeat-schedule", "--pidfile=/tmp/celerybeat.pid"]
+    # A power cut leaves the pidfile behind. Beat is PID 1 again after the restart,
+    # so it takes its own old lock for a running process and never starts.
+    # The schedule file is kept: it lets beat catch up on jobs missed while off.
+    command:
+      - sh
+      - -c
+      - >-
+        rm -f /tmp/celerybeat.pid &&
+        exec celery -A celery_app beat --loglevel=info
+        --schedule=/tmp/celerybeat-schedule --pidfile=/tmp/celerybeat.pid
     healthcheck:
       test: ["CMD-SHELL", "test -s /tmp/celerybeat.pid && kill -0 $$(cat /tmp/celerybeat.pid)"]
       interval: 15s
