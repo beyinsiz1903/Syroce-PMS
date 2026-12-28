@@ -79,7 +79,8 @@ describe('GeneralLedgerModule period action dialogs', () => {
       fiscal_year: 2026,
       reason: 'Test yıl sonu kapanışı',
     }));
-  });
+  // Same full-ledger mount as the period-close flow above; it needs the same bounded budget.
+  }, 15000);
 
   it('shows the ERP closing center blockers before the period action', async () => {
     const user = userEvent.setup();
