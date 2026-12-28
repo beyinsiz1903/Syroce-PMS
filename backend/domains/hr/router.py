@@ -5808,8 +5808,11 @@ TR_ANNUAL_OVERTIME_CAP_HOURS = 270
 # yürürlükteki kıdem tazminatı tavanını geçemez. Tavanlar ÇSGB'nin resmi
 # "Kıdem Tazminatı Tavanı (1980-2026)" tablosundan alındı:
 # https://csgb.gov.tr/Media/ydelgoxf/kidem-tazminati-yillar-1980-2026.pdf
-# Yeni dönem tavanı yayımlanınca buraya eklenir; o zamana kadar tenant
-# ayarı (tenant_settings.severance_monthly_cap) kullanılır, tahmin yapılmaz.
+# Yeni dönem tavanı yayımlanınca buraya eklenir. 2027/1 (Ocak-Haziran 2027)
+# tavanı 28.12.2026 itibarıyla yayımlanmadı: Ocak 2027 memur aylık katsayısına
+# bağlı, Aralık enflasyonu 4.1.2027'de açıklanınca Hazine genelgesiyle duyurulur.
+# O zamana kadar otel, yalnız tablonun kapsamadığı dönem için tavanı ayardan
+# girer (tenant_settings.severance_cap_periods); tahmin yapılmaz.
 SEVERANCE_DAYS_PER_YEAR = 30
 TR_SEVERANCE_MONTHLY_CAPS: tuple[tuple[str, str, float], ...] = (
     ("2025-01-01", "2025-06-30", 46655.43),
@@ -5826,6 +5829,36 @@ def severance_monthly_cap_for(last_day: date) -> float | None:
     iso = last_day.isoformat()
     for start, end, cap in TR_SEVERANCE_MONTHLY_CAPS:
         if start <= iso <= end:
+            return cap
+    return None
+
+
+def severance_half_year(day: date) -> tuple[str, str]:
+    """Kıdem tavanı dönemleri yarıyıldır: 1 Ocak-30 Haziran, 1 Temmuz-31 Aralık."""
+    if day.month <= 6:
+        return f"{day.year}-01-01", f"{day.year}-06-30"
+    return f"{day.year}-07-01", f"{day.year}-12-31"
+
+
+def severance_period_label(start: str) -> str:
+    return f"{start[:4]}/{1 if start[5:7] == '01' else 2}"
+
+
+def first_unpublished_severance_period() -> tuple[str, str]:
+    """Resmi tabloda olmayan ilk yarıyıl (tablonun son döneminden sonraki)."""
+    last_end = date.fromisoformat(TR_SEVERANCE_MONTHLY_CAPS[-1][1])
+    return severance_half_year(date.fromordinal(last_end.toordinal() + 1))
+
+
+def manual_severance_cap_for(last_day: date, periods: list | None) -> float | None:
+    """Otelin, resmi tabloda olmayan bir dönem için girdiği tavan."""
+    start, _end = severance_half_year(last_day)
+    for row in periods or []:
+        try:
+            cap = float(row.get("monthly_cap") or 0)
+        except (TypeError, ValueError, AttributeError):
+            continue
+        if row.get("period_start") == start and cap > 0:
             return cap
     return None
 
@@ -6703,19 +6736,20 @@ def _calc_severance_tr(
     hire_date_str: str | None,
     last_day_str: str,
     monthly_gross: float,
-    daily_cap: float | None = None,
     *,
     reason: str | None = None,
-    monthly_cap: float | None = None,
     just_cause_article_25_ii: bool = False,
+    cap_periods: list | None = None,
 ) -> dict:
     """1475 s. İş K. m.14 kıdem tazminatı.
 
     Her tam yıl için 30 günlük brüt, artan süre orantılı. Yıllık tutar fesih
-    tarihindeki resmi tavanı geçemez. Tavan önceliği: ``monthly_cap`` (tenant
-    ayarı) > ``daily_cap`` (eski tenant ayarı, x30) > resmi tablo. Fesih tarihi
-    tablonun dışındaysa ve tavan ayarı yoksa, ücret son bilinen tavanın
-    altında kalmadıkça tutar hesaplanmaz. Ayrılma nedeni hakkı belirler.
+    tarihindeki resmi tavanı geçemez. Resmi tablo her zaman önce gelir; otel
+    ayarı (``cap_periods``) yalnız tablonun kapsamadığı yarıyıl için kullanılır.
+    Dönemsiz eski ayar (``severance_daily_cap``) resmi tavanı ezdiği için
+    artık hesaba girmez. Fesih tarihi tablonun dışındaysa ve o
+    dönem için ayar yoksa, ücret son bilinen tavanın altında kalmadıkça tutar
+    hesaplanmaz. Ayrılma nedeni hakkı belirler.
     """
     entitlement = SEVERANCE_ENTITLEMENT_BY_REASON.get(reason or "dismiss", "review")
     if reason == "dismiss" and just_cause_article_25_ii:
@@ -6739,13 +6773,13 @@ def _calc_severance_tr(
     years = full_years + remainder_days / 365.0
     raw_monthly = float(monthly_gross)
 
-    if monthly_cap and monthly_cap > 0:
-        cap, cap_source = float(monthly_cap), "tenant_settings.severance_monthly_cap"
-    elif daily_cap and daily_cap > 0:
-        cap, cap_source = float(daily_cap) * 30, "tenant_settings.severance_daily_cap"
-    else:
-        cap = severance_monthly_cap_for(last)
-        cap_source = "ÇSGB kıdem tazminatı tavanı tablosu" if cap else None
+    cap = severance_monthly_cap_for(last)
+    cap_source = "ÇSGB kıdem tazminatı tavanı tablosu" if cap else None
+    if cap is None:
+        cap = manual_severance_cap_for(last, cap_periods)
+        if cap is not None:
+            period = severance_period_label(severance_half_year(last)[0])
+            cap_source = f"otel ayarı ({period} dönemi, resmi tablo henüz yok)"
 
     if cap is None:
         last_known = TR_SEVERANCE_MONTHLY_CAPS[-1]
@@ -6760,7 +6794,8 @@ def _calc_severance_tr(
                 "cap_unknown": True,
                 "note": (
                     f"{last.isoformat()} için kıdem tavanı henüz kodda yok ve ücret son bilinen tavanı aşıyor. "
-                    "Resmi tavanı tenant ayarına (severance_monthly_cap) girin veya tutarı elle yazın."
+                    f"Resmi tavan yayımlanınca İK ayarlarından {severance_period_label(severance_half_year(last)[0])} "
+                    "dönemi için girin (severance_cap_periods) veya tutarı elle yazın."
                 ),
             }
 
@@ -6833,11 +6868,11 @@ async def terminate_staff(
     hourly_rate = float(staff.get("hourly_rate") or TR_DEFAULT_HOURLY_RATE)
     monthly_gross = monthly_hours * hourly_rate
 
-    # Tenant'a özel kıdem tavan override'ı (settings.severance_daily_cap) — yoksa default.
+    # Otelin, resmi tabloda olmayan yarıyıl için girdiği tavan.
     tenant_settings = (
         await db.tenant_settings.find_one(
             {"tenant_id": current_user.tenant_id},
-            {"_id": 0, "severance_daily_cap": 1, "severance_monthly_cap": 1},
+            {"_id": 0, "severance_cap_periods": 1},
         )
         or {}
     )
@@ -6845,10 +6880,9 @@ async def terminate_staff(
         staff.get("hire_date"),
         payload.last_day,
         monthly_gross,
-        daily_cap=tenant_settings.get("severance_daily_cap"),
         reason=payload.reason,
-        monthly_cap=tenant_settings.get("severance_monthly_cap"),
         just_cause_article_25_ii=payload.just_cause_article_25_ii,
+        cap_periods=tenant_settings.get("severance_cap_periods"),
     )
     final_severance = payload.severance_override if payload.severance_override is not None else severance_calc["severance_amount"]
 
@@ -7284,7 +7318,48 @@ async def delete_staff_document(
 
 
 class SeveranceCapPayload(BaseModel):
-    daily_cap: float = Field(..., gt=0, le=100000, description="Günlük brüt tavanı TL")
+    """Resmi tabloda olmayan yarıyıl için tavan. Dönem verilmezse tablodan
+    sonraki ilk yarıyıla (ör. 2027/1) yazılır."""
+
+    daily_cap: float | None = Field(None, gt=0, le=100000, description="Günlük brüt tavan TL")
+    monthly_cap: float | None = Field(None, gt=0, le=3000000, description="30 günlük brüt tavan TL")
+    period_start: str | None = Field(None, pattern=r"^\d{4}-(01|07)-01$")
+    source: str | None = Field(None, max_length=300, description="Resmi duyuru (ör. Hazine genelgesi)")
+
+
+def _severance_cap_view(settings: dict, today: date) -> dict:
+    periods = settings.get("severance_cap_periods") or []
+    official = severance_monthly_cap_for(today)
+    manual_today = None if official is not None else manual_severance_cap_for(today, periods)
+    in_force = official if official is not None else manual_today
+    pending_start, pending_end = first_unpublished_severance_period()
+    pending_row = next((row for row in periods if row.get("period_start") == pending_start), None)
+    official_row = next(((s_, e_, c_) for s_, e_, c_ in TR_SEVERANCE_MONTHLY_CAPS if s_ <= today.isoformat() <= e_), None)
+    return {
+        # Eski ekranlar bu alanları okur: bugün yürürlükteki tavan.
+        "daily_cap": round(in_force / 30, 2) if in_force else None,
+        "monthly_cap_estimate": round(in_force, 2) if in_force else None,
+        "is_default": official is not None,
+        "source": "ÇSGB kıdem tazminatı tavanı tablosu" if official is not None else ("otel ayarı" if manual_today else None),
+        "official_period": {"start": official_row[0], "end": official_row[1], "monthly_cap": official_row[2]} if official_row else None,
+        "pending_period": {
+            "start": pending_start, "end": pending_end,
+            "label": severance_period_label(pending_start),
+            "monthly_cap": (pending_row or {}).get("monthly_cap"),
+            "source": (pending_row or {}).get("source"),
+        },
+        "pending_period_label": severance_period_label(pending_start),
+        "manual_periods": periods,
+        "updated_at": settings.get("severance_cap_updated_at"),
+        "legacy_daily_cap_ignored": settings.get("severance_daily_cap"),
+        "note": (
+            "Resmi tavan tablosu kodda tutulur ve her zaman önce gelir. "
+            f"{severance_period_label(pending_start)} dönemi tavanı kodda yok; "
+            + ("bu dönem için otelin girdiği değer kullanılır."
+               if pending_row else
+               "Hazine ve Maliye Bakanlığı genelgesi çıkınca bu dönem için girin, tahmin girmeyin.")
+        ),
+    }
 
 
 @router.get("/hr/settings/severance-cap")
@@ -7295,17 +7370,11 @@ async def get_severance_cap(
     s = (
         await db.tenant_settings.find_one(
             {"tenant_id": current_user.tenant_id},
-            {"_id": 0, "severance_daily_cap": 1, "severance_cap_updated_at": 1},
+            {"_id": 0, "severance_daily_cap": 1, "severance_cap_periods": 1, "severance_cap_updated_at": 1},
         )
         or {}
     )
-    return {
-        "daily_cap": s.get("severance_daily_cap") or TR_SEVERANCE_DAILY_CAP_DEFAULT,
-        "is_default": not s.get("severance_daily_cap"),
-        "updated_at": s.get("severance_cap_updated_at"),
-        "monthly_cap_estimate": round((s.get("severance_daily_cap") or TR_SEVERANCE_DAILY_CAP_DEFAULT) * 30, 2),
-        "note": "Hazine yarıyıl açıklamasıyla (Ocak/Temmuz) güncellenmeli. Boş bırakılırsa default tavan uygulanır.",
-    }
+    return _severance_cap_view(s, datetime.now(UTC).date())
 
 
 @router.put("/hr/settings/severance-cap")
@@ -7314,18 +7383,44 @@ async def set_severance_cap(
     current_user: User = Depends(get_current_user),
     _perm=Depends(require_op("manage_hr")),
 ):
+    if payload.monthly_cap is None and payload.daily_cap is None:
+        raise HTTPException(status_code=422, detail="Günlük veya aylık tavan girin.")
+    monthly = payload.monthly_cap if payload.monthly_cap is not None else round(payload.daily_cap * 30, 2)
+    start = payload.period_start or first_unpublished_severance_period()[0]
+    if severance_monthly_cap_for(date.fromisoformat(start)) is not None:
+        raise HTTPException(
+            status_code=409,
+            detail=f"{severance_period_label(start)} dönemi için resmi tavan zaten kodda var; otel ayarı bu dönemde kullanılmaz.",
+        )
+    end = severance_half_year(date.fromisoformat(start))[1]
+    now = datetime.now(UTC).isoformat()
+    row = {
+        "period_start": start, "period_end": end, "monthly_cap": round(float(monthly), 2),
+        "source": (payload.source or "").strip() or None,
+        "updated_at": now, "updated_by": getattr(current_user, "id", None),
+    }
+    current = (
+        await db.tenant_settings.find_one(
+            {"tenant_id": current_user.tenant_id}, {"_id": 0, "severance_cap_periods": 1}
+        )
+        or {}
+    )
+    periods = [p for p in current.get("severance_cap_periods") or [] if p.get("period_start") != start]
+    periods.append(row)
+    periods.sort(key=lambda p: p.get("period_start") or "")
     await db.tenant_settings.update_one(
         {"tenant_id": current_user.tenant_id},
         {
             "$set": {
-                "severance_daily_cap": payload.daily_cap,
-                "severance_cap_updated_at": datetime.now(UTC).isoformat(),
+                "severance_cap_periods": periods,
+                "severance_cap_updated_at": now,
                 "severance_cap_updated_by": getattr(current_user, "id", None),
             }
         },
         upsert=True,
     )
-    return {"success": True, "daily_cap": payload.daily_cap}
+    return {"success": True, "period": severance_period_label(start), "period_start": start,
+            "period_end": end, "monthly_cap": row["monthly_cap"], "daily_cap": round(row["monthly_cap"] / 30, 2)}
 
 
 # ============= 6c. Bordro Vergi Oranları Ayarı =============

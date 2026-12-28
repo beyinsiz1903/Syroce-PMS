@@ -504,7 +504,8 @@ async def send_pending_ar_reminder(
 
 
 @router.get("/folio/booking/{booking_id}", response_model=list[Folio])
-@cached(ttl=180, key_prefix="folio_by_booking")  # Cache for 3 min
+# Not cached: golf, spa, POS and outbox consumers post charges from many
+# places, so a cached balance stayed minutes behind the ledger.
 async def get_booking_folios(
     booking_id: str,
     current_user: User = Depends(get_current_user),
@@ -527,7 +528,7 @@ async def get_booking_folios(
 
 
 @router.get("/folio/{folio_id}", response_model=dict[str, Any])
-@cached(ttl=180, key_prefix="folio_details")  # Cache for 3 min
+# Not cached (see get_booking_folios). `nocache` is kept for older clients.
 async def get_folio_details(
     folio_id: str,
     request: Request,
@@ -576,7 +577,7 @@ async def _legacy_get_folio_details(tenant_id: str, folio_id: str):
 
 
 @router.get("/folio/{folio_id}/excel")
-@cached(ttl=600, key_prefix="folio_excel")  # Cache for 10 min
+# Not cached: a printed folio must show the current ledger.
 async def export_folio_excel(
     folio_id: str,
     current_user: User = Depends(get_current_user),
