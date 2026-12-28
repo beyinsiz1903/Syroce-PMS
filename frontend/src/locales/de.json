@@ -1312,6 +1312,8 @@
     "emailNotifications": "E-Mail-Benachrichtigungen",
     "pushNotifications": "Push-Benachrichtigungen",
     "roles": {
+      "maintenance_technician": "Techniker",
+      "revenue_manager": "Revenue Manager",
       "admin": "Administrator",
       "supervisor": "Supervisor",
       "front_desk": "Rezeption",
