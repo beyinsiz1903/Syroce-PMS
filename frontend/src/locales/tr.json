@@ -11361,7 +11361,7 @@
     "title": "Banka Mutabakatı",
     "importTitle": "Ekstre dosyası yükle",
     "downloadTemplate": "CSV şablonunu indir",
-    "instructions": "UTF-8 CSV yükleyin. Tutarı binlik ayırıcı olmadan yazın. Hesaba giriş için pozitif, çıkış için negatif tutar kullanın.",
+    "instructions": "Bankanın MT940 ekstresini ya da UTF-8 CSV şablonunu yükleyin. CSV'de tutarı binlik ayırıcı olmadan yazın; hesaba giriş pozitif, çıkış negatif tutardır. MT940 dosyasında açılış ve kapanış bakiyesi tutmazsa dosya alınmaz.",
     "noAccounts": "Ekstre yüklemek için Muhasebe ekranında etkin bir banka hesabı tanımlayın.",
     "accountsError": "Banka hesapları alınamadı.",
     "account": "Banka hesabı",
