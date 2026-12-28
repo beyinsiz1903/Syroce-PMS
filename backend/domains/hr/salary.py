@@ -108,6 +108,10 @@ def brackets_source(period_month):
     return "code" if YEAR_PARAMS.get(year) and YEAR_PARAMS[year].brackets is not None else f"setting:{brackets_setting_name(year)}"
 
 
+# BES otomatik katılım çalışan katkı oranı (4632 s. Kanun ek m.2).
+BES_RATE = D(".03")
+
+
 def money(value):
     return D(str(value)).quantize(CENT, rounding=ROUND_HALF_UP)
 
@@ -126,6 +130,9 @@ class SalaryAgreement(BaseModel):
     paid_hours: Decimal = Field(gt=0, le=400, decimal_places=2)
     source_note: str = Field(min_length=3, max_length=300)
     standard_4a_confirmed: Literal[True]
+    # 4632 s. Kanun ek m.2 BES otomatik katılım: çalışan katkı payı prime esas
+    # kazancın %3'ü, net ücretten kesilir. Cayma halinde False yapılır.
+    bes_auto_enrollment: bool = False
 
     @model_validator(mode="after")
     def check_context(self):
@@ -171,18 +178,22 @@ def from_gross(gross, agreement):
         exemption = min(computed_tax, money(tariff(a.opening_exemption_base + min_base, brackets) - tariff(a.opening_exemption_base, brackets)))
     income_tax = computed_tax - exemption
     stamp = money(max(D(0), gross - (min_wage if a.minimum_wage_exemption else 0)) * D(".00759"))
-    deductions = sgk + unemployment + income_tax + stamp
+    statutory = sgk + unemployment + income_tax + stamp
+    bes = money(premium_base * BES_RATE) if a.bes_auto_enrollment else D(0)
+    deductions = statutory + bes
     employer_sgk = money(premium_base * D(".2175"))
     employer_unemployment = money(premium_base * D(".02"))
     return {
         "gross_pay": gross,
         "net_salary": gross - deductions,
+        "net_before_bes": gross - statutory,
+        "bes_contribution": bes,
         "sgk_employee": sgk,
         "unemployment": unemployment,
         "income_tax": income_tax,
         "stamp_tax": stamp,
         "total_deductions": deductions,
-        "tax_deductions": deductions,
+        "tax_deductions": statutory,
         "sgk_employer": employer_sgk,
         "unemployment_employer": employer_unemployment,
         "employer_contributions": employer_sgk + employer_unemployment,
@@ -201,6 +212,7 @@ def from_gross(gross, agreement):
             "premium_base": premium_base,
             "insurance_days": a.insurance_days,
             "employer_scheme": "standard_4a_no_incentive",
+            "bes_rate": BES_RATE if a.bes_auto_enrollment else D(0),
             "employer_sgk_rate": D(".2175"),
             "employer_unemployment_rate": D(".02"),
             "source_note": a.source_note,
@@ -216,16 +228,16 @@ def calculate(agreement):
     # Search cents, not floats; choose a gross giving the promised net to a cent.
     low = int(params_for(a.period_month).min_wage / 30 * a.insurance_days * 100)
     high = max(low, int(target * 300))
-    if from_gross(D(low) / 100, a)["net_salary"] > target:
+    if from_gross(D(low) / 100, a)["net_before_bes"] > target:
         raise ValueError("Net ücret SGK gün tabanının altında; ücret/gün bilgilerini kontrol edin")
     while low < high:
         mid = (low + high) // 2
-        if from_gross(D(mid) / 100, a)["net_salary"] < target:
+        if from_gross(D(mid) / 100, a)["net_before_bes"] < target:
             low = mid + 1
         else:
             high = mid
     result = from_gross(D(low) / 100, a)
-    if abs(result["net_salary"] - target) > CENT:
+    if abs(result["net_before_bes"] - target) > CENT:
         raise ValueError("Net/brüt dönüşümü kuruş toleransında çözülemedi")
     return result
 

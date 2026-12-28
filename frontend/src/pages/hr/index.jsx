@@ -761,9 +761,9 @@ const HRComplete = () => {
       setRevising(false);
     }
   };
-  const handleRunXlsx = async runId => {
+  const handleRunXlsx = async (runId, variant = 'payroll') => {
     try {
-      const res = await axios.get(`/hr/payroll/runs/${runId}/export.xlsx`, {
+      const res = await axios.get(`/hr/payroll/runs/${runId}/${variant === 'muhsgk' ? 'muhsgk.xlsx' : 'export.xlsx'}`, {
         responseType: 'blob'
       });
       const blob = new Blob([res.data], {
@@ -772,13 +772,13 @@ const HRComplete = () => {
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = `payroll_${runId}.xlsx`;
+      link.download = variant === 'muhsgk' ? `muhsgk_${runId}.xlsx` : `payroll_${runId}.xlsx`;
       document.body.appendChild(link);
       link.click();
       link.remove();
       URL.revokeObjectURL(url);
     } catch (error) {
-      toast.error('XLSX indirilemedi');
+      toast.error(error?.response?.status === 409 ? 'MUHSGK tablosu yalnız kilitli bordrodan alınır' : 'XLSX indirilemedi');
     }
   };
 
