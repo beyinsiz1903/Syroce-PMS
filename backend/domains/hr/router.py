@@ -15,8 +15,8 @@ import io
 import logging
 import re
 import uuid
-from decimal import Decimal
 from datetime import UTC, date, datetime, timedelta, timezone
+from decimal import Decimal
 from typing import Any, Literal
 
 from bson import ObjectId
