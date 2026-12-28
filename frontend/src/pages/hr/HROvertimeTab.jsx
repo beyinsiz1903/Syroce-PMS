@@ -51,7 +51,7 @@ export default function HROvertimeTab({ Timer, overtimeCounts, CheckCircle2, XCi
                 minimumFractionDigits: 2
               })}
                       </div>
-                      {severanceCap.is_default && <div className="text-[11px] text-amber-600 mt-1">Default değer kullanılıyor</div>}
+                      {severanceCap.is_default && <div className="text-[11px] text-amber-600 mt-1">Resmi tablodan</div>}
                     </div>
                     <div className="rounded border border-slate-200 p-3">
                       <div className="text-xs text-slate-500">30 Günlük Tavan (yaklaşık)</div>
