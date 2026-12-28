@@ -5,7 +5,9 @@ gerektirir (Hugin/Beko/Profilo gibi markaların kapalı SDK'ları). Bu modül
 adapter pattern ile **pluggable** bir iskelet sağlar:
 
   POS_FISCAL_DRIVER env değişkeni:
-    - "simulator" (default) : mock fiscal_no/z_no üretir, prod-dışı
+    - "simulator" (default) : mock fiscal_no/z_no üretir; yalnız ortam açıkça
+                              development/test/local/ci ise ya da
+                              ALLOW_POS_FISCAL_SIMULATOR=true ise çalışır
     - "hugin_stub"          : ileride entegratör tarafından doldurulacak
                               (şu an açıkça "manual mode required" döner)
 
@@ -19,6 +21,7 @@ from __future__ import annotations
 import os
 import uuid
 from datetime import UTC, datetime
+from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
@@ -26,6 +29,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from core.database import db
 from core.security import get_current_user
 from models.schemas import User
+
+from domains.pms.pos_fnb.order_pricing import reprice_order, rounded
 
 from ._idem import idempotent_insert
 
@@ -37,17 +42,39 @@ router = APIRouter(prefix="/api/pos/ext/fiscal", tags=["pos-ext-fiscal"])
 # sertifikalı ÖKC sürücüsü ya da explicit `ALLOW_POS_FISCAL_SIMULATOR=true`
 # (sadece dev/test) olmadan submit/eod yolları 503 döner. Bu, mock fiscal
 # yanıtının canlıda "başarılı" görünmesini imkânsız kılar.
+_SIMULATOR_ENVIRONMENTS = {"development", "dev", "test", "testing", "local", "ci"}
+
+
+def _runtime_environments() -> set[str]:
+    return {
+        (os.environ.get(key) or "").strip().lower()
+        for key in ("APP_ENV", "ENVIRONMENT", "SENTRY_ENVIRONMENT")
+        if (os.environ.get(key) or "").strip()
+    }
+
+
 def _resolve_driver() -> str:
-    env = (os.environ.get("ENVIRONMENT") or os.environ.get("SENTRY_ENVIRONMENT") or "").lower()
-    is_prod = env in ("production", "prod", "live")
+    """Fail closed: the simulator runs only where it is explicitly safe.
+
+    The on-prem hotel bundle sets only ``APP_ENV=production``; the old check
+    read ``ENVIRONMENT`` alone and so issued simulated receipts in live
+    hotels. Now any production/staging/unknown environment needs a real
+    driver or an explicit ``ALLOW_POS_FISCAL_SIMULATOR=true``.
+    """
+    envs = _runtime_environments()
+    safe_env = bool(envs) and envs <= _SIMULATOR_ENVIRONMENTS
     allow_sim = os.environ.get("ALLOW_POS_FISCAL_SIMULATOR", "").lower() in ("1", "true", "yes")
     driver = (os.environ.get("POS_FISCAL_DRIVER") or "").strip().lower()
     if not driver:
         driver = "simulator"
-    if driver == "simulator" and is_prod and not allow_sim:
+    if driver == "simulator" and not (safe_env or allow_sim):
         raise HTTPException(
             status_code=503,
-            detail=("Fiscal simulator driver disabled in production. Configure certified ÖKC driver (POS_FISCAL_DRIVER) or set ALLOW_POS_FISCAL_SIMULATOR=true (dev/test only)."),
+            detail=(
+                "Mali yazıcı simülatörü bu ortamda kapalı. Sertifikalı ÖKC sürücüsü (POS_FISCAL_DRIVER) "
+                "tanımlayın; mali fişi fiziksel ÖKC'den kesin. Simülatör yalnız test ortamında "
+                "ALLOW_POS_FISCAL_SIMULATOR=true ile açılır."
+            ),
         )
     return driver
 
@@ -73,6 +100,35 @@ class FiscalJobCreate(BaseModel):
 
 def _now() -> datetime:
     return datetime.now(UTC)
+
+
+_CENT = Decimal("0.01")
+
+
+def _order_total(order: dict) -> Decimal:
+    if order.get("grand_total") is not None:
+        return rounded(order["grand_total"])
+    return rounded(reprice_order(order)["grand_total"])
+
+
+def _check_receipt_amounts(order: dict, total, items) -> None:
+    """A fiscal receipt must carry exactly the order's payable total.
+
+    Item prices are receipt (KDV-inclusive) prices, as printed on the ÖKC.
+    """
+    receipt_total = rounded(total)
+    order_total = _order_total(order)
+    if abs(receipt_total - order_total) > _CENT:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Fiş tutarı ({receipt_total} TL) adisyon toplamıyla ({order_total} TL) eşleşmiyor; mali fiş kesilmedi.",
+        )
+    lines = sum((rounded(Decimal(str(i["quantity"])) * Decimal(str(i["unit_price"]))) for i in items), Decimal(0))
+    if abs(lines - receipt_total) > _CENT:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Fiş kalemlerinin toplamı ({lines} TL) fiş tutarıyla ({receipt_total} TL) eşleşmiyor.",
+        )
 
 
 async def _simulator_submit(job: dict) -> dict:
@@ -121,9 +177,12 @@ async def readiness(current_user: User = Depends(get_current_user)):
 @router.post("/jobs")
 async def enqueue(body: FiscalJobCreate, current_user: User = Depends(get_current_user)):
     # Verify referenced order belongs to this tenant (no mutation).
-    order = await db.pos_orders.find_one({"id": body.order_id, "tenant_id": current_user.tenant_id}, {"_id": 0, "id": 1})
+    order = await db.pos_orders.find_one({"id": body.order_id, "tenant_id": current_user.tenant_id}, {"_id": 0})
     if not order:
         raise HTTPException(status_code=404, detail="Order not found in this tenant")
+    if not body.items:
+        raise HTTPException(status_code=422, detail="Mali fişte en az bir kalem olmalı")
+    _check_receipt_amounts(order, body.total, [i.model_dump() for i in body.items])
 
     job = {
         "id": str(uuid.uuid4()),
@@ -173,6 +232,11 @@ async def submit_job(job_id: str, current_user: User = Depends(get_current_user)
         raise HTTPException(status_code=404, detail="Job not found")
     if job["status"] in ("submitted", "cancelled"):
         return {"success": True, "status": job["status"], "idempotent": True}
+    # The order may have changed after the job was queued: re-check before printing.
+    order = await db.pos_orders.find_one({"id": job["order_id"], "tenant_id": current_user.tenant_id}, {"_id": 0})
+    if not order:
+        raise HTTPException(status_code=404, detail="Order not found in this tenant")
+    _check_receipt_amounts(order, job["total"], job.get("items") or [])
 
     result = await _submit(job)
     new_status = "submitted" if result.get("ok") else "failed"
