@@ -33,6 +33,7 @@ x-backend-env: &backend-env
   NILVERA_ENABLED: ${NILVERA_ENABLED:-false}
   # Konaklama vergisi: boş = tarihe göre yasal oran (önerilen).
   ACCOMMODATION_TAX_RATE_PERCENT: ${ACCOMMODATION_TAX_RATE_PERCENT:-}
+  PAYROLL_TR_TAX_BRACKETS_2027: ${PAYROLL_TR_TAX_BRACKETS_2027:-}
   SENTRY_DSN: ${SENTRY_DSN:-}
   OTEL_EXPORTER_ENDPOINT: ""
   CORS_ORIGINS: ${CORS_ORIGINS:?CORS_ORIGINS gerekli, install.sh doldurur}
