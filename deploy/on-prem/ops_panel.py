@@ -17,7 +17,8 @@ from ops_watch import config
 
 
 HERE = Path(__file__).resolve().parent
-SIGNAL_NAMES = {"local": "PMS", "public": "Dış erişim", "backup": "Yedekleme"}
+SIGNAL_NAMES = {"local": "PMS", "public": "Dış erişim", "jobs": "Zamanlanmış işler",
+                "backup": "Yedekleme"}
 
 
 def auth_scope(header, accounts):

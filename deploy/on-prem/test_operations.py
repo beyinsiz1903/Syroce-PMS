@@ -1,13 +1,15 @@
 import base64
 import hashlib
 from pathlib import Path
+import subprocess
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 
 from ops_panel import auth_scope, snapshot
 from ops_state import Incidents, write_json
-from ops_watch import backup_status, may_recover
+from ops_watch import backup_status, check_site, jobs_status, may_recover
 
 
 class OperationsTests(unittest.TestCase):
@@ -75,6 +77,40 @@ class OperationsTests(unittest.TestCase):
         self.assertTrue(may_recover(site, "public", (False, "Cloudflare 1033"), {"local": (True, "Hazır")}))
         self.assertFalse(may_recover(site, "public", (False, "HTTP 502"), {"local": (True, "Hazır")}))
         self.assertFalse(may_recover(site, "public", (False, "Cloudflare 1033"), {"local": (False, "Kesinti")}))
+
+    def jobs(self, states, finished, now=1_800_000_000, code=0):
+        stamp = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(finished)) + ".123456789Z"
+        log = f"{stamp} Task x[1] succeeded in 0.01s: {{}}\n{stamp} Task y[2] received\n" if finished else "başladı\n"
+        answers = [subprocess.CompletedProcess([], code, states, ""), subprocess.CompletedProcess([], 0, log, None)]
+        with patch("ops_watch.subprocess.run", side_effect=answers):
+            return jobs_status({"context": "c", "project": "p"}, now)
+
+    def test_scheduled_jobs_must_run_and_finish(self):
+        now, good = 1_800_000_000, "running healthy\nrunning healthy\n"
+        self.assertTrue(self.jobs(good, now - 5)[0])
+        self.assertTrue(self.jobs("running starting\nrunning healthy\n", now - 5)[0])
+        self.assertEqual(self.jobs("restarting unhealthy\nrunning healthy\n", now - 5), (False, "Zamanlayıcı çalışmıyor"))
+        self.assertEqual(self.jobs("running healthy\nexited unhealthy\n", now - 5), (False, "İşçi çalışmıyor"))
+        self.assertFalse(self.jobs("running healthy\n", now - 5, code=1)[0])
+        self.assertFalse(self.jobs(good, now - 901)[0])
+        self.assertFalse(self.jobs(good, None)[0])
+
+    def test_stopped_jobs_alert_only_while_pms_is_up_and_never_restart_services(self):
+        site = {"local": {}, "jobs": {}, "repair": {"file": "x"}}
+        with patch("ops_watch.health", return_value=(False, "Kesinti")), patch("ops_watch.jobs_status") as jobs:
+            self.assertNotIn("jobs", check_site(site, 0))
+            jobs.assert_not_called()
+        failed = (False, "Zamanlayıcı çalışmıyor")
+        self.assertFalse(may_recover(site, "jobs", failed, {"local": (True, "Hazır")}))
+        self.settings["sites"]["a"]["jobs"] = {}
+        for at in (0, 15, 90):
+            self.state.observe("a", "jobs", failed, at)
+        self.state.escalate(90)
+        self.state.save(90)
+        view = snapshot(self.settings, "a")
+        self.assertEqual(view["events"][0]["title"], "Zamanlanmış işler durdu")
+        self.assertIn("Zamanlanmış işler", [check["name"] for check in view["sites"][0]["checks"]])
+        self.assertEqual(self.state.escalate(300)[0]["kind"], "jobs")
 
     def test_credentials_are_scoped(self):
         accounts = {"a": {"site": "a", "digest": hashlib.sha256(b"random-secret").hexdigest()}}

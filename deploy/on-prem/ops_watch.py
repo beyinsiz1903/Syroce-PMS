@@ -73,15 +73,44 @@ def backup_status(backup, now):
     return True, "Son yedek " + datetime.fromtimestamp(latest, timezone.utc).isoformat(timespec="minutes")
 
 
+def jobs_status(jobs, now):
+    docker = ["docker", "--context", jobs["context"]]
+    names = {"Zamanlayıcı": f"{jobs['project']}-beat-1", "İşçi": f"{jobs['project']}-worker-1"}
+    result = subprocess.run(docker + ["inspect", "--format", "{{.State.Status}} {{.State.Health.Status}}", *names.values()],
+                            capture_output=True, text=True, timeout=7, check=False)
+    states = result.stdout.splitlines()
+    if result.returncode or len(states) != len(names):
+        return False, "Zamanlayıcı veya işçi bulunamadı"
+    for name, state in zip(names, states):
+        if state not in ("running healthy", "running starting"):
+            return False, f"{name} çalışmıyor"
+    # A hung scheduler still looks healthy, so also require recently finished work.
+    logs = subprocess.run(docker + ["logs", "--timestamps", "--tail", "200", names["İşçi"]],
+                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace",
+                          timeout=7, check=False)
+    finished = [line.split(" ", 1)[0] for line in logs.stdout.splitlines() if "] succeeded in " in line]
+    if logs.returncode or not finished:
+        return False, "Tamamlanan iş kaydı bulunamadı"
+    last = datetime.fromisoformat(re.sub(r"\.\d+", "", finished[-1]).replace("Z", "+00:00"))
+    if now - last.timestamp() > jobs.get("max_age", 15 * 60):
+        return False, "Bir süredir tamamlanan iş yok"
+    return True, "Son iş " + last.isoformat(timespec="minutes")
+
+
 def check_site(site, now):
     results = {}
-    for kind in ("local", "public", "backup"):
+    for kind in ("local", "public", "jobs", "backup"):
         if kind not in site:
             continue
-        if kind == "public" and "local" in results and not results["local"][0]:
+        if kind in ("public", "jobs") and "local" in results and not results["local"][0]:
             continue
         try:
-            results[kind] = backup_status(site[kind], now) if kind == "backup" else health(site[kind])
+            if kind == "backup":
+                results[kind] = backup_status(site[kind], now)
+            elif kind == "jobs":
+                results[kind] = jobs_status(site[kind], now)
+            else:
+                results[kind] = health(site[kind])
         except (OSError, ValueError, KeyError, subprocess.TimeoutExpired):
             results[kind] = (False, "Kontrol tamamlanamadı")
     return results
@@ -166,10 +195,11 @@ def watch(settings, *, once=False):
             for slug, future in checks.items():
                 observations = future.result()
                 site = sites[slug]
-                if "public" in site and "public" not in observations:
-                    incidents.data["checks"][f"{slug}:public"] = {
-                        "ok": None, "detail": "Yerel PMS hazır olduğunda tekrar kontrol edilecek", "at": now,
-                    }
+                for kind in ("public", "jobs"):
+                    if kind in site and kind not in observations:
+                        incidents.data["checks"][f"{slug}:{kind}"] = {
+                            "ok": None, "detail": "Yerel PMS hazır olduğunda tekrar kontrol edilecek", "at": now,
+                        }
                 for kind, result in observations.items():
                     incidents.observe(slug, kind, result, now)
                     if (not result[0] and not running and

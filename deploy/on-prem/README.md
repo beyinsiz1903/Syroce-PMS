@@ -69,6 +69,8 @@ Geri yükleme MongoDB ve Redis'i başlatır. Dış ağ erişimini izole edin, `m
 
 Mevcut Mac pilotlarında `python3 install_mac_operations.py` ile operasyon panosu ve izleyici, kullanıcı oturumu açıldığında otomatik çalışır. FileVault kilidi açıldıktan sonra izleyici, durmuş pilot sanal makinelerini başlatabilir. Yerel PMS hazır olduğu sırada Cloudflare dış adresi art arda `1033` verirse izleyici yalnız ilgili tünel işlemini yeniden başlatır. Bir kurtarma denemesinden sonra aynı olaya yeniden müdahale etmeden önce beş dakika bekler.
 
+İzleyici zamanlanmış işleri de denetler: `beat` ve `worker` kapları çalışmalı ve işçi son 15 dakikada en az bir iş tamamlamış olmalıdır. Bu denetim yalnız uyarır, hizmetleri yeniden başlatmaz. Yerel PMS kapalıyken ayrıca uyarı vermez.
+
 Pano `http://localhost:18490` adresinde PMS'ten ayrı çalışır. Kurucu ve iki pilotun ayrı parolaları `~/Library/Application Support/Syroce Operations` dizinindeki giriş dosyalarında bulunur. Otel hesabı kendi tesisinin durumunu ve uyarılarını görür. Uyarılar ve önceki olaylar 30 gün tutulur. Yedekleme hatası otel uyarısını hemen açar. Erişim uyarısı 90 saniye sonra açılır. Beş dakika süren, tekrarlayan veya aynı anda birkaç tesisi etkileyen sorunlar kurucuya yükseltilir. Kurucuya yükseltilen olaylar Mac Bildirim Merkezi'ne de iletilir. Otel kullanıcısı panodaki **Bildirimleri aç** düğmesiyle açık tarayıcıdan uyarı alabilir.
 
 Planlı bakımda otomatik yeniden başlatmayı durdurmak için izleyicide bir süre tanımlayın. `0` izlemeyi yeniden açar.

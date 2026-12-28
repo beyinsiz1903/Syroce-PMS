@@ -10,6 +10,7 @@ import uuid
 SIGNALS = {
     "local": "PMS erişimi kesildi",
     "public": "Dış erişim kesildi",
+    "jobs": "Zamanlanmış işler durdu",
     "backup": "Şifreli yedek alınamadı",
 }
 DAY = 86400

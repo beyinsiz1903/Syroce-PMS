@@ -75,6 +75,7 @@ def site_and_backup(variant, port):
         raise ValueError("Yedekleme durum yolu eşleşmedi.")
     return {"name": f"Pilot Otel {variant.upper()}",
             "local": {"url": f"https://otel-{variant}.test:{port}/health/ready", "ca": str(ca), "loopback": True},
+            "jobs": {"context": f"colima-{project}", "project": project},
             "backup": {"directory": str(BACKUPS / project), "status_file": str(status)},
             "repair": {"file": str(file), "project": project, "profile": project, "context": f"colima-{project}"}}
 
