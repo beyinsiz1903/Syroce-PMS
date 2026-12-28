@@ -9,7 +9,7 @@ from core.integrations.nilvera.config import NilveraEndpoints
 from core.integrations.nilvera.errors import NilveraApiError
 from core.integrations.nilvera.provisioner import get_nilvera_tenant_config
 from core.integrations.nilvera.status_mapper import ProviderInvoiceOutcome, map_nilvera_status
-from models.schemas.invoice_sync import InvoiceSync, InvoiceSyncState
+from models.schemas.invoice_sync import InvoiceDocumentKind, InvoiceSync, InvoiceSyncState
 from modules.event_bus.abstraction import event_bus
 
 logger = logging.getLogger(__name__)
@@ -112,7 +112,11 @@ class InvoiceStatusService:
 
         api_key = nilvera_cfg["api_key"]
 
-        endpoint = NilveraEndpoints.GET_SALE_INVOICE_STATUS.format(uuid=normalized_uuid)
+        is_archive = record.document_kind == InvoiceDocumentKind.E_ARCHIVE
+        if is_archive:
+            endpoint = NilveraEndpoints.GET_ARCHIVE_INVOICE_STATUS.format(uuid=normalized_uuid)
+        else:
+            endpoint = NilveraEndpoints.GET_SALE_INVOICE_STATUS.format(uuid=normalized_uuid)
 
         try:
             async with NilveraHttpClient(api_key=api_key) as client:
@@ -122,9 +126,23 @@ class InvoiceStatusService:
                     retryable=True,
                 )
 
-            raw_status = response.get("Status")
-            raw_code = response.get("StatusCode")
-            outcome = map_nilvera_status(raw_status, str(raw_code) if raw_code else None)
+            if is_archive:
+                # e-Arşiv: StatusCode unknown|waiting|succeed|error, StatusDetail
+                # açıklama, CancelStatus iptal bilgisi (Nilvera e-Arşiv API).
+                raw_status = response.get("StatusDetail") or response.get("StatusCode")
+                raw_code = response.get("StatusCode")
+                if response.get("CancelStatus") is True:
+                    outcome = ProviderInvoiceOutcome.CANCELLED
+                elif str(raw_code or "").strip().lower() == "unknown":
+                    # Yeni gönderilen e-Arşiv faturası GİB raporlamasına kadar
+                    # "unknown" görünebilir; elle incelemeye düşürmeden tekrar sorulur.
+                    outcome = ProviderInvoiceOutcome.PENDING
+                else:
+                    outcome = map_nilvera_status(str(raw_code) if raw_code else None, None)
+            else:
+                raw_status = response.get("Status")
+                raw_code = response.get("StatusCode")
+                outcome = map_nilvera_status(raw_status, str(raw_code) if raw_code else None)
 
             update_fields = {
                 "provider_status": raw_status,

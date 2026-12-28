@@ -103,12 +103,12 @@ async def test_post_timeout_goes_to_reconciliation(setup_sync_record: InvoiceSyn
         "id": record.invoice_id, "tenant_id": record.tenant_id, "invoice_type": "SATIS", "buyer_alias": "test", "invoice_number": "INV-123", "document_kind": "E_INVOICE", "items": [{"name": "Item", "description": "Item", "quantity": 1, "unit_price": 100, "total": 100}]
     })
     await sysdb.companies.insert_one({
-        "vkn": "1234567890", "name": "Test", "tax_office": "Test", "address": "Test", "city": "Test", "country": "Test"
+        "vkn": "1234567890", "name": "Test", "tax_office": "Test", "address": "Test", "district": "Test", "city": "Test", "country": "Test"
     })
 
     dummy_payload = MagicMock()
     dummy_payload.model_dump.return_value = {"dummy": "data"}
-    with patch("core.integrations.invoice_dispatch_service.get_nilvera_tenant_config", return_value={"enabled": True, "api_key": "test", "seller": {"vkn": "123", "name": "Test", "tax_office": "Test", "address": "Test", "city": "Test", "country": "Test"}}):
+    with patch("core.integrations.invoice_dispatch_service.get_nilvera_tenant_config", return_value={"enabled": True, "api_key": "test", "seller": {"vkn": "123", "name": "Test", "tax_office": "Test", "address": "Test", "district": "Test", "city": "Test", "country": "Test"}}):
         with patch("core.integrations.invoice_dispatch_service.NilveraInvoiceMapper.map_to_nilvera", return_value=dummy_payload):
             await InvoiceDispatchService.execute_dispatch(record.tenant_id, record.id, "worker-1")
 
@@ -252,11 +252,11 @@ async def test_dispatch_409_known_duplicate_codes(setup_sync_record: InvoiceSync
         "id": record.invoice_id, "tenant_id": record.tenant_id, "invoice_type": "SATIS", "buyer_alias": "test", "invoice_number": "INV-123", "document_kind": "E_INVOICE", "items": [{"name": "Item", "description": "Item", "quantity": 1, "unit_price": 100, "total": 100}]
     })
     await sysdb.companies.insert_one({
-        "vkn": "1234567890", "name": "Test", "tax_office": "Test", "address": "Test", "city": "Test", "country": "Test"
+        "vkn": "1234567890", "name": "Test", "tax_office": "Test", "address": "Test", "district": "Test", "city": "Test", "country": "Test"
     })
     dummy_payload = MagicMock()
     dummy_payload.model_dump.return_value = {"dummy": "data"}
-    with patch("core.integrations.invoice_dispatch_service.get_nilvera_tenant_config", return_value={"enabled": True, "api_key": "test", "seller": {"vkn": "123", "name": "Test", "tax_office": "Test", "address": "Test", "city": "Test", "country": "Test"}}):
+    with patch("core.integrations.invoice_dispatch_service.get_nilvera_tenant_config", return_value={"enabled": True, "api_key": "test", "seller": {"vkn": "123", "name": "Test", "tax_office": "Test", "address": "Test", "district": "Test", "city": "Test", "country": "Test"}}):
         with patch("core.integrations.invoice_dispatch_service.NilveraInvoiceMapper.map_to_nilvera", return_value=dummy_payload):
             await InvoiceDispatchService.execute_dispatch(record.tenant_id, record.id, "worker-1")
 
@@ -281,12 +281,12 @@ async def test_dispatch_409_known_permanent_codes(setup_sync_record: InvoiceSync
         "id": record.invoice_id, "tenant_id": record.tenant_id, "invoice_type": "SATIS", "buyer_alias": "test", "invoice_number": "INV-123", "document_kind": "E_INVOICE", "items": [{"name": "Item", "description": "Item", "quantity": 1, "unit_price": 100, "total": 100}]
     })
     await sysdb.companies.insert_one({
-        "vkn": "1234567890", "name": "Test", "tax_office": "Test", "address": "Test", "city": "Test", "country": "Test"
+        "vkn": "1234567890", "name": "Test", "tax_office": "Test", "address": "Test", "district": "Test", "city": "Test", "country": "Test"
     })
 
     dummy_payload = MagicMock()
     dummy_payload.model_dump.return_value = {"dummy": "data"}
-    with patch("core.integrations.invoice_dispatch_service.get_nilvera_tenant_config", return_value={"enabled": True, "api_key": "test", "seller": {"vkn": "123", "name": "Test", "tax_office": "Test", "address": "Test", "city": "Test", "country": "Test"}}):
+    with patch("core.integrations.invoice_dispatch_service.get_nilvera_tenant_config", return_value={"enabled": True, "api_key": "test", "seller": {"vkn": "123", "name": "Test", "tax_office": "Test", "address": "Test", "district": "Test", "city": "Test", "country": "Test"}}):
         with patch("core.integrations.invoice_dispatch_service.NilveraInvoiceMapper.map_to_nilvera", return_value=dummy_payload):
             await InvoiceDispatchService.execute_dispatch(record.tenant_id, record.id, "worker-1")
 

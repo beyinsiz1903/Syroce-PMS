@@ -198,7 +198,7 @@ class InvoiceReconciliationWorker(NilveraWorkerHealthMixin):
             },
             sort=[("next_reconciliation_at", 1)],
             return_document=ReturnDocument.AFTER,
-            projection={"_id": 0, "id": 1, "tenant_id": 1, "version": 1},
+            projection={"_id": 0, "id": 1, "tenant_id": 1, "version": 1, "document_kind": 1},
         )
         # Cycle idempotency: Generate a new cycle ID upon successful claim
         if record:
@@ -218,7 +218,7 @@ class InvoiceReconciliationWorker(NilveraWorkerHealthMixin):
             return
 
         with tenant_context(tenant_id):
-            from core.integrations.nilvera.config import get_nilvera_tenant_config
+            from core.integrations.nilvera.provisioner import get_nilvera_tenant_config
 
             nilvera_cfg = await get_nilvera_tenant_config(tenant_id, decrypt_api_key=True)
             reader = None
@@ -227,20 +227,22 @@ class InvoiceReconciliationWorker(NilveraWorkerHealthMixin):
                 from core.integrations.nilvera.config import NilveraEndpoints
 
                 class NilveraReadClient:
-                    def __init__(self, api_key: str):
+                    """Read-only lookups; e-Arşiv records use the /earchive endpoints."""
+
+                    def __init__(self, api_key: str, is_archive: bool):
                         self.api_key = api_key
+                        self.status_endpoint = NilveraEndpoints.GET_ARCHIVE_INVOICE_STATUS if is_archive else NilveraEndpoints.GET_SALE_INVOICE_STATUS
+                        self.detail_endpoint = NilveraEndpoints.GET_ARCHIVE_INVOICE_DETAIL if is_archive else NilveraEndpoints.GET_SALE_INVOICE_DETAIL
 
                     async def get_sale_status(self, uuid_str: str) -> dict:
                         async with NilveraHttpClient(api_key=self.api_key) as client:
-                            endpoint = NilveraEndpoints.GET_SALE_INVOICE_STATUS.format(uuid=uuid_str)
-                            return await client.get(endpoint, correlation_id=uuid_str, retryable=False)
+                            return await client.get(self.status_endpoint.format(uuid=uuid_str), correlation_id=uuid_str, retryable=False)
 
                     async def get_sale_details(self, uuid_str: str) -> dict:
                         async with NilveraHttpClient(api_key=self.api_key) as client:
-                            endpoint = NilveraEndpoints.GET_SALE_INVOICE_DETAIL.format(uuid=uuid_str)
-                            return await client.get(endpoint, correlation_id=uuid_str, retryable=False)
+                            return await client.get(self.detail_endpoint.format(uuid=uuid_str), correlation_id=uuid_str, retryable=False)
 
-                reader = NilveraReadClient(nilvera_cfg["api_key"])
+                reader = NilveraReadClient(nilvera_cfg["api_key"], is_archive=str(record.get("document_kind") or "") == "E_ARCHIVE")
 
             try:
                 await InvoiceReconciliationService.execute_reconciliation(tenant_id, record_id, expected_version=expected_version, worker_id=self.worker_id, reader=reader)
