@@ -8,7 +8,7 @@ vi.mock('@/lib/currency', () => ({ cachedTenantCurrency: () => 'TRY' }));
 import RevenueControls from '@/components/pms/RevenueControls';
 const key = suffix => `pmsComponents.revenue.${suffix}`;
 const rooms = [{ id: 'r1', room_type: 'Junior Suite' }, { id: 'virtual', room_type: 'Virtual', is_virtual: true }, { id: 'inactive', room_type: 'Inactive', is_active: false }];
-const data = () => ({ hurdle_rates: {}, day_pricing: {}, overbooking: { enabled: false, max_percentage: 5, walk_amount: 0, walk_compensation: 'upgrade_nearby' }, section_revisions: { hurdle_rates: 'h'.repeat(64), day_pricing: 'd'.repeat(64), overbooking: 'o'.repeat(64) } });
+const data = () => ({ hurdle_rates: {}, day_pricing: {}, overbooking: { enabled: false, max_percentage: 5, walk_amount: 0, walk_compensation: 'upgrade_nearby' }, section_revisions: { hurdle_rates: 'h'.repeat(64), day_pricing: 'd'.repeat(64), overbooking: 'o'.repeat(64), restrictions: 'r'.repeat(64) }, restrictions: {} });
 beforeEach(() => { get.mockReset(); put.mockReset(); post.mockReset(); toast.error.mockReset(); toast.success.mockReset(); get.mockResolvedValue({ data: data() }); put.mockResolvedValue({ data: { section_revisions: { hurdle_rates: 'n'.repeat(64) } } }); });
 afterEach(cleanup);
 const saveButton = (tab = 'hurdleTab') => within(screen.getByRole('tabpanel', { name: key(tab) })).getByRole('button', { name: key('save'), exact: true });
@@ -28,7 +28,7 @@ it('excludes soft-deleted rooms from pricing choices and planned capacity', asyn
 
 it('saves only one versioned section, preserves zero/decimal money and uses physical types', async () => {
   render(<RevenueControls rooms={rooms} />); await ready();
-  expect(screen.getByRole('note')).toHaveTextContent('Planning only');
+  expect(screen.getByRole('note')).toHaveTextContent('public booking page applies');
   expect(screen.queryByText('Virtual')).not.toBeInTheDocument();
   expect(screen.queryByText('Inactive')).not.toBeInTheDocument();
   fireEvent.change(screen.getByRole('spinbutton', { name: `Junior Suite ${key('barPrice')}` }), { target: { value: '12.34' } });
@@ -147,4 +147,19 @@ it('does not let an older explicit reload overwrite the latest settings and revi
   await act(async () => finishNew(settings(60)));
   await act(async () => finishOld(settings(50)));
   expect(screen.getByRole('spinbutton', { name: `Junior Suite ${key('minPrice')}` })).toHaveValue(60);
+});
+
+const restrictionSave = () => within(screen.getByRole('tabpanel', { name: 'Date restrictions' })).getByRole('button', { name: key('save'), exact: true });
+it('saves date restrictions as their own versioned section and rejects empty rows', async () => {
+  put.mockResolvedValue({ data: { section_revisions: { restrictions: 'n'.repeat(64) } } });
+  render(<RevenueControls rooms={rooms} />); await ready();
+  fireEvent.click(screen.getByRole('tab', { name: 'Date restrictions' }));
+  fireEvent.click(screen.getByRole('button', { name: /Add restriction/ }));
+  fireEvent.change(screen.getByLabelText('Junior Suite From'), { target: { value: '2027-01-10' } });
+  fireEvent.change(screen.getByLabelText('Junior Suite To'), { target: { value: '2027-01-12' } });
+  fireEvent.click(restrictionSave());
+  expect(put).not.toHaveBeenCalled(); expect(toast.error).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByLabelText('Stop sell'));
+  fireEvent.click(restrictionSave());
+  await waitFor(() => expect(put).toHaveBeenCalledWith('/revenue/settings', { restrictions: { 'Junior Suite': [{ date_from: '2027-01-10', date_to: '2027-01-12', stop_sell: true, closed_to_arrival: false, closed_to_departure: false, min_stay: null }] }, expected_revisions: { restrictions: 'r'.repeat(64) } }));
 });

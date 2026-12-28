@@ -4218,7 +4218,20 @@
         "cornerSuite": "Corner Suit",
         "juniorSuite": "Junior Suit",
         "kingSuite": "Kral Dairesi"
-      }
+      },
+      "appliedNote": "Web rezervasyon sayfası buradaki gün fiyatlarını, BAR alt sınırını ve tarih kısıtlarını otomatik uygular. Resepsiyonda rezervasyonda \"gelir planını uygula\" seçildiğinde uygulanır. Overbooking yalnız planlamadır, müsaitliği değiştirmez.",
+      "appliedShort": "Aktif BAR, gelir planının verdiği en düşük fiyattır; web rezervasyonda ve plan uygulanan resepsiyon rezervasyonlarında geçerlidir.",
+      "restrictionsTab": "Tarih kısıtları",
+      "restrictionsTitle": "Satış durdurma, girişe/çıkışa kapalı, en az gece",
+      "restrictionsHelp": "Tarihler iki uç dahildir. Satış durdurma aralıktaki her geceyi kapatır; girişe veya çıkışa kapalı giriş ya da çıkış gününe uygulanır; en az gece aralıkta giriş yapan konaklamalara uygulanır ve haftalık değerden büyükse onun yerine geçer.",
+      "addRestriction": "Kısıt ekle",
+      "removeRestriction": "Kısıtı sil",
+      "dateFrom": "Başlangıç",
+      "dateTo": "Bitiş",
+      "stopSell": "Satış durdur",
+      "closedToArrival": "Girişe kapalı",
+      "closedToDeparture": "Çıkışa kapalı",
+      "restrictionsSaved": "Tarih kısıtları kaydedildi."
     },
     "managerReport": {
       "title": "Müdür Günlük Raporu",

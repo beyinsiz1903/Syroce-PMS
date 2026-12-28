@@ -4167,7 +4167,20 @@
         "cornerSuite": "Corner Suite",
         "juniorSuite": "Junior Suite",
         "kingSuite": "King Suite"
-      }
+      },
+      "appliedNote": "The public booking page applies these day prices, BAR minimums and date restrictions automatically. At the front desk they apply when \"apply revenue plan\" is selected on the reservation. Overbooking is planning only and does not change availability.",
+      "appliedShort": "An active BAR is the lowest price the revenue plan quotes, on the booking page and at the desk when the plan is applied.",
+      "restrictionsTab": "Date restrictions",
+      "restrictionsTitle": "Stop sell, closed to arrival or departure, minimum nights",
+      "restrictionsHelp": "Dates include both ends. Stop sell closes every night in the range; closed to arrival or departure applies to the check-in or check-out day; minimum nights applies to stays arriving in the range and replaces the weekday minimum when it is higher.",
+      "addRestriction": "Add restriction",
+      "removeRestriction": "Remove restriction",
+      "dateFrom": "From",
+      "dateTo": "To",
+      "stopSell": "Stop sell",
+      "closedToArrival": "Closed to arrival",
+      "closedToDeparture": "Closed to departure",
+      "restrictionsSaved": "Date restrictions saved."
     },
     "managerReport": {
       "title": "Manager Daily Report",

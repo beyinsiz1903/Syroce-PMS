@@ -5,11 +5,49 @@ import math
 
 from fastapi import HTTPException
 
-SECTIONS = {"hurdle_rates", "day_pricing", "overbooking"}
+SECTIONS = {"hurdle_rates", "day_pricing", "overbooking", "restrictions"}
 DAYS = {"mon", "tue", "wed", "thu", "fri", "sat", "sun"}
 COMPENSATIONS = {"upgrade_nearby", "cash", "free_night", "combo"}
-DEFAULTS = {"hurdle_rates": {}, "day_pricing": {}, "overbooking": {
+DEFAULTS = {"hurdle_rates": {}, "day_pricing": {}, "restrictions": {}, "overbooking": {
     "enabled": False, "max_percentage": 5, "walk_compensation": "upgrade_nearby", "walk_amount": 0}}
+RESTRICTION_FIELDS = {"date_from", "date_to", "stop_sell", "closed_to_arrival", "closed_to_departure", "min_stay"}
+MAX_RESTRICTIONS_PER_TYPE = 100
+
+
+def _iso_day(value):
+    from datetime import date
+
+    if not isinstance(value, str) or len(value) != 10:
+        invalid()
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        invalid()
+
+
+def validate_restrictions(value, room_types):
+    """{oda_tipi: [{date_from, date_to, stop_sell, closed_to_arrival, closed_to_departure, min_stay}]}.
+
+    Tarih aralığı iki uç dahildir. min_stay boş (None) olabilir; doluysa o
+    aralıkta giriş yapan konaklamalar için haftalık plandaki değerin yerine
+    ikisinden büyüğü uygulanır. Boş sözlük tüm kısıtları kaldırır.
+    """
+    if not isinstance(value, dict) or set(value) - room_types:
+        invalid()
+    for rows in value.values():
+        if not isinstance(rows, list) or len(rows) > MAX_RESTRICTIONS_PER_TYPE:
+            invalid()
+        for row in rows:
+            fields(row, RESTRICTION_FIELDS)
+            start, end = _iso_day(row["date_from"]), _iso_day(row["date_to"])
+            if end < start or (end - start).days > 366:
+                invalid()
+            if any(not isinstance(row[key], bool) for key in ("stop_sell", "closed_to_arrival", "closed_to_departure")):
+                invalid()
+            if row["min_stay"] is not None:
+                number(row["min_stay"], maximum=365, minimum=1, integer=True)
+            if not (row["stop_sell"] or row["closed_to_arrival"] or row["closed_to_departure"] or row["min_stay"]):
+                invalid()
 
 
 def invalid():
@@ -58,7 +96,9 @@ def validate_patch(body, room_types):
         raise HTTPException(409, "Ayarları yeniden yükleyin; bölüm sürümü zorunludur.")
     for section in selected:
         value = body[section]
-        if section == "overbooking":
+        if section == "restrictions":
+            validate_restrictions(value, room_types)
+        elif section == "overbooking":
             fields(value, DEFAULTS[section])
             if not isinstance(value["enabled"], bool) or not isinstance(value["walk_compensation"], str) or value["walk_compensation"] not in COMPENSATIONS:
                 invalid()
