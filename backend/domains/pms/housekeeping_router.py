@@ -7,6 +7,7 @@ import base64
 import logging
 import uuid
 from datetime import UTC, datetime, timedelta
+from typing import Literal
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.security import HTTPAuthorizationCredentials
@@ -197,6 +198,7 @@ async def upload_room_photo(
         "file_name": safe_file_name,
         "content_type": safe_ct,
         "size_kb": round(file_size / 1024, 2),
+        "qa_status": "qa_pending" if normalized_type != "before" else None,
         "storage": "inline",
         "inline_preview": inline_preview,
         # Placeholder URL until external storage (S3/R2) is configured
@@ -205,6 +207,33 @@ async def upload_room_photo(
 
     await db.room_photos.insert_one(photo_record)
     return {"success": True, "photo_id": photo_record["id"], "inline_preview": photo_record["inline_preview"], "quality_score": photo_record["quality_score"]}
+
+
+class PhotoReview(BaseModel):
+    action: Literal["approve", "reject"]
+    score: int | None = Field(None, ge=1, le=10)
+
+
+@router.post("/housekeeping/photos/{photo_id}/review")
+async def review_housekeeping_photo(
+    photo_id: str,
+    review: PhotoReview,
+    current_user: User = Depends(get_current_user),
+    _perm=Depends(require_module_role("housekeeping")),
+):
+    """Record the quality decision for an uploaded room photo."""
+    update = {
+        "qa_status": "approved" if review.action == "approve" else "rejected",
+        "reviewed_by": current_user.id,
+        "reviewed_by_name": current_user.name,
+        "reviewed_at": datetime.now(UTC).isoformat(),
+    }
+    if review.score is not None:
+        update["quality_score"] = review.score
+    result = await db.room_photos.update_one({"id": photo_id, "tenant_id": current_user.tenant_id}, {"$set": update})
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Fotoğraf bulunamadı")
+    return {"success": True, "photo_id": photo_id, "qa_status": update["qa_status"]}
 
 
 @router.get("/housekeeping/photos/feed")

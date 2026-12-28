@@ -3,7 +3,7 @@ import axios from 'axios';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Loader2, Camera, Upload, X, CheckCircle2, AlertTriangle, ScanLine, FileImage, Video, RefreshCcw, Image as ImageIcon } from 'lucide-react';
+import { Loader2, Camera, Upload, X, CheckCircle2, AlertTriangle, ScanLine, FileImage, Video, RefreshCcw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 function fileToBase64(file) {
   return new Promise((resolve, reject) => {
@@ -16,11 +16,6 @@ function fileToBase64(file) {
     reader.onerror = reject;
     reader.readAsDataURL(file);
   });
-}
-function dataUrlToBase64(url) {
-  if (!url) return '';
-  const i = url.indexOf(',');
-  return i >= 0 ? url.slice(i + 1) : url;
 }
 const DOC_LABELS = {
   tc_kimlik: 'TC Kimlik',
@@ -35,16 +30,12 @@ const DOC_LABELS = {
  * props:
  *   open, onClose
  *   onExtracted: (doc) => void          → form'a doldurmak için
- *   guestId?: string                    → verilirse "profil fotoğrafı kaydet" toggle aktif olur
- *   defaultSavePhoto?: boolean          → toggle varsayılanı (default: true)
  */
 export default function QuickIdScanDialog({
   open,
   onClose,
   onExtracted,
-  onImageCaptured,
-  guestId = null,
-  defaultSavePhoto = true
+  onImageCaptured
 }) {
   const {
     t
@@ -55,11 +46,9 @@ export default function QuickIdScanDialog({
   const [scanning, setScanning] = useState(false);
   const [result, setResult] = useState(null);
   const [serviceStatus, setServiceStatus] = useState(null);
-  const [savePhoto, setSavePhoto] = useState(defaultSavePhoto);
   // KVKK: kimlik görüntüsü varsayılan olarak bu sunucuda okunur. Yurt dışındaki
   // OCR servisi yalnız otel açtıysa ve misafir ayrıca onay verdiyse kullanılır.
   const [externalConsent, setExternalConsent] = useState(false);
-  const [savingPhoto, setSavingPhoto] = useState(false);
   const [streamErr, setStreamErr] = useState(null);
   const [streamReady, setStreamReady] = useState(false);
   const fileInputRef = useRef(null);
@@ -213,34 +202,11 @@ export default function QuickIdScanDialog({
     }
     setScanning(false);
   };
-  const handleApply = async () => {
+  const handleApply = () => {
     const doc = result?.extracted_data?.documents?.[0] || result?.documents?.[0];
     if (!doc) return;
     onExtracted?.(doc);
 
-    // Profil fotoğrafı kaydet (opsiyonel)
-    if (guestId && savePhoto && preview) {
-      setSavingPhoto(true);
-      try {
-        // preview bir blob URL → fetch + blob → base64
-        const blob = await fetch(preview).then(r => r.blob());
-        const dataUrl = await new Promise((res, rej) => {
-          const fr = new FileReader();
-          fr.onload = () => res(fr.result);
-          fr.onerror = rej;
-          fr.readAsDataURL(blob);
-        });
-        const b64 = dataUrlToBase64(dataUrl);
-        await axios.post(`/guests/${guestId}/photo`, {
-          photo_base64: b64,
-          source: 'quick_id_scan'
-        });
-      } catch (e) {
-        // PMS'in kendi guest photo endpoint'i olmayabilir → sessiz geç
-        console.warn('Profil fotoğrafı kaydedilemedi:', e?.message);
-      }
-      setSavingPhoto(false);
-    }
     toast.success('Bilgiler forma aktarıldı');
     onClose?.();
   };
@@ -399,12 +365,6 @@ export default function QuickIdScanDialog({
               <span>Misafir, kimliğin yurt dışındaki bir okuma servisine (OpenAI/Gemini) gönderilmesine ayrıca onay verdi. İşaretlemezseniz kimlik bu sunucuda okunur; okunamazsa bilgileri elle girin.</span>
             </label>}
 
-          {/* Save photo toggle */}
-          {preview && doc && guestId && <label className="flex items-center gap-2 text-xs text-gray-700 bg-blue-50 border border-blue-200 rounded p-2 cursor-pointer">
-              <input type="checkbox" checked={savePhoto} onChange={e => setSavePhoto(e.target.checked)} className="rounded" />
-              <ImageIcon className="w-4 h-4 text-blue-600" />
-              <span>{t('cm.components_QuickIdScanDialog.cekilen_kareyi_misafirin_profil_fotograf')}</span>
-            </label>}
         </div>
 
         {/* Footer actions */}
@@ -419,8 +379,8 @@ export default function QuickIdScanDialog({
             {preview && !result && <Button onClick={handleScan} disabled={scanning || !file} size="sm" className="bg-indigo-600 hover:bg-indigo-700">
                 {scanning ? <><Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" /> {t('cm.components_QuickIdScanDialog.taraniyor')}</> : <><ScanLine className="w-3.5 h-3.5 mr-1" /> Tara</>}
               </Button>}
-            {result && doc && <Button onClick={handleApply} size="sm" className="bg-emerald-600 hover:bg-emerald-700" disabled={savingPhoto}>
-                {savingPhoto ? <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5 mr-1" />}
+            {result && doc && <Button onClick={handleApply} size="sm" className="bg-emerald-600 hover:bg-emerald-700">
+                <CheckCircle2 className="w-3.5 h-3.5 mr-1" />
                 Formu Doldur
               </Button>}
           </div>

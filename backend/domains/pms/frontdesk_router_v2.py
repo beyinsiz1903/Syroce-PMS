@@ -12,6 +12,7 @@ from common.response import from_service_result
 from core.database import db
 from core.security import get_current_user
 from domains.pms.frontdesk_service_v2 import frontdesk_service_v2
+from modules.pms_core.guest_identity import ensure_valid_national_id
 from modules.pms_core.role_permission_service import (
     require_module_role,  # v97 DW
     require_op,  # v97 DW
@@ -169,6 +170,7 @@ async def walk_in(
     user=Depends(get_current_user),
     _perm=Depends(require_module_role("frontdesk")),  # v97 DW
 ):
+    ensure_valid_national_id(req.model_dump())
     ctx = OperationContext.from_user(user)
     # Idempotency-Key request-replay (additive: no-op without the header).
     guard, replay = await begin_idempotency(

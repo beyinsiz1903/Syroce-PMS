@@ -29,10 +29,10 @@ const EnhancedReservationCalendar = () => {
   }, [selectedDate]);
   const fetchRooms = async () => {
     try {
-      const response = await axios.get(`/rooms`, {
+      const response = await axios.get(`/pms/rooms`, {
         headers: {}
       });
-      setRooms(response.data.rooms || []);
+      setRooms(Array.isArray(response.data) ? response.data : response.data?.rooms || []);
     } catch (error) {
       console.error('Error fetching rooms:', error);
     }

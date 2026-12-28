@@ -25,11 +25,15 @@ from core.atomic_booking import BookingConflictError, assign_room_atomic
 from core.booking_atomicity import is_replica_set_unavailable
 from core.business_date_service import ensure_business_date_initialized
 from core.database import client, db
+from core.occupancy_pricing import find_occupancy_rule
 from core.reservation_mutability import ensure_reservation_mutable
 from core.security import get_current_user
 from core.tenant_db import get_system_db
 from models.schemas import User, _ensure_hotel_context
+from modules.pms_core.guest_identity import ensure_valid_national_id
 from modules.pms_core.role_permission_service import RolePermissionService
+from modules.pms_core.room_occupancy import enforce_room_capacity
+from modules.pms_core.stay_dates import ensure_stay_range
 from modules.reservations.services.arrival_preparation import arrival_preparation
 from modules.reservations.services.batch_room_assignment import (
     BatchAssignmentRequest,
@@ -373,104 +377,140 @@ async def get_available_rooms_for_booking(
 
 
 # ── POST /bookings/walk-in-quick ──
+def _walk_in_request(data: dict) -> dict:
+    """Check the quick walk-in form before anything is written."""
+    clean = {key: str(data.get(key) or "").strip() for key in ("guest_name", "guest_phone", "room_type", "check_in", "check_out")}
+    labels = {"guest_name": "Misafir adı", "room_type": "Oda tipi"}
+    for field, label in labels.items():
+        if not clean[field]:
+            raise HTTPException(422, f"{label} zorunludur")
+    ensure_stay_range(clean["check_in"], clean["check_out"])
+    try:
+        clean["adults"], clean["children"] = int(data.get("adults") or 1), int(data.get("children") or 0)
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(422, "Kişi sayısı geçersiz") from exc
+    if clean["adults"] < 1 or clean["children"] < 0:
+        raise HTTPException(422, "En az bir yetişkin gerekli")
+    ensure_valid_national_id(
+        {"id_number": data.get("guest_id_number"), "id_type": data.get("guest_id_type"), "nationality": data.get("guest_nationality")}
+    )
+    return clean
+
+
 @router.post("/bookings/walk-in-quick")
 async def create_walk_in_booking(data: dict, http_request: Request, current_user: User = Depends(get_current_user)):
     """Quick walk-in booking creation"""
     _enforce(current_user, "walk_in")  # Bug CU
+    form = _walk_in_request(data)
+    tenant_id = current_user.tenant_id
 
     # Idempotency-Key request-replay (additive: no-op without the header).
     guard, replay = await begin_idempotency(
         db,
         http_request,
-        tenant_id=current_user.tenant_id,
+        tenant_id=tenant_id,
         scope="departments.walk_in_quick",
         payload=data,
     )
     if replay is not None:
         return replay
 
-    booking_id = str(uuid.uuid4())
-    # Deterministic guest id under an Idempotency-Key so a crash-and-retry reuses
-    # the same guest instead of orphaning a new one (mirrors pms quick-booking).
-    idem_key = get_idempotency_key(http_request)
-    if idem_key:
-        guest_id = str(uuid.uuid5(uuid.NAMESPACE_OID, f"{current_user.tenant_id}:walkin-quick:{idem_key}"))
-    else:
-        guest_id = str(uuid.uuid4())
-
-    # Create guest (find-or-insert so a deterministic retry doesn't duplicate it)
+    from core.atomic_booking import BookingConflictError, create_booking_atomic
     from security.guest_write import encrypt_guest_insert
 
-    existing_guest = await db.guests.find_one({"id": guest_id, "tenant_id": current_user.tenant_id}, {"_id": 0, "id": 1})
-    if existing_guest is None:
-        await db.guests.insert_one(
-            encrypt_guest_insert(
-                {
-                    "id": guest_id,
-                    "tenant_id": current_user.tenant_id,
-                    "name": data["guest_name"],
-                    "phone": data["guest_phone"],
-                    "email": data.get("guest_email"),
-                    "id_number": data.get("guest_id_number", ""),
-                    "id_type": data.get("guest_id_type", ""),
-                    "nationality": data.get("guest_nationality", ""),
-                    "birth_date": data.get("guest_birth_date", ""),
-                    "date_of_birth": data.get("guest_birth_date", ""),
-                    "gender": data.get("guest_gender", ""),
-                    "birth_place": data.get("guest_birth_place", ""),
-                    "document_expiry_date": data.get("guest_document_expiry_date", ""),
-                    "scanned_via_quick_id": bool(data.get("guest_id_number")),
-                    "created_at": datetime.now(UTC).isoformat(),
-                }
-            )
-        )
-
-    # Find available room
-    available_room = await db.rooms.find_one({"tenant_id": current_user.tenant_id, "room_type": data["room_type"], "current_status": "available"})
-
-    if not available_room:
-        # No durable booking yet (guest is deterministic/reused) -> release so
-        # the same key can be retried once a room frees up.
-        await guard.release()
-        raise HTTPException(status_code=400, detail="No rooms available")
-
-    # Create booking (atomic overbooking check)
-    from core.atomic_booking import BookingConflictError, create_booking_atomic
-
     try:
-        await create_booking_atomic(
-            tenant_id=current_user.tenant_id,
-            booking_doc={
-                "id": booking_id,
-                "tenant_id": current_user.tenant_id,
-                "guest_id": guest_id,
-                "room_id": available_room["id"],
-                "check_in": data["check_in"],
-                "check_out": data["check_out"],
-                "adults": data["adults"],
-                "status": "confirmed",
-                "source": "walk-in",
-                "created_at": datetime.now(UTC).isoformat(),
-            },
-        )
-    except BookingConflictError as e:
-        # Atomic insert failed -> no booking persisted -> safe to release.
-        await guard.release()
-        # Structured 409 detail so frontend conflict dialog can render
-        # (mirrors create_reservation_service / multi-room handler).
-        raise HTTPException(
-            status_code=409,
-            detail={
-                "message": str(e),
-                "conflicting_booking_id": getattr(e, "conflicting_booking_id", None),
-                "conflict_type": getattr(e, "conflict_type", "booking"),
-                "conflict_window": {
-                    "room_id": available_room["id"],
-                    "check_in": data["check_in"],
-                    "check_out": data["check_out"],
+        rooms = (
+            await db.rooms.find(
+                {
+                    "tenant_id": tenant_id,
+                    "room_type": form["room_type"],
+                    "status": {"$in": ["available", "inspected"]},
+                    "is_virtual": {"$ne": True},
+                    "is_active": {"$ne": False},
                 },
-            },
+                {"_id": 0},
+            )
+            .sort("room_number", 1)
+            .to_list(500)
         )
+        if not rooms:
+            raise HTTPException(status_code=409, detail="Bu tipte satışa hazır boş oda yok")
+        suitable, capacity_error = [], None
+        for room in rooms:
+            try:
+                enforce_room_capacity(room, form["adults"], form["children"], await find_occupancy_rule(db, tenant_id, room))
+                suitable.append(room)
+            except HTTPException as exc:
+                capacity_error = exc
+        if not suitable:
+            raise capacity_error
+
+        booking_id = str(uuid.uuid4())
+        # Deterministic guest id under an Idempotency-Key so a crash-and-retry reuses
+        # the same guest instead of orphaning a new one (mirrors pms quick-booking).
+        idem_key = get_idempotency_key(http_request)
+        guest_id = str(uuid.uuid5(uuid.NAMESPACE_OID, f"{tenant_id}:walkin-quick:{idem_key}")) if idem_key else str(uuid.uuid4())
+
+        # Find-or-insert so a deterministic retry doesn't duplicate the guest.
+        guest_created = False
+        if not await db.guests.find_one({"id": guest_id, "tenant_id": tenant_id}, {"_id": 0, "id": 1}):
+            await db.guests.insert_one(
+                encrypt_guest_insert(
+                    {
+                        "id": guest_id,
+                        "tenant_id": tenant_id,
+                        "name": form["guest_name"],
+                        "phone": form["guest_phone"],
+                        "email": data.get("guest_email"),
+                        "id_number": data.get("guest_id_number", ""),
+                        "id_type": data.get("guest_id_type", ""),
+                        "nationality": data.get("guest_nationality", ""),
+                        "birth_date": data.get("guest_birth_date", ""),
+                        "date_of_birth": data.get("guest_birth_date", ""),
+                        "gender": data.get("guest_gender", ""),
+                        "birth_place": data.get("guest_birth_place", ""),
+                        "document_expiry_date": data.get("guest_document_expiry_date", ""),
+                        "scanned_via_quick_id": bool(data.get("guest_id_number")),
+                        "created_at": datetime.now(UTC).isoformat(),
+                    }
+                )
+            )
+            guest_created = True
+
+        available_room = None
+        for room in suitable:
+            try:
+                await create_booking_atomic(
+                    tenant_id=tenant_id,
+                    booking_doc={
+                        "id": booking_id,
+                        "tenant_id": tenant_id,
+                        "guest_id": guest_id,
+                        "guest_name": form["guest_name"],
+                        "room_id": room["id"],
+                        "room_number": room.get("room_number"),
+                        "check_in": form["check_in"],
+                        "check_out": form["check_out"],
+                        "adults": form["adults"],
+                        "children": form["children"],
+                        "guests_count": form["adults"] + form["children"],
+                        "status": "confirmed",
+                        "source": "walk-in",
+                        "created_at": datetime.now(UTC).isoformat(),
+                    },
+                )
+                available_room = room
+                break
+            except BookingConflictError:
+                continue  # Sold for these nights; the next room of this type may be free.
+        if available_room is None:
+            if guest_created:  # Do not leave a guest card without a stay.
+                await db.guests.delete_one({"id": guest_id, "tenant_id": tenant_id})
+            raise HTTPException(status_code=409, detail="Bu tarihlerde seçilen tipte boş oda yok")
+    except Exception:
+        # No booking was persisted -> the same key can safely be retried.
+        await guard.release()
+        raise
 
     result = {"booking_id": booking_id, "room_number": available_room["room_number"]}
     await guard.complete(result)

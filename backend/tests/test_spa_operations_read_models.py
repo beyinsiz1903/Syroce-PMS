@@ -30,6 +30,7 @@ class Rows:
     ("room", "Uygun oda bulunamadı"),
 ])
 async def test_automatic_assignment_refuses_to_save_when_a_resource_is_busy(monkeypatch, busy_resource, error):
+    monkeypatch.setattr(spa, '_ensure_not_past', lambda start: None)  # Fixed calendar date below.
     service = {"name": "Test hizmeti", "category": "massage", "duration_minutes": 60, "tax_rate": 20, "price": 1500}
     insert = AsyncMock()
     database = SimpleNamespace(

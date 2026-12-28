@@ -208,7 +208,7 @@ export default function AfsadakatLauncher({ user, tenant, onLogout }) {
     if (!selectedEarnGuest) return toast.error("Lütfen misafir seçin");
     try {
       const gId = selectedEarnGuest.id || selectedEarnGuest.guest_id;
-      await api.post("/loyalty/members/earn", {
+      await api.post("/loyalty/earn", {
         guest_id: gId,
         points: Number(earnForm.points),
         source: earnForm.source

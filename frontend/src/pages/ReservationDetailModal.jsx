@@ -37,6 +37,7 @@ import { useTranslation } from 'react-i18next';
 import { buildCalendarRateLookup, toDateStringUTC } from './calendar/calendarHelpers';
 import { reservationEditLockManager, RESERVATION_EDIT_LOCK_CHANGED_EVENT } from '@/lib/reservationEditLockManager';
 import { confirmReservationCheckIn } from '@/lib/checkinConfirmation';
+import { warnKbsAfterCheckin } from '@/lib/kbsIdentity';
 import { bookingSourceLabel } from '@/utils/bookingSource';
 import { reservationDisplaySummary, reservationPaymentSummary } from './reservation-detail/paymentSummary';
 import { exelyReservationDetails } from '@/utils/exelyReservation';
@@ -1424,7 +1425,8 @@ export default function ReservationDetailModal({ bookingId, onClose, allBookings
           setCheckinPending(true);
           setCheckinPrompt(null);
           try {
-            await confirmReservationCheckIn(bookingId, { forceClean: activeCheckinPrompt.forceClean });
+            const response = await confirmReservationCheckIn(bookingId, { forceClean: activeCheckinPrompt.forceClean });
+            warnKbsAfterCheckin(response);
             
             await finishOperation('checked_in');
           } catch (e) {

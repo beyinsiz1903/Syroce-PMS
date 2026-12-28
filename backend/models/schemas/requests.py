@@ -110,8 +110,8 @@ class CreateGroupReservationRequest(BaseModel):
     contact_phone: str
     check_in_date: str
     check_out_date: str
-    total_rooms: int
-    adults_per_room: int = 2
+    total_rooms: int = Field(..., ge=1, le=5000)
+    adults_per_room: int = Field(2, ge=1, le=50)
     special_requests: str | None = None
 
 

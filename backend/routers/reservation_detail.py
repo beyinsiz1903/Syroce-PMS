@@ -37,7 +37,7 @@ from modules.pms_core.deposit_operations import refresh_reports as _refresh_depo
 from modules.pms_core.deposit_operations import remaining as _deposit_remaining
 from modules.pms_core.deposit_operations import remember as _remember_deposit
 from modules.pms_core.deposit_operations import replay as _replay_deposit
-from modules.pms_core.guest_identity import ensure_document_owner_matches, find_existing_guest_by_identity
+from modules.pms_core.guest_identity import ensure_document_owner_matches, ensure_valid_national_id, find_existing_guest_by_identity
 from modules.pms_core.reporting_financials import stamp_reporting_values
 from modules.pms_core.role_permission_service import (
     RolePermissionService,
@@ -4733,6 +4733,10 @@ async def update_reservation_guest(
             {"id": booking["guest_id"], "tenant_id": tid},
             {"_id": 0},
         )
+        if updates.get("id_number"):
+            from security.encrypted_lookup import decrypt_guest_doc
+
+            ensure_valid_national_id(updates, decrypt_guest_doc(dict(existing_guest or {})))
 
         # Search companions are computed from the PLAINTEXT update BEFORE
         # encryption — name fields are NOT encrypted. name_lower keeps renames
@@ -6146,6 +6150,7 @@ async def add_reservation_guest(
         ensure_document_owner_matches(existing_guest, candidate)
         guest_id = existing_guest["id"]
     else:
+        ensure_valid_national_id(candidate)
         guest_id = f"GST-{uuid.uuid4().hex[:8].upper()}"
         guest = {
             **candidate,

@@ -44,6 +44,7 @@ async def get_user_activity_logs(user_id: str | None = None, action_type: str | 
         query["action"] = action_type
 
     logs = []
+    now = datetime.now(UTC)
     async for log in db.audit_logs.find(query).sort("timestamp", -1).limit(limit):
         logs.append(
             {
@@ -55,7 +56,7 @@ async def get_user_activity_logs(user_id: str | None = None, action_type: str | 
                 "entity_id": log.get("entity_id"),
                 "ip_address": log.get("ip_address"),
                 "user_agent": log.get("user_agent"),
-                "timestamp": log.get("timestamp").isoformat() if log.get("timestamp") else None,
+                "timestamp": _activity_age(log.get("timestamp"), now=now)[0],
                 "changes": log.get("changes", {}),
             }
         )

@@ -473,7 +473,7 @@ async def get_revenue_forecast_mobile(forecast_days: int = 90, credentials: HTTP
 
     # Calculate historical averages
     avg_daily_revenue = historical_revenue / lookback_days if lookback_days > 0 else 0
-    avg_occupancy = (historical_nights / (total_rooms * lookback_days) * 100) if lookback_days > 0 else 0
+    avg_occupancy = (historical_nights / (total_rooms * lookback_days) * 100) if total_rooms and lookback_days > 0 else 0
     avg_adr = (historical_revenue / historical_nights) if historical_nights > 0 else 0
 
     # Generate forecast
@@ -486,11 +486,11 @@ async def get_revenue_forecast_mobile(forecast_days: int = 90, credentials: HTTP
         existing_bookings = await db.bookings.count_documents({"tenant_id": current_user.tenant_id, "check_in": forecast_date.isoformat(), "status": {"$in": ["confirmed", "guaranteed"]}})
 
         # Simple projection (can be enhanced with ML)
-        projected_occupancy = min((existing_bookings / total_rooms * 100) + (avg_occupancy * 0.3), 100)
+        projected_occupancy = min((existing_bookings / total_rooms * 100) + (avg_occupancy * 0.3), 100) if total_rooms else 0
         projected_rooms = total_rooms * (projected_occupancy / 100)
         projected_adr = avg_adr * (1 + (projected_occupancy - 70) * 0.002)  # Price elasticity
         projected_revenue = projected_rooms * projected_adr
-        projected_revpar = projected_revenue / total_rooms
+        projected_revpar = projected_revenue / total_rooms if total_rooms else 0
 
         forecast_data.append(
             {

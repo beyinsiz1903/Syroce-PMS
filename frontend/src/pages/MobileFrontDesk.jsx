@@ -1,4 +1,5 @@
 import { interfaceLabel } from '@/utils/interfaceLabel';
+import { warnKbsAfterCheckin } from '@/lib/kbsIdentity';
 import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { Suspense, lazy, useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -38,7 +39,6 @@ import {
 } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import useMediaCapture from '@/hooks/useMediaCapture';
 import { useTranslation } from 'react-i18next';
 
 import { confirmDialog } from '@/lib/dialogs';
@@ -90,7 +90,6 @@ const MobileFrontDesk = ({ user }) => {
   const [selectedBookingForKeycard, setSelectedBookingForKeycard] = useState(null);
   const [keycardType, setKeycardType] = useState('physical');
 
-  const { uploadMedia: uploadDocument, uploading: passportUploading } = useMediaCapture();
   
   // COLLAPSIBLE STATE
   const [arrivalsExpanded, setArrivalsExpanded] = useState(false);
@@ -160,6 +159,7 @@ const MobileFrontDesk = ({ user }) => {
         toast.info("Cevrimdisi: check-in kuyruga alındı, bağlantı gelince gonderilecek.");
       } else {
         toast.success("Check-in tamamlandı");
+        warnKbsAfterCheckin(result.data || result);
       }
       loadData();
     } catch (error) {
@@ -328,41 +328,19 @@ const MobileFrontDesk = ({ user }) => {
 
     try {
       setPassportProcessing(true);
-      const metadata = {
-        booking_id: selectedBookingForPassport.id,
-        guest_name: selectedBookingForPassport.guest_name,
-        document_type: 'passport',
-        captured_at: new Date().toISOString()
-      };
-
-      const result = await uploadDocument({
-        file: passportFile,
-        module: 'frontdesk',
-        entityId: selectedBookingForPassport.id,
-        mediaType: 'document',
-        qaRequired: true,
-        metadata
+      // The image is only read; no copy of the document is kept on the device.
+      const res = await axios.post('/quick-id/scan', {
+        image_base64: passportBase64,
+        smart_mode: true,
+        external_ocr_consent: false
       });
-
-      if (result.offlineQueued) {
-        toast.message('Kimlik fotoğrafı sıraya alındı', {
-          description: 'Bağlantı sağlandığında otomatik yüklenecek.'
-        });
-        setPassportScanModalOpen(false);
+      const doc = res.data?.extracted_data?.documents?.[0] || res.data?.documents?.[0];
+      const fullName = [doc?.first_name, doc?.last_name].filter(Boolean).join(' ');
+      if (res.data?.demo_mode || !fullName && !doc?.id_number && !doc?.document_number) {
+        toast.warning('Belgede bilgi okunamadı. Bilgileri elle girin.');
         return;
       }
-
-      const res = await axios.post('/frontdesk/passport-scan', {
-        booking_id: selectedBookingForPassport.id,
-        image_data: passportBase64
-      });
-
-      toast.success('Kimlik okundu');
-      if (res.data.extracted_data) {
-        toast.info(
-          `${res.data.extracted_data.name || ''} ${res.data.extracted_data.surname || ''}`.trim()
-        );
-      }
+      toast.success(fullName ? `Kimlik okundu: ${fullName}` : 'Kimlik okundu');
 
       setPassportScanModalOpen(false);
     } catch (error) {
@@ -1215,10 +1193,10 @@ const MobileFrontDesk = ({ user }) => {
                 
                 <Button 
                   className="w-full bg-teal-600 hover:bg-teal-700"
-                  disabled={!passportFile || !passportBase64 || passportProcessing || passportUploading}
+                  disabled={!passportFile || !passportBase64 || passportProcessing}
                   onClick={handlePassportScan}
                 >
-                  {(passportProcessing || passportUploading) ? (
+                  {passportProcessing ? (
                     <RefreshCw className="w-4 h-4 mr-2 animate-spin" />
                   ) : (
                     <Camera className="w-4 h-4 mr-2" />

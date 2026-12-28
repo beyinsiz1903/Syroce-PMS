@@ -3,134 +3,54 @@ import axios from 'axios';
 import { enqueueMediaUpload } from '@/utils/offlineQueueDB';
 
 const MEDIA_SYNC_TAG = 'sync-media-uploads';
+export const ROOM_PHOTO_UPLOAD_PATH = '/housekeeping/upload-photo';
 
-const registerBackgroundSync = async (tag = MEDIA_SYNC_TAG) => {
-  if (
-    typeof window === 'undefined' ||
-    !('serviceWorker' in navigator) ||
-    !('SyncManager' in window)
-  ) {
-    return;
-  }
-
-  const registration = await navigator.serviceWorker.ready;
+// Without background sync a queued photo would never leave the device, so the
+// caller must be told that the upload failed instead.
+const registerBackgroundSync = async () => {
+  if (typeof window === 'undefined' || !('serviceWorker' in navigator) || !('SyncManager' in window)) return false;
   try {
-    await registration.sync.register(tag);
+    const registration = await navigator.serviceWorker.ready;
+    await registration.sync.register(MEDIA_SYNC_TAG);
+    return true;
   } catch (error) {
     console.warn('[MediaCapture] Sync registration failed', error);
+    return false;
   }
 };
 
-const uploadToStorage = async (uploadUrl, headers, file) => {
-  const normalizedHeaders = new Headers(headers || {});
-  if (file?.type && !normalizedHeaders.has('Content-Type')) {
-    normalizedHeaders.set('Content-Type', file.type);
-  }
-
-  const response = await fetch(uploadUrl, {
-    method: 'PUT',
-    headers: normalizedHeaders,
-    body: file
-  });
-
-  if (!response.ok) {
-    throw new Error(`Storage upload failed with status ${response.status}`);
-  }
-};
-
-const buildFileName = (file) => {
-  if (file?.name) return file.name;
-  const extension = file?.type?.split('/')[1] || 'jpg';
-  return `capture-${Date.now()}.${extension}`;
-};
+const buildFileName = (file) => file?.name || `capture-${Date.now()}.${file?.type?.split('/')[1] || 'jpg'}`;
 
 export default function useMediaCapture() {
   const [uploading, setUploading] = useState(false);
 
-  const uploadMedia = useCallback(
-    async ({
-      file,
-      module,
-      entityId,
-      mediaType = 'photo',
-      qaRequired = false,
-      metadata = {}
-    }) => {
-      if (!file) {
-        throw new Error('File is required');
-      }
-      if (!module || !entityId) {
-        throw new Error('module and entityId are required');
-      }
+  const uploadRoomPhoto = useCallback(async ({ file, roomId, photoType = 'inspection', qualityScore, notes }) => {
+    if (!file || !roomId) throw new Error('file and roomId are required');
+    const fields = { room_id: roomId, photo_type: photoType };
+    if (qualityScore) fields.quality_score = String(qualityScore);
+    if (notes) fields.notes = notes;
+    const fileName = buildFileName(file);
 
-      setUploading(true);
-      // Intentional: authToken is stored in the offline upload queue so the
-      // ServiceWorker can authenticate the deferred upload when connectivity
-      // is restored. Cookies are not accessible in the SW context.
+    setUploading(true);
+    try {
+      const form = new FormData();
+      Object.entries(fields).forEach(([key, value]) => form.append(key, value));
+      form.append('photo', file, fileName);
+      const { data } = await axios.post(ROOM_PHOTO_UPLOAD_PATH, form);
+      return { success: true, offlineQueued: false, photoId: data.photo_id };
+    } catch (error) {
+      // The server answered (wrong file, no permission): retrying cannot help.
+      if (error?.response || !(await registerBackgroundSync())) throw error;
+      const id = crypto.randomUUID();
+      // The ServiceWorker has no access to localStorage, so it needs the token.
       const authToken = localStorage.getItem('token')?.replace('Bearer ', '') || null;
-      const requestPayload = {
-        module,
-        entity_id: entityId,
-        filename: buildFileName(file),
-        content_type: file.type || 'image/jpeg',
-        size_bytes: file.size,
-        media_type: mediaType,
-        qa_required: qaRequired,
-        metadata
-      };
+      await enqueueMediaUpload({ id, kind: 'room_photo', file, fileName, fields, authToken });
+      await registerBackgroundSync();
+      return { success: true, offlineQueued: true, photoId: id };
+    } finally {
+      setUploading(false);
+    }
+  }, []);
 
-      let responseData = null;
-
-      try {
-        const { data } = await axios.post('/media/request-upload', requestPayload);
-        responseData = data;
-
-        await uploadToStorage(data.upload_url, data.headers, file);
-
-        await axios.post('/media/confirm', {
-          media_id: data.media_id,
-          storage_url: data.upload_url,
-          size_bytes: file.size,
-          content_type: file.type,
-          metadata
-        });
-
-        return { success: true, offlineQueued: false, mediaId: data.media_id };
-      } catch (error) {
-        console.warn('[MediaCapture] Upload failed, queueing for sync', error);
-
-        const queuedId = crypto.randomUUID();
-        await enqueueMediaUpload({
-          id: queuedId,
-          module,
-          entityId,
-          file,
-          contentType: file.type || 'image/jpeg',
-          uploadUrl: responseData?.upload_url || null,
-          headers: responseData?.headers || null,
-          mediaId: responseData?.media_id || null,
-          metadata,
-          qaRequired,
-          requestPayload,
-          confirmPayload: {
-            media_id: responseData?.media_id || null,
-            storage_url: responseData?.upload_url || null,
-            size_bytes: file.size,
-            content_type: file.type,
-            metadata
-          },
-          authToken
-        });
-
-        await registerBackgroundSync(MEDIA_SYNC_TAG);
-
-        return { success: true, offlineQueued: true, mediaId: responseData?.media_id || queuedId };
-      } finally {
-        setUploading(false);
-      }
-    },
-    []
-  );
-
-  return { uploadMedia, uploading };
+  return { uploadRoomPhoto, uploading };
 }

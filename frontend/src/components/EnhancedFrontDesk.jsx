@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { warnKbsAfterCheckin } from '@/lib/kbsIdentity';
 import axios from 'axios';
 import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
@@ -77,10 +78,11 @@ const EnhancedFrontDesk = () => {
   const fetchTodayArrivals = async () => {
     try {
       const today = new Date().toISOString().split('T')[0];
-      const response = await axios.get(`/bookings?check_in=${today}`, {
+      const response = await axios.get(`/pms/bookings?start_date=${today}&end_date=${today}`, {
         headers: {}
       });
-      setArrivals(response.data.bookings || []);
+      const bookings = Array.isArray(response.data) ? response.data : response.data?.bookings || [];
+      setArrivals(bookings.filter((booking) => String(booking.check_in || '').slice(0, 10) === today));
     } catch (error) {
       console.error('Error fetching arrivals:', error);
     }
@@ -103,6 +105,10 @@ const EnhancedFrontDesk = () => {
       }, {
         headers: {}
       });
+      if (response.data?.requires_ocr_config) {
+        toast.warning('Kimlik okuma servisi bu ekranda yapılandırılmamış; bilgileri elle girin.');
+        return null;
+      }
       toast.success(t('frontDeskEnhanced.toasts.passportScanned'));
       return response.data.extracted_data;
     } catch (error) {
@@ -130,16 +136,15 @@ const EnhancedFrontDesk = () => {
       // Cevrimici sicak yol degismeden korunur (regresyon yok); yalniz AG
       // hatasinda performCheckin kuyruga alip otomatik eslestirir.
       const result = await performCheckin(bookingId, {
-        onlineRequest: () => axios.post(`/mobile/staff/quick-checkin`, {
-          booking_id: bookingId
-        }, {
-          headers: {}
+        onlineRequest: () => axios.post(`/mobile/staff/quick-checkin`, null, {
+          params: { booking_id: bookingId }
         })
       });
       if (result.offlineQueued) {
         toast.info(t('frontDeskEnhanced.toasts.checkinQueued', 'Cevrimdisi: check-in kuyruga alindi, baglanti gelince gonderilecek.'));
       } else {
         toast.success(t('frontDeskEnhanced.toasts.checkedIn'));
+        warnKbsAfterCheckin(result.data || result);
       }
       fetchTodayArrivals();
     } catch (error) {
