@@ -95,6 +95,8 @@ async def seed() -> None:
                 "revenue_management": True, "advanced_analytics": True,
                 "contact_center": True, "frontdesk": True, "tasks": True,
                 "finance": True, "cashier": True, "stock": True,
+                # Licensed add-ons the demo hotel shows (open before licences).
+                "hr": True, "golf": True,
             },
         })
         log.info("created tenant hotel_id=%s id=%s", HOTEL_ID, tenant_id)
