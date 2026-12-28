@@ -481,7 +481,7 @@ class FrontdeskService:
                 "checked_out_at": checked_out_time.isoformat(),
                 "total_balance": effective_balance,
                 "currency": booking.get("currency") or "TRY",
-                "folios_closed": len(folios) if auto_close_folios else 0,
+                "folios_closed": len(folios) if auto_close_folios and effective_balance <= 0.01 else 0,
                 "folio_details": folio_details,
                 "kbs_queued": bool(kbs_job),
                 "kbs_job_id": _kbs_job_id(kbs_job),

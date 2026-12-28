@@ -1975,7 +1975,7 @@ class IntervenePayload(BaseModel):
 
 
 class CallDispositionPayload(BaseModel):
-    call_id: str
+    call_id: str | None = None
     disposition: str
     notes: str | None = None
     tags: list[str] | None = None
@@ -1984,7 +1984,7 @@ class CallDispositionPayload(BaseModel):
     linked_complaint_id: str | None = None
 
 
-@router.get("/supervisor/dashboard")
+@router.get("/contact-center/supervisor/dashboard")
 async def get_supervisor_dashboard(
     current_user: User = Depends(get_current_user),
     _mod=Depends(require_module_role("contact_center")),
@@ -2086,7 +2086,7 @@ async def get_supervisor_dashboard(
     }
 
 
-@router.get("/supervisor/agents")
+@router.get("/contact-center/supervisor/agents")
 async def get_supervisor_agents(
     current_user: User = Depends(get_current_user),
     _mod=Depends(require_module_role("contact_center")),
@@ -2146,7 +2146,7 @@ async def get_supervisor_agents(
     return {"agents": res}
 
 
-@router.post("/supervisor/actions")
+@router.post("/contact-center/supervisor/actions")
 async def post_supervisor_action(
     payload: SupervisorActionPayload,
     current_user: User = Depends(get_current_user),
@@ -2210,7 +2210,7 @@ async def post_supervisor_action(
     raise HTTPException(status_code=400, detail="Geçersiz aksiyon.")
 
 
-@router.post("/supervisor/intervene")
+@router.post("/contact-center/supervisor/intervene")
 async def post_supervisor_intervene(
     payload: IntervenePayload,
     current_user: User = Depends(get_current_user),
@@ -2219,23 +2219,12 @@ async def post_supervisor_intervene(
     if current_user.role not in {"supervisor", "admin", "super_admin"}:
         raise HTTPException(status_code=403, detail="Yalnızca yönetici veya supervisor bu işlemi gerçekleştirebilir.")
 
-    # Audit log the intervention action
-    from shared_kernel.audit_helper import audit_log
-
-    await audit_log(
-        actor_id=current_user.id,
-        tenant_id=current_user.tenant_id,
-        entity_type="contact_center_call",
-        entity_id=payload.call_sid,
-        action=f"supervisor_{payload.action}",
-        metadata={"supervisor_agent_id": current_user.id},
-    )
-
-    # Return intervention details for simulation/TwiML
-    return {"success": True, "action": payload.action, "call_sid": payload.call_sid, "supervisor_client_id": f"client:{current_user.tenant_id}:{current_user.id}"}
+    # No telephony conference exists behind this action yet. Never report a
+    # connected listen/whisper/barge session that did not happen.
+    raise HTTPException(status_code=501, detail="Canlı görüşmeye katılma bu sistemde henüz kullanılamıyor.")
 
 
-@router.post("/agents/disposition")
+@router.post("/contact-center/agents/disposition")
 async def post_agent_disposition(
     payload: CallDispositionPayload,
     current_user: User = Depends(get_current_user),
@@ -2269,7 +2258,7 @@ async def post_agent_disposition(
     return {"success": True, "detail": "Çağrı değerlendirme formu kaydedildi ve Müsait durumuna geçildi."}
 
 
-@router.get("/callbacks")
+@router.get("/contact-center/callbacks")
 async def get_callbacks(
     current_user: User = Depends(get_current_user),
     _mod=Depends(require_module_role("contact_center")),
@@ -2282,7 +2271,7 @@ async def get_callbacks(
     return {"callbacks": docs}
 
 
-@router.post("/callbacks/{callback_id}/assign")
+@router.post("/contact-center/callbacks/{callback_id}/assign")
 async def post_callback_assign(
     callback_id: str,
     current_user: User = Depends(get_current_user),
@@ -2296,7 +2285,7 @@ async def post_callback_assign(
     return {"success": True, "detail": "Geri arama kaydı atandı."}
 
 
-@router.post("/callbacks/{callback_id}/complete")
+@router.post("/contact-center/callbacks/{callback_id}/complete")
 async def post_callback_complete(
     callback_id: str,
     result: str = "completed",

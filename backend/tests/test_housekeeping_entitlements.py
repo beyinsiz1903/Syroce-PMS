@@ -55,6 +55,9 @@ def mock_db():
         db.housekeeping_tasks.find = MagicMock(return_value=FakeCursor([]))
         db.users.find_one = AsyncMock(return_value={"id": "user_1", "name": "Test User", "is_active": True})
 
+        db.bookings.find_one = AsyncMock(return_value=None)
+
+        m_db.bookings = db.bookings
         m_db.rooms = db.rooms
         m_db.housekeeping_tasks = db.housekeeping_tasks
         m_db.users = db.users

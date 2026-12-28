@@ -1025,6 +1025,8 @@ async def create_walk_in_booking(
     """
     Quick walk-in booking - create guest, booking, and check-in with one click
     """
+    from core.occupancy_pricing import find_occupancy_rule
+    from modules.pms_core.room_occupancy import enforce_room_capacity
     from shared_kernel.idempotency import begin_idempotency
 
     # Idempotency-Key request-replay (additive: no-op without the header).
@@ -1059,6 +1061,7 @@ async def create_walk_in_booking(
         # and legacy clients can still serialize them as strings.
         try:
             nights, rate, total_amount = _normalize_walk_in_terms(req, room)
+            enforce_room_capacity(room, req.adults, req.children, await find_occupancy_rule(db, current_user.tenant_id, room))
         except HTTPException:
             await guard.release()
             raise

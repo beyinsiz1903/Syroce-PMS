@@ -44,7 +44,7 @@ from modules.pms_core.payment_cashier_snapshot import cash_refundable_minor, cas
 from modules.pms_core.receivable_reporting import folio_snapshots, receivable_rows, report_day, row_totals
 from modules.pms_core.report_money import add_amount, amounts_text, rounded_totals, single_amount
 from modules.pms_core.reporting_financials import deduplicate_report_payments, is_valid_payment, stamp_reporting_values
-from modules.pms_core.role_permission_service import require_op
+from modules.pms_core.role_permission_service import require_any_op, require_op
 from modules.pms_core.split_folio_collection import SplitCollection, collect_split_folio
 from shared_kernel.atomic_workflow import run_atomic
 from shared_kernel.idempotency import (
@@ -509,7 +509,7 @@ async def send_pending_ar_reminder(
 async def get_booking_folios(
     booking_id: str,
     current_user: User = Depends(get_current_user),
-    _perm=Depends(require_op("view_finance_reports")),  # v70 Bug DG
+    _perm=Depends(require_any_op("view_folio", "view_finance_reports")),  # v70 Bug DG
 ):
     """Get all folios for a booking"""
     folios = await db.folios.find({"booking_id": booking_id, "tenant_id": current_user.tenant_id}, {"_id": 0}).to_list(1000)
@@ -533,7 +533,7 @@ async def get_folio_details(
     folio_id: str,
     request: Request,
     current_user: User = Depends(get_current_user),
-    _perm=Depends(require_op("view_finance_reports")),  # v70 Bug DG
+    _perm=Depends(require_any_op("view_folio", "view_finance_reports")),  # v70 Bug DG
     _nocache: bool = Query(False, alias="nocache"),
 ):
     """Get folio with charges and payments"""
@@ -581,7 +581,7 @@ async def _legacy_get_folio_details(tenant_id: str, folio_id: str):
 async def export_folio_excel(
     folio_id: str,
     current_user: User = Depends(get_current_user),
-    _perm=Depends(require_op("view_finance_reports")),  # v70 Bug DG
+    _perm=Depends(require_any_op("view_folio", "view_finance_reports")),  # v70 Bug DG
 ):
     """Export Folio to a Professional Excel Document"""
     folio_data = await _legacy_get_folio_details(current_user.tenant_id, folio_id)
@@ -1744,7 +1744,7 @@ async def get_folio_activity_log(folio_id: str, current_user: User = Depends(get
 async def get_folio_operations(
     folio_id: str,
     current_user: User = Depends(get_current_user),
-    _perm=Depends(require_op("view_finance_reports")),
+    _perm=Depends(require_any_op("view_folio", "view_finance_reports")),
 ):
     """Folio'ya ait transfer/işlem geçmişi (from veya to == folio_id)."""
     folio = await db.folios.find_one({"id": folio_id, "tenant_id": current_user.tenant_id}, {"_id": 0, "folio_number": 1})
@@ -1799,7 +1799,7 @@ async def get_folio_operations(
 async def generate_folio_proforma(
     folio_id: str,
     current_user: User = Depends(get_current_user),
-    _perm=Depends(require_op("view_finance_reports")),
+    _perm=Depends(require_any_op("view_folio", "view_finance_reports")),
 ):
     """Proforma fatura verisi: KDV oranı bazlı kırılım + toplamlar (folio'yu kapatmaz)."""
     folio = await db.folios.find_one({"id": folio_id, "tenant_id": current_user.tenant_id}, {"_id": 0})

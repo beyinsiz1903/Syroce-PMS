@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { 
   Phone, PhoneIncoming, PhoneOutgoing, PhoneMissed, Clock, RefreshCw, 
-  AlertCircle, PhoneCall, Headset, Play, Users, Radio, Volume2, 
+  AlertCircle, PhoneCall, Headset, Play, Users, Radio, 
   CheckCircle2, Zap, ShieldAlert, Sparkles 
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -78,12 +78,6 @@ const AGENT_STATE_LABELS = {
   offline: "Çevrimdışı",
 };
 
-const INTERVENTION_LABELS = {
-  listen: 'dinleme',
-  whisper: 'fısıldama',
-  barge: 'görüşmeye katılma',
-};
-
 export default function ContactCenterDashboard({ user }) {
   const { t } = useTranslation();
   const roles = [user?.role, ...(Array.isArray(user?.roles) ? user.roles : [])]
@@ -99,7 +93,6 @@ export default function ContactCenterDashboard({ user }) {
   // Supervisor states
   const [supervisorStats, setSupervisorStats] = useState(null);
   const [supervisorAgents, setSupervisorAgents] = useState([]);
-  const [activeIntervention, setActiveIntervention] = useState(null);
 
   const fetchCalls = async () => {
     setLoading(true);
@@ -193,19 +186,6 @@ export default function ContactCenterDashboard({ user }) {
     }
   };
 
-  const handleIntervene = async (action, callSid) => {
-    try {
-      await axios.post("/contact-center/supervisor/intervene", {
-        action,
-        call_sid: callSid
-      });
-      setActiveIntervention({ action, callSid });
-      toast.success(`Görüşmeye ${INTERVENTION_LABELS[action] || action} moduyla bağlanıldı.`);
-    } catch (err) {
-      toast.error('Müdahale başlatılamadı.');
-    }
-  };
-
   return (
     <div className="max-w-7xl mx-auto p-4 sm:p-6 lg:p-8 space-y-8 bg-gray-50/30 min-h-screen">
       {/* Header & Tabs Toggle */}
@@ -262,21 +242,6 @@ export default function ContactCenterDashboard({ user }) {
         <div className="p-4 bg-red-50 text-red-700 rounded-xl border border-red-100 flex items-start gap-3">
           <AlertCircle className="w-5 h-5 flex-shrink-0 mt-0.5" />
           <p className="text-sm">{error}</p>
-        </div>
-      )}
-
-      {activeIntervention && (
-        <div className="p-3 bg-indigo-50 border border-indigo-100 text-indigo-800 rounded-lg flex items-center justify-between text-xs">
-          <span className="flex items-center gap-2">
-            <Radio className="w-4 h-4 text-indigo-600 animate-pulse" />
-            Görüşmeyi dinleme modunuz aktif: <strong>{activeIntervention.action.toUpperCase()}</strong> (Çağrı: {activeIntervention.callSid})
-          </span>
-          <button 
-            onClick={() => setActiveIntervention(null)}
-            className="px-2 py-1 bg-white hover:bg-gray-50 rounded border border-indigo-200 text-indigo-700 font-semibold"
-          >
-            Müdahaleyi Bitir
-          </button>
         </div>
       )}
 
@@ -613,32 +578,6 @@ export default function ContactCenterDashboard({ user }) {
                       <td className="px-6 py-4 text-gray-500">{Math.round(agent.average_handle_time_seconds)} sn</td>
                       <td className="px-6 py-4 text-right">
                         <div className="flex gap-1.5 justify-end items-center">
-                          {/* Live Listen Actions */}
-                          <button
-                            onClick={() => handleIntervene("listen", "CA_live_demo_sid")}
-                            disabled={agent.state !== 'on_call'}
-                            className="p-1.5 bg-gray-100 hover:bg-gray-200 text-gray-700 disabled:opacity-50 disabled:hover:bg-gray-100 rounded-md"
-                            title="Dinle (Listen)"
-                          >
-                            <Volume2 className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            onClick={() => handleIntervene("whisper", "CA_live_demo_sid")}
-                            disabled={agent.state !== 'on_call'}
-                            className="p-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 disabled:opacity-50 disabled:hover:bg-indigo-50 rounded-md"
-                            title="Fısılda (Whisper)"
-                          >
-                            <Headset className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            onClick={() => handleIntervene("barge", "CA_live_demo_sid")}
-                            disabled={agent.state !== 'on_call'}
-                            className="p-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 disabled:opacity-50 disabled:hover:bg-emerald-50 rounded-md"
-                            title="Katıl (Barge)"
-                          >
-                            <Radio className="w-3.5 h-3.5" />
-                          </button>
-
                           {/* State Force Actions */}
                           <select
                             onChange={(e) => handleForceState(agent.agent_id, e.target.value)}

@@ -10,7 +10,7 @@ from core.helpers import require_module
 from core.pagination import PaginationParams, paginate
 from core.security import get_current_user
 from models.schemas import Guest, GuestCreate, User
-from modules.pms_core.guest_identity import deduplicate_guest_records, find_existing_guest_by_identity
+from modules.pms_core.guest_identity import deduplicate_guest_records, ensure_document_owner_matches, find_existing_guest_by_identity
 from modules.pms_core.role_permission_service import require_op
 from shared_kernel.idempotency import (
     claim_idempotency,
@@ -105,6 +105,7 @@ async def create_guest(
             guest_data.model_dump(),
         )
         if existing_guest:
+            ensure_document_owner_matches(existing_guest, guest_data.model_dump())
             if lock_id:
                 await complete_idempotency(
                     db,

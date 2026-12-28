@@ -187,6 +187,34 @@ def require_op(operation: str):
     return _dep
 
 
+def require_any_op(*operations: str):
+    """Allow the request when at least one of the operations is permitted."""
+    from fastapi import Depends as _Depends
+
+    from core.security import get_current_user
+    from models.schemas import User as _User
+
+    async def _dep(current_user: _User = _Depends(get_current_user)) -> None:
+        from core.security import _is_super_admin as _is_sa
+
+        if _is_sa(current_user):
+            return
+        service = RolePermissionService()
+        for index, operation in enumerate(operations):
+            try:
+                service.enforce_permission(
+                    current_user.role,
+                    operation,
+                    granted_permissions=getattr(current_user, "granted_permissions", None),
+                )
+                return
+            except Exception:
+                if index == len(operations) - 1:
+                    raise
+
+    return _dep
+
+
 def require_module_role(module: str):
     """v89: FastAPI dependency factory — which ROLES may use a module area
     (role allowlist from MODULE_ROLES). Not a licence check: the hotel's
