@@ -29,7 +29,9 @@ import asyncio
 import logging
 from datetime import UTC, datetime, timedelta
 
-from fastapi import APIRouter, Body, Query
+from fastapi import APIRouter, Body, Depends, Query
+
+from security.ops_guard import require_deploy_event_token, require_platform_ops_access
 
 from .dashboard_aggregator import (
     COLL_SNAPSHOTS,
@@ -38,7 +40,11 @@ from .dashboard_aggregator import (
 
 logger = logging.getLogger("controlplane.dashboard_router")
 
-router = APIRouter(prefix="/api/ops/dashboard", tags=["Control Plane Dashboard"])
+router = APIRouter(
+    prefix="/api/ops/dashboard",
+    tags=["Control Plane Dashboard"],
+    dependencies=[Depends(require_platform_ops_access)],
+)
 
 # Per-endpoint time budget for the Control Plane polling surface.
 # On Atlas shared tiers a stuck aggregation (or a privileged Mongo command) can
@@ -585,14 +591,18 @@ async def get_ops_kpis_endpoint(
 
 
 # ── Deploy event ingestion (separate prefix for CI/CD webhook) ───
-deploy_router = APIRouter(prefix="/api/ops", tags=["Deploy Events"])
+deploy_router = APIRouter(
+    prefix="/api/ops",
+    tags=["Deploy Events"],
+    dependencies=[Depends(require_deploy_event_token)],
+)
 
 
 @deploy_router.post("/deploys")
 async def record_deploy(event: dict = Body(...)):
     """Record a deployment event from CI/CD pipeline.
 
-    Called by GitHub Actions after each deploy attempt.
+    Called by GitHub Actions after each deploy attempt with ``X-Deploy-Token``.
     Captures: sha, environment, status, actor, smoke_test results, rollback info.
     """
     from .deploy_tracker import record_deploy_event

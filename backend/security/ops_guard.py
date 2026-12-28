@@ -9,9 +9,11 @@ Usage:
   router = APIRouter(dependencies=[Depends(require_ops_access)])
 """
 
+import hmac
 import logging
+import os
 
-from fastapi import Depends, HTTPException
+from fastapi import Depends, HTTPException, Request
 
 from core.security import _is_super_admin, get_current_user
 from models.schemas import User
@@ -52,3 +54,30 @@ async def require_ops_access(
         )
 
     return current_user
+
+
+async def require_platform_ops_access(
+    current_user: User = Depends(get_current_user),
+) -> User:
+    """Platform owner only.
+
+    For views that span hotels (any tenant_id, raw provider payloads, deploy
+    history). A hotel admin passes ``require_ops_access`` but must not read
+    another hotel's events, so these need the stricter check.
+    """
+    if not _is_super_admin(current_user):
+        logger.warning("OPS_GUARD: Platform access denied for user=%s", getattr(current_user, "id", "?"))
+        raise HTTPException(status_code=403, detail="Platform administrator access required")
+    return current_user
+
+
+async def require_deploy_event_token(request: Request) -> None:
+    """Authenticate the CI/CD pipeline that records deploy events.
+
+    The pipeline has no user session, so it sends ``X-Deploy-Token``. Fails
+    closed: without DEPLOY_EVENT_TOKEN on the server nothing is accepted.
+    """
+    expected = os.getenv("DEPLOY_EVENT_TOKEN", "").strip()
+    supplied = request.headers.get("X-Deploy-Token", "").strip()
+    if not expected or not hmac.compare_digest(supplied.encode(), expected.encode()):
+        raise HTTPException(status_code=401, detail="Unauthorized")
