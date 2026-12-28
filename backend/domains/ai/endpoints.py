@@ -21,6 +21,9 @@ logger = logging.getLogger(__name__)
 
 api_router = APIRouter()
 
+# AIService raises RuntimeError when no language model is configured.
+_AI_UNAVAILABLE = "Yapay zekâ servisi şu anda kullanılamıyor"
+
 
 def _primary_language(value: str | None) -> str:
     return str(value or "tr").strip().lower().split("-", 1)[0].split("_", 1)[0]
@@ -296,6 +299,10 @@ async def categorize_expense(
     try:
         result = await get_ai_service().categorize_expense(description=description, amount=amount, vendor=vendor)
         return result
+    except HTTPException:
+        raise
+    except RuntimeError as e:
+        raise HTTPException(status_code=503, detail=_AI_UNAVAILABLE) from e
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to categorize expense: {str(e)}")
 
@@ -315,6 +322,10 @@ async def detect_invoice_anomalies(current_user: User = Depends(get_current_user
         anomalies = await get_ai_service().detect_invoice_anomalies(invoices=invoices, average_amount=average_amount)
 
         return {"anomalies": anomalies, "total_invoices": len(invoices), "average_amount": average_amount}
+    except HTTPException:
+        raise
+    except RuntimeError as e:
+        raise HTTPException(status_code=503, detail=_AI_UNAVAILABLE) from e
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to detect anomalies: {str(e)}")
 
@@ -335,6 +346,10 @@ async def segment_guests(current_user: User = Depends(get_current_user)):
         segments = await get_ai_service().segment_guests(guests=guests)
 
         return segments
+    except HTTPException:
+        raise
+    except RuntimeError as e:
+        raise HTTPException(status_code=503, detail=_AI_UNAVAILABLE) from e
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to segment guests: {str(e)}")
 
@@ -369,6 +384,10 @@ async def predict_churn_risk(guest_id: str, current_user: User = Depends(get_cur
         risk = await get_ai_service().predict_churn_risk(guest_id=guest_id, last_visit_days=last_visit_days, total_visits=total_visits, average_spend=average_spend)
 
         return risk
+    except HTTPException:
+        raise
+    except RuntimeError as e:
+        raise HTTPException(status_code=503, detail=_AI_UNAVAILABLE) from e
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to predict churn: {str(e)}")
 
@@ -388,6 +407,10 @@ async def get_product_recommendations(current_user: User = Depends(get_current_u
         recommendations = await get_ai_service().recommend_products(inventory=products, recent_orders=orders, season="normal")
 
         return {"recommendations": recommendations, "total_products": len(products)}
+    except HTTPException:
+        raise
+    except RuntimeError as e:
+        raise HTTPException(status_code=503, detail=_AI_UNAVAILABLE) from e
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to get recommendations: {str(e)}")
 

@@ -10,7 +10,7 @@ from core.helpers import require_module
 from core.pagination import PaginationParams, paginate
 from core.security import get_current_user
 from models.schemas import Guest, GuestCreate, User
-from modules.pms_core.guest_identity import deduplicate_guest_records, ensure_document_owner_matches, find_existing_guest_by_identity
+from modules.pms_core.guest_identity import deduplicate_guest_records, ensure_document_owner_matches, ensure_valid_national_id, find_existing_guest_by_identity
 from modules.pms_core.role_permission_service import require_op
 from shared_kernel.idempotency import (
     claim_idempotency,
@@ -114,6 +114,7 @@ async def create_guest(
                 )
             return _protect_guest_for_user(existing_guest, current_user, model_safe=True)
 
+        ensure_valid_national_id(guest_data.model_dump())
         guest = Guest(tenant_id=current_user.tenant_id, **guest_data.model_dump())
         guest_dict = guest.model_dump()
         guest_dict["created_at"] = guest_dict["created_at"].isoformat()
@@ -419,6 +420,8 @@ async def update_guest(
         update_fields[key] = value
     if not update_fields:
         raise HTTPException(status_code=400, detail="Guncellenecek alan bulunamadi")
+    if update_fields.get("id_number"):
+        ensure_valid_national_id(update_fields, _decrypt_guest(dict(guest)))
 
     # Companion name_lower updates (computed from the plaintext name before
     # encryption — name is NOT encrypted). Keeps prefix search consistent on rename.

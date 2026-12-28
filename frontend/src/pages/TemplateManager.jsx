@@ -34,8 +34,8 @@ const TemplateManager = ({ user, tenant, onLogout }) => {
 
   const loadTemplates = async () => {
     try {
-      const response = await axios.get('/messages/templates');
-      setTemplates(Array.isArray(response.data) ? response.data : (response.data?.items || response.data?.templates || []));
+      const response = await axios.get('/messaging-center/templates');
+      setTemplates((response.data?.templates || []).map((item) => ({ ...item, body: item.body_template || '' })));
     } catch (error) {
       console.error('Failed to load templates:', error);
       toast.error('Şablonlar yüklenemedi');
@@ -43,12 +43,24 @@ const TemplateManager = ({ user, tenant, onLogout }) => {
   };
 
   const handleSave = async () => {
+    if (!formData.name.trim() || !formData.body.trim()) {
+      toast.error('Şablon adı ve mesaj metni zorunludur');
+      return;
+    }
+    const payload = {
+      name: formData.name.trim(),
+      category: formData.category,
+      channel: formData.channel,
+      subject: formData.channel === 'email' ? formData.subject || '' : null,
+      body_template: formData.body,
+      variables: [...new Set([...formData.body.matchAll(/\{\{\s*(\w+)\s*\}\}/g)].map((match) => match[1]))],
+    };
     try {
       if (editingTemplate) {
-        await axios.put(`/messages/templates/${editingTemplate.id}`, formData);
+        await axios.put(`/messaging-center/templates/${editingTemplate.id}`, payload);
         toast.success('Şablon güncellendi');
       } else {
-        await axios.post('/messages/templates', formData);
+        await axios.post('/messaging-center/templates', payload);
         toast.success('Şablon oluşturuldu');
       }
       loadTemplates();
@@ -62,7 +74,7 @@ const TemplateManager = ({ user, tenant, onLogout }) => {
   const handleDelete = async (id) => {
     if (!await confirmDialog({ message: 'Bu şablonu silmek istediğinize emin misiniz?', variant: 'danger' })) return;
     try {
-      await axios.delete(`/messages/templates/${id}`);
+      await axios.delete(`/messaging-center/templates/${id}`);
       toast.success('Şablon silindi');
       loadTemplates();
     } catch (error) {
@@ -83,7 +95,7 @@ const TemplateManager = ({ user, tenant, onLogout }) => {
   };
 
   const openEdit = (template) => {
-    setFormData(template);
+    setFormData({ ...template, subject: template.subject || '', body: template.body || '' });
     setEditingTemplate(template);
     setShowDialog(true);
   };
@@ -153,7 +165,7 @@ const TemplateManager = ({ user, tenant, onLogout }) => {
                 </div>
                 <div>
                   <Label>{interfaceLabel("interfaceCopy.Channel", "Channel")}</Label>
-                  <Select value={formData.channel} onValueChange={(v) => setFormData({ ...formData, channel: v })}>
+                  <Select value={formData.channel} disabled={Boolean(editingTemplate)} onValueChange={(v) => setFormData({ ...formData, channel: v })}>
                     <SelectTrigger>
                       <SelectValue />
                     </SelectTrigger>

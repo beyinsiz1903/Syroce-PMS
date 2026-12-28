@@ -7,7 +7,8 @@ import {
   LogViewer, NetworkTestTools,
 } from "./lazyPages";
 
-export function executiveOpsRoutes({ p, pm }) {
+export function executiveOpsRoutes({ p, pm, pa }) {
+  const adminRoute = pa || p;
   return [
     // ── Executive & GM ─────────────────────────────────
     { path: "/app/konaklama-vergisi", ...pm(KonaklamaVergisiModule, "invoices"), wrapLayout: true, layoutModule: "konaklama-vergisi" },
@@ -36,7 +37,7 @@ export function executiveOpsRoutes({ p, pm }) {
     { path: "/soak-test", ...p(SoakTestDashboard, {}) },
 
     // ── System Tools ───────────────────────────────────
-    { path: "/system/performance", ...p(SystemPerformanceMonitor) },
+    { path: "/system/performance", ...adminRoute(SystemPerformanceMonitor) },
     { path: "/system/logs", ...p(LogViewer) },
     { path: "/system/network", ...p(NetworkTestTools) },
   ];

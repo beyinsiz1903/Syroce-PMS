@@ -8,7 +8,7 @@
 // v1.4.0: tüm Vite lazy-route varlıklarının build manifestinden precache'i,
 // çevrimdışı SPA navigation fallback'i ve static/data cache ayrımı eklendi.
 // v1.4.3: financial reports never replay pre-deploy/offline monetary snapshots.
-const CACHE_VERSION = 'v1.4.3';
+const CACHE_VERSION = 'v1.4.4';
 const STATIC_CACHE_NAME = `hotel-pms-static-${CACHE_VERSION}`;
 const DATA_CACHE_NAME = `hotel-pms-data-${CACHE_VERSION}`;
 const CACHE_PREFIX = 'hotel-pms-';
@@ -649,120 +649,45 @@ async function removeFromStore(storeName, id) {
 async function processMediaQueue() {
   try {
     const items = await getAllFromStore(MEDIA_QUEUE_STORE);
-    if (!items.length) {
-      return;
-    }
-
     for (const media of items) {
-      if (!media.file) {
+      // Older versions queued photos, including identity documents, for an
+      // upload service that never existed. They cannot be sent; remove them.
+      if (media.kind !== 'room_photo' || !media.file) {
         await removeFromStore(MEDIA_QUEUE_STORE, media.id);
         continue;
       }
 
-      const descriptor = await ensureUploadDescriptor(media);
-      if (!descriptor.uploadUrl) {
-        console.warn('[SW] No upload URL yet, will retry later', descriptor.id);
-        continue;
-      }
+      const form = new FormData();
+      Object.entries(media.fields || {}).forEach(([key, value]) => form.append(key, value));
+      form.append('photo', media.file, media.fileName || 'photo.jpg');
 
-      const headers = new Headers(descriptor.headers || {});
-      if (!headers.has('Content-Type') && descriptor.contentType) {
-        headers.set('Content-Type', descriptor.contentType);
-      }
-
+      let response;
       try {
-        const uploadResponse = await fetch(descriptor.uploadUrl, {
-          method: descriptor.method || 'PUT',
-          headers,
-          body: descriptor.file
+        response = await fetch('/api/housekeeping/upload-photo', {
+          method: 'POST',
+          headers: buildAuthHeader(media.authToken),
+          body: form
         });
-
-        if (!uploadResponse.ok) {
-          console.warn('[SW] Media upload failed, will retry later', descriptor.id);
-          continue;
-        }
       } catch (err) {
         console.warn('[SW] Media upload network error', err);
         continue;
       }
 
-      await confirmMediaDescriptor(descriptor);
-      await removeFromStore(MEDIA_QUEUE_STORE, descriptor.id);
+      // 401, 408, 429 and server errors may succeed later; a rejected file will not.
+      const permanent = response.status >= 400 && response.status < 500 && ![401, 408, 429].includes(response.status);
+      if (!response.ok && !permanent) {
+        console.warn('[SW] Media upload failed, will retry later', media.id, response.status);
+        continue;
+      }
+      await removeFromStore(MEDIA_QUEUE_STORE, media.id);
       await broadcastClientMessage({
-        type: 'MEDIA_UPLOAD_COMPLETED',
-        payload: { mediaId: descriptor.mediaId }
+        type: response.ok ? 'MEDIA_UPLOAD_COMPLETED' : 'MEDIA_UPLOAD_REJECTED',
+        payload: { mediaId: media.id }
       });
     }
   } catch (error) {
     console.error('[SW] processMediaQueue error', error);
   }
-}
-
-async function ensureUploadDescriptor(media) {
-  if (media.uploadUrl && media.mediaId) {
-    return media;
-  }
-
-  if (!media.requestPayload) {
-    return media;
-  }
-
-  try {
-    const headers = {
-      'Content-Type': 'application/json',
-      ...buildAuthHeader(media.authToken)
-    };
-
-    const response = await fetch('/api/media/request-upload', {
-      method: 'POST',
-      headers,
-      body: JSON.stringify(media.requestPayload)
-    });
-
-    if (!response.ok) {
-      console.warn('[SW] Failed to refresh upload descriptor', response.status);
-      return media;
-    }
-
-    const data = await response.json();
-    media.uploadUrl = data.upload_url;
-    media.headers = data.headers;
-    media.mediaId = data.media_id;
-    media.confirmPayload = {
-      ...(media.confirmPayload || {}),
-      media_id: data.media_id,
-      storage_url: data.upload_url
-    };
-
-    await updateStoreEntry(MEDIA_QUEUE_STORE, media);
-    return media;
-  } catch (error) {
-    console.warn('[SW] ensureUploadDescriptor error', error);
-    return media;
-  }
-}
-
-async function confirmMediaDescriptor(media) {
-  const payload = {
-    ...(media.confirmPayload || {}),
-    media_id: media.mediaId,
-    storage_url: media.uploadUrl,
-    content_type: media.contentType,
-    size_bytes: media.file?.size,
-    metadata: media.metadata || {},
-    qa_required: media.qaRequired
-  };
-
-  const headers = {
-    'Content-Type': 'application/json',
-    ...buildAuthHeader(media.authToken)
-  };
-
-  await fetch('/api/media/confirm', {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(payload)
-  });
 }
 
 async function processTaskQueue() {

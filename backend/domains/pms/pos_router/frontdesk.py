@@ -438,7 +438,7 @@ async def mobile_checkin(
         raise HTTPException(status_code=400, detail=f"Room {room.get('room_number')} is not available")
 
     # Create check-in record
-    from core.kbs_readiness import booking_readiness
+    from core.kbs_readiness import booking_readiness, checkin_notice
     if await db.kbs_cloud_configs.find_one({'tenant_id': current_user.tenant_id, 'id': 'kbs_cloud_jandarma'}, {'_id': 1}):
         readiness = await booking_readiness(db, current_user.tenant_id, booking_id)
         if not readiness['ready']:
@@ -489,6 +489,7 @@ async def mobile_checkin(
         "room_number": room.get("room_number"),
         "guest_name": guest.get("name") if guest else "Unknown",
         "check_in_time": datetime.now(UTC).isoformat(),
+        **await checkin_notice(db, current_user.tenant_id, booking_id),
     }
 
 

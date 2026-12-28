@@ -131,7 +131,7 @@ async def get_alert_history(
         query["source_module"] = source_module
 
     alerts = []
-    async for alert in db.alert_history.find(query).sort("timestamp", -1).skip(skip).limit(limit):
+    async for alert in db.alert_history.find(query, {"_id": 0}).sort("timestamp", -1).skip(skip).limit(limit):
         alerts.append(alert)
 
     total_count = await db.alert_history.count_documents(query)
@@ -172,7 +172,7 @@ async def acknowledge_alert(
     )
 
     # Also update history
-    await db.alert_history.update_one({"id": alert_id}, {"$set": {"status": "acknowledged", "acknowledged_at": datetime.now(UTC).isoformat(), "acknowledged_by": current_user.id}})
+    await db.alert_history.update_one({"id": alert_id, "tenant_id": current_user.tenant_id}, {"$set": {"status": "acknowledged", "acknowledged_at": datetime.now(UTC).isoformat(), "acknowledged_by": current_user.id}})
 
     if result.modified_count == 0:
         raise HTTPException(status_code=404, detail="Alert not found")

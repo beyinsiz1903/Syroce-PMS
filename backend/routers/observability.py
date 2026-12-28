@@ -7,8 +7,15 @@ from fastapi import APIRouter, Depends, Query
 from core.security import get_current_user
 from models.schemas import User
 from modules.pms_core.role_permission_service import require_op  # v98 DW
+from security.ops_guard import require_platform_ops_access
 
-router = APIRouter(prefix="/api/observability", tags=["observability"])
+# These figures describe the whole server, not one hotel. Browser telemetry
+# (/observability/rum/*) lives in routers/rum.py and stays open to staff.
+router = APIRouter(
+    prefix="/api/observability",
+    tags=["observability"],
+    dependencies=[Depends(require_platform_ops_access)],
+)
 
 
 # ── Metrics ──

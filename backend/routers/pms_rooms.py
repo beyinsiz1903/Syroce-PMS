@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from modules.pms_core.role_permission_service import require_op  # v101 DW
 
@@ -103,8 +103,8 @@ class RoomBulkRangeRequest(BaseModel):
     end_number: int
     floor: int
     room_type: str
-    capacity: int = 2
-    base_price: float = 0
+    capacity: int = Field(2, ge=1, le=100)
+    base_price: float = Field(0, ge=0, le=1e9)
     amenities: list[str] = []
     view: str | None = None
     bed_type: str | None = None
@@ -121,8 +121,8 @@ class RoomBulkTemplateRequest(BaseModel):
     count: int
     floor: int
     room_type: str
-    capacity: int = 2
-    base_price: float = 0
+    capacity: int = Field(2, ge=1, le=100)
+    base_price: float = Field(0, ge=0, le=1e9)
     amenities: list[str] = []
     view: str | None = None
     bed_type: str | None = None
@@ -823,6 +823,10 @@ async def import_rooms_csv(
             floor = int((row.get("floor") or "1").strip() or 1)
             capacity = int((row.get("capacity") or "2").strip() or 2)
             base_price = float((row.get("base_price") or "0").strip() or 0)
+            if not 1 <= capacity <= 100:
+                raise ValueError("kapasite 1-100 arasinda olmali")
+            if not 0 <= base_price <= 1e9:
+                raise ValueError("fiyat negatif olamaz")
 
             view_val = (row.get("view") or "").strip() or None
             bed_type = (row.get("bed_type") or "").strip() or None

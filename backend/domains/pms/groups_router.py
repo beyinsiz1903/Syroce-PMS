@@ -17,6 +17,7 @@ from models.schemas import AssignGroupRoomsRequest, CreateBlockReservationReques
 from modules.pms_core.report_money import money, rounded
 from modules.pms_core.reporting_financials import deduplicate_report_payments, effective_folio_payment, is_valid_payment
 from modules.pms_core.role_permission_service import require_module_role  # v101 DW
+from modules.pms_core.stay_dates import ensure_stay_range
 from shared_kernel.idempotency import begin_idempotency, get_idempotency_key
 
 logger = logging.getLogger(__name__)
@@ -54,6 +55,7 @@ async def create_group_block(
         raise HTTPException(status_code=400, detail="Toplam oda sayısı geçerli bir sayı olmalıdır")
     if total_rooms <= 0:
         raise HTTPException(status_code=400, detail="Toplam oda sayısı 0'dan büyük olmalıdır")
+    ensure_stay_range(check_in, check_out)
     from core.tenant_currency import get_tenant_currency
     default_currency, _ = await get_tenant_currency(current_user.tenant_id)
     currency = str(block_data.get("currency") or default_currency).strip().upper()
@@ -385,6 +387,7 @@ async def create_group_reservation(
     _perm=Depends(require_module_role("frontdesk")),  # v101 DW
 ):
     """Create new group reservation"""
+    ensure_stay_range(request.check_in_date, request.check_out_date)
     # Idempotency-Key request-replay (additive: no-op without the header).
     guard, replay = await begin_idempotency(
         db,

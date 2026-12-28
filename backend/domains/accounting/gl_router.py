@@ -3521,6 +3521,11 @@ async def chain_consolidated_finance(
 ):
     """Chain-scoped consolidated statements; never widens beyond the user's chain_id."""
     _require_role(current_user, _READ_ROLES)
+    try:
+        report_date_filter(start=start, end=end)
+        report_date_filter(end=as_of)
+    except GLPeriodError as exc:
+        raise HTTPException(422, str(exc)) from exc
     scope = await _chain_scope(current_user)
     properties = scope["properties"]
 

@@ -573,8 +573,13 @@ async def create_group_reservation(
     _perm=Depends(require_module_role("frontdesk")),  # v101 DW
 ):
     from core.helpers import strip_reserved
+    from modules.pms_core.stay_dates import ensure_stay_range
 
     group_data = strip_reserved(group_data)
+    ensure_stay_range(
+        group_data.get("check_in_date") or group_data.get("check_in"),
+        group_data.get("check_out_date") or group_data.get("check_out"),
+    )
     group = {"id": str(uuid.uuid4()), "tenant_id": current_user.tenant_id, **group_data, "created_at": datetime.now(UTC).isoformat()}
     await db.group_reservations.insert_one(group)
     group.pop("_id", None)

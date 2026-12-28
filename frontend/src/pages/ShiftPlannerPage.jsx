@@ -214,6 +214,7 @@ const ShiftPlannerPage = () => {
       const created = res.data?.created_count || 0;
       const skipped = res.data?.skipped_count || 0;
       toast.success(`${created} vardiya planlandı${skipped ? ` • ${skipped} atlandı (izin/çakışma)` : ''}`);
+      (res.data?.warnings || []).slice(0, 3).forEach(message => toast.warning(message));
       setBulkDialog({
         open: false
       });
@@ -416,8 +417,9 @@ const ShiftPlannerPage = () => {
     }
     try {
       setSaving(true);
-      await axios.post('/hr/shifts', f);
+      const res = await axios.post('/hr/shifts', f);
       toast.success('Vardiya planlandı');
+      if (res.data?.warning) toast.warning(res.data.warning);
       setDialog({
         open: false,
         form: null
