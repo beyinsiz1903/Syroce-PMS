@@ -18,6 +18,33 @@ def calendar_day(value):
         raise HTTPException(422, 'Geçerli giriş/çıkış tarihi gereklidir') from None
 
 
+def restriction_violations(restrictions, start, end):
+    """Tarih kısıtlarını değerlendirir; (ihlaller, en az gece) döndürür.
+
+    ``restrictions`` bir oda tipinin kısıt listesidir. Satış kapalı (stop
+    sell) konaklanan her geceye, girişe kapalı (CTA) giriş gününe, çıkışa
+    kapalı (CTD) çıkış gününe bakar. Giriş gününü kapsayan kısıtın en az gece
+    değeri döner (yoksa None).
+    """
+    nights = [start + timedelta(days=i) for i in range((end - start).days)]
+    violations, min_stay = [], None
+    for row in restrictions or []:
+        try:
+            first = datetime.fromisoformat(row['date_from']).date()
+            last = datetime.fromisoformat(row['date_to']).date()
+        except (KeyError, TypeError, ValueError):
+            continue
+        if row.get('stop_sell') and any(first <= night <= last for night in nights):
+            violations.append(f"{max(first, start).isoformat()} gecesi satışa kapalı")
+        if row.get('closed_to_arrival') and first <= start <= last:
+            violations.append(f"{start.isoformat()} girişe kapalı")
+        if row.get('closed_to_departure') and first <= end <= last:
+            violations.append(f"{end.isoformat()} çıkışa kapalı")
+        if row.get('min_stay') and first <= start <= last:
+            min_stay = max(min_stay or 0, int(row['min_stay']))
+    return violations, min_stay
+
+
 async def quote(database, tenant_id, room_id, arrival, departure, currency):
     if not isinstance(room_id, str) or not room_id.strip() or not isinstance(arrival, str) or not isinstance(departure, str):
         raise HTTPException(422, 'Oda ve tarih alanları metin olmalıdır')
@@ -45,12 +72,18 @@ async def quote(database, tenant_id, room_id, arrival, departure, currency):
     kind = str(room.get('room_type_id') or room.get('type_id') or room.get('room_type') or room.get('type') or '').strip()
     hurdle = (settings.get('hurdle_rates') or {}).get(kind) or {}
     by_day = (settings.get('day_pricing') or {}).get(kind) or {}
+    restrictions = (settings.get('restrictions') or {}).get(kind) or []
+    violations, restricted_min_stay = restriction_violations(restrictions, start, end)
+    if violations:
+        raise HTTPException(409, 'Tarih kısıtı: ' + '; '.join(violations))
     rows = []
     try:
         minimum = money(hurdle.get('min_rate') or 0) if hurdle.get('active') is True else Decimal('0')
         minimum_stay = by_day.get(DAYS[start.weekday()], {}).get('min_stay', 1)
         if type(minimum_stay) is not int or not 1 <= minimum_stay <= 365:
             raise ValueError
+        if restricted_min_stay:
+            minimum_stay = max(minimum_stay, restricted_min_stay)
         if nights < minimum_stay:
             raise HTTPException(409, f'Giriş günü için en az {minimum_stay} gece gereklidir')
         for index in range(nights):
@@ -73,6 +106,8 @@ async def quote(database, tenant_id, room_id, arrival, departure, currency):
         'min_stay': minimum_stay, 'source': 'revenue_controls', 'provider_write': False,
         'currency_confirmation_required': True}
     fingerprint = {**result, 'hurdle': hurdle, 'day_pricing': by_day}
+    if restrictions:
+        fingerprint['restrictions'] = restrictions
     result['quote_hash'] = hashlib.sha256(json.dumps(fingerprint, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
     return result
 

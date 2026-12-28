@@ -114,6 +114,48 @@ async def _sellable_rooms(tenant_id: str, room_type: str | None = None) -> list[
     ]
 
 
+def _room_kind(room: dict) -> str:
+    # Revenue plan keys use the same precedence as the PMS booking quote.
+    return str(room.get("room_type_id") or room.get("type_id") or room.get("room_type") or room.get("type") or "").strip()
+
+
+async def _revenue_settings(tenant_id: str) -> dict:
+    return await db.revenue_settings.find_one({"tenant_id": tenant_id}, {"_id": 0}) or {}
+
+
+async def _wbe_price(tenant_id: str, room: dict, check_in: date, check_out: date, settings: dict, fallback_currency: str):
+    """Web fiyatını PMS ile aynı kaynaktan üretir.
+
+    Oda tipi için gelir planı (gün fiyatı veya aktif BAR/taban) varsa PMS
+    rezervasyon teklifi (``quote``) kullanılır; böylece web ve resepsiyon aynı
+    gecelik fiyatı, en az geceyi ve tarih kısıtlarını görür. Plan yoksa odanın
+    taban fiyatı kullanılır, tarih kısıtları yine uygulanır. Satılamıyorsa
+    ``None`` döner.
+    """
+    from modules.pms_core.revenue_booking_quote import quote, restriction_violations
+
+    kind = _room_kind(room)
+    has_plan = kind in (settings.get("day_pricing") or {}) or bool(((settings.get("hurdle_rates") or {}).get(kind) or {}).get("active"))
+    if has_plan:
+        hotel = await db.hotel_settings.find_one({"tenant_id": tenant_id}, {"_id": 0, "currency": 1}) or {}
+        currency = str(hotel.get("currency") or fallback_currency).upper()
+        try:
+            result = await quote(db, tenant_id, room.get("id"), check_in.isoformat(), check_out.isoformat(), currency)
+        except HTTPException:
+            return None
+        total = float(result["total_amount"])
+        nights = len(result["daily_rates"]) or 1
+        return {"total": round(total, 2), "per_night": round(total / nights, 2), "currency": currency, "daily_rates": result["daily_rates"], "source": "revenue_plan"}
+    violations, min_stay = restriction_violations((settings.get("restrictions") or {}).get(kind) or [], check_in, check_out)
+    nights = (check_out - check_in).days
+    if violations or (min_stay and nights < min_stay):
+        return None
+    price = float(room.get("base_price") or 0)
+    if price <= 0:
+        return None
+    return {"total": round(price * nights, 2), "per_night": price, "currency": fallback_currency, "daily_rates": None, "source": "room_base_price"}
+
+
 async def _has_conflict(tenant_id: str, room_id: str, start: str, end: str) -> bool:
     return bool(await db.bookings.count_documents({
         "tenant_id": tenant_id,
@@ -128,17 +170,20 @@ async def get_availability(
     tenant_id: str, check_in: date, check_out: date, adults: int = 1, children: int = 0,
     tenant: dict = Depends(_booking_page_tenant),
 ):
-    start, end, nights = _stay_bounds(check_in, check_out)
+    start, end, _nights = _stay_bounds(check_in, check_out)
     if adults < 1 or children < 0 or adults + children > 20:
         raise HTTPException(status_code=400, detail="Misafir sayısı geçersiz.")
     currency = tenant.get("currency") or "TRY"
     party_size = adults + children
     grouped: dict[str, dict] = {}
 
+    settings = await _revenue_settings(tenant_id)
     for room in await _sellable_rooms(tenant_id):
         capacity = int(room.get("capacity") or 2)
-        price = float(room.get("base_price") or 0)
-        if capacity < party_size or price <= 0:
+        if capacity < party_size:
+            continue
+        price = await _wbe_price(tenant_id, room, check_in, check_out, settings, currency)
+        if price is None:
             continue
         room_type = str(room.get("room_type") or "Standart")
         entry = grouped.setdefault(room_type, {
@@ -147,43 +192,50 @@ async def get_availability(
             "description": room.get("description") or "",
             "capacity": capacity,
             "available_count": 0,
-            "price_per_night": price,
-            "currency": currency,
+            "price_per_night": price["per_night"],
+            "total_price": price["total"],
+            "currency": price["currency"],
             "image_url": room.get("image_url") or (room.get("images") or [None])[0],
             "amenities": room.get("amenities") or [],
         })
         entry["capacity"] = max(entry["capacity"], capacity)
-        entry["price_per_night"] = min(entry["price_per_night"], price)
+        if price["total"] < entry["total_price"]:
+            entry.update(price_per_night=price["per_night"], total_price=price["total"], currency=price["currency"])
         if not await _has_conflict(tenant_id, room.get("id"), start, end):
             entry["available_count"] += 1
 
-    return [
-        RoomAvailabilityOut(**entry, total_price=round(entry["price_per_night"] * nights, 2))
-        for entry in grouped.values() if entry["available_count"] > 0
-    ]
+    return [RoomAvailabilityOut(**entry) for entry in grouped.values() if entry["available_count"] > 0]
 
 
 @router.post("/{tenant_id}/book", response_model=WBEBookingResponse)
 async def create_booking(
     tenant_id: str, req: WBEBookingRequest, tenant: dict = Depends(_booking_page_tenant),
 ):
-    start, end, nights = _stay_bounds(req.check_in, req.check_out)
-    rooms = [room for room in await _sellable_rooms(tenant_id, req.room_type_id)
-             if int(room.get("capacity") or 2) >= req.adults + req.children and float(room.get("base_price") or 0) > 0]
-    if not rooms:
-        raise HTTPException(status_code=404, detail="Seçilen oda tipi satışa açık değil.")
+    start, end, _nights = _stay_bounds(req.check_in, req.check_out)
+    settings = await _revenue_settings(tenant_id)
+    fallback_currency = tenant.get("currency") or "TRY"
+    priced = []
+    for room in await _sellable_rooms(tenant_id, req.room_type_id):
+        if int(room.get("capacity") or 2) < req.adults + req.children:
+            continue
+        price = await _wbe_price(tenant_id, room, req.check_in, req.check_out, settings, fallback_currency)
+        if price is not None:
+            priced.append((room, price))
+    if not priced:
+        raise HTTPException(status_code=404, detail="Seçilen oda tipi bu tarihlerde satışa açık değil.")
 
-    selected = None
-    for room in rooms:
+    # The guest saw the lowest price of the type; book the cheapest free room at that price.
+    priced.sort(key=lambda item: item[1]["total"])
+    selected = price = None
+    for room, room_price in priced:
         if not await _has_conflict(tenant_id, room.get("id"), start, end):
-            selected = room
+            selected, price = room, room_price
             break
     if not selected:
         raise HTTPException(status_code=409, detail="Seçilen tarihler için müsait oda kalmadı.")
 
-    unit_price = min(float(room.get("base_price") or 0) for room in rooms)
-    total_price = round(unit_price * nights, 2)
-    currency = tenant.get("currency") or "TRY"
+    total_price = price["total"]
+    currency = price["currency"]
     guest_id = str(uuid.uuid4())
     booking_id = str(uuid.uuid4())
     confirmation = f"WEB-{datetime.now(UTC).strftime('%y%m%d')}-{booking_id[:6].upper()}"
@@ -215,6 +267,8 @@ async def create_booking(
         "payment_status": "pending",
         "total_amount": total_price,
         "balance": total_price,
+        "daily_rates": price["daily_rates"],
+        "rate_source": price["source"],
         "currency": currency,
         "channel": "web",
         "source_channel": "web_booking_engine",
