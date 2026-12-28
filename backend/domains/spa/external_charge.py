@@ -37,6 +37,10 @@ async def post_external_charge(database, tenant_id, appt, *, session, actor):
         'currency': currency, 'voided': False, 'posted_by': actor,
         'date': appt['completed_at'], 'posted_at': appt['completed_at'],
     }
+    voucher = appt.get('gift_voucher')
+    if voucher:
+        charge.update(paid_by_gift_voucher=float(voucher['amount']), gift_voucher_id=voucher['voucher_id'],
+                      gift_voucher_code=voucher['code'])
     await stamp_open_business_date(database, tenant_id, charge)
     await database.extra_charges.insert_one(charge, session=session)
     return charge_id

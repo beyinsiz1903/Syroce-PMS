@@ -49,10 +49,14 @@ router = APIRouter(prefix="/api/spa", tags=["spa"])
 _indexes_ready = False
 
 # The parent router retains the canonical /api/spa prefix and authentication.
+from domains.spa.health_forms import router as health_forms_router
 from domains.spa.memberships import router as memberships_router
+from domains.spa.retail import router as retail_router
 
 router.include_router(finance_router)
 router.include_router(memberships_router)
+router.include_router(retail_router)
+router.include_router(health_forms_router)
 
 
 async def _ensure_indexes() -> None:
@@ -777,6 +781,10 @@ async def change_status(
             raise HTTPException(409, 'Paket hakkı işlenmiş randevunun iptalinden önce hak ve folyo kaydını düzeltin')
         if body.status not in _SPA_TRANSITIONS.get(old, set()):
             raise HTTPException(409, f'Geçersiz geçiş: {old} → {body.status}')
+        if old == 'scheduled' and body.status in {'in_progress', 'completed'}:
+            from domains.spa.health_forms import ensure_form_for_start
+
+            await ensure_form_for_start(db, tid, current, session=session)
         update = {'status': body.status, 'updated_at': datetime.now(UTC).isoformat()}
         posted = None
         if body.status == 'completed':
@@ -795,6 +803,13 @@ async def change_status(
 
                 update['external_charge_id'] = await post_external_charge(db, tid, {**current, **update},
                     session=session, actor=current_user.name)
+                from domains.spa.voucher_ledger import settle_for_appointment
+
+                await settle_for_appointment(db, tid, current, update['external_charge_id'], session=session)
+        elif body.status in {'cancelled', 'no_show'}:
+            from domains.spa.voucher_ledger import release_for_appointment
+
+            await release_for_appointment(db, tid, current, session=session, reason=body.status)
         changed = await db.spa_appointments.update_one({'id': appt_id, 'tenant_id': tid, 'status': old}, {'$set': update}, session=session)
         if changed.modified_count != 1:
             raise HTTPException(409, 'SPA durumu eşzamanlı değişti; folyo aktarımı geri alındı')
@@ -899,6 +914,9 @@ async def delete_appointment(
         payment = await db.payments.find_one({'tenant_id': tid, 'source_spa_appointment_id': appt_id}, session=session)
         if external or payment or appt.get('finance_pending'):
             raise HTTPException(409, 'Dış misafir SPA satış/tahsilat geçmişi silinemez')
+        from domains.spa.voucher_ledger import release_for_appointment
+
+        await release_for_appointment(db, tid, appt, session=session, reason='deleted')
         deleted = await db.spa_appointments.delete_one(query, session=session)
         if deleted.deleted_count != 1:
             raise HTTPException(409, 'SPA randevusu değişti; listeyi yenileyin.')
