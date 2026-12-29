@@ -1,0 +1,5 @@
+/auth https://pms.syroce.com/auth 302
+/login https://pms.syroce.com/auth 302
+/acente-girisi https://pms.syroce.com/acente-girisi 302
+/tedarikci/giris https://pms.syroce.com/tedarikci/giris 302
+/gizlilik /privacy-policy 308

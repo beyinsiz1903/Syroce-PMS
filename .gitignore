@@ -153,6 +153,8 @@ docs/drill_reports/*_stress_f7_scaffold.md
 # regenerate it at deploy time (cd frontend && yarn build); this static repl
 # deploys mobile/dist and does not need it committed.
 frontend/build/
+frontend/build-site/
+frontend/public-site/.wrangler/
 # .agents/memory: per-repl agent working memory; both repls mutate it
 # independently (the index + topic files), so it must not sync.
 .agents/memory/
