@@ -175,39 +175,7 @@ async def list_courses(current_user: User = Depends(get_current_user)) -> dict:
     db = get_system_db()
     cur = db.golf_courses.find({"tenant_id": current_user.tenant_id}, {"_id": 0}).sort("name", 1)
     items = [d async for d in cur]
-    if not items:
-        try:
-            require_catalog(current_user)
-        except HTTPException:
-            return {"courses": []}
-        items = await _seed_default_course(current_user.tenant_id)
     return {"courses": items}
-
-
-async def _seed_default_course(tenant_id: str) -> list[dict]:
-    db = get_system_db()
-    doc = {
-        "id": str(uuid.uuid4()),
-        "tenant_id": tenant_id,
-        "name": "Resort Championship Course",
-        "holes": 18,
-        "par": 72,
-        "course_rating": 72.4,
-        "slope_rating": 132,
-        "tee_interval_minutes": 10,
-        "slot_capacity": 4,
-        "open_time": "07:00",
-        "close_time": "18:00",
-        "green_fee": 1800,
-        "cart_fee": 600,
-        "currency": "TRY",
-        "description": "Resort üzerindeki şampiyona kursu",
-        "active": True,
-        "created_at": datetime.now(UTC).isoformat(),
-    }
-    await db.golf_courses.insert_one(doc)
-    doc.pop("_id", None)
-    return [doc]
 
 
 @router.post("/courses")

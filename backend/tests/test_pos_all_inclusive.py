@@ -167,3 +167,68 @@ def test_folio_lines_when_everything_is_covered():
            "order_items": LINES[:1], "chargeable_items": [], "all_inclusive_items": LINES[:1]}
     lines = checkout_lines(txn)
     assert len(lines) == 1 and lines[0]["total"] == 0 and lines[0]["is_all_inclusive"]
+
+
+def _rule_body(**overrides):
+    data = {"name": "AI bar", "plan_codes": ["AI"], "categories": ["Drinks"], **overrides}
+    return ai.AllInclusiveRule(**data)
+
+
+def _fake_db(monkeypatch, menu_categories, existing_rule=None):
+    fake = SimpleNamespace(
+        pos_menu_items=SimpleNamespace(distinct=AsyncMock(return_value=menu_categories)),
+        pos_all_inclusive_rules=SimpleNamespace(
+            insert_one=AsyncMock(),
+            find_one=AsyncMock(return_value=existing_rule),
+            update_one=AsyncMock(return_value=SimpleNamespace(matched_count=1)),
+        ),
+    )
+    monkeypatch.setattr(ai, "db", fake)
+    return fake
+
+
+USER = SimpleNamespace(id="u1", tenant_id="t1")
+
+
+async def test_categories_come_from_menu_and_include_other_for_blank(monkeypatch):
+    _fake_db(monkeypatch, ["Drinks", "drinks ", "Food", None, ""])
+    res = await ai.list_categories(current_user=USER)
+    assert res == {"categories": ["drinks", "food", "other"]}
+
+
+async def test_create_rejects_category_not_on_menu(monkeypatch):
+    fake = _fake_db(monkeypatch, ["Food"])
+    with pytest.raises(HTTPException) as err:
+        await ai.create_rule(body=_rule_body(categories=["Drinks"]), current_user=USER, _perm=True)
+    assert err.value.status_code == 422
+    assert "drinks" in err.value.detail
+    fake.pos_all_inclusive_rules.insert_one.assert_not_called()
+
+
+async def test_create_accepts_menu_category_in_any_case(monkeypatch):
+    fake = _fake_db(monkeypatch, ["Drinks"])
+    doc = await ai.create_rule(body=_rule_body(categories=["DRINKS"]), current_user=USER, _perm=True)
+    assert doc["categories"] == ["drinks"]
+    fake.pos_all_inclusive_rules.insert_one.assert_awaited_once()
+
+
+async def test_update_keeps_categories_already_on_the_rule(monkeypatch):
+    fake = _fake_db(monkeypatch, ["Food"], existing_rule={"categories": ["drinks"]})
+    fake.pos_all_inclusive_rules.find_one = AsyncMock(side_effect=[{"categories": ["drinks"]}, {"id": "r1"}])
+    await ai.update_rule(rule_id="r1", body=_rule_body(categories=["drinks", "food"]), current_user=USER, _perm=True)
+    fake.pos_all_inclusive_rules.update_one.assert_awaited_once()
+
+
+async def test_update_rejects_new_unknown_category(monkeypatch):
+    fake = _fake_db(monkeypatch, ["Food"], existing_rule={"categories": ["drinks"]})
+    with pytest.raises(HTTPException) as err:
+        await ai.update_rule(rule_id="r1", body=_rule_body(categories=["snacks"]), current_user=USER, _perm=True)
+    assert err.value.status_code == 422
+    fake.pos_all_inclusive_rules.update_one.assert_not_called()
+
+
+async def test_update_missing_rule_is_404(monkeypatch):
+    _fake_db(monkeypatch, ["Food"], existing_rule=None)
+    with pytest.raises(HTTPException) as err:
+        await ai.update_rule(rule_id="nope", body=_rule_body(categories=["food"]), current_user=USER, _perm=True)
+    assert err.value.status_code == 404

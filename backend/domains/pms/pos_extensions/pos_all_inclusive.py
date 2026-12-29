@@ -130,6 +130,36 @@ def wristband_matches(booking: dict[str, Any], code: str | None) -> bool:
     return bool(expected) and expected == str(code or "").strip().upper()
 
 
+async def menu_categories(tenant_id: str) -> list[str]:
+    """Menüde gerçekten kullanılan kategoriler, adisyon satırının karşılaştırıldığı biçimde.
+
+    Satır kategorisi menü ürününden gelir; kategorisi boş ürün satıra "other"
+    olarak düşer, bu yüzden o da listede yer alır.
+    """
+    raw = await db.pos_menu_items.distinct("category", {"tenant_id": tenant_id})
+    names = {str(value).strip().lower() for value in raw if value is not None and str(value).strip()}
+    if any(value is None or not str(value).strip() for value in raw):
+        names.add("other")
+    return sorted(names)
+
+
+async def _check_categories(tenant_id: str, categories: list[str], allowed_extra: set[str] | None = None) -> None:
+    if not categories:
+        return
+    known = set(await menu_categories(tenant_id)) | (allowed_extra or set())
+    unknown = [name for name in categories if name not in known]
+    if unknown:
+        raise HTTPException(
+            422,
+            "Menüde olmayan kategori: " + ", ".join(unknown) + ". Kategorileri menüdeki listeden seçin.",
+        )
+
+
+@router.get("/categories")
+async def list_categories(current_user: User = Depends(get_current_user)):
+    return {"categories": await menu_categories(current_user.tenant_id)}
+
+
 @router.get("/rules")
 async def list_rules(current_user: User = Depends(get_current_user)):
     rows = await db.pos_all_inclusive_rules.find({"tenant_id": current_user.tenant_id}, {"_id": 0}).sort("name", 1).to_list(200)
@@ -140,6 +170,7 @@ async def list_rules(current_user: User = Depends(get_current_user)):
 async def create_rule(body: AllInclusiveRule, current_user: User = Depends(get_current_user), _perm=Depends(require_op("manage_sales"))):
     if not (body.categories or body.item_ids):
         raise HTTPException(422, "Dahil olan en az bir kategori veya ürün seçin.")
+    await _check_categories(current_user.tenant_id, body.categories)
     now = datetime.now(UTC).isoformat()
     doc = {**body.model_dump(), "id": str(uuid.uuid4()), "tenant_id": current_user.tenant_id,
            "created_at": now, "updated_at": now, "updated_by": current_user.id}
@@ -152,6 +183,13 @@ async def create_rule(body: AllInclusiveRule, current_user: User = Depends(get_c
 async def update_rule(rule_id: str, body: AllInclusiveRule, current_user: User = Depends(get_current_user), _perm=Depends(require_op("manage_sales"))):
     if not (body.categories or body.item_ids):
         raise HTTPException(422, "Dahil olan en az bir kategori veya ürün seçin.")
+    existing = await db.pos_all_inclusive_rules.find_one(
+        {"tenant_id": current_user.tenant_id, "id": rule_id}, {"_id": 0, "categories": 1}
+    )
+    if not existing:
+        raise HTTPException(404, "Kural bulunamadı.")
+    # Kuralda zaten kayıtlı eski kategoriler, menüden kalkmış olsa da düzenlemeyi engellemez.
+    await _check_categories(current_user.tenant_id, body.categories, set(existing.get("categories") or []))
     result = await db.pos_all_inclusive_rules.update_one(
         {"tenant_id": current_user.tenant_id, "id": rule_id},
         {"$set": {**body.model_dump(), "updated_at": datetime.now(UTC).isoformat(), "updated_by": current_user.id}},

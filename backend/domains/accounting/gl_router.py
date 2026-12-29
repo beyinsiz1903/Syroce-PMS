@@ -751,10 +751,24 @@ async def initialize_chart_of_accounts(current_user: User = Depends(get_current_
             upsert=True,
         )
         mapping_created = getattr(mapping_result, "upserted_id", None) is not None
+    # With the standard chart in place, hotel revenue goes to the ledger by
+    # default, the same way /setup/initialize does it. A mapping the
+    # accountant already saved (on or off) is left exactly as it is, and if
+    # the standard accounts no longer pass the mapping checks the bridge
+    # simply stays off for the accountant to set up.
+    bridge_enabled = False
+    if await db.gl_operational_mappings.find_one({"tenant_id": tenant_id}, {"_id": 1}) is None:
+        try:
+            await update_operational_gl_mapping(OperationalMappingIn(enabled=True), current_user=current_user)
+            bridge_enabled = True
+        except HTTPException as exc:
+            if exc.status_code != 409:
+                raise
     response = {
         "created": created,
         "total": len(_DEFAULT_CHART_OF_ACCOUNTS),
         "payroll_mapping_created": mapping_created,
+        "operational_bridge_enabled": bridge_enabled,
     }
     if created or mapping_created:
         await log_audit_event(
