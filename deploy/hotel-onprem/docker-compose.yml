@@ -3,9 +3,15 @@
 # Bulut veritabanı, bulut depolama veya ücretli servis gerekmez.
 #
 # Kurulum ve kullanım için README.md'ye bakın. Kısaca:
-#   ./install.sh          # .env üretir, imajları kurar, ilk süperadmini açar
-#   ./update.sh           # önce yedek alır, sonra yeni sürüme geçer
+#   ./install.sh          # makineyi kontrol eder, .env üretir, hazır imajları
+#                         # indirir, ilk süperadmini açar
+#   ./update.sh <sürüm>   # önce yedek alır, belirli sürüme geçer, açılmazsa geri döner
 #   ./restore.sh <dosya>  # bir yedeği geri yükler
+#
+# Uygulama imajları otelde derlenmez: her ana sürüm için GitHub'da (ghcr.io)
+# hazır imaj yayınlanır ve .env içindeki SYROCE_VERSION hangisinin
+# kullanılacağını sabitler. İnternet erişimi kısıtlı yerde makinede derlemek
+# için: ./install.sh --build (docker-compose.build.yml).
 #
 # Ağlar:
 #   data   -> yalnız MongoDB/Redis ve onları kullanan servisler (dışarıya kapalı)
@@ -113,10 +119,7 @@ services:
     networks: [data]
 
   backend:
-    build:
-      context: ../../backend
-      dockerfile: Dockerfile
-    image: syroce-pms-backend:local
+    image: ${SYROCE_IMAGE_PREFIX:-ghcr.io/beyinsiz1903/syroce}-backend:${SYROCE_VERSION:?SYROCE_VERSION gerekli, install.sh doldurur}
     restart: unless-stopped
     environment:
       <<: *backend-env
@@ -141,10 +144,7 @@ services:
     networks: [data, egress]
 
   worker:
-    build:
-      context: ../..
-      dockerfile: ./worker/Dockerfile
-    image: syroce-pms-worker:local
+    image: ${SYROCE_IMAGE_PREFIX:-ghcr.io/beyinsiz1903/syroce}-worker:${SYROCE_VERSION:?SYROCE_VERSION gerekli, install.sh doldurur}
     restart: unless-stopped
     environment:
       <<: *backend-env
@@ -163,10 +163,7 @@ services:
     networks: [data, egress]
 
   beat:
-    build:
-      context: ../..
-      dockerfile: ./worker/Dockerfile
-    image: syroce-pms-worker:local
+    image: ${SYROCE_IMAGE_PREFIX:-ghcr.io/beyinsiz1903/syroce}-worker:${SYROCE_VERSION:?SYROCE_VERSION gerekli, install.sh doldurur}
     restart: unless-stopped
     environment:
       <<: *backend-env
@@ -184,13 +181,9 @@ services:
     networks: [data, egress]
 
   frontend:
-    build:
-      context: ../../frontend
-      dockerfile: Dockerfile
-      args:
-        # Boş: arayüz API'ye aynı adres üzerinden (/api) gider.
-        VITE_BACKEND_URL: ""
-    image: syroce-pms-frontend:local
+    # "-onprem" imajı API'ye aynı adres üzerinden (/api) gider; merkezi
+    # sistemin adresi içine gömülü değildir.
+    image: ${SYROCE_IMAGE_PREFIX:-ghcr.io/beyinsiz1903/syroce}-frontend-onprem:${SYROCE_VERSION:?SYROCE_VERSION gerekli, install.sh doldurur}
     restart: unless-stopped
     logging: *default-logging
     networks: [egress]
@@ -215,6 +208,7 @@ services:
     networks: [egress]
 
   # Her gece yerel yedek: ./backups klasörüne mongodump arşivi.
+  # BACKUP_COPY_DIR doluysa (USB disk, NAS, ağ klasörü) ikinci kopya oraya.
   # BACKUP_KEEP_DAYS günden eski arşivler silinir.
   backup:
     image: mongo:7
@@ -228,6 +222,8 @@ services:
     volumes:
       - ./scripts:/scripts:ro
       - ${BACKUP_DIR:-./backups}:/backups
+      # Boşsa aynı klasör bağlanır ve ikinci kopya alınmaz.
+      - ${BACKUP_COPY_DIR:-${BACKUP_DIR:-./backups}}:/backups-copy
       # Yüklenen dosyalar (kimlik fotoğrafı, iş emri fotoğrafı vb.) da yedeklenir.
       - uploads:/uploads:ro
     depends_on:
@@ -235,10 +231,34 @@ services:
     logging: *default-logging
     networks: [data]
 
+  # Sağlık gözcüsü: API, arayüz, yedek ve disk durumunu izler; sorun olunca
+  # ALERT_WEBHOOK_URL ve/veya ALERT_EMAIL ile haber verir (README: Uyarılar).
+  monitor:
+    image: ${SYROCE_IMAGE_PREFIX:-ghcr.io/beyinsiz1903/syroce}-backend:${SYROCE_VERSION:?SYROCE_VERSION gerekli, install.sh doldurur}
+    restart: unless-stopped
+    entrypoint: ["/bin/bash", "/scripts/monitor-loop.sh"]
+    environment:
+      ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
+      ALERT_EMAIL: ${ALERT_EMAIL:-}
+      ALERT_LABEL: ${ALERT_LABEL:-}
+      ALERT_REPEAT_HOURS: ${ALERT_REPEAT_HOURS:-12}
+      LAN_HOSTNAME: ${LAN_HOSTNAME:-pms.otel.local}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SENDER_EMAIL: ${SENDER_EMAIL:-}
+      TZ: ${TZ:-Europe/Istanbul}
+    volumes:
+      - ./scripts:/scripts:ro
+      - ${BACKUP_DIR:-./backups}:/backups:ro
+    logging: *default-logging
+    networks: [egress]
+
   # İsteğe bağlı: ücretsiz Cloudflare Tunnel. OTA webhook'ları ve uzaktan
   # erişim için gerekir. Açmak için: docker compose --profile tunnel up -d
   cloudflared:
-    image: cloudflare/cloudflared:latest
+    image: cloudflare/cloudflared:2026.12.2
     profiles: ["tunnel"]
     restart: unless-stopped
     command: ["tunnel", "--no-autoupdate", "run"]
