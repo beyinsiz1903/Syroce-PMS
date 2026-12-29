@@ -509,6 +509,7 @@ export default function ControlPlane({
   tenant,
   onLogout
 }) {
+  const [activeTab, setActiveTab] = useState("ops");
   const { t, i18n } = useTranslation();
   return <>
       <div className="min-h-screen bg-white text-gray-900" data-testid="control-plane-page">
@@ -522,7 +523,7 @@ export default function ControlPlane({
           </div>
 
           {/* Tabs */}
-          <Tabs defaultValue="ops" className="space-y-4">
+          <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
             <TabsList className="bg-white border border-gray-200 p-1">
               <TabsTrigger value="ops" className="data-[state=active]:bg-gray-50 data-[state=active]:text-gray-900 text-gray-600 text-sm px-4" data-testid="tab-ops">
                 <LayoutDashboard className="h-3.5 w-3.5 mr-2" />
@@ -559,7 +560,7 @@ export default function ControlPlane({
             </TabsList>
 
             <TabsContent value="ops">
-              <UnifiedOpsView />
+              <UnifiedOpsView onDrillDown={setActiveTab} />
             </TabsContent>
             <TabsContent value="lookup">
               <ReservationLookup />

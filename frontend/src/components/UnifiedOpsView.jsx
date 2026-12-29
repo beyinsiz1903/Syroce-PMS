@@ -493,7 +493,7 @@ function KpiDashboard({
 // MAIN: Unified Ops View
 // ═══════════════════════════════════════════════════════════════════
 
-export function UnifiedOpsView() {
+export function UnifiedOpsView({ onDrillDown }) {
   const {
     t
   } = useTranslation();
@@ -562,10 +562,6 @@ export function UnifiedOpsView() {
     const interval = setInterval(fetchAll, 60000);
     return () => clearInterval(interval);
   }, [fetchAll]);
-  const handleDrillDown = tab => {
-    const tabEl = document.querySelector(`[data-testid="tab-${tab}"]`);
-    if (tabEl) tabEl.click();
-  };
   return <div className="space-y-4" data-testid="unified-ops-view">
       {/* Header */}
       <div className="flex items-center justify-between">
@@ -580,15 +576,15 @@ export function UnifiedOpsView() {
 
       {/* TOP: Channel Health + Deploy Health */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <ChannelHealthBlock data={alignment} onDrillDown={handleDrillDown} />
-        <DeployHealthBlock data={deployStats} onDrillDown={handleDrillDown} />
+        <ChannelHealthBlock data={alignment} onDrillDown={onDrillDown} />
+        <DeployHealthBlock data={deployStats} onDrillDown={onDrillDown} />
       </div>
 
       {/* MIDDLE: Live Drift Alerts */}
       <DriftAlertPanel summary={driftSummary} alerts={driftAlerts} onEvaluate={handleEvaluate} onAcknowledge={handleAcknowledge} evaluating={evaluating} />
 
       {/* BOTTOM: KPI Dashboard */}
-      <KpiDashboard kpiData={kpiData} dora={dora} correlation={correlation} onDrillDown={handleDrillDown} />
+      <KpiDashboard kpiData={kpiData} dora={dora} correlation={correlation} onDrillDown={onDrillDown} />
 
       {/* CI/CD: 3-Tier Pipeline Validation */}
       <CICDPipelineDashboard />

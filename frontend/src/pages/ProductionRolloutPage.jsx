@@ -3,6 +3,8 @@ import { t } from "i18next";
 import { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import axios from "axios";
+import { toast } from "sonner";
+import { errorMessage as displayErrorMessage } from "@/utils/errorMessage";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
@@ -175,6 +177,7 @@ export default function ProductionRolloutDashboard() {
       await loadData();
       return res.data;
     } catch (error) {
+      toast.error(displayErrorMessage(error?.response?.data?.detail || "İşlem tamamlanamadı"));
       console.error("Production rollout action failed", {
         status: error?.response?.status || null,
         type: error?.name || "Error"
@@ -271,20 +274,20 @@ export default function ProductionRolloutDashboard() {
       {/* Content */}
       <div className="max-w-[1400px] mx-auto px-4 py-4">
         {activeTab === "overview" && <OverviewTab env={envValidation} maturity={maturityScore} canary={canaryStatus} onboarding={onboarding} isolation={isolationResult} successCriteria={successCriteria} />}
-        {activeTab === "environment" && <EnvironmentTab data={envValidation} onRefresh={() => runAction("/api/production/env/validate", "get")} loading={!!runningAction} />}
-        {activeTab === "canary" && <CanaryTab plan={canaryPlan} status={canaryStatus} onAdvance={stageId => runAction("/api/production/canary/advance", "post", {
+        {activeTab === "environment" && <EnvironmentTab data={envValidation} onRefresh={() => runAction("/production/env/validate", "get")} loading={!!runningAction} />}
+        {activeTab === "canary" && <CanaryTab plan={canaryPlan} status={canaryStatus} onAdvance={stageId => runAction("/production/canary/advance", "post", {
         target_stage_id: stageId
-      })} onRollback={reason => runAction("/api/production/canary/rollback", "post", {
+      })} onRollback={reason => runAction("/production/canary/rollback", "post", {
         reason
       })} running={!!runningAction} />}
-        {activeTab === "onboarding" && <OnboardingTab data={onboarding} onCompleteStep={stepId => runAction("/api/production/pilot/onboarding/complete-step", "post", {
+        {activeTab === "onboarding" && <OnboardingTab data={onboarding} onCompleteStep={stepId => runAction("/production/pilot/onboarding/complete-step", "post", {
         step_id: stepId
-      })} onRunAuto={() => runAction("/api/production/pilot/onboarding/run-auto")} running={!!runningAction} />}
-        {activeTab === "monitoring" && <MonitoringTab data={monitoring} onGenerateReport={() => runAction("/api/production/monitoring/daily-report")} running={!!runningAction} />}
-        {activeTab === "load" && <LoadTab scenarios={loadScenarios} onRun={id => runAction("/api/production/load/run", "post", {
+      })} onRunAuto={() => runAction("/production/pilot/onboarding/run-auto")} running={!!runningAction} />}
+        {activeTab === "monitoring" && <MonitoringTab data={monitoring} onGenerateReport={() => runAction("/production/monitoring/daily-report")} running={!!runningAction} />}
+        {activeTab === "load" && <LoadTab scenarios={loadScenarios} onRun={id => runAction("/production/load/run", "post", {
         scenario_id: id
       })} running={!!runningAction} />}
-        {activeTab === "isolation" && <IsolationTab data={isolationResult} onValidate={() => runAction("/api/production/isolation/validate", "get")} running={!!runningAction} />}
+        {activeTab === "isolation" && <IsolationTab data={isolationResult} onValidate={() => runAction("/production/isolation/validate", "get")} running={!!runningAction} />}
         {activeTab === "post-launch" && <PostLaunchTab data={postLaunch} />}
       </div>
     </div>;
