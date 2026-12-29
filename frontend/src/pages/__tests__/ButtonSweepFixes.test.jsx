@@ -85,6 +85,28 @@ describe('button sweep regressions', () => {
     });
   });
 
+  it('keeps Facebook fast setup off until the server has a Facebook app', async () => {
+    show(<AIWhatsAppConcierge />);
+    await waitFor(() => expect(get).toHaveBeenCalledWith('/whatsapp/oauth-config'));
+    fireEvent.click(screen.getByRole('button', { name: /integrationSettings|ayar|settings/i }));
+    expect(await screen.findByTestId('whatsapp-fast-setup-unavailable')).toBeInTheDocument();
+    expect(screen.getByTestId('whatsapp-facebook-connect')).toBeDisabled();
+    expect(document.getElementById('facebook-jssdk')).toBeNull();
+  });
+
+  it('loads the Facebook SDK with the app the server names', async () => {
+    get.mockImplementation(url => Promise.resolve({
+      data: url === '/whatsapp/oauth-config' ? { available: true, app_id: '987654' } : {},
+    }));
+    show(<AIWhatsAppConcierge />);
+    await waitFor(() => expect(document.getElementById('facebook-jssdk')).not.toBeNull());
+    window.FB = { init: vi.fn() };
+    window.fbAsyncInit();
+    expect(window.FB.init).toHaveBeenCalledWith(expect.objectContaining({ appId: '987654' }));
+    document.getElementById('facebook-jssdk').remove();
+    delete window.FB;
+  });
+
   it('opens the matching control plane tab from an arrow button', async () => {
     show(<ControlPlane />);
     fireEvent.click(await screen.findByTestId('kpi-drilldown'));

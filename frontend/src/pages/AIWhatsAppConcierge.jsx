@@ -24,6 +24,7 @@ const AIWhatsAppConcierge = () => {
   const [phoneSelectionData, setPhoneSelectionData] = useState(null);
   const [selectedPhoneId, setSelectedPhoneId] = useState('');
   const [integrationConfigured, setIntegrationConfigured] = useState(false);
+  const [oauthConfig, setOauthConfig] = useState({ available: false, app_id: null });
   const [config, setConfig] = useState({
     phone_number_id: '',
     access_token: '',
@@ -32,17 +33,32 @@ const AIWhatsAppConcierge = () => {
 
   useEffect(() => {
     loadConversations();
-    
-    // Load Facebook SDK
+    loadOAuthConfig();
+  }, []);
+
+  // Fast setup needs the server's Facebook app (ID and secret). The SDK is
+  // loaded only when the server says it is ready, with the app ID it gives,
+  // so the button never opens Facebook with an app that cannot finish.
+  const loadOAuthConfig = async () => {
+    try {
+      const { data } = await api.get('/whatsapp/oauth-config');
+      const ready = Boolean(data?.available && data?.app_id);
+      setOauthConfig({ available: ready, app_id: ready ? data.app_id : null });
+      if (ready) loadFacebookSdk(data.app_id);
+    } catch {
+      setOauthConfig({ available: false, app_id: null });
+    }
+  };
+
+  const loadFacebookSdk = appId => {
     window.fbAsyncInit = function() {
       window.FB.init({
-        appId            : import.meta.env.VITE_FACEBOOK_APP_ID || '1234567890',
+        appId,
         autoLogAppEvents : true,
         xfbml            : true,
         version          : 'v19.0'
       });
     };
-
     if (!document.getElementById('facebook-jssdk')) {
       const script = document.createElement('script');
       script.id = 'facebook-jssdk';
@@ -51,7 +67,7 @@ const AIWhatsAppConcierge = () => {
       script.defer = true;
       document.body.appendChild(script);
     }
-  }, []);
+  };
 
   const loadConversations = async () => {
     try {
@@ -104,8 +120,12 @@ const AIWhatsAppConcierge = () => {
   }, [configOpen]);
 
   const handleFacebookLogin = () => {
+    if (!oauthConfig.available) {
+      toast.error('Facebook ile hızlı kurulum bu sunucuda açık değil. Aşağıdaki alanlarla el ile kurun.');
+      return;
+    }
     if (!window.FB) {
-      toast.error(t('ai.whatsapp.fastSetupDesc') /* Needs dedicated error key but skipping this specific one for simplicity, or we can use generic */);
+      toast.error('Facebook bağlantı penceresi yüklenemedi. Sayfayı yenileyip tekrar deneyin ya da el ile kurun.');
       return;
     }
     
@@ -304,13 +324,16 @@ const AIWhatsAppConcierge = () => {
                       <p className="text-sm text-gray-500 text-center mb-6">
                         {t('ai.whatsapp.fastSetupDesc')}
                       </p>
-                      <p className="text-xs text-amber-700 text-center mb-4">
-                        OAuth sunucu ayarları yoksa bağlantı başarılı gösterilmez.
-                      </p>
+                      {!oauthConfig.available && (
+                        <p className="text-xs text-amber-700 text-center mb-4" data-testid="whatsapp-fast-setup-unavailable">
+                          Hızlı kurulum için sunucuda bir Facebook uygulaması tanımlı olmalı. Şimdilik aşağıdaki alanlarla el ile kurabilirsiniz.
+                        </p>
+                      )}
                       <Button 
                         onClick={handleFacebookLogin} 
                         className="w-full bg-[#1877F2] hover:bg-[#166FE5] text-white h-12 text-base font-medium"
-                        disabled={configLoading}
+                        disabled={configLoading || !oauthConfig.available}
+                        data-testid="whatsapp-facebook-connect"
                       >
                         {configLoading ? 'Bağlanıyor...' : 'Facebook ile Bağlan'}
                       </Button>

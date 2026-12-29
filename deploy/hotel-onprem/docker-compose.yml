@@ -54,6 +54,10 @@ x-backend-env: &backend-env
   SMTP_PASSWORD: ${SMTP_PASSWORD:-}
   SENDER_EMAIL: ${SENDER_EMAIL:-}
   SENDER_NAME: ${SENDER_NAME:-}
+  # WhatsApp "Facebook ile Bağlan" hızlı kurulumu için Meta uygulaması.
+  # İkisi de boşsa hızlı kurulum kapalı görünür, el ile kurulum çalışır.
+  FACEBOOK_APP_ID: ${FACEBOOK_APP_ID:-}
+  FACEBOOK_APP_SECRET: ${FACEBOOK_APP_SECRET:-}
   # Bir router yüklenemezse sunucu açılmaz (APP_ENV=production). Geçici olarak
   # eksik modülle açmak için 0 yapın; /health/ready "degraded" döner.
   ROUTER_LOAD_STRICT: ${ROUTER_LOAD_STRICT:-}
