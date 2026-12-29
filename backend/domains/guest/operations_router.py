@@ -326,6 +326,32 @@ async def send_pre_arrival_welcome(
     # Generate 6-digit confirmation code for express check-in
     confirmation_code = email_service.generate_verification_code()
 
+    # Online check-in link goes to this install's own public address. A hotel
+    # install without one (PUBLIC_APP_URL empty) leaves the section out
+    # rather than sending guests to the central system.
+    from common.deployment import online_checkin_url
+
+    checkin_url = online_checkin_url(booking["id"])
+    online_checkin_section = ""
+    if checkin_url:
+        safe_checkin_url = __import__("html").escape(checkin_url, quote=True)
+        online_checkin_section = f"""
+                <h3>✅ Online Check-in Yapın</h3>
+                <p>Gelişinizden önce online check-in yaparak zamandan tasarruf edin:</p>
+                <ul>
+                    <li>Oda tercihlerinizi belirleyin</li>
+                    <li>Özel isteklerinizi iletin</li>
+                    <li>Pasaport bilgilerinizi gönderin</li>
+                </ul>
+                <p style="text-align: center;">
+                    <a href="{safe_checkin_url}"
+                       style="background: #667eea; color: white; padding: 15px 30px;
+                              text-decoration: none; border-radius: 5px; display: inline-block;">
+                        Online Check-in Yap
+                    </a>
+                </p>
+"""
+
     # Send email (this will use AWS SES in production)
     html_content = f"""
     <!DOCTYPE html>
@@ -364,21 +390,7 @@ async def send_pre_arrival_welcome(
                 <div class="code-box">{confirmation_code}</div>
                 <p style="color: #666; font-size: 14px;">Bu kodu resepsiyonda göstererek anında check-in yapabilirsiniz.</p>
 
-                <h3>✅ Online Check-in Yapın</h3>
-                <p>Gelişinizden önce online check-in yaparak zamandan tasarruf edin:</p>
-                <ul>
-                    <li>Oda tercihlerinizi belirleyin</li>
-                    <li>Özel isteklerinizi iletin</li>
-                    <li>Pasaport bilgilerinizi gönderin</li>
-                </ul>
-                <p style="text-align: center;">
-                    <a href="https://syroce.com/online-checkin/{booking["id"]}"
-                       style="background: #667eea; color: white; padding: 15px 30px;
-                              text-decoration: none; border-radius: 5px; display: inline-block;">
-                        Online Check-in Yap
-                    </a>
-                </p>
-
+{online_checkin_section}
                 <h3>🎁 Özel Teklifler</h3>
                 <p>Konaklamanızı daha özel hale getirin:</p>
                 <ul>

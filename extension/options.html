@@ -59,6 +59,19 @@
     </p>
 
     <section>
+      <h2>Otel PMS adresi</h2>
+      <p class="sec-help">
+        Bos birakilirsa merkez adresi (https://pms.syroce.com) kullanilir. Otel
+        ici kurulumda otelin kendi adresini yazin, ör. https://pms.otel.local.
+        Kaydederken tarayici bu adres icin izin ister.
+      </p>
+      <label for="pms_origin">PMS adresi</label>
+      <input id="pms_origin" type="url" placeholder="https://pms.syroce.com" autocomplete="off" />
+      <button id="save_pms_origin" type="button">PMS adresini kaydet</button>
+      <span id="pms_origin_status"></span>
+    </section>
+
+    <section>
       <h2>Polis KBS (Emniyet)</h2>
       <p class="sec-help">Gercek uc, alan adi *.egm.gov.tr olmalidir.</p>
 
@@ -171,6 +184,7 @@
       <span id="status"></span>
     </div>
 
+    <script src="pms-origin.js"></script>
     <script src="options.js"></script>
   </body>
 </html>

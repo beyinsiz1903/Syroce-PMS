@@ -20,6 +20,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel, ConfigDict, Field
 
+from common.deployment import is_onprem
 from core.audit import log_audit_event
 from core.database import db
 from core.security import (
@@ -147,7 +148,13 @@ class CMARIResponse(BaseModel):
 
 # ── CM Helpers ──────────────────────────────────────────────────────
 
-CM_PARTNER_WEBHOOK_URL = os.environ.get("CM_PARTNER_WEBHOOK_URL", "https://agency.syroce.com/webhooks/cm")
+# Central default is the agency hub. A hotel's own install
+# (SYROCE_DEPLOYMENT=onprem) has no default, so tenant events are never sent
+# to the central system unless the operator sets the variable on purpose.
+CM_PARTNER_WEBHOOK_URL = os.environ.get(
+    "CM_PARTNER_WEBHOOK_URL",
+    "" if is_onprem() else "https://agency.syroce.com/webhooks/cm",
+)
 
 
 def _hash_api_key(raw: str) -> str:
