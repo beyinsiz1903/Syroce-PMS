@@ -55,9 +55,8 @@ maestro test .maestro/flows/frontdesk_quick_checkin.yaml
 
 ## Kimlik bilgileri
 
-Varsayılan olarak demo hesabı (`info@syroce.com / Syroce2026`) kullanılır.
-Üretim build'ini test ederken gerçek hesap bilgilerini env değişkenleri
-ile geçin:
+Giriş bilgileri depoda tutulmaz. Her koşuda hesap bilgilerini env
+değişkenleri ile geçin:
 
 ```bash
 SMOKE_EMAIL=qa-frontdesk@syroce.com \

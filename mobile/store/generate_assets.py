@@ -119,7 +119,7 @@ COPY_TR: dict[str, str] = {
     "common.signin_prompt": "Lütfen hesabınızla giriş yapın",
     "common.faceid": "Face ID ile giriş",
     "common.touchid": "Touch ID ile giriş",
-    "common.demo": "Demo: info@syroce.com / Syroce2026",
+    "common.demo": "Demo: syroce.com",
 
     # Login tablet
     "login.ipad_optimized": "iPad için optimize edilmiş",
@@ -357,7 +357,7 @@ COPY_EN: dict[str, str] = {
     "common.signin_prompt": "Please sign in with your account",
     "common.faceid": "Sign in with Face ID",
     "common.touchid": "Sign in with Touch ID",
-    "common.demo": "Demo: info@syroce.com / Syroce2026",
+    "common.demo": "Demo: syroce.com",
 
     # Login tablet
     "login.ipad_optimized": "Optimized for iPad",

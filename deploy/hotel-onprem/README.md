@@ -201,5 +201,5 @@ eski oturumları kapatır. İki adımlı doğrulama cihazı kaybolduysa `--clear
 
 * MongoDB ve Redis dışarıya port açmaz; yalnız compose ağı içinden erişilir.
 * `APP_ENV=production` olduğu için demo verisi yüklenmez.
-* Depodaki demo şifreleri (`demo123`, `Syroce2026`, `staff123`) herkese açıktır;
-  kurtarma aracı bunları kabul etmez. Gerçek bir hesapta kullanmayın.
+* Depoda yazılı demo şifreleri herkese açıktır; kurtarma aracı bunları
+  kabul etmez. Gerçek bir hesapta kullanmayın.
