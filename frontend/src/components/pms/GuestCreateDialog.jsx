@@ -26,7 +26,10 @@ const GuestCreateDialog = ({ open, onClose, onGuestCreated }) => {
     setNewGuest(prev => ({
       ...prev,
       name: `${doc.first_name || ''} ${doc.last_name || ''}`.trim(),
-      id_number: doc.document_number || doc.id_number || '',
+      // A Turkish ID card also has a serial number; the guest record needs the TCKN.
+      id_number: (doc.document_type === 'passport'
+        ? doc.document_number || doc.id_number
+        : doc.id_number || doc.document_number) || '',
       id_type: doc.document_type || '',
       nationality: doc.nationality || '',
       birth_date: doc.birth_date || '',

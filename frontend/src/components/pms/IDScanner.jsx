@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { Camera, Upload, Loader2, CheckCircle2, AlertCircle } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 
 const IDScanner = ({ onScanSuccess, onScanError }) => {
   const { t } = useTranslation();
@@ -33,14 +34,15 @@ const IDScanner = ({ onScanSuccess, onScanError }) => {
     setErrorMessage('');
 
     try {
-      const response = await axios.post('/api/quick-id/scan', {
+      const response = await axios.post('/quick-id/scan', {
         image_base64: base64Image,
         smart_mode: true
       });
 
-      if (response.data?.success && response.data?.extracted_data?.documents?.length > 0) {
+      const doc = response.data?.extracted_data?.documents?.[0] || response.data?.documents?.[0];
+      // Demo results are invented people; never copy them into a guest record.
+      if (doc && !response.data.demo_mode) {
         setScanStatus('success');
-        const doc = response.data.extracted_data.documents[0];
         if (onScanSuccess) {
           onScanSuccess(doc);
         }
@@ -49,7 +51,7 @@ const IDScanner = ({ onScanSuccess, onScanError }) => {
       }
     } catch (error) {
       setScanStatus('error');
-      const msg = error.response?.data?.detail || error.message || 'Kimlik tarama başarısız.';
+      const msg = displayErrorMessage(error.response?.data?.detail || error.message || 'Kimlik tarama başarısız.');
       setErrorMessage(msg);
       if (onScanError) {
         onScanError(msg);

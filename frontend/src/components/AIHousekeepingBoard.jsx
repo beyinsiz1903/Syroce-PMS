@@ -1,28 +1,38 @@
 import { interfaceLabel } from '@/utils/interfaceLabel';
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
+import { toast } from 'sonner';
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { roomLabel } from '@/utils/displayIdentifiers';
 const API_URL = import.meta.env.VITE_BACKEND_URL || '';
 const AIHousekeepingBoard = () => {
   const [schedule, setSchedule] = useState(null);
+  const [generating, setGenerating] = useState(false);
   const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
   const [tasks, setTasks] = useState([]);
   const [staffPerformance, setStaffPerformance] = useState([]);
   useEffect(() => {
-    generateAISchedule();
+    loadSchedule();
     fetchStaffPerformance();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- mevcut davranış korunuyor; toplu temizlik turunda eklendi, niyet inceleme bekliyor
   }, [selectedDate]);
-  const generateAISchedule = async () => {
+  // Opening the board only previews the plan; the button also creates the tasks.
+  const loadSchedule = async (createTasks = false) => {
+    setGenerating(createTasks);
     try {
-      const response = await axios.post(`/ai/housekeeping/smart-schedule`, {
-        date: selectedDate
-      }, {
-        headers: {}
+      const response = await axios.post(`/ai/housekeeping/smart-schedule`, null, {
+        params: { date: selectedDate, create_tasks: createTasks }
       });
       setSchedule(response.data);
+      if (createTasks) {
+        const count = response.data.tasks_created || 0;
+        toast.success(count ? `${count} kat hizmetleri görevi oluşturuldu` : 'Yeni görev oluşturulmadı');
+      }
     } catch (error) {
       console.error('Error generating AI schedule:', error);
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'Çizelge oluşturulamadı'));
+    } finally {
+      setGenerating(false);
     }
   };
   const fetchStaffPerformance = async () => {
@@ -42,7 +52,7 @@ const AIHousekeepingBoard = () => {
       }, {
         headers: {}
       });
-      generateAISchedule();
+      loadSchedule();
     } catch (error) {
       console.error('Error updating task:', error);
     }
@@ -51,7 +61,7 @@ const AIHousekeepingBoard = () => {
       <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 mb-6">
         <h1 className="text-3xl font-bold">AI Kat Hizmetleri ve Yönetimi</h1>
         <div className="flex flex-wrap gap-4">
-          <button onClick={generateAISchedule} className="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700">
+          <button onClick={() => loadSchedule(true)} disabled={generating} className="disabled:opacity-50 px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700">
             {interfaceLabel("interfaceCopy.RegenerateSchedule", "Regenerate Schedule")}
           </button>
           <input type="date" value={selectedDate} onChange={e => setSelectedDate(e.target.value)} className="px-4 py-2 border rounded-lg" />

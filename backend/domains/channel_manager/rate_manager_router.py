@@ -118,6 +118,9 @@ async def get_rate_grid(
     # Index by room_type_code + rate_plan_code + date
     cal_index = {}
     for entry in calendar_data:
+        # Applied price suggestions are stored per room type, without channel codes.
+        if not entry.get("room_type_code") or not entry.get("rate_plan_code"):
+            continue
         key = f"{entry['room_type_code']}|{entry['rate_plan_code']}|{entry['date']}"
         cal_index[key] = entry
 

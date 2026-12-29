@@ -22,6 +22,7 @@ from models.schemas import (
     Booking,
     BookingCreate,
     ChannelConnection,
+    ChannelConnectionCreate,
     ExceptionQueue,
     Guest,
     GuestCreate,
@@ -33,8 +34,9 @@ from models.schemas import (
 logger = logging.getLogger(__name__)
 
 try:
-    from cache_manager import cached
+    from cache_manager import cache, cached
 except ImportError:
+    cache = None
 
     def cached(ttl=300, key_prefix=""):
         def decorator(func):
@@ -45,6 +47,7 @@ except ImportError:
 
 # v66 Bug DC: Channel Manager RBAC — OTA credentials + price push çok hassas.
 # Önceki durum: tüm endpoint'ler sadece get_current_user, hk dahil herkes okuyup yazabiliyordu.
+from domains.channel_manager.encryption import encrypt_credential
 from modules.pms_core.role_permission_service import require_op
 from modules.pms_core.role_permission_service import require_role as _require_role
 
@@ -95,16 +98,6 @@ def _legacy_hotelrunner_connection_projection(connection: dict[str, Any] | None)
     }
 
 
-class ChannelConnectionCreate(BaseModel):
-    channel_name: str
-    channel_type: str = "ota"
-    api_key: str | None = None
-    api_secret: str | None = None
-    property_id: str | None = None
-    enabled: bool = True
-    sync_config: dict[str, Any] | None = None
-
-
 router = APIRouter(prefix="/api", tags=["Channel Manager / Operations"])
 
 
@@ -138,6 +131,8 @@ async def get_channel_connections(
     ):
         connections.append(legacy_projection)
     connections = [_redact_connection_secrets(c) for c in connections]
+    for connection in connections:
+        connection.pop("encrypted_credentials", None)
     return {"connections": connections, "count": len(connections)}
 
 
@@ -154,15 +149,17 @@ async def create_channel_connection(
         channel_name=payload.channel_name,
         property_id=payload.property_id,
         api_endpoint=payload.api_endpoint,
-        api_key=payload.api_key,
-        api_secret=payload.api_secret,
         sync_rate_availability=payload.sync_rate_availability,
         sync_reservations=payload.sync_reservations,
-        status=ChannelStatus.ACTIVE,
+        # Nothing has contacted the channel yet, so the record must not look live.
+        status=ChannelStatus.INACTIVE,
     )
 
-    conn_dict = connection.model_dump()
-    conn_dict["created_at"] = conn_dict["created_at"].isoformat()
+    conn_dict = connection.model_dump(mode="json")
+    credentials = {key: value for key, value in (("api_key", payload.api_key), ("api_secret", payload.api_secret)) if value}
+    if credentials:
+        conn_dict["encrypted_credentials"] = {key: encrypt_credential(value) for key, value in credentials.items()}
+        conn_dict["credentials_encrypted"] = True
     await db.channel_connections.insert_one(conn_dict)
 
     # Log connection creation in channel_sync_logs
@@ -183,7 +180,9 @@ async def create_channel_connection(
     }
     await db.channel_sync_logs.insert_one(sync_log)
 
-    return {"message": f"Channel {payload.channel_name} connected successfully", "connection": connection}
+    if cache:
+        cache.invalidate_tenant_cache(current_user.tenant_id, "cm_connections")
+    return {"message": f"{payload.channel_name} bağlantısı kaydedildi", "connection": connection}
 
 
 @router.get("/channel-manager/room-mappings", dependencies=[_CM_READ_SENSITIVE])
