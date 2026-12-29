@@ -24,11 +24,15 @@
     if (!data || data[REQ] !== true || typeof data.type !== "string") return;
 
     if (["AGENT_STATUS", "AGENT_START", "AGENT_STOP"].includes(data.type)) {
-      if (window.location.origin !== "https://pms.syroce.com") return;
-      chrome.runtime.sendMessage({ type: `KBS_${data.type}`, binding: data.binding }, (resp) => {
-        post({ type: "AGENT_RESULT", requestId: data.requestId,
-          ok: !chrome.runtime.lastError && resp?.ok === true,
-          state: resp?.state, error: resp?.error || "" });
+      // Only on the PMS address set in the extension's settings (default
+      // pms.syroce.com). The background worker checks this again.
+      SyrocePmsOrigin.get(chrome.storage.local).then((expected) => {
+        if (window.location.origin !== expected) return;
+        chrome.runtime.sendMessage({ type: `KBS_${data.type}`, binding: data.binding }, (resp) => {
+          post({ type: "AGENT_RESULT", requestId: data.requestId,
+            ok: !chrome.runtime.lastError && resp?.ok === true,
+            state: resp?.state, error: resp?.error || "" });
+        });
       });
       return;
     }

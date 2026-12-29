@@ -173,8 +173,42 @@ async function testJandarmaConnection() {
   });
 }
 
+async function loadPmsOrigin() {
+  const stored = (await chrome.storage.local.get(SyrocePmsOrigin.STORAGE_KEY))[SyrocePmsOrigin.STORAGE_KEY];
+  $("pms_origin").value = SyrocePmsOrigin.normalize(stored) || "";
+}
+
+async function savePmsOrigin() {
+  const status = $("pms_origin_status");
+  const input = $("pms_origin").value;
+  const origin = input.trim() ? SyrocePmsOrigin.normalize(input) : SyrocePmsOrigin.DEFAULT_ORIGIN;
+  if (!origin) {
+    status.textContent = "Adres https:// ile başlayan bir site adresi olmalı (ör. https://pms.otel.local).";
+    return;
+  }
+  // The permission prompt must come first, while the click still counts.
+  if (origin !== SyrocePmsOrigin.DEFAULT_ORIGIN) {
+    let granted = false;
+    try { granted = await chrome.permissions.request({ origins: [`${origin}/*`] }); } catch (_) { granted = false; }
+    if (!granted) {
+      status.textContent = "Tarayıcı izni verilmedi; adres kaydedilmedi.";
+      return;
+    }
+  }
+  const previous = await SyrocePmsOrigin.get(chrome.storage.local);
+  if (origin === SyrocePmsOrigin.DEFAULT_ORIGIN) await chrome.storage.local.remove(SyrocePmsOrigin.STORAGE_KEY);
+  else await chrome.storage.local.set({ [SyrocePmsOrigin.STORAGE_KEY]: origin });
+  if (previous !== origin && previous !== SyrocePmsOrigin.DEFAULT_ORIGIN) {
+    try { await chrome.permissions.remove({ origins: [`${previous}/*`] }); } catch (_) { /* keep going */ }
+  }
+  $("pms_origin").value = origin === SyrocePmsOrigin.DEFAULT_ORIGIN ? "" : origin;
+  status.textContent = `Kaydedildi: ${origin}. Açık PMS sekmesini yenileyin.`;
+}
+
 document.addEventListener("DOMContentLoaded", () => {
   load();
+  loadPmsOrigin();
+  $("save_pms_origin").addEventListener("click", savePmsOrigin);
   $("save").addEventListener("click", save);
   $("jandarma_test_connection").addEventListener("click", testJandarmaConnection);
 });

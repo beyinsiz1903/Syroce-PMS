@@ -28,6 +28,12 @@ class WhatsAppService:
 
     async def send_booking_confirmation(self, phone: str, booking_details: dict) -> bool:
         """Send booking confirmation message"""
+        # The link points at this install's own address (/online-checkin/ is
+        # the PMS route); a hotel install without a public address omits it.
+        from common.deployment import online_checkin_url
+
+        checkin_url = online_checkin_url(booking_details["booking_id"])
+        checkin_line = f"✅ Online check-in available at: {checkin_url}\n\n" if checkin_url else ""
         message = f"""
 🏨 *Syroce - Booking Confirmation*
 
@@ -40,9 +46,7 @@ Your reservation number: *{booking_details["booking_id"][:8].upper()}*
 🛏️ Room: {booking_details["room_type"]}
 💰 Total: €{booking_details["total_amount"]}
 
-✅ Online check-in available at: https://syroce.com/checkin/{booking_details["booking_id"]}
-
-See you soon!
+{checkin_line}See you soon!
 """
 
         return self._deliver(phone, message, "booking_confirmation")

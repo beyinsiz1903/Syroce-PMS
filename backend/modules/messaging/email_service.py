@@ -151,6 +151,18 @@ class EmailService:
         from core.mailing_safe import safe_html_value
 
         name = safe_html_value(name)
+        # Login button points at this install's own address; a hotel install
+        # without a public address (PUBLIC_APP_URL empty) leaves it out.
+        from common.deployment import login_url
+
+        start_url = login_url()
+        start_button = (
+            f'''<p style="text-align: center;">
+                        <a href="{safe_html_value(start_url)}" class="button">Hemen Başla</a>
+                    </p>'''
+            if start_url
+            else ""
+        )
         return f"""
         <!DOCTYPE html>
         <html>
@@ -184,9 +196,7 @@ class EmailService:
                         <li>✅ Gelir Raporları</li>
                         <li>✅ Ve daha fazlası...</li>
                     </ul>
-                    <p style="text-align: center;">
-                        <a href="https://syroce.com/login" class="button">Hemen Başla</a>
-                    </p>
+                    {start_button}
                     <p>Herhangi bir sorunuz olursa, destek ekibimiz size yardımcı olmaktan mutluluk duyar.</p>
                 </div>
                 <div class="footer">
