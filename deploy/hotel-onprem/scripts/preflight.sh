@@ -18,6 +18,35 @@ for tool in git openssl; do
   if command -v "$tool" >/dev/null 2>&1; then ok "$tool var"; else bad "$tool kurulu değil"; fi
 done
 
+# İşlemci mimarisi ve AVX. Hazır imajlar yalnız x86_64 (amd64) için yayınlanır;
+# ARM makinede imajlar ./install.sh --build ile makinede derlenmelidir.
+# Veritabanı (MongoDB 7) x86_64 işlemcide AVX ister; AVX'siz eski işlemcide
+# veritabanı hiç açılmaz.
+build_requested="${PREFLIGHT_BUILD:-0}"
+case "$(grep -E '^COMPOSE_FILE=' .env 2>/dev/null | cut -d= -f2-)" in
+  *docker-compose.build.yml*) build_requested=1 ;;
+esac
+arch="${PREFLIGHT_ARCH:-$(uname -m 2>/dev/null || echo unknown)}"
+cpuinfo="${PREFLIGHT_CPUINFO:-/proc/cpuinfo}"
+case "$arch" in
+  x86_64|amd64)
+    ok "İşlemci mimarisi: $arch"
+    if [ -r "$cpuinfo" ]; then
+      if grep -qiw avx "$cpuinfo"; then ok "İşlemci AVX destekliyor (veritabanı için gerekli)"
+      else bad "İşlemci AVX desteklemiyor; veritabanı (MongoDB 7) bu makinede açılmaz. Daha yeni bir bilgisayar gerekir (yaklaşık 2011 sonrası Intel/AMD)"; fi
+    else
+      warn "İşlemci özellikleri okunamadı; AVX desteği doğrulanamadı"
+    fi
+    ;;
+  aarch64|arm64)
+    if [ "$build_requested" = "1" ]; then ok "İşlemci mimarisi: $arch (imajlar makinede derlenecek)"
+    else bad "İşlemci mimarisi: $arch. Hazır imajlar yalnız x86_64 için var; './install.sh --build' ile makinede derleyin"; fi
+    ;;
+  *)
+    bad "İşlemci mimarisi desteklenmiyor: $arch (x86_64 ya da arm64 gerekir)"
+    ;;
+esac
+
 cpus="$(nproc 2>/dev/null || echo 0)"
 if [ "$cpus" -lt 2 ]; then bad "İşlemci çekirdeği: $cpus (en az 2, önerilen 4)"
 elif [ "$cpus" -lt 4 ]; then warn "İşlemci çekirdeği: $cpus (önerilen 4)"

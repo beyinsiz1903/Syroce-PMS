@@ -18,7 +18,7 @@ build=0
 
 command -v docker >/dev/null || { echo "Docker yok. Önce Docker Engine kurun (README: Otelin ihtiyacı)."; exit 1; }
 if [ "${PREFLIGHT_IGNORE:-0}" != "1" ]; then
-  scripts/preflight.sh
+  PREFLIGHT_BUILD="$build" scripts/preflight.sh
 fi
 
 if [ ! -f .env ]; then
