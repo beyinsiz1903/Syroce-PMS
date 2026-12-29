@@ -11,7 +11,10 @@ from models.schemas import User
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/whatsapp", tags=["whatsapp"])
+# Under /api like every other screen call: the browser asks for
+# /api/whatsapp/... and the hotel proxy forwards only /api/* to the backend,
+# so a bare /whatsapp prefix made fast setup (oauth-config, oauth) 404.
+router = APIRouter(prefix="/api/whatsapp", tags=["whatsapp"])
 
 
 class WhatsAppConfig(BaseModel):
