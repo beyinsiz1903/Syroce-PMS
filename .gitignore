@@ -158,3 +158,11 @@ frontend/public-site/.wrangler/
 # .agents/memory: per-repl agent working memory; both repls mutate it
 # independently (the index + topic files), so it must not sync.
 .agents/memory/
+
+# Never commit credentials (server passwords, SSH keys, platform env files)
+*.exp
+*.pem
+*.key
+id_rsa*
+id_ed25519*
+.replit

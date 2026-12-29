@@ -1,4 +1,6 @@
+import hmac
 import logging
+import os
 from datetime import UTC, datetime
 
 import jwt
@@ -11,9 +13,13 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/v1/access-control", tags=["IoT Access Control"])
 
-# Basit bir cihaz doğrulama token'ı (ESP32 için sabit bir şifre)
-# Gerçekte bunu DB'den alabiliriz ama şimdilik hızlı prototip için sabit
-IOT_DEVICE_SECRET = "super_secret_esp32_token_2026"
+# Cihaz doğrulama anahtarı ortam değişkeninden okunur (IOT_DEVICE_SECRET).
+# Koda yazılmaz: depo herkese açık. Değişken tanımlı değilse uç hiçbir
+# cihazı kabul etmez.
+
+
+def _device_secret() -> str:
+    return os.environ.get("IOT_DEVICE_SECRET", "").strip()
 
 
 @router.post("/verify")
@@ -22,8 +28,11 @@ async def verify_qr_access(request: Request):
     ESP32'den gelen QR kodu doğrular ve kapıyı açıp açmamaya karar verir.
     """
     # 1. Cihaz Yetkilendirmesi (Cihazın kendi token'ı var mı?)
-    device_token = request.headers.get("x-device-token")
-    if device_token != IOT_DEVICE_SECRET:
+    expected = _device_secret()
+    if not expected:
+        raise HTTPException(status_code=503, detail="IoT access control is not configured")
+    device_token = request.headers.get("x-device-token") or ""
+    if not hmac.compare_digest(device_token.encode(), expected.encode()):
         raise HTTPException(status_code=401, detail="Unauthorized IoT Device")
 
     try:
