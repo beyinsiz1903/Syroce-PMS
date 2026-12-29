@@ -231,7 +231,10 @@ const RMSModule = ({ user, tenant, onLogout, embedded = false }) => {
     })) return;
     try {
       const res = await axios.post('/rms/apply-recommendations', { apply_confirmed: true });
-      toast.success(res.data.message || t('rmsModule.apply_success'));
+      // Some recommendations may not reach the channel calendar (room type not
+      // mapped, several rate plans, no channel manager). Say so, not "done".
+      if (res.data?.not_applied_count) toast.warning(res.data.message);
+      else toast.success(res.data.message || t('rmsModule.apply_success'));
       loadData();
     } catch (e) {
       toast.error(t('rmsModule.apply_failed'));

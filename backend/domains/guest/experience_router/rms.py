@@ -22,6 +22,7 @@ from models.schemas import (
     User,
 )
 from modules.pms_core.role_permission_service import require_op  # v98 DW
+from services import channel_rate_apply as channel_rate_push
 
 DEFAULT_UPSELL_PRICES = {
     "early_checkin": 25.00,
@@ -225,12 +226,23 @@ async def apply_rms_suggestion(
 
     if suggestion["status"] == "applied":
         raise HTTPException(status_code=400, detail="Suggestion already applied")
+    if str(suggestion.get("date") or "") < datetime.now(UTC).date().isoformat():
+        raise HTTPException(status_code=409, detail="Geçmiş tarihli fiyat önerisi uygulanamaz")
 
-    # Update rooms of this type with new rate
-    await db.rooms.update_many({"tenant_id": current_user.tenant_id, "room_type": suggestion["room_type"]}, {"$set": {"base_price": suggestion["suggested_rate"]}})
+    # A suggestion is for one room type on one date. It used to overwrite the
+    # room's base price for every date and never reached the channel manager;
+    # now it goes through the rate manager for that date only.
+    outcome = await channel_rate_push.apply_rate_to_channel(
+        current_user, suggestion["room_type"], suggestion["date"], suggestion["suggested_rate"],
+    )
+    if outcome["state"] not in channel_rate_push.APPLIED_STATES:
+        raise HTTPException(status_code=409, detail={"message": outcome["message"], "channel_state": outcome["state"]})
 
     # Mark suggestion as applied
-    await db.rms_suggestions.update_one({"id": suggestion_id}, {"$set": {"status": "applied"}})
+    await db.rms_suggestions.update_one(
+        {"id": suggestion_id, "tenant_id": current_user.tenant_id},
+        {"$set": {"status": "applied", "applied_at": datetime.now(UTC).isoformat(), "channel_state": outcome["state"]}},
+    )
 
     # Audit log
     await create_audit_log(
@@ -239,7 +251,13 @@ async def apply_rms_suggestion(
         action="APPLY_RMS_SUGGESTION",
         entity_type="rms_suggestion",
         entity_id=suggestion_id,
-        changes={"old_rate": suggestion["current_rate"], "new_rate": suggestion["suggested_rate"], "room_type": suggestion["room_type"]},
+        changes={"old_rate": suggestion["current_rate"], "new_rate": suggestion["suggested_rate"], "room_type": suggestion["room_type"], "date": suggestion["date"], "channel_state": outcome["state"]},
     )
 
-    return {"message": f"Applied rate suggestion: {suggestion['room_type']} → ${suggestion['suggested_rate']}", "room_type": suggestion["room_type"], "new_rate": suggestion["suggested_rate"]}
+    return {
+        "message": f"{suggestion['room_type']} {suggestion['date']}: {outcome['message']}",
+        "room_type": suggestion["room_type"],
+        "date": suggestion["date"],
+        "new_rate": suggestion["suggested_rate"],
+        "channel": outcome,
+    }
