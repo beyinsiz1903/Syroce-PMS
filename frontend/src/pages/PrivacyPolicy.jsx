@@ -52,6 +52,10 @@ export default function PrivacyPolicy() {
               <li>Hizmet saglayicilarimiz ile (sunucu, veritabani) / With our service providers (servers, database)</li>
               <li>Açık izniniz ile / With your explicit consent</li>
             </ul>
+            {import.meta.env.VITE_PUBLIC_SITE_ORIGIN && <>
+              <p className="mt-2">Bu tanıtım sitesi ve demo formu, hizmet sağlayıcımız Cloudflare’in altyapısında çalışır. Demo formuna yazdığınız bilgiler yurt dışındaki sunucularda işlenebilir ve yalnızca talebinizi yanıtlamak üzere ekibimize e-posta ile iletilir.</p>
+              <p className="mt-1">This website and its demo form run on the infrastructure of our service provider, Cloudflare. Details entered in the demo form may be processed on servers outside Türkiye and are e-mailed to our team only so that we can answer your request.</p>
+            </>}
           </section>
 
           <section>
