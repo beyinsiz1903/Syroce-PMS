@@ -1,0 +1,31 @@
+# İsteğe bağlı: uygulama imajlarını bu makinede derlemek için.
+# Normal kurulum hazır imajları indirir; buna gerek yoktur. GitHub imaj
+# deposuna erişilemeyen yerlerde ./install.sh --build bu dosyayı .env
+# içindeki COMPOSE_FILE ile devreye alır. Derleme internetten Debian,
+# PyPI ve npm paketleri indirir ve 10-20 dakika sürer.
+x-backend-build: &backend-build
+  context: ../../backend
+  dockerfile: Dockerfile
+x-worker-build: &worker-build
+  context: ../..
+  dockerfile: ./worker/Dockerfile
+
+services:
+  backend:
+    build: *backend-build
+    image: syroce-pms-backend:local
+  monitor:
+    image: syroce-pms-backend:local
+  worker:
+    build: *worker-build
+    image: syroce-pms-worker:local
+  beat:
+    image: syroce-pms-worker:local
+  frontend:
+    build:
+      context: ../../frontend
+      dockerfile: Dockerfile
+      args:
+        # Boş: arayüz API'ye aynı adres üzerinden (/api) gider.
+        VITE_BACKEND_URL: ""
+    image: syroce-pms-frontend:local

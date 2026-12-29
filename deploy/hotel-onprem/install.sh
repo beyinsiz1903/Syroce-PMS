@@ -1,26 +1,25 @@
 #!/usr/bin/env bash
 # Syroce PMS otel içi kurulum.
-#  1) .env yoksa oluşturur, gizli anahtarları bu makinede üretir (ekrana yazmaz)
-#  2) imajları bu makinede derler ve servisleri başlatır
-#  3) ilk süperadmin hesabını açar; şifreyi SİZ yazarsınız, hiçbir yerde saklanmaz
+#  1) makineyi kontrol eder (bellek, disk, port, Windows/WSL ayarları)
+#  2) .env yoksa oluşturur, gizli anahtarları bu makinede üretir (ekrana yazmaz)
+#  3) bu sürümün hazır imajlarını indirir ve servisleri başlatır
+#  4) ilk süperadmin hesabını açar; şifreyi SİZ yazarsınız, hiçbir yerde saklanmaz
+#
+# Kullanım: ./install.sh            hazır imajlarla (önerilen)
+#           ./install.sh --build    imajları bu makinede derleyerek
 set -euo pipefail
 cd "$(dirname "$0")"
 umask 077
+# shellcheck source=scripts/lib.sh
+. scripts/lib.sh
 
-say() { printf '\n==> %s\n' "$*"; }
+build=0
+[ "${1:-}" = "--build" ] && build=1
 
-command -v docker >/dev/null || { echo "Docker yok. Önce Docker Engine (Linux) ya da Docker Desktop kurun."; exit 1; }
-docker compose version >/dev/null || { echo "docker compose eklentisi yok."; exit 1; }
-command -v openssl >/dev/null || { echo "openssl gerekli."; exit 1; }
-
-set_env() {  # set_env KEY VALUE  (değeri ekrana yazmadan .env içine koyar)
-  local key="$1" value="$2" tmp
-  tmp="$(mktemp .env.XXXXXX)"
-  awk -v k="$key" -v v="$value" -F= 'BEGIN{done=0} $1==k {print k"="v; done=1; next} {print} END{if(!done) print k"="v}' .env >"$tmp"
-  mv "$tmp" .env
-}
-get_env() { grep -E "^$1=" .env | head -1 | cut -d= -f2- || true; }
-b64url() { base64 | tr -d '=\n' | tr '/+' '_-'; }
+command -v docker >/dev/null || { echo "Docker yok. Önce Docker Engine kurun (README: Otelin ihtiyacı)."; exit 1; }
+if [ "${PREFLIGHT_IGNORE:-0}" != "1" ]; then
+  scripts/preflight.sh
+fi
 
 if [ ! -f .env ]; then
   say ".env oluşturuluyor"
@@ -47,20 +46,44 @@ if [ -z "$(get_env VAPID_PRIVATE_KEY)" ]; then
   echo "   VAPID anahtarları üretildi"
 fi
 
-mkdir -p "$(get_env BACKUP_DIR || echo ./backups)"
+if [ -z "$(get_env SYROCE_VERSION)" ]; then
+  set_env SYROCE_VERSION "$(git -C ../.. rev-parse HEAD)"
+fi
+echo "   Sürüm: $(get_env SYROCE_VERSION)"
 
-say "İmajlar derleniyor (ilk seferde 10-20 dakika sürebilir)"
-docker compose build
+mkdir -p "$(get_env BACKUP_DIR || echo ./backups)"
+copy_dir="$(get_env BACKUP_COPY_DIR)"
+if [ -n "$copy_dir" ] && ! mkdir -p "$copy_dir" 2>/dev/null; then
+  echo "   UYARI: ikinci yedek klasörü açılamadı: $copy_dir (disk takılı mı?)"
+fi
+
+if [ "$build" -eq 1 ]; then
+  set_env COMPOSE_FILE "docker-compose.yml:docker-compose.build.yml"
+fi
+
+if build_mode; then
+  say "İmajlar bu makinede derleniyor (10-20 dakika sürebilir)"
+  docker compose build
+  docker compose pull --ignore-buildable mongo redis caddy backup
+else
+  say "Hazır imajlar indiriliyor"
+  if ! docker compose pull; then
+    echo
+    echo "İmajlar indirilemedi. Olası nedenler:"
+    echo " - internet bağlantısı ya da güvenlik duvarı ghcr.io adresini engelliyor"
+    echo " - bu sürümün imajı henüz yayınlanmadı (yeni bir sürümse yarım saat sonra deneyin)"
+    echo "Makinede derlemek isterseniz: ./install.sh --build"
+    exit 1
+  fi
+fi
 
 say "Servisler başlatılıyor"
 docker compose up -d
-echo "   API hazır olana kadar bekleniyor..."
-for _ in $(seq 1 60); do
-  if docker compose exec -T backend curl -fsS http://localhost:8001/api/health/liveness >/dev/null 2>&1; then
-    break
-  fi
-  sleep 5
-done
+echo "   Sistem hazır olana kadar bekleniyor..."
+if ! wait_healthy; then
+  echo "Sistem açılmadı. Günlük için: docker compose logs --tail=100 backend"
+  exit 1
+fi
 
 say "İlk süperadmin"
 read -r -p "Süperadmin e-postası: " admin_email
@@ -75,4 +98,8 @@ fi
 
 say "Kurulum bitti"
 echo "   Adres: https://$(get_env LAN_HOSTNAME)"
+[ -n "$(get_env ALERT_WEBHOOK_URL)$(get_env ALERT_EMAIL)" ] || \
+  echo "   Uyarılar kapalı: sorun olunca haber almak için README: Uyarılar."
+[ -n "$copy_dir" ] || \
+  echo "   Yedeğin ikinci kopyası kapalı: .env içinde BACKUP_COPY_DIR (README: Yedek)."
 echo "   ÖNEMLİ: .env dosyasının bir kopyasını yedeklerden ayrı, güvenli bir yerde saklayın."

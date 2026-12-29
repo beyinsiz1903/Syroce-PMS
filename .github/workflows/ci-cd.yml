@@ -1112,6 +1112,22 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max,ignore-error=true
 
+      # Otel içi kurulum (deploy/hotel-onprem) için arayüz: API'ye aynı adres
+      # üzerinden (/api) gider, merkezi sistemin adresi içine gömülmez.
+      - name: Build & Push Frontend (on-prem)
+        uses: docker/build-push-action@v6
+        with:
+          context: ./frontend
+          push: true
+          build-args: |
+            VITE_BACKEND_URL=
+            VITE_COMMIT_SHA=${{ github.sha }}
+          tags: |
+            ${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}-frontend-onprem:${{ github.sha }}
+            ${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}-frontend-onprem:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max,ignore-error=true
+
       - name: Build & Push Worker
         uses: docker/build-push-action@v6
         with:
