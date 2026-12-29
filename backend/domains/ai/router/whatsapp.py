@@ -56,6 +56,22 @@ async def save_whatsapp_config(payload: WhatsAppConfig, current_user: User = Dep
     return {"message": "WhatsApp configuration saved successfully"}
 
 
+@router.get("/oauth-config")
+async def whatsapp_oauth_config(current_user: User = Depends(get_current_user)):
+    """Whether "Facebook ile Bağlan" can work on this server, and with which app.
+
+    The Facebook app ID is public by design (the browser SDK needs it); the
+    secret never leaves the server. Fast setup is offered only when both are
+    configured, because the token exchange in /oauth needs the secret.
+    """
+    import os
+
+    app_id = (os.getenv("FACEBOOK_APP_ID") or "").strip()
+    app_secret = (os.getenv("FACEBOOK_APP_SECRET") or "").strip()
+    available = bool(app_id and app_secret)
+    return {"available": available, "app_id": app_id if available else None}
+
+
 class WhatsAppOAuthRequest(BaseModel):
     access_token: str
     phone_number_id: str = None

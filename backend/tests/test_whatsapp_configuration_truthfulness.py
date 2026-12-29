@@ -75,3 +75,22 @@ def test_oauth_without_server_credentials_fails_closed(monkeypatch):
         )
 
     assert exc_info.value.status_code == 503
+
+
+def test_oauth_config_hides_fast_setup_without_server_credentials(monkeypatch):
+    monkeypatch.setenv("FACEBOOK_APP_ID", "123456")
+    monkeypatch.delenv("FACEBOOK_APP_SECRET", raising=False)
+
+    result = _run(whatsapp.whatsapp_oauth_config(SimpleNamespace(tenant_id="tenant-1")))
+
+    assert result == {"available": False, "app_id": None}
+
+
+def test_oauth_config_offers_fast_setup_with_public_app_id_only(monkeypatch):
+    monkeypatch.setenv("FACEBOOK_APP_ID", "123456")
+    monkeypatch.setenv("FACEBOOK_APP_SECRET", "server-only-secret")
+
+    result = _run(whatsapp.whatsapp_oauth_config(SimpleNamespace(tenant_id="tenant-1")))
+
+    assert result == {"available": True, "app_id": "123456"}
+    assert "server-only-secret" not in str(result)
