@@ -469,6 +469,11 @@ const SpaWellness = ({ user, tenant, onLogout }) => {
           <Button size="sm" onClick={() => setShowServiceForm(true)}>
             <Plus className="w-4 h-4 mr-1" /> {t('cm.pages_SpaWellness.hizmet_ekle')}
           </Button>
+          {services.length === 0 && (
+            <p className="text-sm text-gray-500" data-testid="spa-services-empty">
+              Henüz spa hizmeti yok. Otelinizin hizmetlerini “Hizmet ekle” ile tanımlayın.
+            </p>
+          )}
           <div className="grid md:grid-cols-3 gap-3">
             {services.map((s) => (
               <Card key={s.id}>

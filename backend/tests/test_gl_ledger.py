@@ -406,8 +406,10 @@ async def test_initialize_chart_of_accounts_is_tenant_scoped_and_idempotent(_pat
     first = await gl.initialize_chart_of_accounts(current_user=_user("finance"))
     second = await gl.initialize_chart_of_accounts(current_user=_user("finance"))
 
-    assert first == {"created": 26, "total": 26, "payroll_mapping_created": True}
-    assert second == {"created": 0, "total": 26, "payroll_mapping_created": False}
+    assert first == {"created": 26, "total": 26, "payroll_mapping_created": True, "operational_bridge_enabled": True}
+    assert second == {"created": 0, "total": 26, "payroll_mapping_created": False, "operational_bridge_enabled": False}
+    bridge = _patch.gl_operational_mappings.docs
+    assert len(bridge) == 1 and bridge[0]["enabled"] is True and bridge[0]["revenue_account_code"] == "600"
     assert len(_patch.gl_accounts.docs) == 26
     assert next(row for row in _patch.gl_accounts.docs if row["code"] == "257")["normal_balance"] == "credit"
     assert next(row for row in _patch.gl_accounts.docs if row["code"] == "591")["normal_balance"] == "debit"
@@ -432,6 +434,17 @@ async def test_chart_completion_preserves_custom_payroll_accounts_and_mapping(_p
     assert next(row for row in _patch.gl_accounts.docs if row["code"] == "196")["name"] == "Özel Personel Avansı"
     assert next(row for row in _patch.gl_accounts.docs if row["code"] == "361")["name"] == "Özel SGK"
     assert _patch.payroll_gl_mapping.docs == [mapping]
+
+
+async def test_initialize_chart_keeps_a_bridge_the_accountant_switched_off(_patch):
+    await gl.initialize_chart_of_accounts(current_user=_user("finance"))
+    await gl.update_operational_gl_mapping(gl.OperationalMappingIn(enabled=False), current_user=_user("finance"))
+
+    again = await gl.initialize_chart_of_accounts(current_user=_user("finance"))
+
+    assert again["operational_bridge_enabled"] is False
+    assert len(_patch.gl_operational_mappings.docs) == 1
+    assert _patch.gl_operational_mappings.docs[0]["enabled"] is False
 
 
 async def test_initialize_chart_of_accounts_denies_front_desk(_patch):

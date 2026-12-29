@@ -107,51 +107,7 @@ async def list_services(current_user: User = Depends(get_current_user)) -> dict:
     db = get_system_db()
     cur = db.spa_services.find({"tenant_id": current_user.tenant_id}, {"_id": 0}).sort("category", 1)
     items = [doc async for doc in cur]
-    if not items:
-        # Seed a sensible default catalog so demos have content immediately.
-        # Seeding is a write — gate it on catalog role to keep RBAC honest.
-        try:
-            require_catalog(current_user)
-        except HTTPException:
-            return {"services": []}
-        items = await _seed_default_catalog(current_user.tenant_id)
     return {"services": items}
-
-
-async def _seed_default_catalog(tenant_id: str) -> list[dict]:
-    db = get_system_db()
-    seeds = [
-        ("İsveç Masajı 60dk", "massage", 60, 1500),
-        ("Derin Doku Masajı 90dk", "massage", 90, 2200),
-        ("Sıcak Taş Terapisi", "massage", 75, 2000),
-        ("Çiftler Masajı 90dk", "massage", 90, 3600),
-        ("Hidratasyon Yüz Bakımı", "facial", 60, 1700),
-        ("Anti-aging Yüz Bakımı", "facial", 75, 2300),
-        ("Vücut Peelingi & Maske", "body", 75, 1900),
-        ("Aromaterapi Banyo", "hydro", 45, 1100),
-    ]
-    docs = []
-    for name, cat, dur, price in seeds:
-        docs.append(
-            {
-                "id": str(uuid.uuid4()),
-                "tenant_id": tenant_id,
-                "name": name,
-                "category": cat,
-                "duration_minutes": dur,
-                "price": price,
-                "currency": "TRY",
-                "description": None,
-                "requires_room_type": None,
-                "commission_rate": 0.10,
-                "active": True,
-                "created_at": datetime.now(UTC).isoformat(),
-            }
-        )
-    await db.spa_services.insert_many(docs)
-    for d in docs:
-        d.pop("_id", None)
-    return docs
 
 
 @router.post("/services")

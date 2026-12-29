@@ -106,6 +106,25 @@ def test_create_refuses_duplicate_and_public_passwords(mock_db, monkeypatch):
         _run(monkeypatch, ["create", "--email", "second@example-hotel.test"], password="short")
 
 
+def test_rejected_password_does_not_leave_a_half_created_hotel(mock_db, monkeypatch):
+    with pytest.raises(SystemExit):
+        _run(monkeypatch, ["create", "--email", EMAIL, "--create-tenant", "Test Otel"], password="short")
+    assert mock_db(lambda db: db.tenants.count_documents({})) == 0
+    assert mock_db(_user) is None
+
+
+def test_failed_user_write_rolls_back_the_new_hotel(mock_db, monkeypatch):
+    import security.encrypted_lookup as lookup
+
+    def _boom(doc):
+        raise RuntimeError("yazılamadı")
+
+    monkeypatch.setattr(lookup, "encrypt_user_doc", _boom)
+    with pytest.raises(RuntimeError):
+        _run(monkeypatch, ["create", "--email", EMAIL, "--create-tenant", "Test Otel"])
+    assert mock_db(lambda db: db.tenants.count_documents({})) == 0
+
+
 def test_reset_repairs_index_written_with_another_pepper(mock_db, monkeypatch):
     assert _run(monkeypatch, ["create", "--email", EMAIL, "--create-tenant", "Test Otel"]) == 0
     mock_db(lambda db: db.users.update_one({}, {"$set": {"_hash_email": "0" * 64}}))

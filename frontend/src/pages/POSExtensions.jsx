@@ -266,7 +266,8 @@ const splitList = value => String(value || "").split(",").map(item => item.trim(
 export function AllInclusiveTab() {
   const [name, setName] = useState("Her şey dahil bar");
   const [plans, setPlans] = useState("AI, UAI");
-  const [categories, setCategories] = useState("");
+  const [categories, setCategories] = useState([]);
+  const [menuCategories, setMenuCategories] = useState([]);
   const [items, setItems] = useState("");
   const [excluded, setExcluded] = useState("");
   const [outlets, setOutlets] = useState("");
@@ -279,7 +280,10 @@ export function AllInclusiveTab() {
   const load = async () => {
     const r = await apiFetch("/api/pos/ext/all-inclusive/rules");
     if (r.ok) setRules(r.body.rules || []);
+    const c = await apiFetch("/api/pos/ext/all-inclusive/categories");
+    if (c.ok) setMenuCategories(c.body.categories || []);
   };
+  const toggleCategory = name => setCategories(current => current.includes(name) ? current.filter(item => item !== name) : [...current, name]);
   useEffect(() => {
     load();
   }, []);
@@ -288,7 +292,17 @@ export function AllInclusiveTab() {
         <p className="mb-3 text-sm text-gray-600">Oda hesabına aktarılan adisyonda, misafirin pansiyon kodu bu kurala uyuyorsa seçilen ürünler folyoya 0 TL yazılır; diğer ürünler normal fiyatla aktarılır.</p>
         <Input label="Kural adı" value={name} onChange={setName} />
         <Input label="Pansiyon kodları (virgülle)" value={plans} onChange={setPlans} placeholder="AI, UAI" />
-        <Input label="Dahil kategoriler (virgülle)" value={categories} onChange={setCategories} placeholder="drinks, snacks" />
+        <fieldset className="mb-3" data-testid="all-inclusive-categories">
+          <legend className="mb-1 text-sm font-medium">Dahil kategoriler</legend>
+          {menuCategories.length === 0
+            ? <p className="text-sm text-gray-500" data-testid="all-inclusive-categories-empty">Menüde henüz kategori yok. Önce menü ürünlerine kategori verin ya da aşağıya ürün numarası yazın.</p>
+            : <div className="flex flex-wrap gap-3">
+                {menuCategories.map(name => <label key={name} className="flex items-center gap-2 text-sm">
+                    <input type="checkbox" checked={categories.includes(name)} onChange={() => toggleCategory(name)} data-testid={`all-inclusive-category-${name}`} />
+                    {name}
+                  </label>)}
+              </div>}
+        </fieldset>
         <Input label="Dahil ürün numaraları (virgülle)" value={items} onChange={setItems} />
         <Input label="Hariç ürün numaraları (virgülle)" value={excluded} onChange={setExcluded} />
         <Input label="Satış noktaları (boş: hepsi)" value={outlets} onChange={setOutlets} />
@@ -304,7 +318,7 @@ export function AllInclusiveTab() {
           body: JSON.stringify({
             name,
             plan_codes: splitList(plans),
-            categories: splitList(categories),
+            categories,
             item_ids: splitList(items),
             excluded_item_ids: splitList(excluded),
             outlet_ids: splitList(outlets),

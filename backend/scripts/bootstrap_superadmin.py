@@ -294,13 +294,16 @@ async def cmd_create(args) -> int:
         if existing:
             print(f"HATA: {_mask_email(email)} zaten var (yol: {how}). Şifre için 'reset-password' kullanın.", file=sys.stderr)
             return 5
+        # Şifre otel kaydından önce alınır: reddedilen ya da eşleşmeyen bir
+        # şifre --create-tenant ile yarım kalmış, yöneticisiz bir otel bırakmasın.
+        password = _read_password()
         tenant = await _resolve_tenant(db, args)
+        tenant_created_here = tenant.get("created_by") == "bootstrap_superadmin" and bool(args.create_tenant)
         tenant_id = tenant.get("id") or tenant.get("tenant_id") or str(tenant.get("_id"))
         username = (args.username or "").strip().lower() or None
         if username and await db.users.find_one({"tenant_id": tenant_id, "username": username}):
             print(f"HATA: bu otelde '{username}' kullanıcı adı dolu.", file=sys.stderr)
             return 5
-        password = _read_password()
 
         from security.encrypted_lookup import encrypt_user_doc
 
@@ -323,7 +326,13 @@ async def cmd_create(args) -> int:
         if username:
             doc["username"] = username
         del password
-        await db.users.insert_one(encrypt_user_doc(doc))
+        try:
+            await db.users.insert_one(encrypt_user_doc(doc))
+        except Exception:
+            if tenant_created_here:
+                await db.tenants.delete_one({"id": tenant_id})
+                print("Süperadmin yazılamadı; az önce açılan otel kaydı geri alındı.", file=sys.stderr)
+            raise
         print(f"TAMAM: süperadmin oluşturuldu: {_mask_email(email)}, otel hotel_id={tenant.get('hotel_id')}")
         if username:
             print(f"       Otel ID {tenant.get('hotel_id')} + kullanıcı adı '{username}' ile de giriş yapılabilir.")

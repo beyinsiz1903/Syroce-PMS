@@ -589,9 +589,11 @@ const GeneralLedgerModule = () => {
   const initializeAccounts = async () => {
     setInitializingAccounts(true);
     try {
-      await axios.post(GL_ENDPOINTS.initializeAccounts);
+      const res = await axios.post(GL_ENDPOINTS.initializeAccounts);
       await fetchAccounts();
-      toast.success('Standart hesap planı oluşturuldu.');
+      toast.success(res?.data?.operational_bridge_enabled
+        ? 'Standart hesap planı oluşturuldu. Otel gelirleri artık deftere otomatik aktarılıyor.'
+        : 'Standart hesap planı oluşturuldu.');
     } catch (e) {
       toast.error(displayErrorMessage(e.response?.data?.detail || 'Hesap planı oluşturulamadı.'));
     } finally {
