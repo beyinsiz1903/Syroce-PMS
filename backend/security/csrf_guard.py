@@ -5,6 +5,8 @@ from urllib.parse import urlparse
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
+from common.deployment import central_web_origins, csv_origins, onprem_own_origins
+
 logger = logging.getLogger("security.csrf_guard")
 
 # Localhost origins are ALWAYS allowed for local development, regardless of
@@ -18,21 +20,27 @@ _DEV_ORIGINS = [
     "http://localhost:8000",
     "http://localhost:8001",
 ]
-_ALWAYS_ALLOWED_ORIGINS = [
-    "https://pms.syroce.com",
-    "https://www.pms.syroce.com",
-    "https://syroce.com",
-    "https://syroce-b2b-api.syroce.com",
-]
-# Build the final set: dev origins + always-allowed + any extra from env var.
-# The env var ADDS to the base set (not replaces), so production deployments
-# that set ALLOWED_ORIGINS still keep localhost working locally.
-_ENV_ORIGINS = os.environ.get("ALLOWED_ORIGINS", "")
-ALLOWED_ORIGINS: set[str] = set()
-ALLOWED_ORIGINS.update(o.lower() for o in _DEV_ORIGINS)
-ALLOWED_ORIGINS.update(o.lower() for o in _ALWAYS_ALLOWED_ORIGINS)
-if _ENV_ORIGINS:
-    ALLOWED_ORIGINS.update(o.strip().lower() for o in _ENV_ORIGINS.split(",") if o.strip())
+
+
+def build_allowed_origins() -> set[str]:
+    """Dev origins + central origins (not on a hotel's own install, where a
+    page on central must not write to the hotel's PMS) + the hotel's own
+    origins (on-prem only) + ALLOWED_ORIGINS. The env var ADDS to the base
+    set (not replaces), so production deployments that set ALLOWED_ORIGINS
+    still keep localhost working locally."""
+    allowed: set[str] = set()
+    allowed.update(o.lower() for o in _DEV_ORIGINS)
+    allowed.update(o.lower() for o in central_web_origins())
+    # On a hotel install the PMS page is served from the same origin as the
+    # API (https://<LAN_HOSTNAME> or its public address). Browsers still send
+    # Origin on same-origin POSTs, so that origin must be accepted here or
+    # the cookie login is refused.
+    allowed.update(onprem_own_origins())
+    allowed.update(o.lower() for o in csv_origins(os.environ.get("ALLOWED_ORIGINS", "")))
+    return allowed
+
+
+ALLOWED_ORIGINS: set[str] = build_allowed_origins()
 
 CSRF_PROTECTED_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 

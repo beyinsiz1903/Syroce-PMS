@@ -30,8 +30,8 @@ function harness(options = {}) {
   context.globalThis = context;
   vm.createContext(context); vm.runInContext(source, context);
   const fetch = async (url, init) => {
-    const route = url.replace('https://pms.syroce.com/api/kbs', '');
-    calls.push({ route, ...init });
+    const route = url.replace(/^https:\/\/[^/]+\/api\/kbs/, '');
+    calls.push({ route, origin: new URL(url).origin, ...init });
     const special = await options.api?.(route, init);
     if (special) return special;
     let data = {};
@@ -42,6 +42,7 @@ function harness(options = {}) {
   };
   const agent = context.SyrocePoliceAgent.create({ chrome, fetch,
     profile: async () => ({ mode: options.mode || 'egm-session' }), installId: async () => 'install-a',
+    pmsOrigin: options.pmsOrigin,
     send: async body => { sent.push(plain(body)); return options.send ? options.send(body) : { ok: true, reference: 'EGM-local', officialReference: false }; },
   });
   return { agent, calls, saved, alarms, sent, writes };
@@ -182,4 +183,29 @@ test('overlapping alarms run once and stop during send never rearms stored opt-i
   const running = h.agent.run(); await waiting; await h.agent.run();
   await h.agent.stop(); release(); await running;
   assert.equal(h.sent.length, 1); assert.equal((await h.agent.status()).enabled, false); assert.equal(h.alarms.size, 0);
+});
+
+test('default PMS address is the central system', async () => {
+  const h = harness(); await h.agent.start(binding); await h.agent.run();
+  assert.equal(h.calls.length > 0, true);
+  assert.equal(h.calls.every(c => c.origin === 'https://pms.syroce.com'), true);
+});
+
+test('hotel install: every PMS call goes to the configured hotel address, never to central', async () => {
+  const h = harness({ pmsOrigin: async () => 'https://pms.otel.local' });
+  await h.agent.start(binding); await h.agent.run();
+  assert.equal(h.sent.length, 2);
+  assert.equal(h.calls.every(c => c.origin === 'https://pms.otel.local'), true);
+});
+
+test('changing the PMS address in settings stops a running sender before any call', async () => {
+  let origin = 'https://pms.otel.local';
+  const h = harness({ pmsOrigin: async () => origin });
+  await h.agent.start(binding);
+  const before = h.calls.length;
+  origin = 'https://pms.syroce.com';
+  await h.agent.run();
+  assert.equal(h.calls.length, before); assert.equal(h.sent.length, 0);
+  const state = await h.agent.status();
+  assert.equal(state.enabled, false); assert.equal(state.reason, 'pms_address_changed');
 });

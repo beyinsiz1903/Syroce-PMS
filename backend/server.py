@@ -143,26 +143,18 @@ from datetime import UTC
 
 from starlette.middleware.cors import CORSMiddleware
 
+from common.deployment import central_web_origins
+
 # noqa: E402
 
 _cors_raw = os.environ.get("CORS_ORIGINS", "")
 _cors_origins = [o.strip() for o in _cors_raw.split(",") if o.strip()] if _cors_raw else []
+# Central system origins, always allowed on central. A hotel's own install
+# (SYROCE_DEPLOYMENT=onprem) lists only its own address in CORS_ORIGINS.
 _always_allowed = [
-    "https://pms.syroce.com",
-    "https://www.pms.syroce.com",
-    "https://syroce.com",
+    *central_web_origins(),
     "http://localhost:3000",
     "http://localhost:5000",
-    "https://syroce-b2b-api.syroce.com",
-    # Mobile (Expo Web) production deploy origin. Cross-origin to this API
-    # backend, so it must be enumerated explicitly (single host, NOT a
-    # wildcard — see Bug AL note below) or its CORS preflight is rejected.
-    # Live-verified topology (2026-06-16): pms.syroce.com
-    # is this web+backend host's own origin (Reserved VM, serves /api JSON);
-    # the -1-syroce host is the SEPARATE static Expo Web (mobile) bundle that
-    # calls this backend cross-origin, so it needs the CORS grant.
-    "https://pms.syroce.com",
-    "https://www.pms.syroce.com",
 ]
 for origin in _always_allowed:
     if origin not in _cors_origins:
