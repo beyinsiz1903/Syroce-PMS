@@ -342,6 +342,7 @@ async def get_predictive_maintenance_dashboard(current_user: User = Depends(get_
 @router.post("/ai/housekeeping/smart-schedule")
 async def ai_housekeeping_smart_scheduler(
     date: str,
+    create_tasks: bool = False,
     current_user: User = Depends(get_current_user),
     _perm=Depends(require_op("view_system_diagnostics")),  # v99 DW
 ):
@@ -438,9 +439,18 @@ async def ai_housekeeping_smart_scheduler(
 
     staff_assignments = list(combined.values())
 
-    # Create tasks in database
-    for assignment in staff_assignments:
+    # Only an explicit request writes tasks, and never twice for the same work.
+    existing = set()
+    if create_tasks:
+        async for task in db.housekeeping_tasks.find({"tenant_id": current_user.tenant_id, "scheduled_date": date, "source": "ai_scheduler"}):
+            existing.add((task.get("room_id"), task.get("task_type")))
+    created = 0
+    for assignment in staff_assignments if create_tasks else []:
         for task in assignment["tasks"]:
+            if not task["room_id"] or (task["room_id"], task["type"]) in existing:
+                continue
+            existing.add((task["room_id"], task["type"]))
+            created += 1
             await db.housekeeping_tasks.insert_one(
                 {
                     "id": str(uuid.uuid4()),
@@ -463,6 +473,7 @@ async def ai_housekeeping_smart_scheduler(
     return {
         "date": date,
         "data_available": True,
+        "tasks_created": created,
         "forecast": {"occupied_rooms": len(occupied_rooms), "checkout_rooms": len(checkout_today), "total_rooms_to_clean": total_rooms},
         "staffing": {
             "available_staff": staff_count,

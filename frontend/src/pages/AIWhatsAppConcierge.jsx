@@ -62,17 +62,36 @@ const AIWhatsAppConcierge = () => {
     }
   };
 
+  const fetchSavedSettings = async () => (await api.get('/messaging-center/settings')).data?.whatsapp || null;
+
+  // Saved secrets come back masked and an unset access token as "****", so the
+  // identifier and the verify token show whether the setup is complete.
+  const isConfigured = saved => Boolean(saved?.enabled && saved.credentials?.phone_number_id && saved.credentials?.webhook_verify_token);
+
+  // The messaging centre keeps one record for the hotel. Fields this dialog does
+  // not show are sent back unchanged; empty secrets keep their saved value.
+  const persistConfig = async ({ phone_number_id, access_token, verify_token }) => {
+    const saved = await fetchSavedSettings();
+    await api.post('/messaging-center/settings/whatsapp', {
+      phone_number_id,
+      access_token,
+      webhook_verify_token: verify_token,
+      business_name: saved?.credentials?.business_name || '',
+      waba_id: saved?.credentials?.waba_id || '',
+      is_sandbox: saved?.is_sandbox ?? true,
+      enabled: saved?.enabled ?? true
+    });
+  };
+
   const loadConfig = async () => {
     try {
-      const response = await api.get('/whatsapp/config');
-      if (response.data.config) {
-        setConfig({
-          phone_number_id: response.data.config.phone_number_id || '',
-          access_token: '',
-          verify_token: ''
-        });
-        setIntegrationConfigured(Boolean(response.data.config.configured));
-      }
+      const saved = await fetchSavedSettings();
+      setConfig({
+        phone_number_id: saved?.credentials?.phone_number_id || '',
+        access_token: '',
+        verify_token: ''
+      });
+      setIntegrationConfigured(isConfigured(saved));
     } catch (error) {
       console.error('Config yüklenemedi', error);
     }
@@ -133,7 +152,7 @@ const AIWhatsAppConcierge = () => {
   const finalizeConfig = async (accessToken, verifyToken, phoneId) => {
     setConfigLoading(true);
     try {
-      await api.post('/whatsapp/config', {
+      await persistConfig({
         access_token: accessToken,
         verify_token: verifyToken,
         phone_number_id: phoneId
@@ -144,7 +163,7 @@ const AIWhatsAppConcierge = () => {
       setPhoneSelectionData(null);
       loadConfig();
     } catch (error) {
-      toast.error(t('messages.error.generic'));
+      toast.error(displayErrorMessage(error.response?.data?.detail || t('messages.error.generic')));
     } finally {
       setConfigLoading(false);
     }
@@ -153,12 +172,12 @@ const AIWhatsAppConcierge = () => {
   const saveConfig = async () => {
     setConfigLoading(true);
     try {
-      await api.post('/whatsapp/config', config);
+      await persistConfig(config);
       toast.success(t('messages.success.saved'));
       setIntegrationConfigured(true);
       setConfigOpen(false);
     } catch (error) {
-      toast.error(t('messages.error.generic'));
+      toast.error(displayErrorMessage(error.response?.data?.detail || t('messages.error.generic')));
     } finally {
       setConfigLoading(false);
     }

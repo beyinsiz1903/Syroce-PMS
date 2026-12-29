@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
-const WireFailureDashboard = ({ user }) => {
+const WireFailureDashboard = () => {
   const { t, i18n } = useTranslation();
   const [summary, setSummary] = useState(null);
   const [failures, setFailures] = useState([]);
@@ -22,12 +22,10 @@ const WireFailureDashboard = ({ user }) => {
   const [activeTab, setActiveTab] = useState('overview');
   const [filterProvider, setFilterProvider] = useState('all');
 
-  const headers = { Authorization: `Bearer ${user?.token || user?.access_token}` };
-
   const fetchSummary = useCallback(async (nocache = false) => {
     try {
       const q = nocache ? '&nocache=1' : '';
-      const { data } = await axios.get(`/channel-manager/wire-failures/summary?days=30${q}`, { headers });
+      const { data } = await axios.get(`/channel-manager/wire-failures/summary?days=30${q}`);
       setSummary(data);
     } catch { /* ignore */ }
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -38,7 +36,6 @@ const WireFailureDashboard = ({ user }) => {
       const q = nocache ? '&nocache=1' : '';
       const { data } = await axios.get(
         `/channel-manager/wire-failures/recent?limit=100&provider=${filterProvider}${q}`,
-        { headers },
       );
       setFailures(data.failures || []);
     } catch { /* ignore */ }
@@ -48,7 +45,7 @@ const WireFailureDashboard = ({ user }) => {
   const fetchTrend = useCallback(async (nocache = false) => {
     try {
       const q = nocache ? '&nocache=1' : '';
-      const { data } = await axios.get(`/channel-manager/wire-failures/trend?days=30${q}`, { headers });
+      const { data } = await axios.get(`/channel-manager/wire-failures/trend?days=30${q}`);
       setTrend(data.trend || []);
     } catch { /* ignore */ }
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -57,7 +54,7 @@ const WireFailureDashboard = ({ user }) => {
   const fetchProviders = useCallback(async (nocache = false) => {
     try {
       const q = nocache ? '?nocache=1' : '';
-      const { data } = await axios.get(`/channel-manager/wire-failures/providers${q}`, { headers });
+      const { data } = await axios.get(`/channel-manager/wire-failures/providers${q}`);
       setProviders(data.providers || []);
     } catch { /* ignore */ }
   // eslint-disable-next-line react-hooks/exhaustive-deps

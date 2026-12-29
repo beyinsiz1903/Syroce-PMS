@@ -264,7 +264,7 @@ const ChannelManagerModule = ({ user, tenant, onLogout }) => {
     setLoading(true);
     try {
       await axios.post('/channel-manager/connections', newConnection);
-      toast.success('Channel connection added successfully!');
+      toast.success('Kanal bağlantısı kaydedildi');
       setShowAddConnection(false);
       setNewConnection({
         channel_type: 'booking_com',
@@ -276,6 +276,9 @@ const ChannelManagerModule = ({ user, tenant, onLogout }) => {
         sync_rate_availability: true,
         sync_reservations: true
       });
+      loadConnections();
+    } catch (error) {
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'Kanal bağlantısı kaydedilemedi'));
     } finally {
       setLoading(false);
     }
@@ -490,7 +493,7 @@ const ChannelManagerModule = ({ user, tenant, onLogout }) => {
                     <option value="expedia">Expedia</option>
                     <option value="airbnb">Airbnb</option>
                     <option value="agoda">Agoda</option>
-                    <option value="tripadvisor">TripAdvisor</option>
+                    <option value="trip_advisor">TripAdvisor</option>
                   </select>
                 </div>
                 <div>

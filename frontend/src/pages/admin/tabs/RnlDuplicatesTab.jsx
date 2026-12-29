@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
-const BASE = '/api/admin/db/room-night-lock-duplicates';
+const BASE = '/admin/db/room-night-lock-duplicates';
 
 const RECO_TONE = {
   auto_safe: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30',

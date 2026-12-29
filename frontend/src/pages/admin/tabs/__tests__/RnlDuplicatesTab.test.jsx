@@ -106,7 +106,7 @@ describe('RnlDuplicatesTab — destructive guardrails', () => {
 
     expect(confirmSpy).toHaveBeenCalledTimes(1);
     const [url, body, cfg] = axios.post.mock.calls[0];
-    expect(url).toBe('/api/admin/db/room-night-lock-duplicates/resolve');
+    expect(url).toBe('/admin/db/room-night-lock-duplicates/resolve');
     expect(body).toEqual({ confirm: true, limit: 200 });
     expect(cfg).toEqual({ params: { dry_run: false, rebuild_index: true } });
 
