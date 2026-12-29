@@ -13,54 +13,8 @@ from fastapi import HTTPException
 from domains.ai.router import whatsapp
 
 
-class _Tenants:
-    def __init__(self, tenant):
-        self.tenant = tenant
-
-    async def find_one(self, query):
-        return self.tenant if query["id"] == self.tenant["id"] else None
-
-    async def update_one(self, query, update):
-        self.tenant.update(update["$set"])
-
-
 def _run(coro):
     return asyncio.run(coro)
-
-
-def test_get_config_never_returns_saved_credentials(monkeypatch):
-    tenant = {
-        "id": "tenant-1",
-        "whatsapp_config": {"phone_number_id": "sender-1", "access_token": "secret-token", "verify_token": "secret-verify"},
-    }
-    monkeypatch.setattr(whatsapp, "db", SimpleNamespace(tenants=_Tenants(tenant)))
-
-    result = _run(whatsapp.get_whatsapp_config(SimpleNamespace(tenant_id="tenant-1")))
-
-    assert result["config"]["configured"] is True
-    assert result["config"]["phone_number_id"] == "sender-1"
-    assert "access_token" not in result["config"]
-    assert "verify_token" not in result["config"]
-
-
-def test_partial_save_preserves_existing_credentials(monkeypatch):
-    tenant = {
-        "id": "tenant-1",
-        "whatsapp_config": {"phone_number_id": "sender-1", "access_token": "secret-token", "verify_token": "secret-verify"},
-    }
-    monkeypatch.setattr(whatsapp, "db", SimpleNamespace(tenants=_Tenants(tenant)))
-
-    _run(
-        whatsapp.save_whatsapp_config(
-            whatsapp.WhatsAppConfig(phone_number_id="sender-2"), SimpleNamespace(tenant_id="tenant-1")
-        )
-    )
-
-    assert tenant["whatsapp_config"] == {
-        "phone_number_id": "sender-2",
-        "access_token": "secret-token",
-        "verify_token": "secret-verify",
-    }
 
 
 def test_oauth_without_server_credentials_fails_closed(monkeypatch):
@@ -96,25 +50,53 @@ def test_oauth_config_offers_fast_setup_with_public_app_id_only(monkeypatch):
     assert "server-only-secret" not in str(result)
 
 
-def test_setup_routes_live_under_api_where_the_screen_asks():
-    # The screen calls /api/whatsapp/oauth-config and /api/whatsapp/oauth, and
-    # the hotel proxy forwards only /api/* to the backend.
-    paths = {route.path for route in whatsapp.router.routes}
-    assert "/api/whatsapp/oauth-config" in paths
-    assert "/api/whatsapp/oauth" in paths
-    assert "/api/whatsapp/config" in paths
-    assert not any(path.startswith("/whatsapp/") for path in paths)
-
-
-def test_mounted_app_serves_oauth_config_at_the_screen_path():
+def _client(role):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
+    from core.security import get_current_user
     from domains.ai.router import router as ai_router
 
     app = FastAPI()
     app.include_router(ai_router)
-    app.dependency_overrides[whatsapp.get_current_user] = lambda: SimpleNamespace(tenant_id="t1")
-    response = TestClient(app).get("/api/whatsapp/oauth-config")
+    if role:
+        app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(
+            id="u1", tenant_id="tenant-1", role=role, granted_permissions=None
+        )
+    return TestClient(app)
+
+
+def test_only_fast_setup_is_exposed():
+    # Anything under /api is reachable from the internet. An unsigned inbound
+    # webhook or a plaintext credential store must not come back here.
+    routes = {(route.path, method) for route in whatsapp.router.routes for method in route.methods}
+    assert routes == {("/api/whatsapp/oauth-config", "GET"), ("/api/whatsapp/oauth", "POST")}
+
+
+def test_unsigned_inbound_and_plaintext_settings_are_gone():
+    client = _client("admin")
+    payload = {"entry": [{"changes": [{"value": {"messages": [{"from": "905550000000", "text": {"body": "hi"}}]}}]}]}
+    assert client.post("/api/whatsapp/tenant-1/webhook", json=payload).status_code == 404
+    assert client.get("/api/whatsapp/tenant-1/webhook", params={"hub.mode": "subscribe"}).status_code == 404
+    assert client.get("/api/whatsapp/config").status_code == 404
+    assert client.post("/api/whatsapp/config", json={"access_token": "x"}).status_code == 404
+
+
+def test_fast_setup_is_for_admins_only(monkeypatch):
+    monkeypatch.delenv("FACEBOOK_APP_ID", raising=False)
+    monkeypatch.delenv("FACEBOOK_APP_SECRET", raising=False)
+
+    for role in ("front_desk", "housekeeping"):
+        client = _client(role)
+        assert client.get("/api/whatsapp/oauth-config").status_code == 403
+        assert client.post("/api/whatsapp/oauth", json={"access_token": "x"}).status_code == 403
+
+    admin = _client("admin")
+    response = admin.get("/api/whatsapp/oauth-config")
     assert response.status_code == 200
-    assert set(response.json()) == {"available", "app_id"}
+    assert response.json() == {"available": False, "app_id": None}
+    assert admin.post("/api/whatsapp/oauth", json={"access_token": "x"}).status_code == 503
+
+
+def test_fast_setup_needs_a_session():
+    assert _client(None).get("/api/whatsapp/oauth-config").status_code in (401, 403)

@@ -1,66 +1,30 @@
 import logging
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from fastapi.responses import PlainTextResponse
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
-from core.database import db
 from core.security import get_current_user
-from domains.ai.whatsapp_service import get_whatsapp_concierge
 from models.schemas import User
+from modules.pms_core.role_permission_service import require_op
 
 logger = logging.getLogger(__name__)
 
 # Under /api like every other screen call: the browser asks for
 # /api/whatsapp/... and the hotel proxy forwards only /api/* to the backend,
 # so a bare /whatsapp prefix made fast setup (oauth-config, oauth) 404.
+#
+# Only fast setup lives here. Settings are saved encrypted through
+# /api/messaging-center/settings/whatsapp, and inbound messages arrive through
+# routers/whatsapp_webhook.py, which verifies Meta's signature. Do not add an
+# inbound or settings route here: everything under /api is public.
 router = APIRouter(prefix="/api/whatsapp", tags=["whatsapp"])
 
 
-class WhatsAppConfig(BaseModel):
-    phone_number_id: str | None = None
-    access_token: str | None = None
-    verify_token: str | None = None
-
-
-@router.get("/config")
-async def get_whatsapp_config(current_user: User = Depends(get_current_user)):
-    tenant = await db.tenants.find_one({"id": current_user.tenant_id})
-    if not tenant:
-        raise HTTPException(status_code=404, detail="Tenant not found")
-    config = tenant.get("whatsapp_config", {})
-    # Credentials must never be returned to the browser after saving.  The UI
-    # only needs the non-sensitive setup state and the selected sender ID.
-    return {
-        "config": {
-            "phone_number_id": config.get("phone_number_id", ""),
-            "access_token_configured": bool(config.get("access_token")),
-            "verify_token_configured": bool(config.get("verify_token")),
-            "configured": bool(config.get("phone_number_id") and config.get("access_token") and config.get("verify_token")),
-        }
-    }
-
-
-@router.post("/config")
-async def save_whatsapp_config(payload: WhatsAppConfig, current_user: User = Depends(get_current_user)):
-    tenant = await db.tenants.find_one({"id": current_user.tenant_id})
-    if not tenant:
-        raise HTTPException(status_code=404, detail="Tenant not found")
-
-    existing = tenant.get("whatsapp_config", {})
-    submitted = payload.model_dump(exclude_none=True)
-    updates = {key: value.strip() for key, value in submitted.items() if value and value.strip()}
-    config = {**existing, **updates}
-    required = ("phone_number_id", "access_token", "verify_token")
-    if any(not config.get(key) for key in required):
-        raise HTTPException(status_code=422, detail="phone_number_id, access_token and verify_token are required for WhatsApp setup")
-
-    await db.tenants.update_one({"id": current_user.tenant_id}, {"$set": {"whatsapp_config": config}})
-    return {"message": "WhatsApp configuration saved successfully"}
-
-
 @router.get("/oauth-config")
-async def whatsapp_oauth_config(current_user: User = Depends(get_current_user)):
+async def whatsapp_oauth_config(
+    current_user: User = Depends(get_current_user),
+    _perm=Depends(require_op("view_system_diagnostics")),  # same as saving the settings
+):
     """Whether "Facebook ile Bağlan" can work on this server, and with which app.
 
     The Facebook app ID is public by design (the browser SDK needs it); the
@@ -81,7 +45,11 @@ class WhatsAppOAuthRequest(BaseModel):
 
 
 @router.post("/oauth")
-async def whatsapp_oauth_exchange(payload: WhatsAppOAuthRequest, current_user: User = Depends(get_current_user)):
+async def whatsapp_oauth_exchange(
+    payload: WhatsAppOAuthRequest,
+    current_user: User = Depends(get_current_user),
+    _perm=Depends(require_op("view_system_diagnostics")),  # same as saving the settings
+):
     import os
     import secrets
 
@@ -137,40 +105,3 @@ async def whatsapp_oauth_exchange(payload: WhatsAppOAuthRequest, current_user: U
 
         # Note: We do not save it to DB yet, we let frontend choose the phone number.
         return {"message": "Token exchanged successfully", "access_token": long_lived_token, "verify_token": verify_token, "phone_numbers": phone_numbers}
-
-
-@router.get("/{tenant_id}/webhook")
-async def verify_webhook(
-    tenant_id: str, hub_mode: str = Query(None, alias="hub.mode"), hub_challenge: str = Query(None, alias="hub.challenge"), hub_verify_token: str = Query(None, alias="hub.verify_token")
-):
-    """
-    Verify the Meta Webhook setup.
-    """
-    if hub_mode != "subscribe":
-        raise HTTPException(status_code=400, detail="Invalid hub.mode")
-
-    concierge = get_whatsapp_concierge()
-    config = await concierge.get_tenant_config(tenant_id)
-    if not config:
-        raise HTTPException(status_code=404, detail="Tenant WhatsApp config not found")
-
-    expected_token = config.get("verify_token")
-    if not expected_token:
-        raise HTTPException(status_code=500, detail="WhatsApp verify token not configured for tenant")
-
-    challenge = concierge.verify_webhook(hub_verify_token, hub_challenge, expected_token)
-    if challenge:
-        return PlainTextResponse(content=challenge)
-
-    raise HTTPException(status_code=403, detail="Invalid verify token")
-
-
-@router.post("/{tenant_id}/webhook")
-async def receive_message(tenant_id: str, payload: dict, request: Request):
-    """
-    Receive incoming messages from Meta WhatsApp webhook.
-    """
-    concierge = get_whatsapp_concierge()
-
-    result = await concierge.process_incoming_message(tenant_id, payload)
-    return result
