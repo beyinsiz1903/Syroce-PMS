@@ -166,3 +166,9 @@ frontend/public-site/.wrangler/
 id_rsa*
 id_ed25519*
 .replit
+
+# Kök dizinde tek seferlik deneme ve yama betikleri tutulmaz; kalıcı araçlar
+# backend/scripts, deploy ya da frontend/tools altına konur.
+/*.py
+/*.js
+*.ses
