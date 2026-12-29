@@ -3,8 +3,13 @@ import { writeFileSync, mkdirSync } from 'node:fs';
 
 const BASE = process.env.APP_URL || 'http://localhost:5000';
 const API = process.env.API_URL || 'http://localhost:8000';
-const EMAIL = 'info@syroce.com';
-const PASS = 'Syroce2026';
+// Giriş bilgileri koda yazılmaz: AUDIT_EMAIL ve AUDIT_PASSWORD ile verin.
+const EMAIL = process.env.AUDIT_EMAIL;
+const PASS = process.env.AUDIT_PASSWORD;
+if (!EMAIL || !PASS) {
+  console.error('AUDIT_EMAIL ve AUDIT_PASSWORD ortam değişkenlerini verin.');
+  process.exit(2);
+}
 const OUT = '/tmp/audit_screenshots';
 mkdirSync(OUT, { recursive: true });
 
