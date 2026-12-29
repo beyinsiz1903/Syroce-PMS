@@ -312,3 +312,29 @@ test("Jandarma connection test can use the explicitly remembered device password
   );
   assert.equal(result.ok, true);
 });
+
+test('hotel PMS address from settings controls the agent; central page no longer can', async () => {
+  const calls = [];
+  const send = loadWorker(async (url) => {
+    calls.push(url);
+    const data = url.endsWith('/background/context') ? { tenant_id: 'hotel-a', user_id: 'user-a' } : {};
+    return new Response(JSON.stringify(data), { status: 200, headers: { 'content-type': 'application/json' } });
+  }, { agent: true, local: { pmsOrigin: 'https://pms.otel.local' } });
+  const binding = { consent: true, tenantId: 'hotel-a', userId: 'user-a' };
+  const central = await send({ type: 'KBS_AGENT_START', binding },
+    { id: 'test-extension', tab: { id: 1 }, frameId: 0, url: 'https://pms.syroce.com/app/pms' });
+  assert.equal(central.error, 'forbidden');
+  const hotel = await send({ type: 'KBS_AGENT_START', binding },
+    { id: 'test-extension', tab: { id: 1 }, frameId: 0, url: 'https://pms.otel.local/app/pms' });
+  assert.equal(hotel.ok, true);
+  assert.equal(calls.length > 0, true);
+  assert.equal(calls.every(u => u.startsWith('https://pms.otel.local/api/kbs/')), true);
+});
+
+test('a malformed stored PMS address falls back to central, never to the page', async () => {
+  const send = loadWorker(async () => { throw new Error('no network allowed'); },
+    { agent: true, local: { pmsOrigin: 'http://pms.otel.local' } });
+  const result = await send({ type: 'KBS_AGENT_START', binding: { consent: true, tenantId: 't', userId: 'u' } },
+    { id: 'test-extension', tab: { id: 1 }, frameId: 0, url: 'http://pms.otel.local/app/pms' });
+  assert.equal(result.error, 'forbidden');
+});

@@ -1,11 +1,13 @@
 "use strict";
 
 // Explicitly enabled, browser-session-only queue worker. Never persist guest
-// payloads, cookies, passwords or bearer tokens. All URLs are compiled in.
+// payloads, cookies, passwords or bearer tokens. The PMS address comes only
+// from the extension's own settings (pmsOrigin), never from the page, and is
+// fixed when the sender is started.
 (function (root) {
   const KEY = "kbsPoliceAgent";
   const ALARM = "syroce-kbs-police";
-  const API = "https://pms.syroce.com/api/kbs";
+  const DEFAULT_ORIGIN = "https://pms.syroce.com";
   const safeId = (value) => typeof value === "string" && /^[A-Za-z0-9_-]{1,120}$/.test(value);
   const buildBody = (job) => {
     const p = job.payload || {};
@@ -19,7 +21,7 @@
 
   root.SyrocePoliceAgent = {
     KEY, ALARM,
-    create({ chrome, fetch, send, profile, installId, now = () => Date.now() }) {
+    create({ chrome, fetch, send, profile, installId, pmsOrigin = async () => DEFAULT_ORIGIN, now = () => Date.now() }) {
       let running = false;
       let revision = 0;
       let commands = Promise.resolve();
@@ -48,7 +50,7 @@
           };
           if (body) headers["Content-Type"] = "application/json";
           if (idem) headers["Idempotency-Key"] = idem;
-          const response = await fetch(API + path, {
+          const response = await fetch(`${state.origin || DEFAULT_ORIGIN}/api/kbs${path}`, {
             method: body ? "POST" : "GET", headers, credentials: "include",
             cache: "no-store", redirect: "error", signal: controller.signal,
             ...(body ? { body: JSON.stringify(body) } : {}),
@@ -87,6 +89,9 @@
           if (!state?.enabled) return;
           const cfg = await profile();
           if (cfg.mode !== "egm-session") return await pause(state, "egm_session_mode_required", rev);
+          // A changed PMS address in the settings stops the sender; it must
+          // be started again from the new address's own page.
+          if ((state.origin || DEFAULT_ORIGIN) !== await pmsOrigin()) return await pause(state, "pms_address_changed", rev);
           await validateContext(state);
           const query = state.cursor ? `?after_created=${encodeURIComponent(state.cursor.created_at)}&after_id=${encodeURIComponent(state.cursor.id)}` : "";
           const page = await api(state, "/background/jobs" + query);
@@ -178,7 +183,8 @@
           }
           const cfg = await profile();
           if (cfg.mode !== "egm-session") return { ok: false, error: "egm_session_mode_required" };
-          const state = { enabled: true, tenantId: binding.tenantId, userId: binding.userId, cursor: null, sent: 0, failed: 0 };
+          const state = { enabled: true, tenantId: binding.tenantId, userId: binding.userId,
+            origin: await pmsOrigin(), cursor: null, sent: 0, failed: 0 };
           try { await validateContext(state); }
           catch (_) { return { ok: false, error: "pms_login_or_context_required" }; }
           revision++;

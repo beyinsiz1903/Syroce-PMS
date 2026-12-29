@@ -1,6 +1,6 @@
 "use strict";
 
-importScripts("jandarma-soap.js", "egm-kbs.js", "police-agent.js");
+importScripts("pms-origin.js", "jandarma-soap.js", "egm-kbs.js", "police-agent.js");
 
 // Syroce KBS Gonderici - arka plan servis worker'i (Manifest V3).
 //
@@ -440,8 +440,42 @@ async function sendToEgmSession(body) {
   }
 }
 
+// PMS adresi: varsayilan merkez, otel ici kurulumda eklenti ayarlarindaki
+// otel adresi. Sayfadan gelen hicbir adres kabul edilmez.
+function getPmsOrigin() {
+  return SyrocePmsOrigin.get(chrome.storage.local);
+}
+
+// Sabit content_scripts listesi yalniz *.syroce.com ve *.syroce.local'i
+// kapsar. Otelin baska bir adresi (ör. https://pms.otel.local) secildiyse ve
+// resepsiyon o adrese izin verdiyse, kopru betigi o adrese de eklenir.
+const PMS_SCRIPT_ID = "syroce-pms-custom-origin";
+const STATIC_PMS_HOSTS = [/(^|\.)syroce\.com$/, /(^|\.)syroce\.local$/];
+async function syncPmsContentScript() {
+  const scripting = chrome.scripting;
+  if (!scripting?.registerContentScripts || !scripting.unregisterContentScripts) return;
+  try { await scripting.unregisterContentScripts({ ids: [PMS_SCRIPT_ID] }); } catch (_) { /* not registered */ }
+  const origin = await getPmsOrigin();
+  const host = new URL(origin).hostname;
+  if (STATIC_PMS_HOSTS.some((re) => re.test(host))) return;
+  const pattern = `${origin}/*`;
+  try {
+    if (!chrome.permissions?.contains || !(await chrome.permissions.contains({ origins: [pattern] }))) return;
+    await scripting.registerContentScripts([{
+      id: PMS_SCRIPT_ID, matches: [pattern], js: ["pms-origin.js", "content.js"],
+      runAt: "document_idle", allFrames: false,
+    }]);
+  } catch (_) { /* fail closed: no bridge on that address */ }
+}
+chrome.runtime.onInstalled?.addListener(() => { syncPmsContentScript(); });
+chrome.runtime.onStartup?.addListener(() => { syncPmsContentScript(); });
+chrome.storage.onChanged?.addListener((changes, area) => {
+  if (area === "local" && SyrocePmsOrigin.STORAGE_KEY in changes) syncPmsContentScript();
+});
+chrome.permissions?.onAdded?.addListener(() => { syncPmsContentScript(); });
+
 const policeAgent = chrome.alarms && chrome.storage.session?.set
-  ? SyrocePoliceAgent.create({ chrome, fetch: (...args) => fetch(...args),
+  ? SyrocePoliceAgent.create({ chrome, fetch: (...args) => fetch(...args), pmsOrigin: getPmsOrigin,
     send: async (body) => {
       // A profile edit during a batch must not switch this explicitly enabled
       // EGM-session worker to a token/cookie/custom-endpoint transport.
@@ -477,16 +511,20 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
   if (["KBS_AGENT_STATUS", "KBS_AGENT_START", "KBS_AGENT_STOP"].includes(msg.type)) {
     // Page-supplied origin, URL and credentials are never trusted/accepted.
+    // Only the top frame of the PMS address set in the extension's own
+    // settings (default pms.syroce.com) may control the agent.
     let origin = "";
     try { origin = new URL(sender.url).origin; } catch (_) { /* fail closed */ }
-    if (!sender.tab || sender.frameId !== 0 || origin !== "https://pms.syroce.com") {
+    if (!sender.tab || sender.frameId !== 0 || !origin) {
       sendResponse({ ok: false, error: "forbidden" }); return false;
     }
-    if (!policeAgent) { sendResponse({ ok: false, error: "background_unsupported" }); return false; }
-    const task = msg.type === "KBS_AGENT_START" ? policeAgent.start(msg.binding)
-      : msg.type === "KBS_AGENT_STOP" ? policeAgent.stop()
-        : policeAgent.status().then(state => ({ ok: true, state }));
-    task.then(sendResponse).catch(() => sendResponse({ ok: false, error: "background_unavailable" }));
+    getPmsOrigin().then((expected) => {
+      if (origin !== expected) return { ok: false, error: "forbidden" };
+      if (!policeAgent) return { ok: false, error: "background_unsupported" };
+      return msg.type === "KBS_AGENT_START" ? policeAgent.start(msg.binding)
+        : msg.type === "KBS_AGENT_STOP" ? policeAgent.stop()
+          : policeAgent.status().then(state => ({ ok: true, state }));
+    }).then(sendResponse).catch(() => sendResponse({ ok: false, error: "background_unavailable" }));
     return true;
   }
 
