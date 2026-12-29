@@ -94,3 +94,27 @@ def test_oauth_config_offers_fast_setup_with_public_app_id_only(monkeypatch):
 
     assert result == {"available": True, "app_id": "123456"}
     assert "server-only-secret" not in str(result)
+
+
+def test_setup_routes_live_under_api_where_the_screen_asks():
+    # The screen calls /api/whatsapp/oauth-config and /api/whatsapp/oauth, and
+    # the hotel proxy forwards only /api/* to the backend.
+    paths = {route.path for route in whatsapp.router.routes}
+    assert "/api/whatsapp/oauth-config" in paths
+    assert "/api/whatsapp/oauth" in paths
+    assert "/api/whatsapp/config" in paths
+    assert not any(path.startswith("/whatsapp/") for path in paths)
+
+
+def test_mounted_app_serves_oauth_config_at_the_screen_path():
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from domains.ai.router import router as ai_router
+
+    app = FastAPI()
+    app.include_router(ai_router)
+    app.dependency_overrides[whatsapp.get_current_user] = lambda: SimpleNamespace(tenant_id="t1")
+    response = TestClient(app).get("/api/whatsapp/oauth-config")
+    assert response.status_code == 200
+    assert set(response.json()) == {"available", "app_id"}
