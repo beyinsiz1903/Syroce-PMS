@@ -57,16 +57,7 @@ const MarketplaceModule = ({ user, tenant, onLogout }) => {
         axios.get('/marketplace/orders')
       ]);
 
-      const initialProducts = extractProducts(productsRes.data);
-      // Ürün yoksa örnek veriyle seed et
-      if (initialProducts.length === 0) {
-        await seedProducts();
-        const newProductsRes = await axios.get('/marketplace/products');
-        setProducts(extractProducts(newProductsRes.data));
-      } else {
-        setProducts(initialProducts);
-      }
-
+      setProducts(extractProducts(productsRes.data));
       setOrders(extractOrders(ordersRes.data));
     } catch (error) {
       console.error('Marketplace load failed', error);
@@ -76,26 +67,6 @@ const MarketplaceModule = ({ user, tenant, onLogout }) => {
       setOrders([]);
     } finally {
       setLoading(false);
-    }
-  };
-
-  const seedProducts = async () => {
-    // Backend POST /marketplace/products şeması: product_name, category, unit_price, unit_of_measure, supplier, min_order_qty
-    const sampleProducts = [
-      { product_name: 'Endüstriyel Süpürge', category: 'equipment', unit_price: 299.99, unit_of_measure: 'adet', supplier: 'CleanPro', min_order_qty: 1 },
-      { product_name: 'King Yatak Takımı', category: 'equipment', unit_price: 89.99, unit_of_measure: 'set', supplier: 'ComfortBeds', min_order_qty: 1 },
-      { product_name: 'Çok Amaçlı Temizleyici', category: 'cleaning', unit_price: 24.99, unit_of_measure: 'galon', supplier: 'ChemClean', min_order_qty: 1 },
-      { product_name: 'Dezenfektan Sprey', category: 'cleaning', unit_price: 15.99, unit_of_measure: 'şişe', supplier: 'SafeGuard', min_order_qty: 1 },
-      { product_name: 'Şampuan & Saç Kremi Seti', category: 'amenities', unit_price: 12.99, unit_of_measure: 'set', supplier: 'GuestCare', min_order_qty: 1 },
-      { product_name: 'Banyo Havlusu (12li)', category: 'amenities', unit_price: 79.99, unit_of_measure: 'paket', supplier: 'TowelWorld', min_order_qty: 1 },
-    ];
-
-    for (const product of sampleProducts) {
-      try {
-        await axios.post('/marketplace/products', product);
-      } catch (error) {
-        console.error('Failed to seed product:', error);
-      }
     }
   };
 
@@ -208,6 +179,7 @@ const MarketplaceModule = ({ user, tenant, onLogout }) => {
 
           <TabsContent value="products" className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {products.length === 0 && <p className="text-gray-600" data-testid="marketplace-empty">Pazar yerinde henüz ürün yok.</p>}
               {products.map((product) => {
                 const Icon = getCategoryIcon(product.category);
                 return (

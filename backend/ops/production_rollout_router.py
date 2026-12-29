@@ -396,7 +396,9 @@ async def start_soak_test(
     _perm=Depends(require_op("view_system_diagnostics")),  # v101 DW
 ):
     """Start soak test in background."""
+    import shutil
     import subprocess
+    from pathlib import Path
 
     # Check if already running
     try:
@@ -408,13 +410,21 @@ async def start_soak_test(
     except Exception:
         pass
 
+    # The runner exists only in the staging container, not on a hotel or Mac server.
+    script = Path("/app/load_tests/run_soak_test.sh")
+    if not script.is_file() or not shutil.which("locust"):
+        raise HTTPException(503, "Dayanıklılık testi araçları bu sunucuda kurulu değil. Test yalnızca hazırlık (staging) ortamında başlatılabilir.")
+
     # Start in background
-    subprocess.Popen(
-        ["bash", "/app/load_tests/run_soak_test.sh", duration, str(users)],
-        stdout=open("/app/test_reports/soak_runner.log", "w"),
-        stderr=subprocess.STDOUT,
-        start_new_session=True,
-    )
+    reports = Path("/app/test_reports")
+    reports.mkdir(parents=True, exist_ok=True)
+    with open(reports / "soak_runner.log", "w") as log:
+        subprocess.Popen(
+            ["bash", str(script), duration, str(users)],
+            stdout=log,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
 
     return {
         "status": "started",

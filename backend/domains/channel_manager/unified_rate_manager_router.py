@@ -667,6 +667,9 @@ async def _build_hr_grid(tenant_id, conn, start_date, end_date):
 
     cal_index = {}
     for entry in calendar_data:
+        # Applied price suggestions are stored per room type, without channel codes.
+        if not entry.get("room_type_code") or not entry.get("rate_plan_code"):
+            continue
         key = f"{entry['room_type_code']}|{entry['rate_plan_code']}|{entry['date']}"
         cal_index[key] = entry
     sold_counts = _build_sold_count_index(room_ids_by_type, active_bookings, start_date, end_date)
@@ -798,6 +801,9 @@ async def _build_exely_grid(tenant_id, conn, start_date, end_date):
 
     cal_index = {}
     for entry in calendar_data:
+        # Applied price suggestions are stored per room type, without channel codes.
+        if not entry.get("room_type_code") or not entry.get("rate_plan_code"):
+            continue
         key = f"{entry['room_type_code']}|{entry['rate_plan_code']}|{entry['date']}"
         cal_index[key] = entry
     sold_counts = _build_sold_count_index(room_ids_by_type, active_bookings, start_date, end_date)
