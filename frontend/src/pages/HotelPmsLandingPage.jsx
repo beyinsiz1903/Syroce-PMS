@@ -62,7 +62,7 @@ export default function HotelPmsLandingPage() {
     const canonical = document.querySelector('link[rel="canonical"]');
     const previousCanonical = canonical?.href;
     document.title = 'Syroce PMS | Otel Yönetim Programı, Paketler ve Demo';
-    if (canonical) canonical.href = 'https://pms.syroce.com/otel-programi';
+    if (canonical) canonical.href = `${import.meta.env.VITE_PUBLIC_SITE_ORIGIN || 'https://pms.syroce.com'}/otel-programi`;
     if (window.location.hash === '#demo') {
       requestAnimationFrame(() => document.getElementById('demo')?.scrollIntoView());
     }

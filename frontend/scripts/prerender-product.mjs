@@ -5,13 +5,15 @@ import { renderToStaticMarkup, renderToString } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { createServer } from 'vite';
 
-const output = new URL('../build/otel-programi.html', import.meta.url);
+// Set only by build-public-site.mjs; the application build keeps its defaults.
+const publicSiteOrigin = process.env.VITE_PUBLIC_SITE_ORIGIN;
+const output = new URL(`../${publicSiteOrigin ? 'build-site' : 'build'}/otel-programi.html`, import.meta.url);
 const marker = '<!-- PRODUCT_MARKUP -->';
 const html = await readFile(output, 'utf8');
 if (!html.includes(marker)) throw new Error('Product HTML is missing its render marker.');
 const styles = html.match(/<link rel="stylesheet"[^>]+>/g);
 if (!styles?.length) throw new Error('Product HTML is missing its compiled stylesheet.');
-const origin = 'https://pms.syroce.com';
+const origin = publicSiteOrigin || 'https://pms.syroce.com';
 const applicationSchema = /<script type="application\/ld\+json">\s*([\s\S]*?)\s*<\/script>/;
 const organizationId = `${origin}/#organization`;
 const productImage = `${origin}/landing/urun-takvim.webp`;
@@ -139,20 +141,21 @@ ${styles.join('\n')}
 
 async function renderHome(server, company) {
   const input = new URL('index.html', output);
-  const [template, assetInventory, { default: LandingPage }] = await Promise.all([
+  const [template, { default: LandingPage }] = await Promise.all([
     readFile(input, 'utf8'),
-    readFile(new URL('offline-assets.json', output), 'utf8'),
     server.ssrLoadModule('/src/pages/LandingPage.jsx'),
   ]);
   const root = '<div id="root"></div>';
-  const styles = JSON.parse(assetInventory).assets.filter(asset => /^\/assets\/LandingPage-[\w-]+\.css$/.test(asset));
-  if (!template.includes(root) || styles.length !== 1) {
+  // The public site loads the page eagerly, so its template already links the styles.
+  const styles = publicSiteOrigin ? [] : JSON.parse(await readFile(new URL('offline-assets.json', output), 'utf8'))
+    .assets.filter(asset => /^\/assets\/LandingPage-[\w-]+\.css$/.test(asset));
+  if (!template.includes(root) || (!publicSiteOrigin && styles.length !== 1)) {
     throw new Error('Public homepage is missing its application root or compiled landing stylesheet.');
   }
 
   const markup = renderToStaticMarkup(createElement(MemoryRouter, { initialEntries: ['/'] },
     createElement(LandingPage, { staticPreview: true })));
-  const style = `<link rel="stylesheet" crossorigin href="${styles[0]}">
+  const style = `${styles.map(href => `<link rel="stylesheet" crossorigin href="${href}">`).join('')}
 <style>#public-home-preview + #root { display: none; }</style>`;
   const siteSchema = jsonLd({
     '@context': 'https://schema.org',

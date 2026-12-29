@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
-const output = new URL('../build/', import.meta.url);
-const host = 'https://pms.syroce.com';
+const publicSiteOrigin = process.env.VITE_PUBLIC_SITE_ORIGIN;
+const output = new URL(publicSiteOrigin ? '../build-site/' : '../build/', import.meta.url);
+const host = publicSiteOrigin || 'https://pms.syroce.com';
 const sitemap = await readFile(new URL('sitemap.xml', output), 'utf8');
 const paths = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(match => match[1]);
 assert(paths.length > 0 && new Set(paths).size === paths.length, 'Sitemap must list distinct public URLs');
@@ -30,7 +31,7 @@ for (const [url, alternates] of documents) {
 }
 
 const guide = await readFile(new URL('llms.txt', output), 'utf8');
-for (const [, url] of guide.matchAll(/\]\((https:\/\/pms\.syroce\.com\/[^)]*)\)/g)) {
+for (const [, url] of guide.matchAll(/\]\((https:\/\/(?:pms\.)?syroce\.com\/[^)]*)\)/g)) {
   assert(documents.has(url), `Crawler guide points outside the verified sitemap: ${url}`);
 }
 console.log(`Checked server-rendered SEO metadata and discovery links for ${paths.length} public URLs.`);
