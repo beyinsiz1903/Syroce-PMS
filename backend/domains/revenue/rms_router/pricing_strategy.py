@@ -8,7 +8,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from core.database import db
 from core.security import get_current_user
@@ -17,6 +17,7 @@ from models.schemas import (
     User,
 )
 from modules.pms_core.role_permission_service import require_op  # v99 DW
+from services import channel_rate_apply as channel_rate_push
 
 router = APIRouter(prefix="/api", tags=["rms-revenue"])
 
@@ -117,12 +118,17 @@ class ApplyRecommendationsRequest(BaseModel):
     """Explicit acknowledgement for the bulk rate-calendar mutation."""
 
     apply_confirmed: bool = False
+    # HotelRunner only: OTA channels to send to, validated by the rate
+    # manager. Empty means the HotelRunner calendar is updated without
+    # sending to any OTA, exactly like the rate manager grid.
+    channel_codes: list[str] | None = Field(default=None, max_length=100)
 
 
 class ApplyPricingRecommendationRequest(BaseModel):
     """Explicit acknowledgement for a single rate-calendar mutation."""
 
     apply_confirmed: bool = False
+    channel_codes: list[str] | None = Field(default=None, max_length=100)
 
 
 @router.put("/rms/pricing-strategy")
@@ -195,17 +201,28 @@ async def apply_all_recommendations(
 
     applied_count = 0
     now = datetime.now(UTC).isoformat()
+    today = datetime.now(UTC).date().isoformat()
+    results = []
 
     for rec in pending:
-        # Update rate calendar
-        await db.rate_calendar.update_one(
-            {"tenant_id": current_user.tenant_id, "date": rec.get("date"), "room_type": rec.get("room_type", "Standard")},
-            {"$set": {"rate": rec.get("suggested_rate"), "updated_at": now, "updated_by": current_user.id}},
-            upsert=True,
+        if str(rec.get("date") or "") < today:
+            continue
+        # The price goes to the same channel calendar the rate manager edits
+        # (and on to the channel manager). A room type that cannot be resolved
+        # to one provider room/rate stays pending with the reason.
+        outcome = await channel_rate_push.apply_rate_to_channel(
+            current_user, rec.get("room_type") or "", rec.get("date"), rec.get("suggested_rate"), request.channel_codes,
         )
+        outcome["recommendation_id"] = rec.get("id")
+        results.append(outcome)
+        if outcome["state"] not in channel_rate_push.APPLIED_STATES:
+            continue
 
         # Mark recommendation as applied
-        await db.rms_pricing_recommendations.update_one({"id": rec.get("id"), "tenant_id": current_user.tenant_id}, {"$set": {"status": "applied", "applied_at": now, "applied_by": current_user.id}})
+        await db.rms_pricing_recommendations.update_one(
+            {"id": rec.get("id"), "tenant_id": current_user.tenant_id},
+            {"$set": {"status": "applied", "applied_at": now, "applied_by": current_user.id, "channel_state": outcome["state"]}},
+        )
 
         # Save to price adjustments history
         await db.rms_price_adjustments.insert_one(
@@ -219,12 +236,24 @@ async def apply_all_recommendations(
                 "room_type": rec.get("room_type", ""),
                 "applied_at": now,
                 "applied_by": current_user.id,
+                "recommendation_id": rec.get("id"),
+                "channel_state": outcome["state"],
             }
         )
 
         applied_count += 1
 
-    return {"message": f"{applied_count} recommendation(s) applied", "applied_count": applied_count}
+    not_applied = [item for item in results if item["state"] not in channel_rate_push.APPLIED_STATES]
+    message = f"{applied_count} öneri fiyat takvimine uygulandı"
+    if not_applied:
+        message += f", {len(not_applied)} öneri uygulanamadı: {not_applied[0]['message']}"
+    return {
+        "message": message,
+        "applied_count": applied_count,
+        "not_applied_count": len(not_applied),
+        "channel_summary": channel_rate_push.summarize(results),
+        "results": results[:50],
+    }
 
 
 @router.post("/rms/auto-pricing")
@@ -506,18 +535,20 @@ async def apply_pricing_recommendation(
 
     now = datetime.now(UTC).isoformat()
 
-    # Update rate in rate calendar
-    await db.rate_calendar.update_one(
-        {"tenant_id": current_user.tenant_id, "date": recommendation["date"], "room_type": recommendation["room_type"]},
-        {"$set": {"rate": recommendation["suggested_rate"], "updated_at": now, "updated_by": current_user.id}},
-        upsert=True,
+    # Write through the rate manager so the price reaches the channel
+    # calendar and the channel manager. If it cannot, nothing is marked
+    # applied and the operator sees why.
+    outcome = await channel_rate_push.apply_rate_to_channel(
+        current_user, recommendation["room_type"], recommendation["date"], recommendation["suggested_rate"], request.channel_codes,
     )
+    if outcome["state"] not in channel_rate_push.APPLIED_STATES:
+        raise HTTPException(status_code=409, detail={"message": outcome["message"], "channel_state": outcome["state"]})
 
     # Mark recommendation as applied, retaining the tenant guard even though the
     # read above was scoped. This avoids a cross-tenant mutation if IDs collide.
     await db.rms_pricing_recommendations.update_one(
         {"id": recommendation_id, "tenant_id": current_user.tenant_id},
-        {"$set": {"status": "applied", "applied_at": now, "applied_by": current_user.id}},
+        {"$set": {"status": "applied", "applied_at": now, "applied_by": current_user.id, "channel_state": outcome["state"]}},
     )
 
     # Single and bulk application must have the same financial trace so the
@@ -534,10 +565,11 @@ async def apply_pricing_recommendation(
             "applied_at": now,
             "applied_by": current_user.id,
             "recommendation_id": recommendation_id,
+            "channel_state": outcome["state"],
         }
     )
 
-    return {"message": "Pricing recommendation applied successfully", "recommendation_id": recommendation_id}
+    return {"message": outcome["message"], "recommendation_id": recommendation_id, "channel": outcome}
 
 
 # ENHANCED RMS ENDPOINTS FOR VISUALIZATION
