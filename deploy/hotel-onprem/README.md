@@ -166,7 +166,7 @@ Sorun başlayınca, sürdükçe 12 saatte bir ve düzelince haber verir.
 
 ```sh
 ./update.sh <sürüm>   # belirli bir sürüm (destek ekibinin verdiği commit kimliği)
-./update.sh           # ana daldaki son sürüm, geçmeden önce sorar
+./update.sh           # son yayın (vX.Y.Z etiketi); yayın yoksa ana daldaki son sürüm, geçmeden önce sorar
 ```
 
 Sırası: yeni sürümün imajlarını indirir (indiremezse hiçbir şey değişmez), yedek alır,

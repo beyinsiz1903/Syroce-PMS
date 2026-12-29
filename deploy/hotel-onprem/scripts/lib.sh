@@ -16,6 +16,12 @@ b64url() { base64 | tr -d '=\n' | tr '/+' '_-'; }
 get_env() { grep -E "^$1=" .env 2>/dev/null | head -1 | cut -d= -f2- || true; }
 
 # Makinede derleme modu mu? (install.sh --build, .env içinde COMPOSE_FILE)
+# En yeni düz sürüm etiketi (vX.Y.Z), sürüm sırasına göre; yoksa boş.
+latest_release_tag() {  # latest_release_tag <depo klasörü>
+  git -C "$1" tag --list 'v[0-9]*' --sort=-v:refname 2>/dev/null \
+    | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 || true
+}
+
 build_mode() { case "$(get_env COMPOSE_FILE)" in *docker-compose.build.yml*) return 0 ;; *) return 1 ;; esac; }
 
 # API ve arayüz gerçekten cevap verene kadar bekler (en çok ~10 dakika).

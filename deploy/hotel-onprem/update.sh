@@ -6,7 +6,9 @@
 #  4) açılmazsa kendiliğinden önceki sürüme döner
 #
 # Kullanım: ./update.sh <sürüm>   belirli bir sürüm (commit kimliği ya da etiket)
-#           ./update.sh           ana daldaki son sürüm (önce sorar)
+#           ./update.sh           son yayın etiketi (vYIL.AY.N gibi, ör. v2027.1.0);
+#                                 hiç yayın etiketi yoksa ana daldaki son sürüm
+#                                 (ikisinde de önce sorar)
 set -euo pipefail
 cd "$(dirname "$0")"
 umask 077
@@ -26,8 +28,16 @@ say "Sürüm bilgisi alınıyor"
 git -C ../.. fetch --tags origin
 target="${1:-}"
 if [ -z "$target" ]; then
-  target="$(git -C ../.. rev-parse origin/main)"
-  echo "   Ana daldaki son sürüm: $target ($(git -C ../.. log -1 --format=%cs origin/main))"
+  # Yalnız düz sürüm etiketleri (v1.2.3) yayın sayılır; v2.0-deneme gibi ekli
+  # etiketler ve ana dal ortasındaki yarım işler otele kendiliğinden gitmez.
+  release="$(latest_release_tag ../..)"
+  if [ -n "$release" ]; then
+    target="$release"
+    echo "   Son yayın: $release ($(git -C ../.. log -1 --format=%cs "$release^{commit}"))"
+  else
+    target="$(git -C ../.. rev-parse origin/main)"
+    echo "   Henüz yayın etiketi yok; ana daldaki son sürüm: $target ($(git -C ../.. log -1 --format=%cs origin/main))"
+  fi
   read -r -p "Bu sürüme geçilsin mi? [e/H]: " answer
   case "$answer" in e|E|evet|EVET) ;; *) echo "Vazgeçildi."; exit 1 ;; esac
 fi
@@ -36,6 +46,11 @@ cur="$(get_env SYROCE_VERSION)"
 cur="${cur:-$(git -C ../.. rev-parse HEAD)}"
 if [ "$new" = "$cur" ]; then
   echo "Zaten bu sürümdesiniz: $cur"
+  exit 0
+fi
+if [ -z "${1:-}" ] && git -C ../.. merge-base --is-ancestor "$new" "$cur" 2>/dev/null; then
+  echo "Bu makinedeki sürüm ($cur) son yayından daha yeni; geri dönülmedi."
+  echo "Belirli bir sürüme dönmek için: ./update.sh <sürüm>"
   exit 0
 fi
 echo "   Şimdiki sürüm: $cur"
