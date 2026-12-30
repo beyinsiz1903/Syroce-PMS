@@ -1,0 +1,4 @@
+yarn run v1.22.22
+$ vite preview --port 3000
+  [32m➜[39m  [1mLocal[22m:   [36mhttp://localhost:[1m3000[22m/[39m
+  [32m➜[39m  [1mNetwork[22m: [36mhttp://10.1.1.109:[1m3000[22m/[39m

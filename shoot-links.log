@@ -1,0 +1,100 @@
+Unable to find image 'mcr.microsoft.com/playwright:v1.59.1-noble' locally
+v1.59.1-noble: Pulling from playwright
+18dbadc1f2f9: Pulling fs layer
+0087bd18691f: Pulling fs layer
+b59ffadf3f32: Pulling fs layer
+824c9c26fa20: Pulling fs layer
+824c9c26fa20: Waiting
+b59ffadf3f32: Download complete
+18dbadc1f2f9: Verifying Checksum
+18dbadc1f2f9: Download complete
+0087bd18691f: Verifying Checksum
+0087bd18691f: Download complete
+18dbadc1f2f9: Pull complete
+824c9c26fa20: Verifying Checksum
+824c9c26fa20: Download complete
+0087bd18691f: Pull complete
+b59ffadf3f32: Pull complete
+824c9c26fa20: Pull complete
+Digest: sha256:b0ab6f3cb99aa7803adbc14d9027ec1785fc6e433b97e134e0f8fe61683b6b53
+Status: Downloaded newer image for mcr.microsoft.com/playwright:v1.59.1-noble
+ilk 1366 {
+  kart: 0,
+  resim: 19,
+  hash: '',
+  h1: 'Golf ve spa oteli yönetim programı',
+  y: 0,
+  tasma: 0
+}
+onizleme 1366 Fiyatlar {
+  kart: 4,
+  resim: 19,
+  hash: '#fiyatlar',
+  h1: 'Otel yönetim programı fiyatları',
+  y: 0,
+  tasma: 0
+} 
+onizleme 1366 Yardım merkezi {
+  kart: 0,
+  resim: 19,
+  hash: '#yardim',
+  h1: 'Otel PMS yardım merkezi',
+  y: 0,
+  tasma: 0
+} 
+onizleme 1366 Demo talep et {
+  kart: 17,
+  resim: 19,
+  hash: '#urun--demo',
+  h1: 'Otel yönetim programı',
+  y: 5310,
+  tasma: 0
+} 120
+ilk 390 {
+  kart: 0,
+  resim: 19,
+  hash: '',
+  h1: 'Golf ve spa oteli yönetim programı',
+  y: 0,
+  tasma: 0
+}
+onizleme 390 Fiyatlar {
+  kart: 4,
+  resim: 19,
+  hash: '#fiyatlar',
+  h1: 'Otel yönetim programı fiyatları',
+  y: 0,
+  tasma: 0
+} 
+onizleme 390 Yardım merkezi {
+  kart: 0,
+  resim: 19,
+  hash: '#yardim',
+  h1: 'Otel PMS yardım merkezi',
+  y: 0,
+  tasma: 0
+} 
+onizleme 390 Demo talep et {
+  kart: 17,
+  resim: 19,
+  hash: '#urun--demo',
+  h1: 'Otel yönetim programı',
+  y: 9593,
+  tasma: 0
+} 120
+d otel-programi/tesis-turleri/golf-ve-spa-oteli-programi/ tasma 0 kirik resim []
+m otel-programi/tesis-turleri/golf-ve-spa-oteli-programi/ tasma 0 kirik resim []
+d otel-programi/tesis-turleri/her-sey-dahil-otel-programi/ tasma 0 kirik resim []
+m otel-programi/tesis-turleri/her-sey-dahil-otel-programi/ tasma 0 kirik resim []
+d otel-programi/tesis-turleri/butik-otel-programi/ tasma 0 kirik resim []
+m otel-programi/tesis-turleri/butik-otel-programi/ tasma 0 kirik resim []
+d otel-programi/tesis-turleri/bungalov-yonetim-programi/ tasma 0 kirik resim []
+m otel-programi/tesis-turleri/bungalov-yonetim-programi/ tasma 0 kirik resim []
+d otel-programi/moduller/ tasma 0 kirik resim []
+m otel-programi/moduller/ tasma 0 kirik resim []
+d otel-programi/restoran-pos/ tasma 0 kirik resim []
+m otel-programi/restoran-pos/ tasma 0 kirik resim []
+d en/hotel-pms/bungalow-management-software/ tasma 0 kirik resim []
+m en/hotel-pms/bungalow-management-software/ tasma 0 kirik resim []
+d otel-programi tasma 0 kirik resim []
+m otel-programi tasma 0 kirik resim []

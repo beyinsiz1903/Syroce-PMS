@@ -1,0 +1,24 @@
+ilk 1366 {"kart":0,"resim":19,"hash":"","h1":"Golf ve spa oteli yönetim programı","y":0,"tasma":0}
+onizleme 1366 Fiyatlar {"kart":4,"resim":19,"hash":"#fiyatlar","h1":"Otel yönetim programı fiyatları","y":0,"tasma":0} 
+onizleme 1366 Yardım merkezi {"kart":0,"resim":19,"hash":"#yardim","h1":"Otel PMS yardım merkezi","y":0,"tasma":0} 
+onizleme 1366 Demo talep et {"kart":17,"resim":19,"hash":"#urun--demo","h1":"Otel yönetim programı","y":5310,"tasma":0} 120
+ilk 390 {"kart":0,"resim":19,"hash":"","h1":"Golf ve spa oteli yönetim programı","y":0,"tasma":0}
+onizleme 390 Fiyatlar {"kart":4,"resim":19,"hash":"#fiyatlar","h1":"Otel yönetim programı fiyatları","y":0,"tasma":0} 
+onizleme 390 Yardım merkezi {"kart":0,"resim":19,"hash":"#yardim","h1":"Otel PMS yardım merkezi","y":0,"tasma":0} 
+onizleme 390 Demo talep et {"kart":17,"resim":19,"hash":"#urun--demo","h1":"Otel yönetim programı","y":9593,"tasma":0} 120
+d otel-programi/tesis-turleri/golf-ve-spa-oteli-programi/ tasma 0 kirik resim []
+m otel-programi/tesis-turleri/golf-ve-spa-oteli-programi/ tasma 0 kirik resim []
+d otel-programi/tesis-turleri/her-sey-dahil-otel-programi/ tasma 0 kirik resim []
+m otel-programi/tesis-turleri/her-sey-dahil-otel-programi/ tasma 0 kirik resim []
+d otel-programi/tesis-turleri/butik-otel-programi/ tasma 0 kirik resim []
+m otel-programi/tesis-turleri/butik-otel-programi/ tasma 0 kirik resim []
+d otel-programi/tesis-turleri/bungalov-yonetim-programi/ tasma 0 kirik resim []
+m otel-programi/tesis-turleri/bungalov-yonetim-programi/ tasma 0 kirik resim []
+d otel-programi/moduller/ tasma 0 kirik resim []
+m otel-programi/moduller/ tasma 0 kirik resim []
+d otel-programi/restoran-pos/ tasma 0 kirik resim []
+m otel-programi/restoran-pos/ tasma 0 kirik resim []
+d en/hotel-pms/bungalow-management-software/ tasma 0 kirik resim []
+m en/hotel-pms/bungalow-management-software/ tasma 0 kirik resim []
+d otel-programi tasma 0 kirik resim []
+m otel-programi tasma 0 kirik resim []

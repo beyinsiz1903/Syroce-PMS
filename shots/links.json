@@ -1,0 +1,530 @@
+[
+ [
+  1366,
+  "tesis-turleri/golf-ve-spa-oteli-programi",
+  "Fiyatlar",
+  {
+   "url": "/otel-programi/fiyatlar/",
+   "h1": "Otel yönetim programı fiyatları",
+   "form": false,
+   "overflow": 0
+  }
+ ],
+ [
+  1366,
+  "tesis-turleri/golf-ve-spa-oteli-programi",
+  "Yardım merkezi",
+  {
+   "url": "/otel-programi/yardim/",
+   "h1": "Otel PMS yardım merkezi",
+   "form": false,
+   "overflow": 0
+  }
+ ],
+ [
+  1366,
+  "tesis-turleri/golf-ve-spa-oteli-programi",
+  "Demo talep et",
+  {
+   "url": "/otel-programi#demo",
+   "h1": "Otel yönetim programı",
+   "demoTop": 16,
+   "form": true,
+   "overflow": 0
+  }
+ ],
+ [
+  1366,
+  "tesis-turleri/her-sey-dahil-otel-programi",
+  "Fiyatlar",
+  {
+   "url": "/otel-programi/fiyatlar/",
+   "h1": "Otel yönetim programı fiyatları",
+   "form": false,
+   "overflow": 0
+  }
+ ],
+ [
+  1366,
+  "tesis-turleri/her-sey-dahil-otel-programi",
+  "Yardım merkezi",
+  {
+   "url": "/otel-programi/yardim/",
+   "h1": "Otel PMS yardım merkezi",
+   "form": false,
+   "overflow": 0
+  }
+ ],
+ [
+  1366,
+  "tesis-turleri/her-sey-dahil-otel-programi",
+  "Demo talep et",
+  {
+   "url": "/otel-programi#demo",
+   "h1": "Otel yönetim programı",
+   "demoTop": 16,
+   "form": true,
+   "overflow": 0
+  }
+ ],
+ [
+  1366,
+  "tesis-turleri/butik-otel-programi",
+  "Fiyatlar",
+  {
+   "url": "/otel-programi/fiyatlar/",
+   "h1": "Otel yönetim programı fiyatları",
+   "form": false,
+   "overflow": 0
+  }
+ ],
+ [
+  1366,
+  "tesis-turleri/butik-otel-programi",
+  "Yardım merkezi",
+  {
+   "url": "/otel-programi/yardim/",
+   "h1": "Otel PMS yardım merkezi",
+   "form": false,
+   "overflow": 0
+  }
+ ],
+ [
+  1366,
+  "tesis-turleri/butik-otel-programi",
+  "Demo talep et",
+  {
+   "url": "/otel-programi#demo",
+   "h1": "Otel yönetim programı",
+   "demoTop": 16,
+   "form": true,
+   "overflow": 0
+  }
+ ],
+ [
+  1366,
+  "tesis-turleri/bungalov-yonetim-programi",
+  "Fiyatlar",
+  {
+   "url": "/otel-programi/fiyatlar/",
+   "h1": "Otel yönetim programı fiyatları",
+   "form": false,
+   "overflow": 0
+  }
+ ],
+ [
+  1366,
+  "tesis-turleri/bungalov-yonetim-programi",
+  "Yardım merkezi",
+  {
+   "url": "/otel-programi/yardim/",
+   "h1": "Otel PMS yardım merkezi",
+   "form": false,
+   "overflow": 0
+  }
+ ],
+ [
+  1366,
+  "tesis-turleri/bungalov-yonetim-programi",
+  "Demo talep et",
+  {
+   "url": "/otel-programi#demo",
+   "h1": "Otel yönetim programı",
+   "demoTop": 16,
+   "form": true,
+   "overflow": 0
+  }
+ ],
+ [
+  1366,
+  "moduller",
+  "Fiyatlar",
+  {
+   "url": "/otel-programi/fiyatlar/",
+   "h1": "Otel yönetim programı fiyatları",
+   "form": false,
+   "overflow": 0
+  }
+ ],
+ [
+  1366,
+  "moduller",
+  "Yardım merkezi",
+  {
+   "url": "/otel-programi/yardim/",
+   "h1": "Otel PMS yardım merkezi",
+   "form": false,
+   "overflow": 0
+  }
+ ],
+ [
+  1366,
+  "moduller",
+  "Demo talep et",
+  {
+   "url": "/otel-programi#demo",
+   "h1": "Otel yönetim programı",
+   "demoTop": 16,
+   "form": true,
+   "overflow": 0
+  }
+ ],
+ [
+  1366,
+  "fiyatlar",
+  "Fiyatlar",
+  "yok",
+  200
+ ],
+ [
+  1366,
+  "fiyatlar",
+  "Yardım merkezi",
+  {
+   "url": "/otel-programi/yardim/",
+   "h1": "Otel PMS yardım merkezi",
+   "form": false,
+   "overflow": 0
+  }
+ ],
+ [
+  1366,
+  "fiyatlar",
+  "Demo talep et",
+  {
+   "url": "/otel-programi#demo",
+   "h1": "Otel yönetim programı",
+   "demoTop": 16,
+   "form": true,
+   "overflow": 0
+  }
+ ],
+ [
+  1366,
+  "yardim",
+  "Fiyatlar",
+  {
+   "url": "/otel-programi/fiyatlar/",
+   "h1": "Otel yönetim programı fiyatları",
+   "form": false,
+   "overflow": 0
+  }
+ ],
+ [
+  1366,
+  "yardim",
+  "Yardım merkezi",
+  "yok",
+  200
+ ],
+ [
+  1366,
+  "yardim",
+  "Demo talep et",
+  {
+   "url": "/otel-programi#demo",
+   "h1": "Otel yönetim programı",
+   "demoTop": 16,
+   "form": true,
+   "overflow": 0
+  }
+ ],
+ [
+  1366,
+  "yardim/otel-programi-nasil-secilir",
+  "Fiyatlar",
+  {
+   "url": "/otel-programi/fiyatlar/",
+   "h1": "Otel yönetim programı fiyatları",
+   "form": false,
+   "overflow": 0
+  }
+ ],
+ [
+  1366,
+  "yardim/otel-programi-nasil-secilir",
+  "Yardım merkezi",
+  {
+   "url": "/otel-programi/yardim/",
+   "h1": "Otel PMS yardım merkezi",
+   "form": false,
+   "overflow": 0
+  }
+ ],
+ [
+  1366,
+  "yardim/otel-programi-nasil-secilir",
+  "Demo talep et",
+  {
+   "url": "/otel-programi#demo",
+   "h1": "Otel yönetim programı",
+   "demoTop": 16,
+   "form": true,
+   "overflow": 0
+  }
+ ],
+ [
+  390,
+  "tesis-turleri/golf-ve-spa-oteli-programi",
+  "Fiyatlar",
+  {
+   "url": "/otel-programi/fiyatlar/",
+   "h1": "Otel yönetim programı fiyatları",
+   "form": false,
+   "overflow": 0
+  }
+ ],
+ [
+  390,
+  "tesis-turleri/golf-ve-spa-oteli-programi",
+  "Yardım merkezi",
+  {
+   "url": "/otel-programi/yardim/",
+   "h1": "Otel PMS yardım merkezi",
+   "form": false,
+   "overflow": 0
+  }
+ ],
+ [
+  390,
+  "tesis-turleri/golf-ve-spa-oteli-programi",
+  "Demo talep et",
+  {
+   "url": "/otel-programi#demo",
+   "h1": "Otel yönetim programı",
+   "demoTop": 16,
+   "form": true,
+   "overflow": 0
+  }
+ ],
+ [
+  390,
+  "tesis-turleri/her-sey-dahil-otel-programi",
+  "Fiyatlar",
+  {
+   "url": "/otel-programi/fiyatlar/",
+   "h1": "Otel yönetim programı fiyatları",
+   "form": false,
+   "overflow": 0
+  }
+ ],
+ [
+  390,
+  "tesis-turleri/her-sey-dahil-otel-programi",
+  "Yardım merkezi",
+  {
+   "url": "/otel-programi/yardim/",
+   "h1": "Otel PMS yardım merkezi",
+   "form": false,
+   "overflow": 0
+  }
+ ],
+ [
+  390,
+  "tesis-turleri/her-sey-dahil-otel-programi",
+  "Demo talep et",
+  {
+   "url": "/otel-programi#demo",
+   "h1": "Otel yönetim programı",
+   "demoTop": 16,
+   "form": true,
+   "overflow": 0
+  }
+ ],
+ [
+  390,
+  "tesis-turleri/butik-otel-programi",
+  "Fiyatlar",
+  {
+   "url": "/otel-programi/fiyatlar/",
+   "h1": "Otel yönetim programı fiyatları",
+   "form": false,
+   "overflow": 0
+  }
+ ],
+ [
+  390,
+  "tesis-turleri/butik-otel-programi",
+  "Yardım merkezi",
+  {
+   "url": "/otel-programi/yardim/",
+   "h1": "Otel PMS yardım merkezi",
+   "form": false,
+   "overflow": 0
+  }
+ ],
+ [
+  390,
+  "tesis-turleri/butik-otel-programi",
+  "Demo talep et",
+  {
+   "url": "/otel-programi#demo",
+   "h1": "Otel yönetim programı",
+   "demoTop": 16,
+   "form": true,
+   "overflow": 0
+  }
+ ],
+ [
+  390,
+  "tesis-turleri/bungalov-yonetim-programi",
+  "Fiyatlar",
+  {
+   "url": "/otel-programi/fiyatlar/",
+   "h1": "Otel yönetim programı fiyatları",
+   "form": false,
+   "overflow": 0
+  }
+ ],
+ [
+  390,
+  "tesis-turleri/bungalov-yonetim-programi",
+  "Yardım merkezi",
+  {
+   "url": "/otel-programi/yardim/",
+   "h1": "Otel PMS yardım merkezi",
+   "form": false,
+   "overflow": 0
+  }
+ ],
+ [
+  390,
+  "tesis-turleri/bungalov-yonetim-programi",
+  "Demo talep et",
+  {
+   "url": "/otel-programi#demo",
+   "h1": "Otel yönetim programı",
+   "demoTop": 16,
+   "form": true,
+   "overflow": 0
+  }
+ ],
+ [
+  390,
+  "moduller",
+  "Fiyatlar",
+  {
+   "url": "/otel-programi/fiyatlar/",
+   "h1": "Otel yönetim programı fiyatları",
+   "form": false,
+   "overflow": 0
+  }
+ ],
+ [
+  390,
+  "moduller",
+  "Yardım merkezi",
+  {
+   "url": "/otel-programi/yardim/",
+   "h1": "Otel PMS yardım merkezi",
+   "form": false,
+   "overflow": 0
+  }
+ ],
+ [
+  390,
+  "moduller",
+  "Demo talep et",
+  {
+   "url": "/otel-programi#demo",
+   "h1": "Otel yönetim programı",
+   "demoTop": 16,
+   "form": true,
+   "overflow": 0
+  }
+ ],
+ [
+  390,
+  "fiyatlar",
+  "Fiyatlar",
+  "yok",
+  200
+ ],
+ [
+  390,
+  "fiyatlar",
+  "Yardım merkezi",
+  {
+   "url": "/otel-programi/yardim/",
+   "h1": "Otel PMS yardım merkezi",
+   "form": false,
+   "overflow": 0
+  }
+ ],
+ [
+  390,
+  "fiyatlar",
+  "Demo talep et",
+  {
+   "url": "/otel-programi#demo",
+   "h1": "Otel yönetim programı",
+   "demoTop": 16,
+   "form": true,
+   "overflow": 0
+  }
+ ],
+ [
+  390,
+  "yardim",
+  "Fiyatlar",
+  {
+   "url": "/otel-programi/fiyatlar/",
+   "h1": "Otel yönetim programı fiyatları",
+   "form": false,
+   "overflow": 0
+  }
+ ],
+ [
+  390,
+  "yardim",
+  "Yardım merkezi",
+  "yok",
+  200
+ ],
+ [
+  390,
+  "yardim",
+  "Demo talep et",
+  {
+   "url": "/otel-programi#demo",
+   "h1": "Otel yönetim programı",
+   "demoTop": 16,
+   "form": true,
+   "overflow": 0
+  }
+ ],
+ [
+  390,
+  "yardim/otel-programi-nasil-secilir",
+  "Fiyatlar",
+  {
+   "url": "/otel-programi/fiyatlar/",
+   "h1": "Otel yönetim programı fiyatları",
+   "form": false,
+   "overflow": 0
+  }
+ ],
+ [
+  390,
+  "yardim/otel-programi-nasil-secilir",
+  "Yardım merkezi",
+  {
+   "url": "/otel-programi/yardim/",
+   "h1": "Otel PMS yardım merkezi",
+   "form": false,
+   "overflow": 0
+  }
+ ],
+ [
+  390,
+  "yardim/otel-programi-nasil-secilir",
+  "Demo talep et",
+  {
+   "url": "/otel-programi#demo",
+   "h1": "Otel yönetim programı",
+   "demoTop": 16,
+   "form": true,
+   "overflow": 0
+  }
+ ]
+]
