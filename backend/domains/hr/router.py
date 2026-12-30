@@ -4255,9 +4255,9 @@ async def update_staff_member(
     """Personel güncelle.
 
     HR-managed (`staff_members`): tüm alanlar güncellenebilir.
-    Users-derived (kullanıcı kaydından türetilmiş): sadece **iletişim**
-    alanları (email/phone/name) güncellenebilir; rol/departman/maaş gibi
-    alanlar Kullanıcı Yönetimi üzerinden değiştirilir.
+    Users-derived (kullanıcı kaydından türetilmiş): sadece isim ve telefon
+    güncellenebilir; giriş e-postası, rol/departman/maaş gibi alanlar
+    Kullanıcı Yönetimi üzerinden değiştirilir.
     """
     existing = await db.staff_members.find_one({"tenant_id": current_user.tenant_id, "id": staff_id})
     if existing:
@@ -4318,14 +4318,25 @@ async def update_staff_member(
         return {"success": True, "updated_fields": len(update) - 1, "source": "staff"}
 
     # Users-derived path — sadece iletişim alanları
-    user = await db.users.find_one({"tenant_id": current_user.tenant_id, "id": staff_id, "is_active": True}, {"_id": 0, "id": 1})
+    user = await db.users.find_one({"tenant_id": current_user.tenant_id, "id": staff_id, "is_active": True}, {"_id": 0, "id": 1, "email": 1})
     if not user:
         raise HTTPException(status_code=404, detail="Personel bulunamadı")
 
     raw = payload.model_dump(exclude_unset=True)
-    allowed = {k: v for k, v in raw.items() if k in {"name", "email", "phone"} and v is not None}
+    # Bu kayıttaki e-posta giriş kimliğidir ve şifre sıfırlama bağlantısı oraya
+    # gider. manage_hr yetkisi (ör. süpervizör) onu değiştirebilseydi yönetici
+    # ya da süperadmin hesabını devralabilirdi; tek yol yöneticiye açık olan
+    # PATCH /admin/users/{id}/profile ucudur.
+    requested_email = (raw.pop("email", None) or "").strip().lower()
+    current_email = _scrub_encrypted(decrypt_user_doc(dict(user)).get("email")) or ""
+    if requested_email and requested_email != current_email.strip().lower():
+        raise HTTPException(
+            status_code=403,
+            detail="Giriş e-postası buradan değiştirilemez. Otel yöneticisi Otel Kullanıcıları ekranından değiştirebilir.",
+        )
+    allowed = {k: v for k, v in raw.items() if k in {"name", "phone"} and v is not None}
     if not allowed:
-        raise HTTPException(status_code=400, detail="Türetilmiş personel için yalnızca isim, e-posta ve telefon güncellenebilir.")
+        raise HTTPException(status_code=400, detail="Kullanıcı hesabından gelen personel için yalnızca isim ve telefon güncellenebilir.")
     allowed["updated_at"] = datetime.now(UTC).isoformat()
     await db.users.update_one({"tenant_id": current_user.tenant_id, "id": staff_id}, {"$set": allowed})
     return {"success": True, "updated_fields": len(allowed) - 1, "source": "users"}
