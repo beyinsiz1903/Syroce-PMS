@@ -227,7 +227,7 @@ class RCAEngine:
             {"id": incident_id, "tenant_id": tenant_id},
             {"_id": 0, "never_again_rules": 1},
         )
-        if not incident:
+        if incident is None:
             raise ValueError(f"Incident {incident_id} not found")
 
         rules = incident.get("never_again_rules", [])

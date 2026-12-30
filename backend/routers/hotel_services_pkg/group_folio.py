@@ -138,7 +138,7 @@ async def merge_group_folios(
     tid = current_user.tenant_id
 
     group = await db.group_bookings.find_one({"id": data.group_id, "tenant_id": tid}, {"_id": 0, "booking_ids": 1})
-    if not group:
+    if group is None:
         raise HTTPException(status_code=404, detail="Grup bulunamadi")
 
     group_booking_ids = set(group.get("booking_ids") or [])

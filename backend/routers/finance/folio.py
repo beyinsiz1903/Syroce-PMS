@@ -188,7 +188,7 @@ async def _increment_booking_paid_amount(tenant_id: str, booking_id: str, amount
     if bookings is None:
         return
     booking = await bookings.find_one({"id": booking_id, "tenant_id": tenant_id}, {"_id": 0, "currency": 1})
-    if not booking:
+    if booking is None:
         return
     if booking.get("currency") and _normalize_currency(booking["currency"]) != _normalize_currency(currency):
         logger.warning("Folio receipt counter needs explicit cross-currency reconciliation")

@@ -1524,7 +1524,7 @@ async def delete_template(
         {"id": template_id, "tenant_id": tenant_id},
         {"_id": 0, "created_by": 1},
     )
-    if not existing:
+    if existing is None:
         raise HTTPException(status_code=404, detail="Şablon bulunamadı")
     if not is_admin and existing.get("created_by") and existing.get("created_by") != user_id:
         raise HTTPException(status_code=403, detail="Bu şablonu silme yetkiniz yok")

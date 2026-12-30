@@ -430,7 +430,7 @@ async def upload_quality_evidence(
     _perm=Depends(require_op("manage_quality")),
 ):
     record = await db.tasks.find_one(_query(current_user.tenant_id, id=record_id), {"_id": 0, "evidence_urls": 1})
-    if not record:
+    if record is None:
         raise HTTPException(status_code=404, detail="Kalite kaydı bulunamadı")
     if len(record.get("evidence_urls", [])) >= 20:
         raise HTTPException(status_code=409, detail="Bir kayda en fazla 20 kanıt eklenebilir")
