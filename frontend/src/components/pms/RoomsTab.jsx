@@ -23,6 +23,9 @@ import { getRoomBlockForDate, normalizeRoomBlocksResponse } from '@/pages/calend
 import { bookingFinancials } from '@/lib/bookingFinancials';
 import { formatCurrency } from '@/lib/currency';
 import { moneyInputProps, parseMoneyInput } from '@/lib/moneyInput';
+import { roomPriceTotal } from '@/lib/bookingAutoPrice';
+import { matchLocalGuests } from '@/lib/guestSearch';
+import { nightsBetween } from '@/utils/occupancyPricing';
 
 export const formatCleaningDuration = (minutes) => {
   const roundedMinutes = Math.round(Number(minutes));
@@ -76,6 +79,8 @@ const RoomsTab = ({
   onGuestClick,
   onBookingDoubleClick,
   onDataRefresh,
+  onAddRoom,
+  onBulkAddRooms,
 }) => {
   const { t } = useTranslation();
   const [typeFilter, setTypeFilter] = useState('all');
@@ -470,9 +475,20 @@ const RoomsTab = ({
     }
   }, [paymentTarget, paymentAmount, paymentMethod, onDataRefresh, useCurrencyConverter, foreignAmount, foreignCurrency, exchangeRate]);
 
+  // Offer the room's own nightly price until the operator types an amount.
+  useEffect(() => {
+    if (!quickResDialog || !quickResRoom) return;
+    setQuickResForm(form => {
+      if (form.price_edited) return form;
+      const total = roomPriceTotal(quickResRoom, nightsBetween(form.check_in, form.check_out));
+      const suggested = total === null ? '' : String(total).replace('.', ',');
+      return form.total_amount === suggested ? form : { ...form, total_amount: suggested };
+    });
+  }, [quickResDialog, quickResRoom, quickResForm.check_in, quickResForm.check_out, quickResForm.price_edited]);
+
   // Open quick reservation dialog for an empty room
   const handleQuickResOpen = useCallback((e, room) => {
-    e.stopPropagation();
+    e?.stopPropagation?.();
     setQuickResRoom(room);
     setQuickResForm({
       guest_name: '', guest_email: '', guest_phone: '', guest_id_number: '',
@@ -506,12 +522,15 @@ const RoomsTab = ({
         setGuestSearchResults(deduplicateGuestSearchResults(res.data));
         setShowGuestDropdown(true);
       } catch {
-        setGuestSearchResults([]);
+        const known = matchLocalGuests(guests, query, 8);
+        setGuestSearchResults(known);
+        setShowGuestDropdown(known.length > 0);
+        toast.error('Misafir araması tamamlanamadı; tekrar deneyin.');
       } finally {
         setGuestSearchLoading(false);
       }
     }, 300);
-  }, []);
+  }, [guests]);
 
   // Select an existing guest from search results
   const handleSelectGuest = useCallback((guest) => {
@@ -547,9 +566,9 @@ const RoomsTab = ({
   const handleQuickResSubmit = useCallback(async () => {
     if (!quickResRoom) return;
     const { guest_name, check_in, check_out, total_amount } = quickResForm;
-    if (!guest_name.trim()) { toast.error('Misafir adi giriniz'); return; }
+    if (!guest_name.trim()) { toast.error('Misafir adı giriniz'); return; }
     if (!check_in || !check_out) { toast.error("Tarih seçiniz"); return; }
-    if (check_in >= check_out) { toast.error('Çıkış tarihi giristen sonra olmalidir'); return; }
+    if (check_in >= check_out) { toast.error('Çıkış tarihi girişten sonra olmalıdır'); return; }
     const amount = parseMoneyInput(total_amount);
     if (!amount || amount <= 0) { toast.error('Geçerli bir fiyat giriniz'); return; }
 
@@ -642,6 +661,13 @@ const RoomsTab = ({
         )}
       </div>
 
+      {(onAddRoom || onBulkAddRooms) && (
+        <div className="flex flex-wrap gap-2 px-1">
+          {onAddRoom && <Button size="sm" variant="outline" onClick={onAddRoom} data-testid="rooms-add-room"><Plus className="mr-1 h-4 w-4" />Oda ekle</Button>}
+          {onBulkAddRooms && <Button size="sm" variant="outline" onClick={onBulkAddRooms} data-testid="rooms-bulk-add">Toplu oda ekle</Button>}
+        </div>
+      )}
+
       {/* Lejant — palet uyumlu, kompakt tek satır */}
       <div className="flex gap-3 flex-wrap text-xs text-slate-600 px-1">
         <div className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-emerald-500" /> İçeride</div>
@@ -656,7 +682,7 @@ const RoomsTab = ({
       {filteredRooms.length === 0 && (
         <div className="text-center py-16 border border-dashed border-slate-200 rounded-lg bg-slate-50/50">
           <BedDouble className="w-10 h-10 mx-auto text-slate-300 mb-2" />
-          <p className="text-sm text-slate-500 mb-3">Seçili filtreye uygun oda bulunamadı</p>
+          <p className="text-sm text-slate-500 mb-3">{(rooms || []).length === 0 ? 'Henüz oda eklenmemiş' : 'Seçili filtreye uygun oda bulunamadı'}</p>
           {hasActiveFilter && (
             <Button variant="outline" size="sm" onClick={clearFilters}>Filtreleri Temizle</Button>
           )}
@@ -945,8 +971,7 @@ const RoomsTab = ({
               role="menuitem"
               onClick={() => {
                 setRoomContextMenu(null);
-                setQuickResRoom(roomContextMenu.room);
-                setQuickResDialog(true);
+                handleQuickResOpen(null, roomContextMenu.room);
               }}
               className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50"
             >
@@ -1494,13 +1519,13 @@ const RoomsTab = ({
                 <Label className="text-sm font-medium">Toplam Fiyat *</Label>
                 <Input
                   {...moneyInputProps}
-                  placeholder="Örn. 150,74"
                   value={quickResForm.total_amount}
-                  onChange={(e) => setQuickResForm(f => ({ ...f, total_amount: e.target.value }))}
-                  placeholder="0.00"
+                  onChange={(e) => setQuickResForm(f => ({ ...f, total_amount: e.target.value, price_edited: true }))}
+                  placeholder="Örn. 150,74"
                   className="mt-1"
                   data-testid="quick-res-total-amount"
                 />
+                {!quickResForm.price_edited && quickResForm.total_amount && <p className="mt-1 text-xs text-slate-500">Odanın kayıtlı gecelik fiyatından hesaplandı; değiştirebilirsiniz.</p>}
               </div>
               <Button
                 className="w-full pms-primary-action bg-amber-600 hover:bg-amber-700 text-white"
@@ -1511,7 +1536,7 @@ const RoomsTab = ({
                 {quickResLoading ? (
                   <span className="flex items-center gap-2">
                     <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                    Olusturuluyor...
+                    Oluşturuluyor…
                   </span>
                 ) : (
                   <span className="flex items-center gap-2">

@@ -14,6 +14,7 @@ import { lazyWithPreload as lazy } from '@/routes/lazyWithPreload';
 import Layout from '@/components/Layout';
 import GlobalSearch from '@/components/GlobalSearch';
 import { canAccessPmsTab, hasEffectivePermission } from '@/utils/moduleAccess';
+import { applyRoomPrice, isManualPrice } from '@/lib/bookingAutoPrice';
 import { calculateOccupancyPrice, findOccupancyRule, nightsBetween } from '@/utils/occupancyPricing';
 import { calculateBookingStats } from '@/lib/bookingStats';
 import { usePmsBookingHistory } from '@/hooks/usePmsBookingHistory';
@@ -146,6 +147,9 @@ const PMSModule = ({ user, tenant, onLogout }) => {
   const [aiPrediction, setAiPrediction] = useState(null);
   const [aiPatterns, setAiPatterns] = useState(null);
   const [openDialog, setOpenDialog] = useState(null);
+  // Guest/company forms opened from inside the reservation form. They stack on
+  // top of it, so what was already typed in the reservation is kept.
+  const [bookingChildDialog, setBookingChildDialog] = useState(null);
   const [selectedBooking, setSelectedBooking] = useState(null);
   const [selectedCompany, setSelectedCompany] = useState(null);
   const [selectedGuest, setSelectedGuest] = useState(null);
@@ -387,7 +391,8 @@ const PMSModule = ({ user, tenant, onLogout }) => {
     const nights = nightsBetween(newBooking.check_in, newBooking.check_out);
     setMultiRoomBooking(prev => {
       let changed = false;
-      const next = prev.map(line => {
+      const next = prev.map(original => {
+        let line = original;
         const source = line.revenue_quote_snapshot;
         if (source) {
           const valid = source.room_id === line.room_id && source.check_in === newBooking.check_in
@@ -395,8 +400,11 @@ const PMSModule = ({ user, tenant, onLogout }) => {
           if (!valid && !line.revenue_quote_stale) { changed = true; return { ...line, apply_revenue_pricing: false, revenue_quote_hash: null, revenue_quote_stale: true }; }
           if (line.apply_revenue_pricing || line.revenue_quote_stale) return line;
         }
-        const room = rooms.find(item => item.id === line.room_id);
+        const room = rooms.find(item => item.id === line.room_id)
+          || (line.room_profile?.id === line.room_id ? line.room_profile : undefined);
         const rule = findOccupancyRule(occupancyPricingRules, room);
+        line = applyRoomPrice(line, { room, nights, currency: newBooking.currency, tenantCurrency: cachedTenantCurrency(), perPerson: rule?.pricing_type === 'per_person' });
+        if (line !== original) changed = true;
         const quote = rule?.pricing_type === 'per_person'
           ? calculateOccupancyPrice({
               baseNightlyRate: line.base_rate,
@@ -454,17 +462,20 @@ const PMSModule = ({ user, tenant, onLogout }) => {
     setMultiRoomBooking(prev => prev.length === 1 ? prev : prev.filter((_, i) => i !== index));
   };
 
-  const updateMultiRoomField = (index, field, value) => {
+  const updateMultiRoomField = (index, field, value, roomProfile) => {
     setMultiRoomBooking(prev => prev.map((room, i) => {
       if (i !== index) return room;
-      if (field === 'revenue_quote') return value ? { ...room, total_amount: value.total_amount, base_rate: 0,
+      if (field === 'revenue_quote') return value ? { ...room, total_amount: value.total_amount, base_rate: 0, price_source: 'manual',
         apply_revenue_pricing: true, revenue_quote_hash: value.quote_hash, revenue_quote_snapshot: value,
         revenue_quote_stale: false, apply_occupancy_pricing: false } : { ...room, apply_revenue_pricing: false,
         revenue_quote_hash: null, revenue_quote_snapshot: null, revenue_quote_stale: false };
       if (field === 'adults' || field === 'children' || field === 'base_rate' || field === 'total_amount') {
         const numeric = field === 'base_rate' || field === 'total_amount' ? parseFloat(value) || 0 : parseInt(value) || 0;
-        return { ...room, [field]: numeric };
+        return field === 'base_rate' || field === 'total_amount'
+          ? { ...room, [field]: numeric, price_source: field === 'base_rate' && !isManualPrice(room) ? 'nightly' : 'manual' }
+          : { ...room, [field]: numeric };
       }
+      if (field === 'room_id') return { ...room, room_id: value, room_profile: roomProfile || null };
       return { ...room, [field]: value };
     }));
   };
@@ -835,6 +846,7 @@ const PMSModule = ({ user, tenant, onLogout }) => {
       // Quick-created companies intentionally start pending, so they cannot be
       // attached to a reservation until their approval is complete.
       toast.success('Şirket oluşturuldu; onaylandıktan sonra rezervasyona bağlayabilirsiniz.');
+      setBookingChildDialog(null);
       setOpenDialog('booking');
       loadData();
       setNewCompany({ name: '', corporate_code: '', tax_number: '', billing_address: '', contact_person: '', contact_email: '', contact_phone: '', contracted_rate: '', default_rate_type: '', default_market_segment: '', default_cancellation_policy: '', payment_terms: '', status: 'pending' });
@@ -1186,7 +1198,7 @@ const PMSModule = ({ user, tenant, onLogout }) => {
           )}
           {activeTab === 'rooms' && (
             <TabsContent value="rooms" className="space-y-4">
-              <RoomsTab rooms={rooms} bookings={bookings} guests={guests} businessDate={businessDate} handleCheckIn={handleCheckIn} handleCheckOut={handleCheckOut} onPayment={(bookingId) => { setReservationDetailId(bookingId); }} onGuestClick={(guestId) => { const guest = guests.find(g => g.id === guestId); if (guest) { setSelectedGuest(guest); setOpenDialog('guestInfo'); } }} onBookingDoubleClick={(booking) => setReservationDetailId(booking.id)} onDataRefresh={loadData} />
+              <RoomsTab rooms={rooms} bookings={bookings} guests={guests} businessDate={businessDate} handleCheckIn={handleCheckIn} handleCheckOut={handleCheckOut} onPayment={(bookingId) => { setReservationDetailId(bookingId); }} onGuestClick={(guestId) => { const guest = guests.find(g => g.id === guestId); if (guest) { setSelectedGuest(guest); setOpenDialog('guestInfo'); } }} onBookingDoubleClick={(booking) => setReservationDetailId(booking.id)} onDataRefresh={loadData} onAddRoom={canCreatePmsRoom ? () => setOpenDialog('room') : undefined} onBulkAddRooms={canCreatePmsRoom ? () => setOpenDialog('bulk-rooms') : undefined} />
               {selectedRoom && <RoomFeaturesPanel room={selectedRoom} onUpdate={loadData} />}
             </TabsContent>
           )}
@@ -1221,17 +1233,20 @@ const PMSModule = ({ user, tenant, onLogout }) => {
         <RoomImageUploadDialog open={openDialog === 'room-images'} onClose={() => setOpenDialog(null)} selectedRoom={selectedRoom} setSelectedRoom={setSelectedRoom} onDataRefresh={loadData} />
         <BulkDeleteRoomsDialog open={openDialog === 'bulk-delete-rooms'} onClose={() => setOpenDialog(null)} selectedRooms={selectedRooms} rooms={rooms} onDeleted={() => { setSelectedRooms([]); setBulkRoomMode(false); loadData(); }} />
         <BulkRoomsDialog open={openDialog === 'bulk-rooms'} onClose={() => setOpenDialog(null)} onRoomsCreated={loadData} user={user} />
-        <GuestCreateDialog open={openDialog === 'guest'} onClose={() => setOpenDialog(null)} onGuestCreated={loadData} />
+        <GuestCreateDialog open={openDialog === 'guest' || (openDialog === 'booking' && bookingChildDialog === 'guest')} onClose={() => { if (openDialog === 'booking') setBookingChildDialog(null); else setOpenDialog(null); }} onGuestCreated={(guest) => {
+          if (openDialog === 'booking' && guest?.id) setNewBooking((current) => ({ ...current, guest_id: guest.id, guest_profile: guest, guest_phone: guest.phone || '' }));
+          loadData();
+        }} />
         {/* Tur 5: Büyük dialog'lar lazy + sticky-visited.
             Bir kez açıldıktan sonra DOM'da kalır (visitedDialogs Set),
             chunk yeniden indirilmez, kapanış animasyonu çalışır.
             open prop her zaman gerçek koşulu yansıtır → modal davranışı korunur. */}
         {visitedDialogs.has('booking') && (
           <Suspense fallback={null}>
-            <BookingDialog open={openDialog === 'booking'} onClose={() => setOpenDialog(null)} guests={guests} rooms={rooms} companies={companies} ratePlans={ratePlans} packages={packages} newBooking={newBooking} setNewBooking={setNewBooking} multiRoomBooking={multiRoomBooking} occupancyPricingRules={occupancyPricingRules} handleCreateBooking={handleCreateBooking} handleCompanySelect={handleCompanySelect} handleContractedRateSelect={handleContractedRateSelect} handleChildrenChange={handleChildrenChange} handleChildAgeChange={handleChildAgeChange} addRoomToMultiBooking={addRoomToMultiBooking} removeRoomFromMultiBooking={removeRoomFromMultiBooking} updateMultiRoomField={updateMultiRoomField} updateMultiRoomChildrenAges={updateMultiRoomChildrenAges} updateMultiRoomChildAge={updateMultiRoomChildAge} isLite={isLite} setOpenDialog={setOpenDialog} />
+            <BookingDialog open={openDialog === 'booking'} onClose={() => { setBookingChildDialog(null); setOpenDialog(null); }} guests={guests} rooms={rooms} companies={companies} ratePlans={ratePlans} packages={packages} newBooking={newBooking} setNewBooking={setNewBooking} multiRoomBooking={multiRoomBooking} occupancyPricingRules={occupancyPricingRules} handleCreateBooking={handleCreateBooking} handleCompanySelect={handleCompanySelect} handleContractedRateSelect={handleContractedRateSelect} handleChildrenChange={handleChildrenChange} handleChildAgeChange={handleChildAgeChange} addRoomToMultiBooking={addRoomToMultiBooking} removeRoomFromMultiBooking={removeRoomFromMultiBooking} updateMultiRoomField={updateMultiRoomField} updateMultiRoomChildrenAges={updateMultiRoomChildrenAges} updateMultiRoomChildAge={updateMultiRoomChildAge} isLite={isLite} setOpenDialog={(name) => (name === 'guest' || name === 'company' ? setBookingChildDialog(name) : setOpenDialog(name))} />
           </Suspense>
         )}
-        <CompanyDialog open={openDialog === 'company'} onClose={() => setOpenDialog(null)} newCompany={newCompany} setNewCompany={setNewCompany} onSubmit={handleCreateCompany} />
+        <CompanyDialog open={openDialog === 'company' || (openDialog === 'booking' && bookingChildDialog === 'company')} onClose={() => { if (openDialog === 'booking') setBookingChildDialog(null); else setOpenDialog(null); }} newCompany={newCompany} setNewCompany={setNewCompany} onSubmit={handleCreateCompany} />
         {visitedDialogs.has('folio-view') && (
           <Suspense fallback={null}>
             <FolioViewDialog open={openDialog === 'folio-view'} onClose={() => setOpenDialog(null)} selectedFolio={selectedFolio} folios={folios} folioCharges={folioCharges} folioPayments={folioPayments} guests={guests} bookings={bookings} onChargePosted={(folioId) => { loadFolioDetails(folioId); }} onPaymentPosted={(folioId) => { loadFolioDetails(folioId); }} onPickFolio={(folioId) => loadFolioDetails(folioId)} isLoading={folioLoading} />
@@ -1328,7 +1343,7 @@ const PMSModule = ({ user, tenant, onLogout }) => {
                 setMultiRoomBooking((prev) => {
                   if (!prev || prev.length === 0) return prev;
                   const copy = [...prev];
-                  copy[0] = { ...copy[0], room_id: room.id };
+                  copy[0] = { ...copy[0], room_id: room.id, room_profile: room };
                   return copy;
                 });
                 setBookingConflict(null);

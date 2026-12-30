@@ -43,12 +43,13 @@ const GuestCreateDialog = ({ open, onClose, onGuestCreated }) => {
 
   const handleCreateGuest = async (e) => {
     e.preventDefault();
-    const requiredValues = [newGuest.name, newGuest.email, newGuest.phone, newGuest.id_number];
+    // E-mail and identity can be completed later; KBS checks identity at check-in.
+    const requiredValues = [newGuest.name, newGuest.phone];
     if (requiredValues.some((value) => !String(value || '').trim())) {
-      toast.error(t('pms.guestRequiredFields', 'Ad soyad, e-posta, telefon ve kimlik/pasaport numarası zorunludur.'));
+      toast.error(t('pms.guestRequiredFields', 'Ad soyad ve telefon zorunludur.'));
       return;
     }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newGuest.email.trim())) {
+    if (newGuest.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newGuest.email.trim())) {
       toast.error(t('pms.invalidGuestEmail', 'Geçerli bir e-posta adresi girin.'));
       return;
     }
@@ -61,12 +62,12 @@ const GuestCreateDialog = ({ open, onClose, onGuestCreated }) => {
     setSubmitting(true);
     idempotencyKeyRef.current ||= crypto.randomUUID();
     try {
-      await axios.post('/pms/guests', newGuest, {
+      const { data: createdGuest } = await axios.post('/pms/guests', newGuest, {
         headers: { 'Idempotency-Key': idempotencyKeyRef.current },
       });
       toast.success(t('pms.guestCreated', 'Misafir başarıyla oluşturuldu'));
       onClose();
-      onGuestCreated();
+      onGuestCreated(createdGuest);
       setNewGuest({
         name: '', email: '', phone: '', id_number: '', id_type: '', nationality: '', birth_date: '',
         gender: '', birth_place: '', document_expiry_date: '', address: '', kvkk_consent: false,
@@ -100,16 +101,16 @@ const GuestCreateDialog = ({ open, onClose, onGuestCreated }) => {
             <Input value={newGuest.name} onChange={(e) => setNewGuest({...newGuest, name: e.target.value})} required />
           </div>
           <div>
-            <Label>{t('common.email', 'Email')} *</Label>
-            <Input type="email" value={newGuest.email} onChange={(e) => setNewGuest({...newGuest, email: e.target.value})} required />
+            <Label>{t('common.email', 'Email')} <span className="font-normal text-slate-500">{t('pms.optionalField', '(isteğe bağlı)')}</span></Label>
+            <Input type="email" value={newGuest.email} onChange={(e) => setNewGuest({...newGuest, email: e.target.value})} />
           </div>
           <div>
             <Label>{t('common.phone', 'Phone')} *</Label>
             <Input value={newGuest.phone} onChange={(e) => setNewGuest({...newGuest, phone: e.target.value})} required />
           </div>
           <div>
-            <Label>{t('pms.idPassport', 'ID / Passport No')} *</Label>
-            <Input value={newGuest.id_number} onChange={(e) => setNewGuest({...newGuest, id_number: e.target.value})} required />
+            <Label>{t('pms.idPassport', 'ID / Passport No')} <span className="font-normal text-slate-500">{t('pms.idAtCheckin', '(isteğe bağlı, girişte tamamlanabilir)')}</span></Label>
+            <Input value={newGuest.id_number} onChange={(e) => setNewGuest({...newGuest, id_number: e.target.value})} />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>

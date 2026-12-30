@@ -3,7 +3,9 @@ import axios from 'axios';
 import WhatsAppConsent from './WhatsAppConsent';
 import RevenueBookingQuote from './RevenueBookingQuote';
 import KBSGuestFields from './KBSGuestFields';
-import { emptyKbsIdentity, kbsIdentityMissing } from '@/lib/kbsIdentity';
+import { emptyKbsIdentity, kbsFieldLabels, kbsIdentityInvalid, kbsIdentityMissing, kbsIdentityPayload } from '@/lib/kbsIdentity';
+import { matchLocalGuests, mergeGuestResults } from '@/lib/guestSearch';
+import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -47,6 +49,7 @@ const BookingDialog = ({
   const [guestSearchQuery, setGuestSearchQuery] = useState('');
   const [guestSearchResults, setGuestSearchResults] = useState([]);
   const [guestSearchLoading, setGuestSearchLoading] = useState(false);
+  const [guestSearchFailed, setGuestSearchFailed] = useState(false);
   const [selectedGuest, setSelectedGuest] = useState(null);
   const [showGuestDropdown, setShowGuestDropdown] = useState(false);
   const guestSearchTimerRef = useRef(null);
@@ -68,7 +71,7 @@ const BookingDialog = ({
   }, [open, selectedGuest?.id]);
   const identityMissing = kbsIdentityMissing(identity, selectedGuest?.name || guestSearchQuery);
   const hasGuest = Boolean(selectedGuest || guestSearchQuery.trim());
-  const kbsReady = !hasGuest || identityStatus === 'ready' || identityMissing.length === 0;
+  const identityInvalid = hasGuest && identityStatus !== 'ready' ? kbsIdentityInvalid(identity) : [];
   const submitLock = useRef(false);
   const [availability, setAvailability] = useState({ key: '', status: 'idle', rooms: [] });
   const [availabilityRetry, setAvailabilityRetry] = useState(0);
@@ -102,6 +105,17 @@ const BookingDialog = ({
   const selectedRoomIds = multiRoomBooking.map(room => room.room_id);
   const validRoomSelection = selectedRoomIds.length > 0 && selectedRoomIds.every(id => bookableIds.has(id))
     && new Set(selectedRoomIds).size === selectedRoomIds.length;
+  // Say why saving is blocked instead of leaving a silently greyed-out button.
+  const datesReady = Boolean(newBooking.check_in && newBooking.check_out && newBooking.check_out > newBooking.check_in);
+  const blockers = [];
+  if (!newBooking.check_in || !newBooking.check_out) blockers.push('Giriş ve çıkış tarihlerini girin.');
+  else if (!datesReady) blockers.push('Çıkış tarihi giriş tarihinden sonra olmalı.');
+  else if (availability.key === availabilityKey && availability.status === 'error') blockers.push('Oda müsaitliği okunamadı; yukarıdan yeniden kontrol edin.');
+  else if (!availabilityReady) blockers.push('Oda müsaitliği kontrol ediliyor.');
+  else if (selectedRoomIds.some(id => !id)) blockers.push('Her satır için oda seçin.');
+  else if (!validRoomSelection) blockers.push('Seçilen odalardan biri uygun değil; başka oda seçin.');
+  if (identityInvalid.length) blockers.push(`Kimlik alanını düzeltin veya boş bırakın: ${identityInvalid.map(field => kbsFieldLabels[field]).join(', ')}.`);
+  const canSubmit = availabilityReady && validRoomSelection && identityInvalid.length === 0;
   useEffect(() => () => { clearTimeout(guestSearchTimerRef.current); guestSearchController.current?.abort(); }, []);
 
   // Reset guest search state when dialog opens/closes
@@ -110,12 +124,28 @@ const BookingDialog = ({
       clearTimeout(guestSearchTimerRef.current);
       guestSearchController.current?.abort();
       setGuestSearchLoading(false);
+      setGuestSearchFailed(false);
       setGuestSearchQuery('');
       setGuestSearchResults([]);
       setSelectedGuest(null);
       setShowGuestDropdown(false);
     }
   }, [open]);
+
+  // Show the guest the reservation was started for (guest card, or a guest
+  // registered from inside this form).
+  const presetGuestId = newBooking.guest_id || '';
+  const presetGuest = newBooking.guest_profile?.id === presetGuestId ? newBooking.guest_profile : null;
+  useEffect(() => {
+    if (!open || !presetGuestId || selectedGuest?.id === presetGuestId) return;
+    const guest = presetGuest || (guests || []).find(row => row.id === presetGuestId);
+    if (!guest) return;
+    clearTimeout(guestSearchTimerRef.current); guestSearchController.current?.abort();
+    setGuestSearchLoading(false); setGuestSearchFailed(false);
+    setSelectedGuest(guest); setGuestSearchQuery(guest.name || '');
+    setGuestSearchResults([]); setShowGuestDropdown(false);
+    setNewBooking(prev => prev.guest_id === guest.id && !prev.guest_phone && guest.phone ? { ...prev, guest_phone: guest.phone } : prev);
+  }, [open, presetGuestId, presetGuest, guests, selectedGuest?.id, setNewBooking]);
 
   // Guest search with debounce
   const handleGuestSearch = useCallback(query => {
@@ -124,33 +154,41 @@ const BookingDialog = ({
     setNewBooking(prev => ({
       ...prev,
       guest_id: '',
+      guest_profile: null,
       guest_phone: prev.guest_id ? '' : prev.guest_phone
     }));
     if (guestSearchTimerRef.current) clearTimeout(guestSearchTimerRef.current);
     guestSearchController.current?.abort();
     const controller = new AbortController();
     guestSearchController.current = controller;
+    setGuestSearchFailed(false);
     if (query.trim().length < 2) {
       setGuestSearchLoading(false);
       setGuestSearchResults([]);
       setShowGuestDropdown(false);
       return;
     }
+    const term = query.trim();
+    // Guests already on this device show at once; the server adds the rest.
+    const localRows = matchLocalGuests(guests, term);
+    setGuestSearchResults(localRows);
+    setShowGuestDropdown(true);
     setGuestSearchLoading(true);
     guestSearchTimerRef.current = setTimeout(async () => {
       try {
-        const res = await axios.get(`/pms/guests/search?q=${encodeURIComponent(query.trim())}&limit=10`, { signal: controller.signal });
+        const { data } = await axios.get('/pms/guests/search', { params: { q: term, limit: 10 }, signal: controller.signal, timeout: 15000 });
         if (controller.signal.aborted) return;
-        setGuestSearchResults(res.data || []);
-        setShowGuestDropdown(true);
+        if (!Array.isArray(data)) throw new Error('Incomplete guest search');
+        setGuestSearchResults(mergeGuestResults(data, localRows));
       } catch {
         if (controller.signal.aborted) return;
-        setGuestSearchResults([]);
+        setGuestSearchResults(localRows);
+        setGuestSearchFailed(true);
       } finally {
         if (!controller.signal.aborted) setGuestSearchLoading(false);
       }
     }, 300);
-  }, [setNewBooking]);
+  }, [setNewBooking, guests]);
 
   // Select an existing guest from search results
   const handleSelectGuest = useCallback(guest => {
@@ -158,10 +196,11 @@ const BookingDialog = ({
     setSelectedGuest(guest);
     setGuestSearchQuery(guest.name);
     setShowGuestDropdown(false);
-    setGuestSearchResults([]);
+    setGuestSearchResults([]); setGuestSearchFailed(false);
     setNewBooking(prev => ({
       ...prev,
       guest_id: guest.id,
+      guest_profile: guest,
       guest_phone: guest.phone || ''
     }));
   }, [setNewBooking]);
@@ -175,7 +214,8 @@ const BookingDialog = ({
     setShowGuestDropdown(false);
     setNewBooking(prev => ({
       ...prev,
-      guest_id: ''
+      guest_id: '',
+      guest_profile: null
     }));
   }, [setNewBooking]);
   return <Dialog open={open} onOpenChange={o => !o && !submitLock.current && onClose()}>
@@ -186,17 +226,19 @@ const BookingDialog = ({
     </DialogHeader>
     <form onSubmit={async (e) => {
       e.preventDefault();
-      if (submitLock.current || !availabilityReady || !validRoomSelection || !kbsReady) return;
+      if (submitLock.current || !canSubmit) return;
       submitLock.current = true; setSubmitting(true); setIdentityError('');
       try {
-        if (selectedGuest && identityStatus !== 'ready') {
-          const changes = Object.fromEntries(Object.entries(identity).filter(([, value]) => String(value).trim()));
-          await axios.put(`/pms/guests/${encodeURIComponent(selectedGuest.id)}`, changes);
-          const { data } = await axios.get(`/kbs/guests/${encodeURIComponent(selectedGuest.id)}/readiness`);
-          if (data?.ready !== true) throw new Error('Kimlik alanları doğrulanamadı. Düzenleme yetkinizi ve bilgileri kontrol edin.');
+        const identityChanges = identityStatus === 'ready' ? {} : kbsIdentityPayload(identity);
+        if (selectedGuest && Object.keys(identityChanges).length) {
+          await axios.put(`/pms/guests/${encodeURIComponent(selectedGuest.id)}`, identityChanges);
         }
-        await handleCreateBooking(e, selectedGuest ? null : guestSearchQuery, identity);
-      } catch { setIdentityError('Kimlik bilgileri kaydedilemedi veya doğrulanamadı; rezervasyon oluşturulmadı.'); }
+        await handleCreateBooking(e, selectedGuest ? null : guestSearchQuery, identityChanges);
+      } catch (error) {
+        const detail = error?.response?.data?.detail;
+        const reason = typeof detail === 'string' ? detail : detail?.message;
+        setIdentityError(`Kimlik bilgileri kaydedilemedi; rezervasyon oluşturulmadı. ${reason ? displayErrorMessage(reason) : 'Alanları boş bırakıp girişte tamamlayabilirsiniz.'}`);
+      }
       finally { submitLock.current = false; setSubmitting(false); }
     }} className="space-y-6">
       {/* Check-in and Check-out */}
@@ -272,7 +314,12 @@ const BookingDialog = ({
                 </div>}
 
               {/* No results hint */}
-              {guestSearchQuery.trim().length >= 2 && !guestSearchLoading && showGuestDropdown && guestSearchResults.length === 0 && <div className="absolute z-50 w-full mt-1 bg-white border border-gray-200 rounded-md shadow-lg px-3 py-2">
+              {guestSearchQuery.trim().length >= 2 && guestSearchLoading && showGuestDropdown && guestSearchResults.length === 0 && <div className="absolute z-50 w-full mt-1 bg-white border border-gray-200 rounded-md shadow-lg px-3 py-2 text-sm text-gray-500">Misafirler aranıyor…</div>}
+              {guestSearchFailed && !guestSearchLoading && <div className="mt-1 flex items-center justify-between gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800" data-testid="booking-dialog-guest-search-failed">
+                  <span>Misafir araması tamamlanamadı.</span>
+                  <Button type="button" variant="outline" size="sm" onClick={() => handleGuestSearch(guestSearchQuery)}>Yeniden ara</Button>
+                </div>}
+              {guestSearchQuery.trim().length >= 2 && !guestSearchLoading && !guestSearchFailed && showGuestDropdown && guestSearchResults.length === 0 && <div className="absolute z-50 w-full mt-1 bg-white border border-gray-200 rounded-md shadow-lg px-3 py-2">
                   <div className="flex items-center gap-2 text-gray-500">
                     <UserPlus className="w-3.5 h-3.5" />
                     <span className="text-sm">{t('cm.components_pms_BookingDialog.sonuc_bulunamadi_yeni_misafir_kaydedin')}</span>
@@ -291,9 +338,9 @@ const BookingDialog = ({
         <Input type="tel" placeholder="+905xxxxxxxxx" value={newBooking.guest_phone || ''}
           onChange={e => setNewBooking(prev => ({ ...prev, guest_phone: e.target.value }))} />
       </label>}
-      {hasGuest && <KBSGuestFields value={identity} onChange={setIdentity} missing={identityStatus === 'ready' ? [] : identityMissing} existingReady={identityStatus === 'ready'} />}
+      {hasGuest && <KBSGuestFields value={identity} onChange={setIdentity} missing={identityStatus === 'ready' ? [] : identityMissing} existingReady={identityStatus === 'ready'} optional />}
       {identityStatus === 'loading' && <p className="text-sm">Kayıtlı kimlik alanları kontrol ediliyor…</p>}
-      {identityStatus === 'error' && <p className="text-sm text-amber-700">Kayıtlı kimlik bilgileri doğrulanamadı. Zorunlu alanları girerek tamamlayabilirsiniz.</p>}
+      {identityStatus === 'error' && <p className="text-sm text-amber-700">Kayıtlı kimlik bilgileri okunamadı. Rezervasyonu kaydedebilirsiniz; bilgiler girişte yeniden kontrol edilir.</p>}
       {!!identityError && <p role="alert" className="text-sm text-destructive">{identityError}</p>}
       <WhatsAppConsent open={open} identity={newBooking.guest_id || guestSearchQuery}
         phone={newBooking.guest_phone} value={newBooking.whatsapp_consent}
@@ -333,7 +380,7 @@ const BookingDialog = ({
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <Label className="text-xs">{t("experience.booking.room", "Oda")} *</Label>
-                  <Select value={room.room_id} onValueChange={v => updateMultiRoomField(index, 'room_id', v)} disabled={!availabilityReady || submitting}>
+                  <Select value={room.room_id} onValueChange={v => updateMultiRoomField(index, 'room_id', v, bookableRooms.find(item => item.id === v))} disabled={!availabilityReady || submitting}>
                     <SelectTrigger aria-label={`${t('experience.booking.room', 'Oda')} ${index + 1}`}><SelectValue placeholder={t('experience.booking.selectRoom', "Oda seçin")} /></SelectTrigger>
                     <SelectContent>
                       {bookableRooms.map(r => <SelectItem key={r.id} value={r.id} disabled={selectedRoomIds.some((id, other) => other !== index && id === r.id)}>
@@ -372,10 +419,8 @@ const BookingDialog = ({
                       setNewBooking(prev => ({ ...prev, currency: String(selected.currency).toUpperCase() }));
                     }
                     if (selected && selected.base_price) {
+                      // Nightly price: the total follows from the number of nights.
                       updateMultiRoomField(index, 'base_rate', selected.base_price);
-                      if (!room.total_amount || room.total_amount === 0) {
-                        updateMultiRoomField(index, 'total_amount', selected.base_price);
-                      }
                     }
                   }}>
                     <SelectTrigger><SelectValue placeholder={t('experience.booking.selectRatePlan', "Fiyat planı seçin")} /></SelectTrigger>
@@ -407,6 +452,7 @@ const BookingDialog = ({
                 <div>
                   <Label className="text-xs">{room.apply_occupancy_pricing ? 'Hesaplanan toplam' : t('experience.booking.total', 'Toplam tutar *')}</Label>
                   <Input type="number" step="0.01" value={room.total_amount === 0 ? '' : room.total_amount} disabled={room.apply_occupancy_pricing || room.apply_revenue_pricing} onChange={e => updateMultiRoomField(index, 'total_amount', e.target.value)} />
+                  {room.price_source === 'room' && !room.apply_occupancy_pricing && <p className="mt-1 text-xs text-slate-500">Odanın kayıtlı gecelik fiyatından hesaplandı; değiştirebilirsiniz.</p>}
                 </div>
               </div>
               <RevenueBookingQuote roomId={room.room_id} arrival={newBooking.check_in} departure={newBooking.check_out}
@@ -611,7 +657,7 @@ const BookingDialog = ({
           })} placeholder={t('experience.booking.overrideHelp', "Fiyat değişikliğinin nedenini açıklayın.")} className="mt-2" required />
         </div>}
 
-      <div className="sticky bottom-0 -mx-4 border-t bg-background px-4 py-3 sm:-mx-6 sm:px-6"><p className="mb-2 text-sm text-muted-foreground">{t("experience.booking.review", "Kaydetmeden önce tarihleri, oda seçimini ve toplam tutarı kontrol edin.")}</p><Button type="submit" disabled={submitting || !availabilityReady || !validRoomSelection || !kbsReady} aria-busy={submitting} className="w-full">{t('experience.booking.create', "Rezervasyonu oluştur")}</Button></div>
+      <div className="sticky bottom-0 -mx-4 border-t bg-background px-4 py-3 sm:-mx-6 sm:px-6"><p className="mb-2 text-sm text-muted-foreground">{t("experience.booking.review", "Kaydetmeden önce tarihleri, oda seçimini ve toplam tutarı kontrol edin.")}</p>{!!blockers.length && <div id="booking-dialog-blockers" data-testid="booking-dialog-blockers" className="mb-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800"><p className="font-medium">Kaydetmek için:</p><ul className="list-disc pl-5">{blockers.map(reason => <li key={reason}>{reason}</li>)}</ul></div>}<Button type="submit" disabled={submitting || !canSubmit} aria-busy={submitting} aria-describedby={blockers.length ? 'booking-dialog-blockers' : undefined} className="w-full">{t('experience.booking.create', "Rezervasyonu oluştur")}</Button></div>
     </form>
   </DialogContent>
 </Dialog>;

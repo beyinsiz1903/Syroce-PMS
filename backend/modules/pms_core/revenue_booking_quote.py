@@ -62,8 +62,11 @@ async def quote(database, tenant_id, room_id, arrival, departure, currency):
     # Revenue Controls displays prices in the hotel's configured currency.
     # A booking selector must not reinterpret TRY plan numbers as USD/EUR.
     # Read the explicit source, not a cached/silent TRY fallback on failure.
+    # A hotel that never saved a currency runs on the property default (TRY),
+    # the same rule load_historical_rates uses; a stored but unusable value
+    # still stops the quote.
     hotel = await database.hotel_settings.find_one({'tenant_id': tenant_id}, {'_id': 0, 'currency': 1}) or {}
-    plan_currency = hotel.get('currency')
+    plan_currency = hotel.get('currency', 'TRY')
     if not isinstance(plan_currency, str) or len(plan_currency) != 3 or not plan_currency.isascii() or not plan_currency.isalpha():
         raise HTTPException(409, 'Gelir planı için otelin kayıtlı para birimini doğrulayın; kur tahmini yapılmaz')
     if currency != plan_currency.upper():

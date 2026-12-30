@@ -104,6 +104,18 @@ async def test_missing_or_changed_hotel_currency_never_relabels_plan_money(prici
     assert error.value.status_code == 409
 
 
+async def test_hotel_that_never_saved_a_currency_is_quoted_in_the_property_default(pricing):
+    from fastapi import HTTPException
+
+    a, api, start = pricing
+    await a.db.hotel_settings.update_one({'tenant_id': 'qa'}, {'$unset': {'currency': ''}})
+    result = await calculate(a, start, currency='TRY')
+    assert result['currency'] == 'TRY' and result['total_amount'] == 190
+    with pytest.raises(HTTPException) as error:
+        await calculate(a, start, currency='USD')
+    assert error.value.status_code == 409
+
+
 async def test_quote_http_requires_currency_confirmation_and_booking_permission(pricing):
     a, api, start = pricing
     body = {'room_id': 'synthetic-room', 'check_in': start.isoformat(),
