@@ -12,8 +12,8 @@ def test_sensitive_maintenance_reads_are_not_login_only():
         maintenance_router.get_maintenance_sla: 'require_module_role("housekeeping")',
         maintenance_router.get_maintenance_tasks: 'require_any_module("housekeeping", "maintenance_field")',
         maintenance_router.get_maintenance_parts_inventory: 'require_op("manage_sales")',
-        maintenance_router.list_maintenance_assets: 'require_op("view_system_diagnostics")',
-        maintenance_router.list_preventive_plans: 'require_op("view_system_diagnostics")',
+        maintenance_router.list_maintenance_assets: 'require_module_role("maintenance_field")',
+        maintenance_router.list_preventive_plans: 'require_module_role("maintenance_field")',
         maintenance_router.get_room_devices: 'require_op("view_system_diagnostics")',
         maintenance_router.get_energy_consumption: 'require_op("view_system_diagnostics")',
     }
