@@ -54,18 +54,37 @@ describe('Independent SPA settlements', () => {
     expect(axios.post).not.toHaveBeenCalled();
   });
 
-  it('keeps a server rejection visible after the payment list has been reconciled', async () => {
+  it('treats a server refusal as final: the reason stays and the same form can be sent again', async () => {
     const reason = 'Geçerli iş gününde kasa vardiyasını açın';
     axios.post.mockRejectedValue({ response: { status: 409, data: { detail: reason } } });
     render(<AppointmentSettlements appointmentId="appt" />);
     await fill();
     fireEvent.click(screen.getByRole('button', { name: 'Hareketi kaydet' }));
     expect(await screen.findByText(reason)).toBeInTheDocument();
-    fireEvent.click(await screen.findByRole('button', { name: 'Durumu yenile' }));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Hareketi kaydet' })).toBeEnabled());
+    expect(screen.queryByRole('button', { name: 'Durumu yenile' })).not.toBeInTheDocument();
     expect(screen.getByText(reason)).toBeInTheDocument();
     expect(axios.post).toHaveBeenCalledTimes(1);
     expect(screen.getByLabelText('Makbuz / banka referansı')).toHaveValue('SPA-001');
+  });
+  it.each([
+    ['a server error', { response: { status: 500, data: {} } }, () => ({ data: result() })],
+    ['a refusal whose state cannot be read back', { response: { status: 409, data: { detail: 'Red' } } }, () => { throw new Error('offline'); }],
+  ])('still asks to reconcile after %s', async (_name, failure, reload) => {
+    axios.post.mockRejectedValue(failure);
+    render(<AppointmentSettlements appointmentId="appt" />);
+    await fill();
+    axios.get.mockImplementation(async () => reload());
+    fireEvent.click(screen.getByRole('button', { name: 'Hareketi kaydet' }));
+    expect(await screen.findByRole('button', { name: 'Durumu yenile' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Hareketi kaydet' })).toBeDisabled();
+  });
+  it('says where to enable the accounting link instead of letting the collection fail', async () => {
+    axios.get.mockResolvedValue({ data: result({ accounting_ready: false }) });
+    render(<AppointmentSettlements appointmentId="appt" />);
+    expect(await screen.findByRole('link', { name: 'Muhasebe kurulumunu aç' })).toHaveAttribute('href', '/app/general-ledger?tab=setup');
+    expect(screen.getByRole('button', { name: 'Hareketi kaydet' })).toBeDisabled();
+    expect(screen.getByLabelText('Tutar (TRY)')).toBeDisabled();
   });
   it('sends one confirmed manual payment without a booking or folio', async () => {
     axios.post.mockResolvedValue({ data: {} });

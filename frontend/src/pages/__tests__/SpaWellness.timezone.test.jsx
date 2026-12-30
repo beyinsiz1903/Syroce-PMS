@@ -175,6 +175,40 @@ describe('SPA hotel wall clock, independent of browser UTC', () => {
     expect(await screen.findByText('08.11 12:00')).toBeInTheDocument();
   });
 
+  it('keeps showing appointment times while a reload waits for the daily summary', async () => {
+    const { container } = renderSpa();
+    expect(await screen.findByText('08.11 12:00')).toBeInTheDocument();
+    axios.get.mockImplementation((url) => url === '/spa/daily-summary'
+      ? new Promise(() => {}) : Promise.resolve({ data: dataFor(url) }));
+    fireEvent.change(container.querySelector('input[type="date"]'), { target: { value: '2026-11-08' } });
+    await waitFor(() => expect(axios.get).toHaveBeenCalledWith('/spa/daily-summary', { params: { date: '2026-11-08' } }));
+    expect(screen.getByText('08.11 12:00')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Randevu' })).toBeEnabled();
+  });
+
+  it('shows Turkish names for stored category and room codes and sends the codes back', async () => {
+    axios.get.mockImplementation(async (url) => ({ data: {
+      '/spa/services': { services: [{ id: 's', name: 'Bakım', category: 'facial', duration_minutes: 60, price: 100, currency: 'TRY' }] },
+      '/spa/rooms': { rooms: [{ id: 'r', name: 'Oda 1', room_type: 'wet_room', capacity: 1 }] },
+      '/spa/therapists': { therapists: [{ id: 't', name: 'Ayşe', specialties: ['massage', 'özel'], work_start: '09:00', work_end: '18:00' }] },
+    }[url] ?? dataFor(url) }));
+    const { container } = renderSpa();
+    const tab = (value) => fireEvent.mouseDown(container.querySelector(`[role="tab"][id$="-trigger-${value}"]`), { button: 0 });
+    await screen.findByText('Selin Kaya');
+    tab('services');
+    expect(await screen.findByText('Yüz bakımı')).toBeVisible();
+    tab('rooms');
+    expect(await screen.findByText(/Tip: Islak oda/)).toBeVisible();
+    tab('therapists');
+    expect(await screen.findByText(/Masaj, özel/)).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: /terapist_ekle/ }));
+    const form = container.querySelector('form');
+    fireEvent.change(within(form).getAllByRole('textbox')[0], { target: { value: 'Deniz' } });
+    fireEvent.click(within(form).getByRole('checkbox', { name: 'Masaj' }));
+    fireEvent.submit(form);
+    await waitFor(() => expect(axios.post).toHaveBeenCalledWith('/spa/therapists', expect.objectContaining({ name: 'Deniz', specialties: ['massage'] })));
+  });
+
   it('does not replace the hotel daily-summary default with a UTC calendar date', async () => {
     vi.setSystemTime(new Date('2026-11-08T22:30:00Z'));
     await openBooking();
