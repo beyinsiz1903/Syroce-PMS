@@ -48,8 +48,11 @@ def settlement_totals(charge, rows):
     collected = sum((money(r['amount']) for r in posted if r.get('payment_type') != 'refund'), money(0))
     refunded = sum((money(abs(r['amount'])) for r in posted if r.get('payment_type') == 'refund'), money(0))
     total = money(charge['total'])
-    return {'service_total': float(total), 'collected': float(collected), 'refunded': float(refunded),
-            'net_collected': float(collected - refunded), 'outstanding': float(max(money(0), total - collected + refunded))}
+    # A gift voucher was paid for when it was sold; the part it covers must not
+    # be collected from the guest a second time.
+    voucher = money(charge.get('paid_by_gift_voucher') or 0)
+    return {'service_total': float(total), 'gift_voucher': float(voucher), 'collected': float(collected), 'refunded': float(refunded),
+            'net_collected': float(collected - refunded), 'outstanding': float(max(money(0), total - voucher - collected + refunded))}
 
 
 async def _source(db, tid, appt_id, session=None):

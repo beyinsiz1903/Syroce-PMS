@@ -153,7 +153,7 @@ async def quote_checkout(db, tenant_id, order, options, session=None):
 
 async def _all_inclusive_part(db, tenant_id, order, booking, options, kw):
     """Split the check into lines the board plan covers and lines it does not."""
-    from domains.pms.pos_extensions.pos_all_inclusive import pick_rule, split_lines, wristband_matches
+    from domains.pms.pos_extensions.pos_all_inclusive import applicable_rules, split_lines, wristband_matches
     from domains.pms.pos_extensions.pos_happy_hour import hotel_local_time
 
     from .order_pricing import reprice_order
@@ -167,22 +167,24 @@ async def _all_inclusive_part(db, tenant_id, order, booking, options, kw):
     if not rules:
         return None, gross, tax
     local_now = await hotel_local_time(db, tenant_id, datetime.now(UTC))
-    rule = pick_rule(rules, booking, order.get("outlet_id"), local_now)
-    included, chargeable = split_lines(rule, order.get("order_items") or [])
+    matching = applicable_rules(rules, booking, order.get("outlet_id"), local_now)
+    included, chargeable, used = split_lines(matching, order.get("order_items") or [])
     if not included:
         return None, gross, tax
-    if rule.get("require_wristband") and not wristband_matches(booking, options.get("wristband_code")):
+    needs_wristband = any(rule.get("require_wristband") for rule in used)
+    if needs_wristband and not wristband_matches(booking, options.get("wristband_code")):
         raise HTTPException(409, "Her şey dahil için misafirin bileklik kodunu okutun veya girin.")
     priced = reprice_order(order, items=chargeable)
     charge_gross = money(priced["grand_total"])
     info = {
-        "rule_id": rule["id"], "rule_name": rule.get("name"),
-        "plan_codes": rule.get("plan_codes"),
+        "rule_ids": [rule["id"] for rule in used],
+        "rule_name": ", ".join(str(rule.get("name") or "") for rule in used),
+        "plan_codes": sorted({code for rule in used for code in rule.get("plan_codes") or []}),
         "included_line_ids": [line.get("line_id") for line in included],
         "included_amount": money(Decimal(str(gross)) - Decimal(str(charge_gross))),
         "chargeable_discount_amount": priced["discount_amount"],
         "chargeable_service_charge_amount": priced["service_charge_amount"],
-        "wristband_checked": bool(rule.get("require_wristband")),
+        "wristband_checked": needs_wristband,
     }
     return info, charge_gross, priced["effective_tax_amount"]
 

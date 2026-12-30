@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from core.database import db
 from core.security import get_current_user
 from domains.pms.maintenance_room_release import MAINTENANCE_STATUSES as _MAINTENANCE_STATUSES
-from domains.pms.maintenance_room_release import maintenance_hold_reason
+from domains.pms.maintenance_room_release import cleaning_hold_reason
 from models.schemas import User, _ensure_hotel_context
 from modules.pms_core.role_permission_service import require_module_role, require_op
 
@@ -33,7 +33,7 @@ def _housekeeping_change(room, status, actor, now, *, release_maintenance=False)
     # Readiness may follow cleaning only for an unoccupied, unblocked room.
     # Keep occupancy ownership and maintenance restrictions authoritative:
     # a maintenance room is released only when the caller verified that no
-    # open work order holds it (release_maintenance).
+    # open work order or manual block holds it (release_maintenance).
     vacant = room.get("status") in _VACANT_STATUSES or (
         release_maintenance and room.get("status") in _MAINTENANCE_STATUSES
     )
@@ -128,7 +128,7 @@ async def update_room_housekeeping_status(
 
     hold_reason = None
     if room.get("status") in _MAINTENANCE_STATUSES and data.status not in _MAINTENANCE_STATUSES:
-        hold_reason = await maintenance_hold_reason(room, tid, db)
+        hold_reason = await cleaning_hold_reason(room, tid, current_user, db)
     update_data = _housekeeping_change(
         room, data.status, current_user.name, datetime.now(UTC).isoformat(),
         release_maintenance=hold_reason is None,
@@ -195,7 +195,7 @@ async def bulk_update_room_status(
     for room in rooms:
         release = True
         if room.get("status") in _MAINTENANCE_STATUSES and status not in _MAINTENANCE_STATUSES:
-            release = await maintenance_hold_reason(room, tid, db) is None
+            release = await cleaning_hold_reason(room, tid, current_user, db) is None
         updates = _housekeeping_change(room, status, current_user.name, now, release_maintenance=release)
         result = await db.rooms.update_one(_housekeeping_scope(room, tid), {"$set": updates})
         (changed if result.matched_count else conflicts).append(room["id"])

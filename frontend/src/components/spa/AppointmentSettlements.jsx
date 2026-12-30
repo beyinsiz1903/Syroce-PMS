@@ -108,7 +108,8 @@ export default function AppointmentSettlements({ appointmentId, onRecorded }) {
       <p className="text-sm text-muted-foreground">{data.guest_name} · {data.service_name}</p></div>
     <p className="text-xs text-muted-foreground">{data.notice}</p>
     <dl className="grid gap-3 sm:grid-cols-3">
-      {[['Hizmet bedeli', data.totals.service_total], ['Net tahsilat', data.totals.net_collected], ['Kalan', data.totals.outstanding]].map(([label, amount]) =>
+      {[['Hizmet bedeli', data.totals.service_total], ...(data.totals.gift_voucher > 0 ? [['Hediye çekiyle ödenen', data.totals.gift_voucher]] : []),
+        ['Net tahsilat', data.totals.net_collected], ['Kalan', data.totals.outstanding]].map(([label, amount]) =>
         <div key={label} className="rounded-lg bg-slate-50 p-3"><dt className="text-xs text-muted-foreground">{label}</dt><dd className="font-semibold">{formatCurrency(amount, data.currency)}</dd></div>)}
     </dl>
     {data.currency !== 'TRY' && data.valuation && <div role="status" className="rounded border p-3 text-sm">

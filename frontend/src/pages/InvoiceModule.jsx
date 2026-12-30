@@ -18,6 +18,7 @@ import { ExpenseDialog, SupplierDialog, BankAccountDialog, InventoryDialog } fro
 import { Dialog, DialogContent, DialogTrigger } from '@/components/ui/dialog';
 import InvoiceTemplate from '@/components/invoice/InvoiceTemplate';
 import InvoiceFormDialog from '@/components/invoice/InvoiceFormDialog';
+import NilveraResendDialog from '@/components/invoice/NilveraResendDialog';
 import IncomingInvoicesTab from '@/components/invoice/IncomingInvoicesTab';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -55,9 +56,19 @@ const InvoiceModule = ({ user, tenant, onLogout }) => {
   const [openDialog, setOpenDialog] = useState(null);
   const [viewingInvoice, setViewingInvoice] = useState(null);
   const [printDialogOpen, setPrintDialogOpen] = useState(false);
+  const [nilveraDispatches, setNilveraDispatches] = useState({});
+  const [resendInvoice, setResendInvoice] = useState(null);
 
   const loadedRef = useRef({ expenses: false, suppliers: false, banks: false, inventory: false });
   const inFlightRef = useRef({});
+
+  // The dispatch result arrives in the background, after the invoice list is cached.
+  const loadNilveraDispatches = useCallback(async () => {
+    try {
+      const r = await axios.get('/accounting/nilvera-dispatches');
+      setNilveraDispatches(r.data?.dispatches || {});
+    } catch { /* non-fatal: the list still shows the queued state */ }
+  }, []);
 
   const loadInitial = useCallback(async () => {
     try {
@@ -67,6 +78,7 @@ const InvoiceModule = ({ user, tenant, onLogout }) => {
       ]);
       setInvoices(invoicesRes.data || []);
       setDashboard(dashRes.data || null);
+      void loadNilveraDispatches();
     } catch (error) {
       console.error('InvoiceModule loadInitial error:', error);
       setFatal(error?.message || 'Failed to load accounting data');
@@ -74,7 +86,7 @@ const InvoiceModule = ({ user, tenant, onLogout }) => {
     } finally {
       setLoading(false);
     }
-  }, [t]);
+  }, [t, loadNilveraDispatches]);
 
   const refreshDashboard = useCallback(async () => {
     try {
@@ -423,11 +435,17 @@ const InvoiceModule = ({ user, tenant, onLogout }) => {
                         </div>
                         <div className="text-xs text-gray-400 mt-1">{t('invoice.labels.type')}: {invoiceTypeLabel(t, invoice.invoice_type)}</div>
                         {invoice.efatura_status && (() => {
-                          const cfg = {
+                          const dispatch = invoice.efatura_status === 'queued_nilvera' ? nilveraDispatches[invoice.id] : null;
+                          const kindLabel = (dispatch?.document_kind || invoice.nilvera_document_kind) === 'E_INVOICE' ? 'e-Fatura' : 'e-Arşiv';
+                          const dispatchFailed = Boolean(dispatch?.can_resend) || dispatch?.state === 'MANUAL_REVIEW_REQUIRED';
+                          const cfg = dispatch ? {
+                            cls: dispatchFailed ? 'bg-red-100 text-red-700' : dispatch.state === 'ACCEPTED' ? 'bg-green-100 text-green-700' : 'bg-indigo-100 text-indigo-700',
+                            label: `${kindLabel}: ${dispatch.message}`,
+                          } : {
                             pending: { cls: 'bg-yellow-100 text-yellow-700', label: t('invoice.efatura.pending') || 'E-Fatura: Kuyrukta' },
                             xml_ready: { cls: 'bg-blue-100 text-blue-700', label: t('invoice.efatura.xmlReady') || 'E-Fatura: XML Hazır' },
                             reported_externally: { cls: 'bg-green-100 text-green-700', label: t('invoice.efatura.reportedExternally') || 'E-Fatura: Harici Bildirildi' },
-                            queued_nilvera: { cls: 'bg-indigo-100 text-indigo-700', label: invoice.nilvera_document_kind === 'E_INVOICE' ? 'e-Fatura: Nilvera kuyruğunda' : 'e-Arşiv: Nilvera kuyruğunda' },
+                            queued_nilvera: { cls: 'bg-indigo-100 text-indigo-700', label: `${kindLabel}: Nilvera kuyruğunda` },
                             error: { cls: 'bg-red-100 text-red-700', label: t('invoice.efatura.error') || 'E-Fatura: Hata' },
                           }[invoice.efatura_status] || { cls: 'bg-gray-100 text-gray-600', label: `E-Fatura: ${invoice.efatura_status}` };
                           return (
@@ -435,6 +453,16 @@ const InvoiceModule = ({ user, tenant, onLogout }) => {
                               <span className={`inline-block px-2 py-1 rounded text-xs font-medium ${cfg.cls}`}>{cfg.label}</span>
                               {invoice.efatura_status === 'error' && invoice.efatura_last_error && (
                                 <div className="text-xs text-red-600 mt-1 break-all">{invoice.efatura_last_error}</div>
+                              )}
+                              {dispatchFailed && dispatch.error && (
+                                <div className="text-xs text-red-600 mt-1 break-words">{dispatch.error}</div>
+                              )}
+                              {dispatch?.can_resend && (
+                                <div className="mt-2">
+                                  <Button size="sm" variant="secondary" onClick={() => setResendInvoice(invoice)} data-testid={`efatura-resend-${invoice.id}`}>
+                                    Düzelt ve yeniden gönder
+                                  </Button>
+                                </div>
                               )}
                               {invoice.efatura_status === 'xml_ready' && (
                                 <div className="mt-2 flex flex-wrap gap-2">
@@ -697,6 +725,13 @@ const InvoiceModule = ({ user, tenant, onLogout }) => {
           </TabsContent>
         </Tabs>
 
+        {resendInvoice && (
+          <NilveraResendDialog
+            invoice={resendInvoice}
+            onClose={() => setResendInvoice(null)}
+            onSent={() => { setResendInvoice(null); void loadNilveraDispatches(); }}
+          />
+        )}
         <ExpenseDialog open={openDialog === 'expense'} onClose={() => { setOpenDialog(null); loadExpenses(true); loadSuppliers(true); refreshDashboard(); }} suppliers={suppliers} />
         <SupplierDialog
           open={openDialog === 'supplier'}

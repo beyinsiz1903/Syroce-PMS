@@ -33,7 +33,8 @@ def wired(db, monkeypatch):
     ("dirty", "guest", "clean", "dirty"),
     # Arıza kaydı kalmamış bakım odası temizlenince satışa döner.
     ("maintenance", None, "clean", "available"),
-    ("out_of_order", None, "inspected", "inspected"),
+    # Elle arızalı yapılan odayı temizlik açmaz.
+    ("out_of_order", None, "clean", "out_of_order"),
 ])
 async def test_grid_updates_readiness_without_releasing_occupancy_or_a_block(db, wired, user, initial, owner, new, expected):
     await db.rooms.insert_many([
@@ -145,3 +146,38 @@ async def test_concurrent_same_status_replay_only_acknowledges_same_occupancy(db
         result = await hk.update_room_housekeeping_status("r", RoomStatusUpdate(status="cleaning"), user, None)
         assert result["success"] is True
     assert await db.housekeeping_log.count_documents({}) == 0  # loser adds no second audit record
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("role,expected", [("housekeeping", "out_of_order"), ("supervisor", "available"), ("admin", "available")])
+async def test_room_closed_by_hand_is_reopened_only_by_a_supervisor(db, wired, user, role, expected):
+    user.role = role
+    await db.rooms.insert_one({"id": "r", "tenant_id": "t", "room_number": "101", "status": "out_of_order", "current_booking_id": None})
+    result = await hk.update_room_housekeeping_status("r", RoomStatusUpdate(status="clean"), user, None)
+    assert (await db.rooms.find_one({"id": "r"}))["status"] == expected
+    assert bool(result["room_status_note"]) is (expected == "out_of_order")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status,work_order,role,released", [
+    ("maintenance", True, "supervisor", False),
+    ("maintenance", False, "housekeeping", True),
+    ("out_of_order", False, "housekeeping", False),
+    ("out_of_order", False, "supervisor", True),
+])
+async def test_quick_clean_button_follows_the_same_rule(db, monkeypatch, status, work_order, role, released):
+    from routers import housekeeping
+
+    monkeypatch.setattr(housekeeping, "db", db)
+    monkeypatch.setattr(housekeeping, "_invalidate_hk_caches", lambda *_: None)
+    await db.rooms.insert_one({"id": "r", "tenant_id": "t", "room_number": "101", "status": status, "current_booking_id": None})
+    if work_order:
+        await db.maintenance_work_orders.insert_one({"id": "w", "tenant_id": "t", "room_id": "r", "status": "open"})
+    staff = SimpleNamespace(id="u", tenant_id="t", role=role)
+    if released:
+        await housekeeping.update_room_status_hk("r", "available", None, staff, None)
+    else:
+        with pytest.raises(HTTPException) as exc:
+            await housekeeping.update_room_status_hk("r", "available", None, staff, None)
+        assert exc.value.status_code == 409
+    assert (await db.rooms.find_one({"id": "r"}))["status"] == ("available" if released else status)

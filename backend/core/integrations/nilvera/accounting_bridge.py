@@ -293,6 +293,7 @@ async def lookup_e_invoice_alias(api_key: str, tax_number: str) -> str | None:
 
 async def queue_accounting_invoice(tenant_id: str, accounting_invoice_id: str, overrides: dict[str, Any] | None = None) -> dict[str, Any]:
     """Build the e-document snapshot for an accounting invoice and queue it for Nilvera dispatch."""
+    from core.integrations.dispatch import can_resend
     from core.integrations.invoice_dispatch_service import InvoiceDispatchService
     from core.integrations.invoice_sync_repository import InvoiceSyncRepository
     from core.integrations.nilvera.provisioner import get_nilvera_tenant_config
@@ -309,7 +310,7 @@ async def queue_accounting_invoice(tenant_id: str, accounting_invoice_id: str, o
     existing_dispatch = acc.get("nilvera_dispatch_id")
     if existing_dispatch:
         record = await InvoiceSyncRepository.get_by_id(tenant_id, existing_dispatch)
-        if record:
+        if record and not can_resend(record):
             return {"dispatch_id": record.id, "document_kind": record.document_kind.value, "state": record.state.value, "created": False}
 
     cfg = await get_nilvera_tenant_config(tenant_id, decrypt_api_key=True)
@@ -358,6 +359,16 @@ async def queue_accounting_invoice(tenant_id: str, accounting_invoice_id: str, o
         provider=InvoiceProvider.NILVERA,
         document_kind=kind,
     )
+    created, request_uuid = result.created, str(result.request_uuid)
+    if not created:
+        # The failed attempt of the same document kind holds the unique record.
+        record = await InvoiceSyncRepository.get_by_id(tenant_id, result.dispatch_id)
+        requeued = await InvoiceSyncRepository.requeue_corrected(record) if record and can_resend(record) else None
+        if requeued:
+            created, request_uuid = True, requeued.request_uuid
+        else:
+            record = await InvoiceSyncRepository.get_by_id(tenant_id, result.dispatch_id)
+            request_uuid = record.request_uuid if record else request_uuid
     await db.accounting_invoices.update_one(
         {"id": accounting_invoice_id, "tenant_id": tenant_id},
         {
@@ -366,10 +377,10 @@ async def queue_accounting_invoice(tenant_id: str, accounting_invoice_id: str, o
                 "nilvera_document_kind": kind.value,
                 "efatura_status": "queued_nilvera",
                 "efatura_provider": "nilvera",
-                "efatura_ettn": str(result.request_uuid),
+                "efatura_ettn": request_uuid,
                 "efatura_last_error": None,
             }
         },
     )
-    logger.info("Accounting invoice queued for Nilvera kind=%s created=%s", kind.value, result.created)
-    return {"dispatch_id": result.dispatch_id, "document_kind": kind.value, "state": "PREPARED", "created": result.created}
+    logger.info("Accounting invoice queued for Nilvera kind=%s created=%s", kind.value, created)
+    return {"dispatch_id": result.dispatch_id, "document_kind": kind.value, "state": "PREPARED", "created": created}

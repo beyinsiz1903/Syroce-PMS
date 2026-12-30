@@ -38,14 +38,14 @@ def test_rule_validation_normalises_codes_and_times():
         ai.AllInclusiveRule(name="x", plan_codes=["AI"], start_time="25:00")
 
 
-def test_pick_rule_by_plan_outlet_and_hours():
+def test_applicable_rules_by_plan_outlet_and_hours():
     noon = datetime(2026, 7, 1, 12, 0, tzinfo=IST)
-    assert ai.pick_rule([RULE], {"meal_plan": "ai"}, "bar", noon) == RULE
-    assert ai.pick_rule([RULE], {"rate_plan": "UAI"}, "bar", noon) == RULE
-    assert ai.pick_rule([RULE], {"meal_plan": "BB"}, "bar", noon) is None
-    assert ai.pick_rule([RULE], {"meal_plan": "AI"}, "restaurant", noon) is None
-    assert ai.pick_rule([RULE], {"meal_plan": "AI"}, "bar", datetime(2026, 7, 1, 23, 30, tzinfo=IST)) is None
-    assert ai.pick_rule([{**RULE, "active": False}], {"meal_plan": "AI"}, "bar", noon) is None
+    assert ai.applicable_rules([RULE], {"meal_plan": "ai"}, "bar", noon) == [RULE]
+    assert ai.applicable_rules([RULE], {"rate_plan": "UAI"}, "bar", noon) == [RULE]
+    assert ai.applicable_rules([RULE], {"meal_plan": "BB"}, "bar", noon) == []
+    assert ai.applicable_rules([RULE], {"meal_plan": "AI"}, "restaurant", noon) == []
+    assert ai.applicable_rules([RULE], {"meal_plan": "AI"}, "bar", datetime(2026, 7, 1, 23, 30, tzinfo=IST)) == []
+    assert ai.applicable_rules([{**RULE, "active": False}], {"meal_plan": "AI"}, "bar", noon) == []
 
 
 def test_overnight_window():
@@ -55,9 +55,28 @@ def test_overnight_window():
 
 
 def test_split_lines_respects_exclusions():
-    included, chargeable = ai.split_lines(RULE, LINES)
+    included, chargeable, used = ai.split_lines([RULE], LINES)
     assert [line["line_id"] for line in included] == ["l1"]
     assert [line["line_id"] for line in chargeable] == ["l2", "l3"]
+    assert used == [RULE]
+
+
+FOOD = {**RULE, "id": "r2", "name": "Z yemek", "categories": ["food"], "excluded_item_ids": [], "outlet_ids": []}
+FOOD_LINE = {"line_id": "l4", "item_id": "steak", "category": "food", "item_name": "Et", "quantity": 1, "unit_price": 400, "total": 400, "tax_rate": 0.2}
+
+
+def test_separate_food_and_drink_rules_both_apply():
+    included, chargeable, used = ai.split_lines([RULE, FOOD], [*LINES, FOOD_LINE])
+    assert [line["line_id"] for line in included] == ["l1", "l4"]
+    assert [line["line_id"] for line in chargeable] == ["l2", "l3"]
+    assert used == [RULE, FOOD]
+
+
+def test_exclusion_beats_another_rules_category_but_not_a_named_item():
+    all_drinks = {**RULE, "id": "r3", "excluded_item_ids": []}
+    assert ai.covering_rule([RULE, all_drinks], LINES[1]) is None
+    named = {**all_drinks, "categories": [], "item_ids": ["champagne"]}
+    assert ai.covering_rule([RULE, named], LINES[1]) == named
 
 
 def _cursor(rows):
@@ -96,6 +115,21 @@ async def test_quote_charges_only_uncovered_lines(noon):
     assert quote["tax_amount"] == 160
     assert quote["all_inclusive"]["included_line_ids"] == ["l1"]
     assert quote["all_inclusive"]["included_amount"] == 240
+
+
+@pytest.mark.asyncio
+async def test_quote_applies_two_rules_and_asks_wristband_only_when_a_used_rule_needs_it(noon):
+    order = {**ORDER, "order_items": [*LINES, FOOD_LINE], "grand_total": 1680, "tax_amount": 280, "effective_tax_amount": 280}
+    request = {"post_to_folio": True, "booking_id": "b1"}
+    db = _db({"id": "b1", "meal_plan": "AI"}, [RULE, FOOD])
+    quote = await checkout_benefits.quote_checkout(db, "t", order, request)
+    assert quote["net"] == 960 and quote["all_inclusive"]["included_amount"] == 720
+    assert quote["all_inclusive"]["rule_ids"] == ["r1", "r2"]
+
+    db = _db({"id": "b1", "meal_plan": "AI", "all_inclusive_wristband": "W-1"}, [RULE, {**FOOD, "require_wristband": True}])
+    with pytest.raises(HTTPException):
+        await checkout_benefits.quote_checkout(db, "t", order, request)
+    assert (await checkout_benefits.quote_checkout(db, "t", ORDER, request))["net"] == 960
 
 
 @pytest.mark.asyncio
