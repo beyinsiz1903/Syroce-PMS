@@ -127,3 +127,69 @@ async def test_hr_email_change_blocked_when_current_email_unreadable(hr_db, monk
         await hr.update_staff_member("admin-1", hr.StaffUpdatePayload(email="attacker@example.com"), SUPERVISOR, None)
 
     assert exc.value.status_code == 403
+
+
+# ── İşten ayrılışla yetkili hesabı kapatma ──
+
+SUPER_ADMIN = SimpleNamespace(id="root", name="Süperadmin", tenant_id="hotel-a", role=UserRole.SUPER_ADMIN, roles=[])
+
+
+def _offboarding_db(monkeypatch, target_role, linked, roles=None):
+    """linked: İK kaydına bağlı hesap; değilse personel doğrudan kullanıcı kaydından gelir."""
+    target = {"id": "target-1", "name": "Hedef", "role": target_role, "roles": roles or []}
+    db = _fake_db("enterprise", target)
+    staff = {"id": "staff-1", "user_id": "target-1", "name": "Hedef", "active": False, "hire_date": "2024-01-01"}
+    ok = SimpleNamespace(matched_count=1 if linked else 0)
+    db.staff_members = SimpleNamespace(
+        find_one=AsyncMock(return_value=dict(staff) if linked else None), update_one=AsyncMock(return_value=ok)
+    )
+    cursor = SimpleNamespace(to_list=AsyncMock(return_value=[]))
+    cursor.sort = lambda *_a: cursor
+    db.staff_equipment = SimpleNamespace(find=lambda *_a, **_k: cursor)
+    db.tenant_settings = SimpleNamespace(find_one=AsyncMock(return_value=None))
+    db.staff_terminations = SimpleNamespace(insert_one=AsyncMock())
+    monkeypatch.setattr(hr, "db", db)
+    monkeypatch.setattr(hr, "_audit", AsyncMock())
+    monkeypatch.setattr(hr, "release_quota", AsyncMock())
+    return db
+
+
+async def _offboard(action, linked, actor):
+    staff_id = "staff-1" if linked else "target-1"
+    if action == "delete":
+        return await hr.delete_staff_member(staff_id, actor, None)
+    payload = hr.TerminationPayload(reason="resign", last_day="2026-06-30")
+    return await hr.terminate_staff(staff_id, payload, False, actor, None)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("linked", [True, False])
+@pytest.mark.parametrize("action", ["delete", "terminate"])
+@pytest.mark.parametrize(
+    ("actor", "target_role", "roles", "allowed"),
+    [
+        (SUPERVISOR, "super_admin", [], False),
+        (SUPERVISOR, "admin", [], False),
+        (SUPERVISOR, "supervisor", [], False),
+        (SUPERVISOR, "staff", ["super_admin"], False),
+        (SUPERVISOR, "front_desk", [], True),
+        (HOTEL_ADMIN, "super_admin", [], False),
+        (HOTEL_ADMIN, "supervisor", [], True),
+        (HOTEL_ADMIN, "admin", [], True),
+        (SUPER_ADMIN, "admin", [], True),
+    ],
+)
+async def test_offboarding_cannot_close_higher_login(monkeypatch, linked, action, actor, target_role, roles, allowed):
+    db = _offboarding_db(monkeypatch, target_role, linked, roles)
+
+    if allowed:
+        assert (await _offboard(action, linked, actor))["success"] is True
+        assert db.users.update_one.await_args.args[1]["$set"]["is_active"] is False
+        return
+
+    with pytest.raises(HTTPException) as exc:
+        await _offboard(action, linked, actor)
+    assert exc.value.status_code == 403
+    db.users.update_one.assert_not_awaited()
+    db.staff_members.update_one.assert_not_awaited()
+    db.staff_terminations.insert_one.assert_not_awaited()

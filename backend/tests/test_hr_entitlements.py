@@ -37,6 +37,8 @@ def mock_db():
         mock.staff_members = AsyncMock()
         mock.staff_terminations = AsyncMock()
         mock.users = AsyncMock()
+        # Ayrılış, bağlı hesabın yetkisine bakar; varsayılan sıradan personel.
+        mock.users.find_one = AsyncMock(return_value={"role": "staff"})
         yield mock
 
 
