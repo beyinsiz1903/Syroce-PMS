@@ -1,3 +1,4 @@
+import { formatCalendarDay } from '@/lib/displayDate';
 import { interfaceLabel } from '@/utils/interfaceLabel';
 import React, { useState, useEffect, useMemo } from 'react';
 import axios from 'axios';
@@ -212,8 +213,8 @@ const GlobalSearch = ({ onSelectResult, user }) => {
                         <div>
                           <div className="font-medium">Booking #{String(booking.id).slice(0, 8)}</div>
                           <div className="text-xs text-gray-500">
-                            {booking.check_in ? new Date(booking.check_in).toLocaleDateString() : ''}
-                            {booking.check_out ? ` - ${new Date(booking.check_out).toLocaleDateString()}` : ''}
+                            {booking.check_in ? formatCalendarDay(booking.check_in) : ''}
+                            {booking.check_out ? ` - ${formatCalendarDay(booking.check_out)}` : ''}
                           </div>
                         </div>
                       </button>

@@ -1,3 +1,4 @@
+import { formatHotelEventTimestamp } from '@/lib/hotelEventTime';
 import { useEffect, useState } from 'react';
 import api from '@/api/axios';
 import { useTranslation } from 'react-i18next';
@@ -72,7 +73,7 @@ const ManagerDailyReport = ({ businessDate = null }) => {
     w.document.write(`<h2>${tm('guestMovementSection')}</h2><table><tr><th></th><th>#</th></tr><tr><td>${tm('arrivals')}</td><td>${todayArrivals}</td></tr><tr><td>${tm('departures')}</td><td>${todayDepartures}</td></tr><tr><td>${tm('inHouse')}</td><td>${inhouseGuests}</td></tr><tr><td>${tm('vip')}</td><td>${vipGuests}</td></tr><tr><td>${tm('group')}</td><td>${groupBookings}</td></tr><tr><td>${tm('walkIn')}</td><td>${walkIns}</td></tr><tr><td>${tm('noShow')}</td><td>${noShows}</td></tr><tr><td>${tm('cancellation')}</td><td>${cancellations}</td></tr></table>`);
     if (topNationalities.length > 0) { w.document.write(`<h2>${tm('nationalitySection')}</h2><table><tr><th></th><th>#</th></tr>`); topNationalities.forEach(([nat, count]) => w.document.write(`<tr><td>${escapeHtml(nat)}</td><td>${count}</td></tr>`)); w.document.write('</table>'); }
     w.document.write(`<h2>${tm('stayDurationSection')}</h2><table><tr><th></th><th>#</th></tr>`); Object.entries(losDistribution).forEach(([k, v]) => w.document.write(`<tr><td>${k} ${tm('nights')}</td><td>${v}</td></tr>`)); w.document.write('</table>');
-    w.document.write(`<div class="footer">${tm('generatedAt')} ${new Date().toLocaleString()} | Syroce PMS</div></body></html>`);
+    w.document.write(`<div class="footer">${tm('generatedAt')} ${formatHotelEventTimestamp(new Date(), { seconds: false })} | Syroce PMS</div></body></html>`);
     w.document.close();
     w.print();
   };

@@ -1,3 +1,4 @@
+import { formatHotelEventTimestamp } from '@/lib/hotelEventTime';
 import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -444,7 +445,7 @@ const StaffTaskManager = ({ currentUser }) => {
                       <span className="font-medium">{ts('assigned')}</span>
                       <span className={assignedLabel === dash ? 'text-gray-400 italic' : ''}>{assignedLabel}</span>
                     </div>
-                    {task.due_at && <p className="text-sm">Son tarih · {new Date(task.due_at).toLocaleString()}</p>}
+                    {task.due_at && <p className="text-sm">Son tarih · {formatHotelEventTimestamp(task.due_at, { seconds: false })}</p>}
                     {task.qr_response_due_at && Date.parse(task.qr_response_due_at) <= taskClock && (
                       <p className="rounded-lg bg-amber-50 px-2.5 py-2 text-sm font-semibold text-amber-900">
                         {tr ? "Misafir yanıt bekliyor · hedef süre aşıldı" : "Guest response overdue"}
@@ -473,15 +474,15 @@ const StaffTaskManager = ({ currentUser }) => {
                               <p>{event.kind === 'handoff'
                                 ? `${ts(`departments.${event.from_department}`)} (${event.from_assignee || dash}) → ${ts(`departments.${event.department}`)} (${event.assigned_to})`
                                 : `${event.kind === 'completed' ? 'Tamamlandı' : 'İptal edildi'} · ${ts(`departments.${event.department}`)} (${event.assigned_to || dash})`}</p>
-                              <p>{new Date(event.at).toLocaleString()} · {event.by_name}</p>
-                              {event.due_at && <p>Son tarih · {new Date(event.due_at).toLocaleString()}</p>}
+                              <p>{formatHotelEventTimestamp(event.at, { seconds: false })} · {event.by_name}</p>
+                              {event.due_at && <p>Son tarih · {formatHotelEventTimestamp(event.due_at, { seconds: false })}</p>}
                             </li>
                           ))}
                         </ol>
                       </details>
                     )}
                     {task.created_at && (
-                      <p className="text-xs text-gray-400">{new Date(task.created_at).toLocaleString()}</p>
+                      <p className="text-xs text-gray-400">{formatHotelEventTimestamp(task.created_at, { seconds: false })}</p>
                     )}
                     <div className="mt-3 flex flex-wrap gap-2 border-t pt-2">
                       {task.status === 'pending' && (

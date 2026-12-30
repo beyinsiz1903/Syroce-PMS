@@ -1,3 +1,4 @@
+import { formatCalendarDay } from '@/lib/displayDate';
 import React, { memo, useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
 import { useTranslation } from 'react-i18next';
@@ -280,7 +281,7 @@ const HousekeepingTab = ({
                   <div className="font-bold">{tc('roomPrefix')} {room.room_number}</div>
                   <div className="text-sm text-gray-600">{room.guest_name}</div>
                   <div className="text-xs text-gray-500">
-                    {new Date(room.checkout_date).toLocaleDateString()}
+                    {formatCalendarDay(room.checkout_date)}
                     {room.is_today && <span className="ml-2 text-red-600 font-semibold">{tc('today')}</span>}
                   </div>
                 </div>

@@ -1,3 +1,4 @@
+import { formatCalendarDay } from '@/lib/displayDate';
 import { interfaceLabel } from '@/utils/interfaceLabel';
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
@@ -164,7 +165,7 @@ const GroupReservations = () => {
                   <div className="pt-2 border-t">
                     <div className="text-xs text-gray-600">{interfaceLabel("agentArap.dates", "Dates")}</div>
                     <div className="font-semibold">
-                      {new Date(group.check_in).toLocaleDateString()} - {new Date(group.check_out).toLocaleDateString()}
+                      {formatCalendarDay(group.check_in)} - {formatCalendarDay(group.check_out)}
                     </div>
                   </div>
                   <div className="flex justify-between">
@@ -233,7 +234,7 @@ const GroupReservations = () => {
                   <div className="pt-2 border-t">
                     <div className="text-xs text-gray-600">Block Period</div>
                     <div className="font-semibold">
-                      {new Date(block.start_date).toLocaleDateString()} - {new Date(block.end_date).toLocaleDateString()}
+                      {formatCalendarDay(block.start_date)} - {formatCalendarDay(block.end_date)}
                     </div>
                   </div>
                   <div className="flex justify-between">

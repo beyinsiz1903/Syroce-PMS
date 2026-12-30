@@ -1,3 +1,4 @@
+import { formatHotelEventDay } from '@/lib/displayDate';
 import { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -121,7 +122,7 @@ const IncomingInvoicesTab = () => {
                   {invoices.map(inv => (
                     <tr key={inv.id} className="hover:bg-gray-50/50">
                       <td className="px-4 py-3 whitespace-nowrap">
-                        {new Date(inv.issue_date).toLocaleDateString()}
+                        {formatHotelEventDay(inv.issue_date)}
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap font-medium text-blue-600">
                         {inv.invoice_number}

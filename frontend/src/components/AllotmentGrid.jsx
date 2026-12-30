@@ -1,3 +1,4 @@
+import { formatCalendarDay } from '@/lib/displayDate';
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import axios from 'axios';
@@ -239,7 +240,7 @@ const AllotmentGrid = ({ rooms = [] }) => {
                     <div className="flex justify-between">
                       <span className="text-gray-600">{ta('period')}</span>
                       <span className="text-xs">
-                        {contract.start_date ? new Date(contract.start_date).toLocaleDateString() : '-'} - {contract.end_date ? new Date(contract.end_date).toLocaleDateString() : '-'}
+                        {formatCalendarDay(contract.start_date, '-')} - {formatCalendarDay(contract.end_date, '-')}
                       </span>
                     </div>
                     <div className="flex justify-between">

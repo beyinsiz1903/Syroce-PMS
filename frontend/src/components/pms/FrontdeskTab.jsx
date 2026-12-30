@@ -1,3 +1,4 @@
+import { formatCalendarDay } from '@/lib/displayDate';
 import { interfaceLabel } from '@/utils/interfaceLabel';
 import React, { memo, useRef, useState, useMemo, useCallback } from 'react';
 import axios from 'axios';
@@ -877,7 +878,7 @@ const FrontdeskTab = ({
                         {isVip && <Badge className="bg-indigo-100 text-indigo-700 text-[10px]"><Star className="w-3 h-3 mr-0.5" />VIP</Badge>}
                       </div>
                       <div className="text-sm text-slate-500">{tf('room')} {booking.room?.room_number} — {booking.room?.room_type}</div>
-                      <div className="text-xs text-slate-400 mt-0.5">{new Date(booking.check_in).toLocaleDateString()} - {new Date(booking.check_out).toLocaleDateString()}</div>
+                      <div className="text-xs text-slate-400 mt-0.5">{formatCalendarDay(booking.check_in)} - {formatCalendarDay(booking.check_out)}</div>
                       <div className="flex flex-wrap gap-1.5 mt-2">
                         {isDirty && (
                           <span className="inline-flex items-center gap-1 text-[11px] bg-amber-50 border border-amber-200 text-amber-700 rounded-md px-2 py-0.5">
@@ -935,7 +936,7 @@ const FrontdeskTab = ({
                     <div className="min-w-0 flex-1">
                       <div className="font-bold text-base text-slate-800">{booking.guest?.name}</div>
                       <div className="text-sm text-slate-500">{tf('room')} {booking.room?.room_number}</div>
-                      <div className="text-xs text-slate-400 mt-0.5">{tf('checkout')}: {new Date(booking.check_out).toLocaleDateString()}</div>
+                      <div className="text-xs text-slate-400 mt-0.5">{tf('checkout')}: {formatCalendarDay(booking.check_out)}</div>
                       {hasBalance && (
                         <div className="mt-2 inline-flex items-center gap-1 text-[11px] bg-red-50 border border-red-200 text-red-700 rounded-md px-2 py-0.5">
                           <span className="font-semibold">{tf('balance')}: {formatMoney(balance, booking)}</span>

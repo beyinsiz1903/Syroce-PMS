@@ -633,6 +633,7 @@
     }
   },
   "common": {
+    "other": "Diğer",
     "welcome": "Hoş Geldiniz",
     "login": "Giriş Yap",
     "logout": "Çıkış Yap",
@@ -1710,6 +1711,20 @@
     "innovative": "Yenilikçi"
   },
   "pms": {
+    "foodBeverage": "Yiyecek ve içecek",
+    "phone": "Telefon",
+    "addCharge": "Harcama ekle",
+    "cash": "Nakit",
+    "creditCard": "Kredi kartı",
+    "bankTransfer": "Havale / EFT",
+    "referenceOptional": "Referans (isteğe bağlı)",
+    "processPayment": "Ödemeyi işle",
+    "totalCharges": "Toplam harcama",
+    "totalPayments": "Toplam ödeme",
+    "balance": "Bakiye",
+    "guestFolio": "Misafir folyosu",
+    "charges": "Harcamalar",
+    "payments": "Ödemeler",
     "title": "Ön büro",
     "registerGuest": "Yeni misafir kaydı",
     "registerGuestDesc": "Kimlik tarayıcı kullanarak bilgileri otomatik doldurabilirsiniz.",

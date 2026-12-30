@@ -46,7 +46,7 @@ export default function GuestAlertModal({ guestId, open, onClose, onConfirm, con
             {t('cm.components_GuestAlertModal.misafir_bilgileri')}
           </DialogTitle>
           {confirmationNotice && (
-            <DialogDescription className="rounded-md border border-amber-300 bg-amber-50 p-3 text-amber-950">
+            <DialogDescription className="whitespace-pre-line rounded-md border border-amber-300 bg-amber-50 p-3 text-amber-950">
               {confirmationNotice}
             </DialogDescription>
           )}

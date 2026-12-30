@@ -1,3 +1,4 @@
+import { formatHotelEventTimestamp } from '@/lib/hotelEventTime';
 import { interfaceLabel } from '@/utils/interfaceLabel';
 import React, { useState, useCallback, useRef, useEffect, useMemo } from "react";
 import axios from "axios";
@@ -1020,7 +1021,7 @@ export const BookingDetailsDialog = ({
                         <span className="font-semibold">{interfaceLabel("experience.room", "Room")} {move.new_room}</span>
                       </div>
                       <div className="text-xs text-gray-500">
-                        {new Date(move.timestamp).toLocaleString()}
+                        {formatHotelEventTimestamp(move.timestamp, { seconds: false })}
                       </div>
                     </div>
                     <div className="mt-1 text-xs text-gray-600"><strong>{interfaceLabel("mobileApprovals.fields.reason", "Reason:")}</strong> {move.reason}</div>

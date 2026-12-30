@@ -24,6 +24,22 @@ export function serviceTimingLabel(item) {
   return 'Hizmet tarihi belirtilmemiş';
 }
 
+// Room nights are posted by the night audit, so an early payment can leave the
+// posted ledger negative without any refund being due. Same rule as the server
+// (core/accommodation_charges.py): an upgrade never replaces a booked night.
+// Only a single guest account can carry the whole stay.
+export function unpostedRoomAmount({ booking, folios = [], charges = [] }) {
+  const status = normalize(booking?.status);
+  if (!['pending', 'confirmed', 'guaranteed', 'checked_in'].includes(status) || folios.length > 1) return 0;
+  const agreed = Number(booking.total_amount);
+  if (!Number.isFinite(agreed) || agreed <= 0) return 0;
+  const posted = charges
+    .filter(charge => !charge.voided && charge.charge_type !== 'room_upgrade'
+      && (charge.charge_type === 'room_charge' || charge.charge_category === 'room'))
+    .reduce((sum, charge) => sum + (Number(charge.total ?? charge.amount) || 0), 0);
+  return Math.max(0, Math.round((agreed - posted) * 100) / 100);
+}
+
 export function folioItemInScope(item, folios, selectedIds) {
   if (item.folio_id) return selectedIds.includes(item.folio_id);
   // Booking-wide legacy entries cannot be assigned to one of several payers

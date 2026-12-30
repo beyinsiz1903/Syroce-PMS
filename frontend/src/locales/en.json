@@ -586,6 +586,7 @@
     "loadError": "Unable to load the list. Please try again."
   },
   "common": {
+    "other": "Other",
     "welcome": "Welcome",
     "login": "Login",
     "logout": "Logout",
@@ -1662,6 +1663,20 @@
     "innovative": "Innovative"
   },
   "pms": {
+    "foodBeverage": "Food & Beverage",
+    "phone": "Phone",
+    "addCharge": "Add charge",
+    "cash": "Cash",
+    "creditCard": "Credit card",
+    "bankTransfer": "Bank transfer",
+    "referenceOptional": "Reference (optional)",
+    "processPayment": "Process payment",
+    "totalCharges": "Total charges",
+    "totalPayments": "Total payments",
+    "balance": "Balance",
+    "guestFolio": "Guest folio",
+    "charges": "Charges",
+    "payments": "Payments",
     "title": "Property Management System",
     "registerGuest": "Register guest",
     "registerGuestDesc": "Use the ID scanner to fill in guest details automatically.",
