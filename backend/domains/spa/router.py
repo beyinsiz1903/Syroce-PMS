@@ -485,9 +485,27 @@ async def create_appointment(
     _perm: object = None,
 ) -> dict:
     require_spa_ops(current_user)
+    return await create_appointment_for_tenant(
+        current_user.tenant_id, body, created_by=current_user.username
+    )
+
+
+async def create_appointment_for_tenant(
+    tenant_id: str,
+    body: AppointmentIn,
+    *,
+    created_by: str,
+    extra: dict[str, Any] | None = None,
+) -> dict:
+    """Randevu oluşturmanın ortak çekirdeği.
+
+    Otel ekranı (``POST /api/spa/appointments``) ve acente API'si
+    (``POST /api/b2b/spa/booking``) aynı yoldan geçer: vardiya, terapist/oda
+    seçimi ve çakışma denetimi kilit altında yapılır, kayıt
+    ``spa_appointments`` koleksiyonuna yazılır. Yetki denetimi çağırana aittir.
+    """
     await _ensure_indexes()
     db = get_system_db()
-    tenant_id = current_user.tenant_id
 
     service = await db.spa_services.find_one({"id": body.service_id, "tenant_id": tenant_id})
     if not service:
@@ -565,8 +583,11 @@ async def create_appointment(
         "charge_to_room": body.charge_to_room,
         "status": "scheduled",
         "created_at": datetime.now(UTC).isoformat(),
-        "created_by": current_user.username,
+        "created_by": created_by,
     }
+    if extra:
+        for key, value in extra.items():
+            appt.setdefault(key, value)
 
     # ── Atomic conflict re-check + insert under per-resource locks ──
     async def _do_insert(session) -> dict:

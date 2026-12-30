@@ -32,6 +32,7 @@ from core.database import db, get_motor_database
 from core.entitlements.enforcement import get_tenant_limit, require_feature
 from core.entitlements.quota import QuotaExceededException, bootstrap_hr_active_employees, release_quota, reserve_quota
 from core.security import get_current_user
+from domains.hr import leave_rules
 from domains.hr.salary import STATUTORY_MODE, SalaryAgreement, from_gross, json_values, money, params_for
 from domains.hr.salary import calculate as calculate_salary
 from security.encrypted_lookup import decrypt_user_doc
@@ -750,6 +751,13 @@ async def create_leave_request(
         state = "onaylı" if overlap["status"] in LEAVE_APPROVED_STATUSES else "onay bekleyen"
         raise HTTPException(409, f"Bu personelin {overlap['start_date']} → {overlap['end_date']} tarihlerinde {state} izni var")
 
+    # Yıllık izinde hafta tatili ve resmi tatiller izinden düşülmez (İş K. m.56).
+    chargeable_days = (
+        leave_rules.chargeable_leave_days(payload.start_date, payload.end_date, rest_days=leave_rules.weekly_rest_days(staff))
+        if payload.leave_type == "annual"
+        else total_days
+    )
+
     leave = {
         "id": str(uuid.uuid4()),
         "tenant_id": current_user.tenant_id,
@@ -759,6 +767,7 @@ async def create_leave_request(
         "start_date": payload.start_date,
         "end_date": payload.end_date,
         "total_days": total_days,
+        "chargeable_days": chargeable_days,
         "reason": payload.reason,
         "status": "pending",
         "requested_by": getattr(current_user, "id", None),
@@ -776,7 +785,7 @@ async def create_leave_request(
         ref_id=leave["id"],
     )
 
-    return {"success": True, "leave_id": leave["id"], "total_days": total_days, "status": "pending"}
+    return {"success": True, "leave_id": leave["id"], "total_days": total_days, "chargeable_days": chargeable_days, "status": "pending"}
 
 
 @router.get("/hr/leave-requests", dependencies=[Depends(require_feature("hr", "leave"))])
@@ -920,6 +929,11 @@ def _leave_days_in_year(leave: dict, year: int) -> int:
     return max(0, (end - start).days + 1)
 
 
+def _annual_leave_days_in_year(leave: dict, year: int, rest_days: frozenset[int]) -> float:
+    """Yıllık izinden düşülen gün: hafta tatili ve resmi tatiller sayılmaz (İş K. m.56)."""
+    return leave_rules.chargeable_leave_days(leave["start_date"], leave["end_date"], year=year, rest_days=rest_days)
+
+
 async def _validate_leave_approval(database, leave, tenant_id):
     overlap = await database.leave_requests.find_one(
         {
@@ -935,6 +949,8 @@ async def _validate_leave_approval(database, leave, tenant_id):
         raise HTTPException(409, "Bu tarihlerde onaylı izin mevcut")
     if leave.get("leave_type") != "annual":
         return
+    staff = await database.staff_members.find_one({"tenant_id": tenant_id, "id": leave["staff_id"]}, {"_id": 0})
+    rest_days = leave_rules.weekly_rest_days(staff)
     for year in range(int(leave["start_date"][:4]), int(leave["end_date"][:4]) + 1):
         balance = await database.leave_balances.find_one({"tenant_id": tenant_id, "staff_id": leave["staff_id"], "year": year}) or {}
         used = 0
@@ -948,9 +964,10 @@ async def _validate_leave_approval(database, leave, tenant_id):
                 "end_date": {"$gte": f"{year}-01-01"},
             }
         ):
-            used += _leave_days_in_year(prior, year)
-        available = balance.get("annual_entitlement", 14) + balance.get("carry_over", 0) - used
-        if _leave_days_in_year(leave, year) > available:
+            used += _annual_leave_days_in_year(prior, year, rest_days)
+        entitlement = leave_rules.annual_entitlement(balance, staff, year)["days"]
+        available = entitlement + balance.get("carry_over", 0) - used
+        if _annual_leave_days_in_year(leave, year, rest_days) > available:
             raise HTTPException(409, f"{year} yılı yıllık izin bakiyesi yetersiz")
 
 
@@ -4552,8 +4569,11 @@ async def get_leave_balance(
         },
         {"_id": 0},
     )
-    # İş Kanunu m.53 default: 14 gün yıllık ücretli izin
-    annual_ent = balance.get("annual_entitlement", 14) if balance else 14
+    # İş Kanunu m.53: hak kıdeme (ve yaşa) göre 14/20/26 gün; otelin girdiği
+    # değer kanuni asgarinin altındaysa kanuni değer geçerlidir.
+    entitlement = leave_rules.annual_entitlement(balance, staff, yr)
+    annual_ent = entitlement["days"]
+    rest_days = leave_rules.weekly_rest_days(staff)
     carry = balance.get("carry_over", 0) if balance else 0
     sick_ent = balance.get("sick_entitlement", 5) if balance else 5
 
@@ -4567,7 +4587,7 @@ async def get_leave_balance(
         },
         {"_id": 0},
     ).to_list(None)
-    used_annual = sum(_leave_days_in_year(leave, yr) for leave in approved if leave.get("leave_type") == "annual")
+    used_annual = sum(_annual_leave_days_in_year(leave, yr, rest_days) for leave in approved if leave.get("leave_type") == "annual")
     used_sick = sum(_leave_days_in_year(leave, yr) for leave in approved if leave.get("leave_type") == "sick")
     total_annual = annual_ent + carry
     return {
@@ -4577,10 +4597,14 @@ async def get_leave_balance(
         "configured": bool(balance),
         "annual": {
             "entitlement": annual_ent,
+            "statutory_entitlement": entitlement["statutory"],
+            "entitlement_source": entitlement["source"],
             "carry_over": carry,
             "total": total_annual,
             "used": used_annual,
             "remaining": max(0, total_annual - used_annual),
+            "counted_in": "working_days",
+            "holiday_calendar_complete": leave_rules.has_holiday_calendar(yr),
         },
         "sick": {
             "entitlement": sick_ent,

@@ -20,7 +20,7 @@ import { toast } from 'sonner';
 const EMPTY = {
   printer_id: '',
   name: '',
-  driver: 'simulator',
+  driver: 'escpos_tcp',
   host: '',
   port: 9100,
   station: '',
