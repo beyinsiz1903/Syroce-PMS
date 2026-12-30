@@ -1217,7 +1217,7 @@ export const FindRoomDialog = ({
           <div className="text-center py-8 text-red-600">
             <AlertCircle className="w-12 h-12 mx-auto mb-3" />
             <p className="font-semibold">{t('cm.pages_calendar_CalendarDialogs.secilen_tarihler_icin_musait_oda_bulunam')}</p>
-            <p className="text-sm">Farklı tarih veya oda tipi deneyin</p>
+            <p className="text-sm">Farkli tarih veya oda tipi deneyin</p>
           </div>
         )}
       </div>

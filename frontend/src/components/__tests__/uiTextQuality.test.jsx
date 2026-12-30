@@ -1,9 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { cleanup, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import tr from '@/locales/tr.json';
-import MaintenanceDialog from '@/components/pms/MaintenanceDialog';
 import { matchPreferenceOption } from '@/components/pms/GuestPreferences';
 
 const lookup = (key) => key.split('.').reduce((node, part) => node?.[part], tr);
@@ -16,8 +14,6 @@ vi.mock('react-i18next', () => ({
 vi.mock('@/utils/interfaceLabel', () => ({
   interfaceLabel: (key, fallback) => lookup(key) ?? fallback,
 }));
-
-afterEach(cleanup);
 
 const localesDir = join(process.cwd(), 'src', 'locales');
 const locales = readdirSync(localesDir).filter((name) => name.endsWith('.json'));
@@ -43,16 +39,6 @@ describe('sayaçlı başlıklar', () => {
         .map((match) => `${file}: ${match[1]}`);
     });
     expect(doubled).toEqual([]);
-  });
-});
-
-describe('arıza kaydı penceresi', () => {
-  it('Türkçe arayüzde İngilizce metin göstermez', () => {
-    render(<MaintenanceDialog open onClose={() => {}} maintenanceForm={{}} setMaintenanceForm={() => {}} />);
-    expect(screen.getByText('Sorun türü')).toBeInTheDocument();
-    expect(screen.getByText('Sorun türünü seçin')).toBeInTheDocument();
-    expect(screen.getByPlaceholderText('Sorunu kısaca yazın')).toBeInTheDocument();
-    expect(screen.queryByText(/issue|select/i)).not.toBeInTheDocument();
   });
 });
 

@@ -90,11 +90,7 @@ export const normalizeRoomTypeKey = (value) => {
 };
 
 export const formatRoomTypeLabel = (value) => {
-  const raw = String(value ?? '').trim();
-  // Otelin yazdığı ad ("TEST Deluxe", "Aile Odası") aynen kalır; yalnız tümü
-  // büyük ya da tümü küçük yazılmış adlar düzenlenir.
-  if (raw !== raw.toLocaleLowerCase('tr-TR') && raw !== raw.toLocaleUpperCase('tr-TR') && raw !== raw.toUpperCase()) return raw;
-  const normalized = normalizeRoomTypeKey(raw);
+  const normalized = normalizeRoomTypeKey(value);
   return normalized.charAt(0).toLocaleUpperCase('tr-TR') + normalized.slice(1);
 };
 
@@ -548,7 +544,7 @@ const CalendarGrid = ({
                           ) : (
                             <ChevronDown className="w-3 h-3" />
                           )}
-                          <span>{formatRoomTypeLabel(typeRooms[0]?.room_type || roomType)}</span>
+                          <span>{formatRoomTypeLabel(roomType)}</span>
                         </button>
                       </div>
                       {dateRange.map((date, idx) => {
@@ -721,7 +717,7 @@ const CalendarGrid = ({
                             ></div>
                             <div>
                               <div className="font-extrabold text-[14px] leading-tight text-slate-900" data-testid={`room-${room.room_number}`}>{room.room_number}</div>
-                              <div className="text-[9px] font-medium text-slate-400 leading-tight">{formatRoomTypeLabel(room.room_type || roomType)}</div>
+                              <div className="text-[9px] font-medium text-slate-400 leading-tight">{roomType}</div>
                             </div>
                           </div>
                         </div>

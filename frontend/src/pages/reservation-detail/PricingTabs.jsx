@@ -551,7 +551,7 @@ export function ExtraChargesTab({
             <FormField label={t('cm.pages_reservationdetail_PricingTabs.aciklama')} value={form.description} onChange={v => setForm(p => ({
           ...p,
           description: v
-        }))} placeholder="Örnek: Minibar" />
+        }))} placeholder="Ornek: Minibar" />
             <SelectField label="Kategori" value={form.category} onChange={v => setForm(p => ({
           ...p,
           category: v
