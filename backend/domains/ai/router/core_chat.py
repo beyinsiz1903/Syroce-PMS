@@ -604,7 +604,7 @@ async def ai_chat(
 
             kb = await load_knowledge_base()
             if kb.enabled:
-                kb_results = await kb.search(user_message, top_k=3)
+                kb_results = await kb.search(current_user.tenant_id, user_message, top_k=3)
                 if kb_results:
                     kb_context = "\n\n## BİLGİ BANKASI / DOKÜMANLAR (Knowledge Base):\n"
                     for i, match in enumerate(kb_results):
