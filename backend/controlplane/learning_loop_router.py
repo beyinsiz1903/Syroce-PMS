@@ -196,7 +196,7 @@ async def check_recurrence(incident_id: str, current_user: User = Depends(get_cu
         {"id": incident_id, "tenant_id": current_user.tenant_id},
         {"_id": 0, "classification": 1, "affected_service": 1},
     )
-    if not incident:
+    if incident is None:
         raise HTTPException(status_code=404, detail="Incident not found")
 
     cls = incident.get("classification", {})

@@ -271,7 +271,7 @@ async def _ensure_open_folio(tenant_id: str, booking_id: str, guest_id: str | No
     if folio:
         return folio
     booking = await db.bookings.find_one({"tenant_id": tenant_id, "id": booking_id}, {"_id": 0, "currency": 1})
-    if not booking:
+    if booking is None:
         raise HTTPException(404, "Rezervasyon bulunamadı")
     folio = {
         "id": str(uuid.uuid4()),

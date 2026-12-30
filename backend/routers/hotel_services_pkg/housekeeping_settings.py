@@ -99,7 +99,11 @@ async def get_housekeeping_rooms(
             matches = [booking for booking in matches if booking.get("id") == owner]
         room["current_booking"] = {k: v for k, v in matches[0].items() if k != "room_id"} if len(matches) == 1 else None
         room["booking_conflict"] = len(matches) > 1 or bool(owner and not matches)
-        status = room.get("housekeeping_status") or room.get("hk_status") or "clean"
+        status = room.get("housekeeping_status") or room.get("hk_status")
+        if not status:
+            # A room without a cleaning record must not look clean while its
+            # room status says otherwise.
+            status = room["status"] if room.get("status") in _HK_STATUSES else "clean"
         room["housekeeping_status"] = status
         statuses[status] = statuses.get(status, 0) + 1
     inventory_total = len(rooms)

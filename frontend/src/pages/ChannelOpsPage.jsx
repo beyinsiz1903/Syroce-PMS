@@ -831,8 +831,9 @@ const ChannelOpsPage = ({
             <EarlyWarningPanel onViewConnector={provider => {
             setHighlightProvider(provider);
             setActiveTab('channels');
-          }} onOpenTimeline={connectorId => {
-            openTimelineDrawer(connectorId);
+          }} onOpenTimeline={() => {
+            // Uyarı bir bağlantıya aittir, tek bir olaya değil; olay akışı açılır.
+            setActiveTab('events');
           }} onOpenBacklog={() => {
             setActiveTab('incidents');
           }} />

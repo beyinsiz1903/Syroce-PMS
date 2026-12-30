@@ -209,13 +209,13 @@ async def get_housekeeping_rooms(status: str = None, current_user: User = Depend
 async def get_housekeeping_checklist(current_user: User = Depends(get_current_user)):
     # Default checklist
     checklist = [
-        {"id": "1", "task": "Make beds with fresh linens", "area": "Bedroom", "completed": False},
-        {"id": "2", "task": "Clean and sanitize bathroom", "area": "Bathroom", "completed": False},
-        {"id": "3", "task": "Vacuum carpets and floors", "area": "General", "completed": False},
-        {"id": "4", "task": "Dust all surfaces", "area": "General", "completed": False},
-        {"id": "5", "task": "Replenish amenities", "area": "Bathroom", "completed": False},
-        {"id": "6", "task": "Empty trash bins", "area": "General", "completed": False},
-        {"id": "7", "task": "Check minibar and restock", "area": "Minibar", "completed": False},
+        {"id": "1", "task": "Yatakları temiz çarşafla yap", "area": "Yatak odası", "completed": False},
+        {"id": "2", "task": "Banyoyu temizle ve dezenfekte et", "area": "Banyo", "completed": False},
+        {"id": "3", "task": "Halı ve zeminleri süpür", "area": "Genel", "completed": False},
+        {"id": "4", "task": "Yüzeylerin tozunu al", "area": "Genel", "completed": False},
+        {"id": "5", "task": "Buklet malzemelerini tamamla", "area": "Banyo", "completed": False},
+        {"id": "6", "task": "Çöpleri boşalt", "area": "Genel", "completed": False},
+        {"id": "7", "task": "Minibarı kontrol et ve tamamla", "area": "Minibar", "completed": False},
     ]
     return {"items": checklist}
 

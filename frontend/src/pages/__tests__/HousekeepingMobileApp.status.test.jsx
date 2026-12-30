@@ -64,14 +64,14 @@ describe('HousekeepingMobileApp room status', () => {
 
     render(<HousekeepingMobileApp user={{ name: 'Test Staff' }} />);
 
-    expect(await screen.findByText('dirty')).toBeInTheDocument();
+    expect(await screen.findByText('Kirli')).toBeInTheDocument();
     fireEvent.click(screen.getByTitle('Hızlı: Kontrol listesi olmadan temizleniyor olarak işaretle'));
 
     await waitFor(() => expect(axiosPut).toHaveBeenCalledWith(
       '/pms/housekeeping/rooms/room-104/status',
       { status: 'cleaning' },
     ));
-    expect(await screen.findByText('cleaning')).toBeInTheDocument();
-    expect(screen.queryByText('dirty')).not.toBeInTheDocument();
+    expect(await screen.findByText('Temizleniyor', { selector: 'div' })).toBeInTheDocument();
+    expect(screen.queryByText('Kirli')).not.toBeInTheDocument();
   });
 });

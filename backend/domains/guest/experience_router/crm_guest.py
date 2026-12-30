@@ -308,7 +308,7 @@ async def add_guest_tag(
         {"id": guest_id, "tenant_id": current_user.tenant_id},
         {"_id": 0, "tags": 1},
     )
-    if not guest:
+    if guest is None:
         raise HTTPException(status_code=404, detail="Guest not found")
 
     raw_tags = guest.get("tags")
@@ -341,7 +341,7 @@ async def add_guest_note(
         {"id": guest_id, "tenant_id": current_user.tenant_id},
         {"_id": 0, "notes": 1},
     )
-    if not guest:
+    if guest is None:
         raise HTTPException(status_code=404, detail="Guest not found")
 
     result = await db.guests.update_one(

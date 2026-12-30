@@ -93,6 +93,8 @@ def enforce_request_access(user, path, method):
         "/api/reservations/search": ("bookings", "calendar", "frontdesk", "cashier", "reports", "contact_center"),
         "/api/pms/guests": ("guests", "bookings", "calendar", "frontdesk"),
         "/api/pms/calendar/rates": ("calendar",),
+        # Read-only room board; the reception mobile screen shows it too.
+        "/api/housekeeping/room-status": ("housekeeping", "frontdesk", "rooms"),
         "/api/folio": ("cashier", "invoice"),
         "/api/folios": ("cashier", "invoice"),
         "/api/pms/folios": ("cashier", "invoice"),

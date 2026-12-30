@@ -25,7 +25,7 @@ def test_hold_sweeper_demotes_first_atlas_failover(monkeypatch, caplog):
 
 @pytest.mark.asyncio
 async def test_trace_flush_demotes_first_atlas_failover(monkeypatch, caplog):
-    from core import database
+    from core import tenant_db
     from modules.observability.distributed_tracing import TracingService
 
     class TraceCollection:
@@ -37,7 +37,7 @@ async def test_trace_flush_demotes_first_atlas_failover(monkeypatch, caplog):
 
     service = TracingService()
     service._completed_traces.append({"trace_id": "trace-1"})
-    monkeypatch.setattr(database, "db", FakeDatabase())
+    monkeypatch.setattr(tenant_db, "get_system_db", lambda: FakeDatabase())
     caplog.set_level(logging.DEBUG, logger="observability.tracing")
 
     assert await service.flush_to_db() == 0

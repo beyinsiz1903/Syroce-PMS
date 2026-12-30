@@ -201,11 +201,13 @@ class TracingService:
             to_flush = self._completed_traces[:]
             self._completed_traces.clear()
             try:
-                from core.database import db
+                # Traces belong to many hotels (or none); the request-scoped
+                # database would reject the whole batch.
+                from core.tenant_db import get_system_db
 
                 docs = [dict(t.items()) for t in to_flush]
                 await asyncio.wait_for(
-                    db.observability_traces.insert_many(docs),
+                    get_system_db().observability_traces.insert_many(docs),
                     timeout=5,
                 )
                 logger.debug("Flushed %d traces to MongoDB", len(docs))

@@ -7,7 +7,11 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Textarea } from '@/components/ui/textarea';
 import { CheckCircle, Clock, AlertCircle, Camera, MessageSquare } from 'lucide-react';
+import { errorMessage } from '@/utils/errorMessage';
 import { useTranslation } from 'react-i18next';
+
+const FILTER_LABELS = { all: 'Tümü', pending: 'Bekleyen', in_progress: 'Yapılıyor', completed: 'Tamamlanan' };
+const PRIORITY_LABELS = { urgent: 'Acil', high: 'Yüksek', normal: 'Normal', low: 'Düşük' };
 
 const StaffMobileApp = ({ user }) => {
   const { t } = useTranslation();
@@ -45,11 +49,11 @@ const StaffMobileApp = ({ user }) => {
         updated_at: new Date().toISOString()
       });
       
-      toast.success(`Task status updated to ${newStatus}`);
+      toast.success(`Görev durumu: ${FILTER_LABELS[newStatus] || newStatus}`);
       loadTasks();
       setSelectedTask(null);
     } catch (error) {
-      toast.error('Görev güncellenemedi');
+      toast.error(errorMessage(error?.response?.data?.detail || 'Görev güncellenemedi'));
     } finally {
       setLoading(false);
     }
@@ -60,17 +64,15 @@ const StaffMobileApp = ({ user }) => {
     
     try {
       await axios.put(`/pms/staff-tasks/${taskId}`, {
-        notes: notes,
-        notes_added_at: new Date().toISOString(),
-        notes_added_by: user?.id
+        resolution_note: notes.trim()
       });
       
-      toast.success('Notes added');
+      toast.success('Not kaydedildi');
       setNotes('');
       setSelectedTask(null);
       loadTasks();
     } catch (error) {
-      toast.error('Notlar eklenemedi');
+      toast.error(errorMessage(error?.response?.data?.detail || 'Not eklenemedi'));
     }
   };
 
@@ -101,8 +103,8 @@ const StaffMobileApp = ({ user }) => {
     <div className="max-w-md mx-auto bg-background min-h-screen">
       {/* Header */}
       <div className="mobile-module-header p-4 sticky top-0 z-10">
-        <h1 className="text-xl font-bold">Staff Tasks</h1>
-        <p className="text-sm text-muted-foreground">{user?.name || 'Staff Member'}</p>
+        <h1 className="text-xl font-bold">Personel Görevleri</h1>
+        <p className="text-sm text-muted-foreground">{user?.name || 'Personel'}</p>
       </div>
 
       {/* Filter Tabs */}
@@ -118,7 +120,7 @@ const StaffMobileApp = ({ user }) => {
                   : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
               }`}
             >
-              {f.replace('_', ' ').toUpperCase()}
+              {FILTER_LABELS[f]}
             </button>
           ))}
         </div>
@@ -138,7 +140,7 @@ const StaffMobileApp = ({ user }) => {
                   </div>
                 </div>
                 <Badge className={getPriorityColor(task.priority)}>
-                  {task.priority}
+                  {PRIORITY_LABELS[task.priority] || task.priority}
                 </Badge>
               </div>
 
@@ -152,7 +154,7 @@ const StaffMobileApp = ({ user }) => {
 
               {task.assigned_to && (
                 <div className="text-xs text-gray-600 mb-2">
-                  Assigned to: {task.assigned_to}
+                  Atanan: {task.assigned_to}
                 </div>
               )}
 
@@ -165,7 +167,7 @@ const StaffMobileApp = ({ user }) => {
                     disabled={loading}
                     className="flex-1"
                   >
-                    Start
+                    Başla
                   </Button>
                 )}
                 {task.status === 'in_progress' && (
@@ -183,7 +185,7 @@ const StaffMobileApp = ({ user }) => {
                       title="Göreve not ekle"
                       size="sm"
                       variant="outline"
-                      onClick={() => setSelectedTask(task)}
+                      onClick={() => { setNotes(task.resolution_note || ''); setSelectedTask(task); }}
                     >
                       <MessageSquare className="w-4 h-4" />
                     </Button>
@@ -191,7 +193,7 @@ const StaffMobileApp = ({ user }) => {
                 )}
                 {task.status === 'completed' && (
                   <div className="flex-1 text-center text-green-600 font-semibold text-sm">
-                    Completed
+                    Tamamlandı
                   </div>
                 )}
               </div>
@@ -203,7 +205,7 @@ const StaffMobileApp = ({ user }) => {
           <Card>
             <CardContent className="text-center py-12">
               <CheckCircle className="w-16 h-16 mx-auto text-gray-400 mb-4" />
-              <p className="text-gray-600">No tasks found</p>
+              <p className="text-gray-600">Görev bulunamadı</p>
             </CardContent>
           </Card>
         )}
@@ -213,19 +215,19 @@ const StaffMobileApp = ({ user }) => {
       {selectedTask && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-end z-50">
           <div className="bg-white w-full rounded-t-2xl p-6 space-y-4">
-            <h3 className="font-bold text-lg">Add Notes</h3>
+            <h3 className="font-bold text-lg">Not ekle</h3>
             <Textarea
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder="Add notes about this task..."
+              placeholder="Bu görevle ilgili not yazın..."
               rows={4}
             />
             <div className="flex gap-2">
               <Button variant="outline" onClick={() => setSelectedTask(null)} className="flex-1">
-                Cancel
+                Vazgeç
               </Button>
               <Button onClick={() => handleAddNotes(selectedTask.id)} className="flex-1">
-                Save Notes
+                Notu kaydet
               </Button>
             </div>
           </div>

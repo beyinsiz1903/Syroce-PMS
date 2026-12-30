@@ -10,6 +10,12 @@ that op cannot create assets/plans.
 Asserted by route/dependency introspection so no DB or live auth is needed.
 """
 
+from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
+
+import pytest
+from fastapi import HTTPException
+
 from domains.pms.maintenance_router import router as maintenance_router
 
 
@@ -59,11 +65,19 @@ def test_list_routes_are_tenant_scoped():
         assert "get_current_user" in _dep_names(route), f"{path} GET not tenant-scoped"
 
 
-# --- behavioral tenant scoping: tenant_id is bound on write & read ----------
+@pytest.mark.asyncio
+@pytest.mark.parametrize("path", ["/api/maintenance/assets", "/api/maintenance/plans"])
+async def test_maintenance_team_reads_lists_and_other_roles_do_not(path):
+    guard = next(d.call for d in _route(path, "GET").dependant.dependencies if d.call.__name__ == "_dep")
+    for role in ("admin", "supervisor", "maintenance_technician"):
+        await guard(SimpleNamespace(role=role, roles=[]))
+    for role in ("front_desk", "housekeeping", "sales", "finance", "staff"):
+        with pytest.raises(HTTPException) as error:
+            await guard(SimpleNamespace(role=role, roles=[]))
+        assert error.value.status_code == 403
 
-import pytest
-from datetime import UTC, datetime, timedelta
-from types import SimpleNamespace
+
+# --- behavioral tenant scoping: tenant_id is bound on write & read ----------
 
 
 @pytest.mark.asyncio

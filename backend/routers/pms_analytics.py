@@ -141,7 +141,7 @@ async def toggle_alert_rule(
         {"id": rule_id, "tenant_id": current_user.tenant_id},
         {"_id": 0, "is_active": 1},
     )
-    if not rule:
+    if rule is None:
         from fastapi import HTTPException
 
         raise HTTPException(status_code=404, detail="Kural bulunamadi")

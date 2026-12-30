@@ -35,7 +35,7 @@ async def available_rooms(
     rooms = await db.rooms.find(
         {"tenant_id": tenant_id, "is_active": {"$ne": False}, "is_virtual": {"$ne": True},
          "status": {"$in": ["available", "inspected", "clean"]}},
-        {"_id": 0, "id": 1, "room_number": 1, "room_type": 1, "base_rate": 1, "rate": 1, "max_occupancy": 1},
+        {"_id": 0, "id": 1, "room_number": 1, "room_type": 1, "base_rate": 1, "rate": 1, "base_price": 1, "price_per_night": 1, "max_occupancy": 1, "capacity": 1},
     ).to_list(500)
 
     busy_ids = set()
@@ -61,8 +61,8 @@ async def available_rooms(
                 "id": r["id"],
                 "room_number": r.get("room_number"),
                 "room_type": r.get("room_type"),
-                "rate": float(r.get("base_rate") or r.get("rate") or 0),
-                "max_occupancy": r.get("max_occupancy") or 2,
+                "rate": float(r.get("base_price") or r.get("price_per_night") or r.get("base_rate") or r.get("rate") or 0),
+                "max_occupancy": r.get("max_occupancy") or r.get("capacity") or 2,
             }
         )
     out.sort(key=lambda x: str(x.get("room_number") or ""))

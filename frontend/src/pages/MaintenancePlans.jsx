@@ -12,6 +12,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { PageHeader } from '@/components/ui/page-header';
+import { hasEffectivePermission, roleValue } from '@/utils/moduleAccess';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 
@@ -41,7 +42,9 @@ function PlanSelect({ field, label, form, setField, disabled, placeholder, child
   );
 }
 
-export default function MaintenancePlans() {
+export default function MaintenancePlans({ user }) {
+  // Adding records and creating due work orders stay with the administrator; the maintenance team reads.
+  const canAdd = !user || roleValue(user) === 'admin' || hasEffectivePermission(user, 'system_settings');
   const { t, i18n } = useTranslation(undefined, { keyPrefix: 'maintenance.planPage' });
   const [items, setItems] = useState([]);
   const [assets, setAssets] = useState([]);
@@ -141,16 +144,16 @@ export default function MaintenancePlans() {
             <Button size="sm" variant="outline" onClick={() => setRevision((value) => value + 1)} disabled={loading || !!action}>
               <RefreshCw aria-hidden="true" />{t('refresh')}
             </Button>
-            <Button size="sm" variant="outline" onClick={runScheduler} disabled={loading || !!loadError || !!action}>
+            {canAdd && <Button size="sm" variant="outline" onClick={runScheduler} disabled={loading || !!loadError || !!action}>
               <Clock aria-hidden="true" />{t(action === 'run' ? 'running' : 'run')}
-            </Button>
-            <Button size="sm" disabled={loading || !!loadError || !!action} onClick={() => {
+            </Button>}
+            {canAdd && <Button size="sm" disabled={loading || !!loadError || !!action} onClick={() => {
               setForm(EMPTY_FORM);
               setSaveError(null);
               setDialogOpen(true);
             }}>
               <Plus aria-hidden="true" />{t('new')}
-            </Button>
+            </Button>}
           </>
         )}
       />

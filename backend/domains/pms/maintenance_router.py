@@ -699,7 +699,7 @@ async def list_maintenance_assets(
     asset_type: str | None = None,
     room_id: str | None = None,
     current_user: User = Depends(get_current_user),
-    _perm=Depends(require_op("view_system_diagnostics")),
+    _perm=Depends(require_module_role("maintenance_field")),
 ):
     query = {"tenant_id": current_user.tenant_id}
     if asset_type:
@@ -741,7 +741,7 @@ async def create_preventive_plan(
 async def list_preventive_plans(
     asset_id: str | None = None,
     current_user: User = Depends(get_current_user),
-    _perm=Depends(require_op("view_system_diagnostics")),
+    _perm=Depends(require_module_role("maintenance_field")),
 ):
     query = {"tenant_id": current_user.tenant_id}
     if asset_id:

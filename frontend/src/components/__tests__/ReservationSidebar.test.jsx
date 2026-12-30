@@ -149,6 +149,22 @@ describe('ReservationSidebar quick panel', () => {
     expect(screen.queryByText(/agodaycs5/i)).not.toBeInTheDocument();
   });
 
+  it('asks for early departure and only then sends the early check-out', async () => {
+    axios.post.mockReset();
+    axios.post
+      .mockRejectedValueOnce({ response: { status: 409, data: { detail: 'Cannot check out before scheduled check-out date: business_date=2026-09-28, check_out=2026-09-29' } } })
+      .mockResolvedValueOnce({ data: {} });
+    confirmDialog.mockReset().mockResolvedValue(true);
+    render(<ReservationSidebar booking={{ ...booking, status: 'checked_in' }} folio={{ balance: 0, currency: 'EUR' }}
+      room={{ room_number: '201', room_type: 'Deluxe' }} onClose={() => {}} getStatusLabel={() => 'Otelde'} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Çıkış yap/ }));
+
+    await waitFor(() => expect(axios.post).toHaveBeenLastCalledWith('/pms/reservations/booking-1/checkout?auto_close_folios=true&early_checkout=true'));
+    expect(confirmDialog).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'Erken çıkışı onaylayın' }));
+    confirmDialog.mockReset(); axios.post.mockReset();
+  });
+
   it('records a guarded quick payment in the reservation currency', async () => {
     const onDataRefresh = vi.fn();
     render(

@@ -230,7 +230,21 @@ const ReservationSidebar = ({
     })) return;
     setActionBusy('checkout');
     try {
-      await axios.post(`/pms/reservations/${booking.id}/checkout?auto_close_folios=true`);
+      const url = `/pms/reservations/${booking.id}/checkout?auto_close_folios=true`;
+      try {
+        await axios.post(url);
+      } catch (error) {
+        // The server knows the hotel's business date; it says when the stay
+        // still has nights left, and early departure is then asked explicitly.
+        if (!String(error.response?.data?.detail || '').startsWith('Cannot check out before scheduled check-out date')) throw error;
+        if (!await confirmDialog({
+          title: 'Erken çıkışı onaylayın',
+          message: `Misafirin planlanan çıkış tarihi ${formatDate(booking.check_out)}. Erken çıkış yapmak istediğinize emin misiniz? Eksik konaklama tahakkuku PMS iş gününde folyoya işlenir.`,
+          confirmText: 'Evet, erken çıkış yap',
+          variant: 'danger',
+        })) return;
+        await axios.post(`${url}&early_checkout=true`);
+      }
       toast.success('Misafirin çıkışı yapıldı');
       finishQuickAction();
       onClose?.();

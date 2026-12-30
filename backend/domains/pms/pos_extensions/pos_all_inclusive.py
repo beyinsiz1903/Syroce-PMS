@@ -203,7 +203,7 @@ async def update_rule(rule_id: str, body: AllInclusiveRule, current_user: User =
     existing = await db.pos_all_inclusive_rules.find_one(
         {"tenant_id": current_user.tenant_id, "id": rule_id}, {"_id": 0, "categories": 1}
     )
-    if not existing:
+    if existing is None:
         raise HTTPException(404, "Kural bulunamadı.")
     # Kuralda zaten kayıtlı eski kategoriler, menüden kalkmış olsa da düzenlemeyi engellemez.
     await _check_categories(current_user.tenant_id, body.categories, set(existing.get("categories") or []))

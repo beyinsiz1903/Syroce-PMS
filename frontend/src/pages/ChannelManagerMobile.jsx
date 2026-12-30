@@ -73,7 +73,7 @@ const ChannelManagerMobile = ({ user }) => {
                     <Globe className="h-5 w-5" />
                     {channel.channel}
                   </div>
-                  <div className="text-xs text-gray-500 mt-1">Son senkron: {new Date(channel.last_sync).toLocaleTimeString('tr-TR')}</div>
+                  <div className="text-xs text-gray-500 mt-1">Son senkron: {channel.last_sync ? new Date(channel.last_sync).toLocaleString('tr-TR') : 'henüz yapılmadı'}</div>
                 </div>
                 {channel.connection_health === 'good' ? <CheckCircle className="h-6 w-6 text-green-500" /> : <AlertTriangle className="h-6 w-6 text-amber-500" />}
               </div>

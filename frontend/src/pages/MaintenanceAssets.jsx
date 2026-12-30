@@ -11,6 +11,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { PageHeader } from '@/components/ui/page-header';
+import { hasEffectivePermission, roleValue } from '@/utils/moduleAccess';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 const ASSET_TYPES = ['hvac', 'plumbing', 'electrical', 'elevator', 'room_fixture', 'other'];
@@ -40,7 +41,9 @@ function AssetTypeSelect({ id, value, onChange, includeAll = false, disabled, t 
   );
 }
 
-export default function MaintenanceAssets() {
+export default function MaintenanceAssets({ user }) {
+  // Adding records stays with the administrator; the maintenance team reads.
+  const canAdd = !user || roleValue(user) === 'admin' || hasEffectivePermission(user, 'system_settings');
   const { t } = useTranslation(undefined, { keyPrefix: 'maintenance.assetPage' });
   const [items, setItems] = useState([]);
   const [assetType, setAssetType] = useState('all');
@@ -112,9 +115,9 @@ export default function MaintenanceAssets() {
             <Button variant="outline" size="sm" onClick={() => setRevision((value) => value + 1)} disabled={loading}>
               <RefreshCw aria-hidden="true" className={loading ? 'animate-spin' : ''} />{t('refresh')}
             </Button>
-            <Button size="sm" onClick={openCreate} disabled={listError === 'view_denied'}>
+            {canAdd && <Button size="sm" onClick={openCreate} disabled={listError === 'view_denied'}>
               <Plus aria-hidden="true" />{t('new_asset')}
-            </Button>
+            </Button>}
           </>
         )}
       />
