@@ -9,8 +9,8 @@ store the decision exactly once.
 from __future__ import annotations
 
 import logging
-from datetime import UTC, date, datetime, timedelta
-from typing import Any
+from datetime import UTC, date, datetime, time, timedelta
+from typing import Any, NamedTuple
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 logger = logging.getLogger(__name__)
@@ -32,17 +32,59 @@ def _date_only(value: Any) -> date | None:
         return None
 
 
-def _local_calendar_date(timezone_name: str, *, now: datetime | None = None) -> date:
-    """Resolve a wall-clock instant to the hotel's local calendar date."""
+def _tenant_zone(timezone_name: str) -> ZoneInfo:
     try:
-        tenant_timezone = ZoneInfo(timezone_name)
+        return ZoneInfo(timezone_name)
     except (ZoneInfoNotFoundError, ValueError, KeyError, OSError):
         logger.warning("Invalid tenant timezone timezone=%s; using Europe/Istanbul", timezone_name)
-        tenant_timezone = ZoneInfo("Europe/Istanbul")
+        return ZoneInfo("Europe/Istanbul")
+
+
+def _local_calendar_date(timezone_name: str, *, now: datetime | None = None) -> date:
+    """Resolve a wall-clock instant to the hotel's local calendar date."""
     reference = now or datetime.now(UTC)
     if reference.tzinfo is None:
         reference = reference.replace(tzinfo=UTC)
-    return reference.astimezone(tenant_timezone).date()
+    return reference.astimezone(_tenant_zone(timezone_name)).date()
+
+
+class HotelClock(NamedTuple):
+    """The instant the hotel is operating in.
+
+    ``now`` is the wall clock, held at the end of the open business day while
+    night audit is behind the calendar.  Stay-relative deadlines (an offer that
+    is valid until check-out) must be judged against this clock; otherwise they
+    look expired for guests who are still due on the hotel's open day.
+    """
+
+    zone: ZoneInfo
+    business_date: date
+    now: datetime
+
+    def end_of(self, day: date) -> datetime:
+        """Last second of a hotel-local day."""
+        return datetime.combine(day, time(23, 59, 59), tzinfo=self.zone)
+
+    def deadline(self, value: Any) -> datetime:
+        """Parse a stored deadline; a bare date is valid through that day.
+
+        Raises ``ValueError`` for an unreadable value.
+        """
+        text = str(value).strip()
+        if len(text) == 10:
+            return self.end_of(date.fromisoformat(text))
+        parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+        return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
+
+
+async def load_hotel_clock(db, tenant_id: str, *, now: datetime | None = None) -> HotelClock:
+    """Read the hotel's operating clock without initializing a missing date."""
+    settings = await db.tenant_settings.find_one({"tenant_id": tenant_id}, {"_id": 0, "timezone": 1, "business_date": 1}) or {}
+    zone = _tenant_zone(str(settings.get("timezone") or "Europe/Istanbul"))
+    wall_clock = (now or datetime.now(UTC)).astimezone(zone)
+    business_date = min(_date_only(settings.get("business_date")) or wall_clock.date(), wall_clock.date())
+    clock = HotelClock(zone, business_date, wall_clock)
+    return clock._replace(now=min(wall_clock, clock.end_of(business_date)))
 
 
 async def _derive_initial_business_date(db, tenant_id: str, today: date) -> tuple[str, str]:

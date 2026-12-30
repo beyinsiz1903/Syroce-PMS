@@ -75,3 +75,17 @@ it('keeps explicit zero prices and does not send a duplicate save', async () => 
   expect(input).toBeDisabled();
   await act(async () => pending.resolve({ data: {} }));
 });
+
+it('regenerates when every stored offer has expired and never offers to accept an expired one', async () => {
+  const expired = { ...offers[0], expired: true, valid_until: '2026-12-27T23:59:59+03:00' };
+  get.mockImplementation(url => Promise.resolve({ data: url.endsWith('/offers') ? { offers: [expired] } : {} }));
+  post.mockResolvedValue({ data: { offers: [expired, { ...offers[0], id: 'fresh', target_item: 'Taze teklif', valid_until: '2026-12-31T23:59:59+03:00' }], total_offers: 2 } });
+  render(<UpsellTab bookings={bookings} />);
+  expect(await screen.findByText('Süresi doldu')).toBeInTheDocument();
+  fireEvent.click(screen.getByText('Ada', { exact: true }));
+  expect(await screen.findByText('Taze teklif')).toBeInTheDocument();
+  expect(post).toHaveBeenCalledTimes(1);
+  expect(screen.getAllByRole('button', { name: /Kabul Et/ })).toHaveLength(1);
+  expect(screen.getByText(/Son gün: 31\.12\.2026/)).toBeInTheDocument();
+  expect(screen.queryByText('late_checkout')).not.toBeInTheDocument();
+});

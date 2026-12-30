@@ -9,7 +9,7 @@ import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
-import { TrendingUp, Search, CheckCircle, XCircle, RefreshCw, Sparkles, ArrowUpRight, Clock, Car, LogIn, LogOut, BedDouble, BarChart3, DollarSign, Target, Percent, Building2, Settings as SettingsIcon } from 'lucide-react';
+import { TrendingUp, Search, CheckCircle, XCircle, RefreshCw, Sparkles, ArrowUpRight, Clock, Car, LogIn, LogOut, Gift, BedDouble, BarChart3, DollarSign, Target, Percent, Building2, Settings as SettingsIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { cachedTenantCurrency, currencySymbol, formatCurrency } from '@/lib/currency';
 const PRICE_FIELDS = [{
@@ -45,8 +45,35 @@ const TYPE_LABELS = {
     label: 'Transfer',
     icon: Car,
     color: 'bg-amber-100 text-amber-800'
+  },
+  spa_package: {
+    label: 'SPA paketi',
+    icon: Gift,
+    color: 'bg-emerald-100 text-emerald-800'
+  },
+  dining_credit: {
+    label: 'Yemek kredisi',
+    icon: Gift,
+    color: 'bg-emerald-100 text-emerald-800'
+  },
+  champagne: {
+    label: 'Şampanya ikramı',
+    icon: Gift,
+    color: 'bg-emerald-100 text-emerald-800'
+  },
+  custom: {
+    label: 'Özel teklif',
+    icon: Gift,
+    color: 'bg-gray-100 text-gray-800'
   }
 };
+const UNKNOWN_TYPE = {
+  label: 'Ek hizmet',
+  icon: TrendingUp,
+  color: 'bg-gray-100 text-gray-800'
+};
+const isExpired = offer => offer.status === 'pending' && offer.expired === true;
+const offerStatusLabel = offer => offer.status === 'accepted' ? 'Kabul' : offer.status === 'rejected' ? 'Red' : isExpired(offer) ? 'Süresi doldu' : 'Bekliyor';
 const INSIGHT_STYLES = {
   success: 'bg-emerald-50 border-emerald-200',
   warning: 'bg-amber-50 border-amber-200',
@@ -226,7 +253,8 @@ const UpsellTab = ({
     setLoading(true);
     try {
       const existing = allOffers.filter(o => o.booking_id === id);
-      if (existing.length > 0) {
+      // Süresi dolmuş teklifler kabul edilemez; geriye yalnız onlar kaldıysa yenisi üretilir.
+      if (existing.some(o => !isExpired(o))) {
         if (selectionRequestRef.current === requestId) setOffers(existing);
         return;
       }
@@ -437,19 +465,14 @@ const UpsellTab = ({
                 <p className="text-sm">{selectedBooking ? 'Teklifleri yeniden üretmeyi deneyebilirsiniz.' : 'Bir rezervasyon seçtiğinizde teklifler otomatik üretilecek.'}</p>
               </div> : <div className="space-y-3">
                 {offers.map(offer => {
-              const typeInfo = TYPE_LABELS[offer.type] || {
-                label: offer.type,
-                icon: TrendingUp,
-                color: 'bg-gray-100 text-gray-800'
-              };
+              const typeInfo = TYPE_LABELS[offer.type] || UNKNOWN_TYPE;
               const TypeIcon = typeInfo.icon;
-              const isPending = offer.status === 'pending';
+              const isPending = offer.status === 'pending' && !isExpired(offer);
               return <div key={offer.id} className={`border rounded-lg p-4 transition-all ${offer.status === 'accepted' ? 'border-emerald-300 bg-emerald-50/30' : offer.status === 'rejected' ? 'border-red-200 bg-red-50/20 opacity-60' : ''}`}>
                       <div className="flex justify-between items-start mb-2">
                         <div className="flex items-center gap-2">
                           <TypeIcon className="w-4 h-4 text-gray-600" />
-                          <span className="font-medium text-sm">{typeInfo.label}</span>
-                          <Badge className={`text-xs ${typeInfo.color}`}>{offer.type}</Badge>
+                          <Badge className={`text-xs ${typeInfo.color}`}>{typeInfo.label}</Badge>
                         </div>
                         <span className="font-bold text-lg">{money(offer.price, offer.currency || null)}</span>
                       </div>
@@ -463,7 +486,7 @@ const UpsellTab = ({
                             <Target className="w-3 h-3" /> %{(offer.confidence * 100).toFixed(0)} güven
                           </span>
                           <span className="flex items-center gap-1">
-                            <Clock className="w-3 h-3" /> {offer.valid_until?.slice(0, 10)}
+                            <Clock className="w-3 h-3" /> {offer.valid_until ? `Son gün: ${offer.valid_until.slice(0, 10).split('-').reverse().join('.')}` : 'Süresiz'}
                           </span>
                         </div>
                         {isPending ? <div className="flex gap-2">
@@ -475,7 +498,7 @@ const UpsellTab = ({
                               Kabul Et
                             </Button>
                           </div> : <Badge variant={offer.status === 'accepted' ? 'default' : 'secondary'} className="text-xs">
-                            {offer.status === 'accepted' ? 'Kabul Edildi' : 'Reddedildi'}
+                            {offer.status === 'accepted' ? 'Kabul Edildi' : isExpired(offer) ? 'Süresi doldu' : 'Reddedildi'}
                           </Badge>}
                       </div>
                     </div>;
@@ -508,10 +531,7 @@ const UpsellTab = ({
           <CardContent>
             {displayOffers.length === 0 ? <p className="text-sm text-gray-400 text-center py-6">{t('cm.components_pms_UpsellTab.henuz_teklif_gecmisi_yok')}</p> : <div className="max-h-[350px] overflow-y-auto space-y-2">
                 {displayOffers.slice(0, 50).map(offer => {
-              const typeInfo = TYPE_LABELS[offer.type] || {
-                label: offer.type,
-                color: 'bg-gray-100 text-gray-800'
-              };
+              const typeInfo = TYPE_LABELS[offer.type] || UNKNOWN_TYPE;
               return <div key={offer.id} className="flex items-center justify-between border rounded-lg px-3 py-2">
                       <div className="flex items-center gap-2 min-w-0">
                         <Badge className={`text-xs shrink-0 ${typeInfo.color}`}>{typeInfo.label}</Badge>
@@ -520,7 +540,7 @@ const UpsellTab = ({
                       <div className="flex items-center gap-3">
                         <span className="text-sm font-medium">{money(offer.price, offer.currency || null)}</span>
                         <Badge variant={offer.status === 'accepted' ? 'default' : offer.status === 'rejected' ? 'secondary' : 'outline'} className="text-xs">
-                          {offer.status === 'accepted' ? 'Kabul' : offer.status === 'rejected' ? 'Red' : 'Bekliyor'}
+                          {offerStatusLabel(offer)}
                         </Badge>
                       </div>
                     </div>;
