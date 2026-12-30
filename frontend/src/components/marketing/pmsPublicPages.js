@@ -121,6 +121,7 @@ export const pmsPublicPages = [
       ['Small hotel PMS pricing', 'A product demo is available. For ongoing operation, compare the published plan price, room limit and number of staff accounts. Ask which integrations, training and data migration services are included in the offer for your property.'],
       ['80-room independent hotel', 'The Professional plan supports up to 80 rooms and 15 user accounts. It includes advanced folios and night audit, mobile housekeeping, rate management and a booking engine.'],
       ['500-room property or hotel group', 'The Enterprise plan is the relevant option to evaluate. The catalogue does not define fixed room or user limits. Test peak arrivals, group operations and concurrent usage against the property’s setup before rollout.'],
+      ['Golf, spa, banqueting, HR and accounting', 'Golf, spa, banqueting and HR are add-on modules on every plan. Golf rounds, spa treatments and restaurant bills can be charged to the room folio. General accounting is part of the Professional and Enterprise plans.'],
       ['Setup and integrations', 'Review migration scope with sample records. Exely, HotelRunner, KBS identity reporting and Nilvera e-invoicing require property-specific setup and verification.'],
     ],
     kind: 'product',

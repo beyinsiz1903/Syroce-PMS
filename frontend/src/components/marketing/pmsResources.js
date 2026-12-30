@@ -23,15 +23,62 @@ export const organization = {
   industryProfile: 'https://traveltechcompanies.com/company/syroce-pms/',
 };
 
-export const propertyPages = propertySolutions.map(({ slug, ...solution }) => ({
-  ...solution,
-  path: `${publicProductLinks.propertyTypes}${slug}/`,
-  parent: publicProductLinks.propertyTypes,
-  locale: 'tr',
-  kind: 'property',
-}));
+// A solution with an `en` block also gets an English page. Both pages link to each other.
+export const propertyPages = propertySolutions.flatMap(({ slug, en, ...solution }) => {
+  const path = `${publicProductLinks.propertyTypes}${slug}/`;
+  const turkish = { ...solution, path, parent: publicProductLinks.propertyTypes, locale: 'tr', kind: 'property' };
+  if (!en) return [turkish];
+  const { imageAlt, ...english } = en;
+  const [source, , ...size] = solution.image;
+  return [
+    { ...turkish, alternate: en.path },
+    { ...english, planIds: solution.planIds, image: [source, imageAlt, ...size], alternate: path, locale: 'en', kind: 'property' },
+  ];
+});
+
+const selectionGuide = {
+  path: 'otel-programi-nasil-secilir',
+  title: 'Otel programı nasıl seçilir?',
+  intro: 'Otel türünüze göre satıcıya soracağınız soruları, demoda yaptıracağınız işlemleri ve yazılı istemeniz gereken maliyetleri bu rehberde bulun.',
+  sections: [
+    ['Önce bir iş gününüzü yazın', 'Sabah çıkışından gece kapanışına kadar kim, hangi işi, hangi deftere yazıyor? Bölümleri ve ayrı hesap gereken kişileri sayın. İki kez yazılan her bilgi, programın çözmesi gereken bir iştir.'],
+    ['Her otelin sorması gerekenler', 'KBS bildirimi nasıl gidiyor ve hata olursa kim görüyor? E-Fatura hangi sağlayıcıyla kesiliyor? Kanal bağlantısı fiyatı, müsaitliği ve iptali iki yönde taşıyor mu? İnternet kesildiğinde hangi işlemler duruyor?'],
+    ['Golf ve spa oteli', 'Golf, spa ve restoran harcaması tek folyoda toplanıyor mu? Otelde kalmayan golfçü ve spa misafiri nasıl kaydediliyor ve ödemesi nerede alınıyor? Paket fiyatın geliri bölümlere nasıl ayrılıyor?'],
+    ['Her şey dahil otel', 'Ücretli ürünü garson mu hatırlıyor, sistem mi ayırıyor? Acente kontratı sezona ve oda tipine göre girilebiliyor mu? Bileklik yalnız kimlik için mi, harcama için de mi kullanılıyor? Porsiyon maliyeti ile kişi başı maliyet ayrı ayrı görülebiliyor mu?'],
+    ['Butik otel ve bungalov', 'Aynı ev aynı geceye iki kez satılabiliyor mu? Hafta sonu en az gece kuralı kendi rezervasyon sayfanızda da çalışıyor mu? Kapora ve kalan tutar nerede görünüyor? Kendi sayfanızdan gelen rezervasyon için ayrıca komisyon ödeniyor mu?'],
+    ['Demoda kendi örneğinizi yaptırın', 'Slayt izlemek yerine bir rezervasyon açtırın, odayı değiştirtin, ek harcama ve kısmi ödeme işletin, sonra çıkışı ve gün sonunu yaptırın. Ardından bir iptal ve bir iade isteyin. Sorunların çoğu bu iki işlemde ortaya çıkar.'],
+    ['Maliyeti on iki ay için yazılı isteyin', 'Aylık veya yıllık ücreti, ek modülleri, kurulumu, veri taşımayı, eğitimi, ek kullanıcıyı ve sağlayıcı ücretlerini tek toplamda karşılaştırın. Sözleşme biterse verinizi hangi biçimde alacağınızı da yazdırın.'],
+    ['Olmayanları da sorun', 'Her satıcıya bugün yapamadığı üç işi sorun. Yol haritasındaki bir özelliği var sayarak karar vermeyin. Sizin için şart olan özelliğin teslim tarihini sözleşmeye ekletin.'],
+  ],
+  questions: [
+    ['Kaç programı karşılaştırmalıyım?', 'İki veya üç aday yeterlidir. Hepsine aynı örnek iş gününü yaptırın ve sonuçları aynı listede yan yana yazın.'],
+    ['Geçiş için en uygun zaman ne zaman?', 'Doluluğun düşük olduğu bir haftayı seçin. Açık rezervasyonların ve içerideki misafirlerin hesaplarını geçişten önce tek tek karşılaştırın.'],
+    ['Otel programı ile PMS aynı şey mi?', 'PMS, otelin rezervasyon, oda ve misafir hesabını yöneten sistemdir. Otel programı denince buna restoran, spa, personel ve muhasebe de eklenebilir. Teklifte hangisinin dahil olduğunu kontrol edin.'],
+  ],
+  en: {
+    path: '/en/hotel-pms/how-to-choose-hotel-software/',
+    title: 'How to choose hotel software',
+    intro: 'Questions to ask vendors for your type of hotel, tasks to run in the demo and the costs you should get in writing before you choose a system.',
+    sections: [
+      ['Write down one working day first', 'From the morning departures to night audit, who records what, and where? List the departments and the people who need their own login. Anything written twice is a job the software should solve.'],
+      ['Questions for every hotel', 'How are guest identity reports sent, and who sees a failure? Which provider issues e-invoices? Does the channel connection carry rates, availability and cancellations both ways? Which tasks stop when the internet goes down?'],
+      ['Golf and spa hotels', 'Do golf, spa and restaurant charges reach one folio? How are visiting golfers and spa guests recorded, and where is their payment taken? How is the revenue of a package price split by department?'],
+      ['All-inclusive hotels', 'Does the waiter remember which items are paid, or does the system separate them? Can agency contracts be entered by season and room type? Are wristbands used only to identify guests, or for spending too? Can you see portion cost and cost per guest separately?'],
+      ['Boutique hotels and bungalows', 'Can the same house be sold twice for one night? Does the weekend minimum-night rule also work on your own booking page? Where do you see the deposit and the balance? Is there a commission on bookings from your own page?'],
+      ['Run your own example in the demo', 'Instead of watching slides, have them create a booking, move the room, post an extra and a part payment, then check out and close the day. After that, ask for a cancellation and a refund. Most problems show up in those two steps.'],
+      ['Get twelve months of cost in writing', 'Compare the subscription, add-on modules, setup, data migration, training, extra users and provider fees as one total. Also have them write down the format in which you get your data back if the contract ends.'],
+      ['Ask what is missing', 'Ask every vendor for three things their system cannot do today. Do not decide on a feature that is only on the roadmap. If you cannot work without it, put the delivery date in the contract.'],
+    ],
+    questions: [
+      ['How many systems should I compare?', 'Two or three candidates are enough. Have each one run the same sample day and write the results side by side.'],
+      ['When is the best time to switch?', 'Choose a week with low occupancy. Compare open reservations and the accounts of in-house guests one by one before the switch.'],
+      ['Is hotel software the same as a PMS?', 'A PMS manages reservations, rooms and guest accounts. Hotel software can also mean restaurant, spa, staff and accounting tools. Check which of these your quote includes.'],
+    ],
+  },
+};
 
 const guides = [
+  selectionGuide,
   {
     path: 'pms-secimi-ve-gecis',
     title: 'Otel PMS seçimi ve veri geçişi',
@@ -218,21 +265,27 @@ export const resourcePages = [
     path: moduleDirectoryPath,
     locale: 'tr',
     title: 'Otel yönetimi modülleri',
-    intro: 'Resepsiyondan mutfak ve teknik servise kadar Syroce PMS modüllerinin kapsadığı iş akışlarını inceleyin.',
+    intro: 'Ön büro, kat hizmetleri, restoran, golf, spa, ziyafet, İnsan Kaynakları ve genel muhasebe için Syroce modüllerinin kapsadığı iş akışlarını inceleyin.',
     kind: 'directory',
     sections: [
       ['Rezervasyon ve ön büro', 'Rezervasyon takvimi, varış, oda değişikliği, tahsilat ve çıkış işlemleri için ön büro rehberine bakın. Bir satış kanalı bağlıysa eşlemeyi ve iptal akışını ayrı test edin.'],
       ['Operasyon ve finans', 'Kat hizmetleri, teknik servis, restoran, stok ve satın alma için ilgili modülü açın. Oda hesabına işlenen kalemlerin gün sonu raporuna nasıl yansıdığını birlikte kontrol edin.'],
+      ['Golf', 'Sahaları, tee saatlerini, üye ve dış oyuncu ücretlerini, giriş yapmış grupların oyununu ve turnuva sonuçlarını takip edin. Tur tamamlandığında ücret konaklayan misafirin folyosuna işlenir. Ek modüldür, bedeli teklifte yazılır.'],
+      ['Spa ve wellness', 'Randevuyu terapistin vardiyası ve bakım odasıyla birlikte kontrol edin. Üyelik, hediye çeki ve ürün satışını aynı ekrandan yönetin, konaklayan misafirin ücretini folyoya işleyin. Ek modüldür, bedeli teklifte yazılır.'],
+      ['Ziyafet ve toplantı (MICE)', 'Salon takvimini, menüyü, oturma düzenini ve etkinlik formunu hazırlayın. Müşteri formu gönderdiğiniz bağlantıdan onaylar. Ön ödeme ve grup hesabı aynı etkinlikte izlenir. Ek modüldür, bedeli teklifte yazılır.'],
+      ['İnsan Kaynakları', 'Personel kaydını, vardiyayı, giriş çıkışı ve izin onaylarını tek yerde tutun. Ücret anlaşması girilen çalışan için bordro hesabı hazırlanır, muhasebeciniz kontrol eder. SGK bildirgesi sistemden gönderilmez, çalışma tablosu Excel olarak alınır. Ek modüldür, bedeli teklifte yazılır.'],
+      ['Genel muhasebe', 'Hesap planı, fişler, mizan, gelir tablosu, bilanço ve cari hesaplar aynı bölümdedir. Muhasebe kurulumu tamamlandığında folyoya işlenen oda ve bölüm gelirleri gün sonunda fişe dönüşür. Profesyonel ve Kurumsal paketlerde yer alır.'],
     ],
   },
   {
     path: publicProductLinks.propertyTypes,
     locale: 'tr',
     title: 'Tesis türlerine göre otel PMS çözümleri',
-    intro: 'Butik otel, bungalov, apart, şehir oteli, tatil köyü ve zincir için PMS seçiminde farklılaşan iş akışları.',
+    intro: 'Golf ve spa oteli, her şey dahil otel, butik otel, bungalov, apart, şehir oteli ve zincir için PMS seçiminde farklılaşan iş akışları.',
     kind: 'property-directory',
     sections: [
-      ['Butik otel ve bungalov', 'Bağımsız birimlerin müsaitliğini tek takvimde takip edin. Temizlik tamponu, giriş talimatları ve depozito koşullarını örnek bir hafta sonu rezervasyonunda deneyin. Ayrı kuralları olan birimleri doğru satış kanalına eşleyin.'],
+      ['Golf, spa ve her şey dahil', 'Golf turu, spa bakımı ve restoran hesabının aynı folyoda nasıl toplandığını deneyin. Her şey dahil otelde dahil ve ücretli ürünü aynı adisyona ekleyip odaya hangi tutarın yazıldığını kontrol edin.'],
+      ['Butik otel ve bungalov', 'Bağımsız birimlerin müsaitliğini tek takvimde takip edin. Aynı gün çıkış ve girişi, kaporayı ve en az gece kuralını örnek bir hafta sonu rezervasyonunda deneyin. Ayrı kuralları olan birimleri doğru satış kanalına eşleyin.'],
       ['Apart ve şehir oteli', 'Uzun konaklama uzatması, ara temizlik ve kat hizmetleri teslim saatini prova edin. Şehir otelinde yoğun varış günü, şirket hesabına ücret ayırma ve grup ödemesi için örnek folyo açın.'],
       ['Tatil köyü ve zincir', 'Aynı gün grup girişini, restoran ve diğer departmanlardan oda hesabı aktarımını, tesis bazlı yetkileri ve merkezde görünen rapor toplamını örnek iş günüyle doğrulayın.'],
     ],
@@ -277,11 +330,13 @@ export const resourcePages = [
       ['Günlük operasyon', 'Satış kanallarını, oda durumlarını ve oda hesabını aynı iş gününde kontrol edin. Rehberlerde departmanların demoda deneyebileceği örnekler yer alır.'],
     ],
   },
-  ...guides.map(guide => ({
+  ...guides.map(({ en, ...guide }) => ({
     ...guide,
     path: `${helpPath}${guide.path}/`,
+    ...(en && { alternate: en.path }),
     parent: helpPath,
     locale: 'tr',
     kind: 'guide',
   })),
+  { ...selectionGuide.en, alternate: `${helpPath}${selectionGuide.path}/`, locale: 'en', kind: 'guide' },
 ];
