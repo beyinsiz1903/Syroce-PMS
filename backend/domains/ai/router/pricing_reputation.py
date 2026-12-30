@@ -214,13 +214,11 @@ async def get_ai_pricing_recommendation(
 ):
     """AI-powered dynamic pricing recommendation"""
     try:
-        # Default values when params not provided
-        if not room_type:
-            room_type = "standard"
-        if not target_date:
-            target_date = datetime.now().strftime("%Y-%m-%d")
-
         from domains.ai.dynamic_pricing_engine import get_pricing_engine
+        from domains.ai.pricing_rules import hotel_today
+
+        if not target_date:
+            target_date = hotel_today().isoformat()
 
         engine = get_pricing_engine(db)
         recommendation = await engine.recommend_price(current_user.tenant_id, room_type, target_date)
@@ -238,7 +236,7 @@ async def get_ai_pricing_recommendation(
             "current_price": None,
             "price_change_pct": None,
             "pricing_method": "unavailable",
-            "applied_rules": ["Fiyat onerisi su anda uretilemiyor"],
+            "applied_rules": ["Fiyat önerisi şu anda üretilemiyor"],
             "competitor_data": {
                 "available": False,
                 "competitors": {},

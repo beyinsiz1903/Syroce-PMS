@@ -21,7 +21,7 @@ const AITabs = () => {
     },
     {
       id: 'revenue-autopilot',
-      label: 'Revenue Autopilot',
+      label: 'Gelir Otopilotu',
       icon: Cpu,
       path: '/revenue-autopilot',
     },

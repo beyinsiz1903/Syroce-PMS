@@ -1,6 +1,4 @@
-import { interfaceLabel } from '@/utils/interfaceLabel';
-import React, { useState, useEffect, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import axios from 'axios';
 import MaybeLayout from '@/components/MaybeLayout';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -13,30 +11,41 @@ import { Badge } from '@/components/ui/badge';
 import AITabs from '@/components/AITabs';
 import { cachedTenantCurrency, formatCurrency } from '@/lib/currency';
 import { confirmDialog } from '@/lib/dialogs';
+import { formatCalendarDay } from '@/lib/calendarDay';
+import { localIsoDate } from '@/hooks/useBusinessDate';
+import { useRoomTypes } from '@/hooks/useRoomTypes';
 
 const DynamicPricing = ({ user, tenant, onLogout, embedded }) => {
   const { t } = useTranslation();
-  const navigate = useNavigate();
   const [recommendation, setRecommendation] = useState(null);
   const [loading, setLoading] = useState(false);
+  const latestRequest = useRef(0);
   const [loadError, setLoadError] = useState('');
-  const [roomType, setRoomType] = useState('Standard');
-  const [targetDate, setTargetDate] = useState(new Date().toISOString().split('T')[0]);
+  const { roomTypes, loading: roomTypesLoading, error: roomTypesError, reload: reloadRoomTypes } = useRoomTypes();
+  const [selectedRoomType, setRoomType] = useState('');
+  const roomType = selectedRoomType || roomTypes[0] || '';
+  const [targetDate, setTargetDate] = useState(localIsoDate);
   const pricingCurrency = recommendation?.currency || tenant?.currency || cachedTenantCurrency();
   const money = amount => formatCurrency(amount, pricingCurrency);
 
   const loadRecommendation = useCallback(async () => {
+    if (!roomType || !targetDate) return;
+    // Yavaş gelen eski yanıt, sonradan seçilen oda tipinin fiyatı sanılmasın.
+    const request = ++latestRequest.current;
     setLoading(true);
     setLoadError('');
     try {
-      const response = await axios.get(`/pricing/ai-recommendation?room_type=${roomType}&target_date=${targetDate}`);
-      setRecommendation(response.data);
+      const response = await axios.get('/pricing/ai-recommendation', {
+        params: { room_type: roomType, target_date: targetDate },
+      });
+      if (request === latestRequest.current) setRecommendation(response.data);
     } catch {
+      if (request !== latestRequest.current) return;
       console.error('Pricing recommendation yüklenemedi');
       setRecommendation(null);
       setLoadError('Fiyat önerisi yüklenemedi. Herhangi bir fiyat değişikliği yapılmadı.');
     } finally {
-      setLoading(false);
+      if (request === latestRequest.current) setLoading(false);
     }
   }, [roomType, targetDate]);
 
@@ -46,7 +55,7 @@ const DynamicPricing = ({ user, tenant, onLogout, embedded }) => {
 
   const handleUpdateRate = async () => {
     const confirmed = await confirmDialog({
-      message: `${roomType} oda tipi için ${targetDate} tarihindeki fiyat ${money(recommendation.recommended_price)} olarak kaydedilsin mi?`
+      message: `${roomType} oda tipi için ${formatCalendarDay(targetDate)} tarihindeki fiyat ${money(recommendation.recommended_price)} olarak kaydedilsin mi?`
     });
     if (!confirmed) return;
     try {
@@ -68,12 +77,6 @@ const DynamicPricing = ({ user, tenant, onLogout, embedded }) => {
       toast.error('Fiyat uygulanamadı. Lütfen tekrar deneyin veya kanal yapılandırmasını kontrol edin.');
     }
   };
-  const translateRule = rule => String(rule || '')
-    .replace('Dusuk doluluk', 'Düşük doluluk')
-    .replace('talep carpani', 'talep çarpanı')
-    .replace('Yaklasan tarih', 'Yaklaşan tarih')
-    .replace('aciliyet', 'yakın tarih')
-    .replace('rakip ayari uygulanmadi', 'rakip ayarı uygulanmadı');
 
   return (
     <MaybeLayout embedded={embedded} user={user} tenant={tenant} onLogout={onLogout} currentModule="ai_revenue_autopilot">
@@ -88,7 +91,7 @@ const DynamicPricing = ({ user, tenant, onLogout, embedded }) => {
           </div>
           <div>
             <h1 className="text-xl font-semibold text-slate-900">{t('aiModule.dynamicPricing', 'Dinamik Fiyatlandırma')}</h1>
-            <p className="text-sm text-slate-500">{t('aiModule.dynamicPricingDesc', 'Yapay zeka ve kurallar motoru destekli fiyat optimizasyonu')}</p>
+            <p className="text-sm text-slate-500">{t('aiModule.dynamicPricingDesc', 'Doluluk, hafta sonu ve rakip kurallarına göre fiyat önerisi')}</p>
           </div>
         </div>
 
@@ -98,14 +101,12 @@ const DynamicPricing = ({ user, tenant, onLogout, embedded }) => {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1.5">
                 <label className="text-xs font-medium text-slate-600">{t('pms.roomType', 'Oda Tipi')}</label>
-                <Select value={roomType} onValueChange={setRoomType}>
-                  <SelectTrigger className="w-full bg-white border-slate-200 h-10">
-                    <SelectValue />
+                <Select value={roomType} onValueChange={setRoomType} disabled={roomTypes.length === 0}>
+                  <SelectTrigger className="w-full bg-white border-slate-200 h-10" aria-label={t('pms.roomType', 'Oda Tipi')}>
+                    <SelectValue placeholder="Oda tipi seçin" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="Standard">{interfaceLabel("pmsComponents.housekeeping.roomGrid.standardType", "Standard")}</SelectItem>
-                    <SelectItem value="Deluxe">Deluxe</SelectItem>
-                    <SelectItem value="Suite">{interfaceLabel("pmsComponents.allotment.roomTypes.suite", "Suite")}</SelectItem>
+                    {roomTypes.map(type => <SelectItem key={type} value={type}>{type}</SelectItem>)}
                   </SelectContent>
                 </Select>
               </div>
@@ -122,7 +123,20 @@ const DynamicPricing = ({ user, tenant, onLogout, embedded }) => {
           </CardContent>
         </Card>
 
-        {loading ? (
+        {roomTypesError ? (
+          <Card className="border-red-200 bg-red-50/40">
+            <CardContent className="p-6 text-center" role="alert">
+              <p className="text-sm text-red-800 mb-3">Oda tipleri yüklenemedi. Fiyat önerisi hesaplanmadı.</p>
+              <Button variant="outline" size="sm" onClick={reloadRoomTypes}>Tekrar Dene</Button>
+            </CardContent>
+          </Card>
+        ) : !roomTypesLoading && roomTypes.length === 0 ? (
+          <Card className="border-amber-200 bg-amber-50/30">
+            <CardContent className="p-6 text-sm text-amber-900">
+              Bu otelde kayıtlı oda yok. Önce PMS &gt; Odalar ekranından oda tipi ve taban fiyatıyla oda ekleyin.
+            </CardContent>
+          </Card>
+        ) : loading || roomTypesLoading ? (
           <div className="py-12 flex flex-col items-center justify-center text-slate-400 space-y-3">
             <div className="animate-spin w-6 h-6 border-2 border-blue-500 border-t-transparent rounded-full"></div>
             <p className="text-sm font-medium">Hesaplanıyor...</p>
@@ -163,7 +177,7 @@ const DynamicPricing = ({ user, tenant, onLogout, embedded }) => {
                       Fiyat Önerisi
                     </div>
                     <Badge variant="outline" className="bg-white text-blue-700 border-blue-200">
-                      Optimize Edildi
+                      Kural tabanlı
                     </Badge>
                   </div>
                   
@@ -200,7 +214,7 @@ const DynamicPricing = ({ user, tenant, onLogout, embedded }) => {
                             recommendation.price_change_pct > 0 ? 'text-emerald-600' : 'text-red-600'
                           }`}>
                             {recommendation.price_change_pct > 0 ? <TrendingUp className="w-4 h-4" /> : <TrendingDown className="w-4 h-4" />}
-                            <span className="text-xl">{recommendation.price_change_pct}%</span>
+                            <span className="text-xl">%{recommendation.price_change_pct}</span>
                           </div>
                         </div>
                       </div>
@@ -230,7 +244,7 @@ const DynamicPricing = ({ user, tenant, onLogout, embedded }) => {
                       {recommendation.applied_rules.map((rule, idx) => (
                         <li key={idx} className="flex items-start gap-2 text-sm text-slate-600">
                           <ChevronRight className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
-                          <span>{translateRule(rule)}</span>
+                          <span>{rule}</span>
                         </li>
                       ))}
                     </ul>
@@ -252,7 +266,7 @@ const DynamicPricing = ({ user, tenant, onLogout, embedded }) => {
                     <div className="space-y-4">
                       <div className="flex justify-between items-center pb-3 border-b border-slate-100">
                         <span className="text-sm text-slate-500">Beklenen Doluluk</span>
-                        <span className="text-lg font-semibold text-slate-800">{recommendation.demand_factors.occupancy_forecast}%</span>
+                        <span className="text-lg font-semibold text-slate-800">%{recommendation.demand_factors.occupancy_forecast}</span>
                       </div>
                       <div className="flex justify-between items-center">
                         <span className="text-sm text-slate-500">Talep Seviyesi</span>

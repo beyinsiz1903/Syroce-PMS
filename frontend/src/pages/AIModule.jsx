@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import LocalErrorBoundary from '@/components/LocalErrorBoundary';
+import { cachedTenantCurrency, formatCurrency } from '@/lib/currency';
 
 // Lazy load AI module components
 const AIEnhancedPMS = lazy(() => import('@/pages/AIEnhancedPMS'));
@@ -75,6 +76,10 @@ const AIModule = ({ user, tenant, onLogout, embedded = false }) => {
     }
   };
 
+  const priceLabel = amount => amount == null
+    ? '—'
+    : formatCurrency(amount, pricingRec?.currency || tenant?.currency || cachedTenantCurrency());
+
   const aiFeatures = [
     {
       id: 'overview',
@@ -85,49 +90,49 @@ const AIModule = ({ user, tenant, onLogout, embedded = false }) => {
     },
     {
       id: 'ai-pms',
-      title: 'AI-Powered PMS',
+      title: 'Yapay Zeka Destekli PMS',
       icon: Hotel,
       color: 'from-blue-500 to-cyan-500',
       iconColor: 'text-blue-600'
     },
     {
       id: 'ai-chatbot',
-      title: 'AI Chatbot',
+      title: 'AI Sohbet Asistanı',
       icon: Bot,
       color: 'from-cyan-500 to-blue-500',
       iconColor: 'text-cyan-600'
     },
     {
       id: 'ai-whatsapp-concierge',
-      title: 'WhatsApp Concierge',
+      title: 'WhatsApp Asistanı',
       icon: MessageCircle,
       color: 'from-green-500 to-emerald-500',
       iconColor: 'text-green-600'
     },
     {
       id: 'dynamic-pricing',
-      title: 'Dynamic Pricing',
+      title: 'Dinamik Fiyatlandırma',
       icon: DollarSign,
       color: 'from-amber-500 to-amber-500',
       iconColor: 'text-amber-600'
     },
     {
       id: 'predictive-analytics',
-      title: 'Predictive Analytics',
+      title: 'Tahmine Dayalı Analiz',
       icon: TrendingUp,
       color: 'from-pink-500 to-rose-500',
       iconColor: 'text-pink-600'
     },
     {
       id: 'revenue-autopilot',
-      title: 'Revenue Autopilot',
+      title: 'Gelir Otopilotu',
       icon: Zap,
       color: 'from-indigo-500 to-violet-500',
       iconColor: 'text-violet-600'
     },
     {
       id: 'social-media-radar',
-      title: 'Social Media Radar',
+      title: 'Sosyal Medya Radarı',
       icon: Globe,
       color: 'from-sky-500 to-blue-500',
       iconColor: 'text-sky-600'
@@ -246,19 +251,19 @@ const AIModule = ({ user, tenant, onLogout, embedded = false }) => {
               <div className="p-4 bg-green-50 rounded-xl border border-green-100">
                 <div className="text-sm font-medium text-gray-500">Önerilen Fiyat</div>
                 <div className="text-2xl font-bold text-green-700">
-                  ${pricingRec.recommended_rate || pricingRec.suggested_price || 'N/A'}
+                  {priceLabel(pricingRec.recommended_price)}
                 </div>
               </div>
               <div className="p-4 bg-blue-50 rounded-xl border border-blue-100">
                 <div className="text-sm font-medium text-gray-500">Mevcut Fiyat</div>
                 <div className="text-2xl font-bold text-blue-700">
-                  ${pricingRec.current_rate || pricingRec.current_price || 'N/A'}
+                  {priceLabel(pricingRec.current_price)}
                 </div>
               </div>
               <div className="p-4 bg-indigo-50 rounded-xl border border-indigo-100">
-                <div className="text-sm font-medium text-gray-500">Güven Skoru</div>
+                <div className="text-sm font-medium text-gray-500">Fark</div>
                 <div className="text-2xl font-bold text-indigo-700">
-                  {pricingRec.confidence ? `${Math.round(pricingRec.confidence * 100)}%` : 'N/A'}
+                  {pricingRec.price_change_pct == null ? '—' : `%${pricingRec.price_change_pct}`}
                 </div>
               </div>
             </div>
@@ -284,7 +289,7 @@ const AIModule = ({ user, tenant, onLogout, embedded = false }) => {
           </div>
         }>
           <LocalErrorBoundary>
-            <ModuleComponent user={user} tenant={tenant} onLogout={onLogout} />
+            <ModuleComponent user={user} tenant={tenant} onLogout={onLogout} embedded />
           </LocalErrorBoundary>
         </Suspense>
       </div>

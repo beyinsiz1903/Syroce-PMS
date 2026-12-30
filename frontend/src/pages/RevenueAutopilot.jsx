@@ -9,6 +9,12 @@ import { Zap, Play, CheckCircle2, AlertCircle, Settings, Shield, Clock, RotateCw
 import { toast } from 'sonner';
 import AITabs from '@/components/AITabs';
 
+const MODE_DEFAULTS = { full_auto: 'Tam otomatik', supervised: 'Denetimli', advisory: 'Yalnızca öneri' };
+const modeLabel = mode => interfaceLabel(
+  `cm.pages_RevenueAutopilotMonitor.mode_${mode}`,
+  MODE_DEFAULTS[mode] || 'Bilinmeyen mod',
+);
+
 const RevenueAutopilot = ({ user, tenant, onLogout, embedded }) => {
   const navigate = useNavigate();
   const [autopilotMode, setAutopilotMode] = useState('supervised');
@@ -54,7 +60,7 @@ const RevenueAutopilot = ({ user, tenant, onLogout, embedded }) => {
     try {
       await axios.post('/autopilot/set-mode', { mode: newMode });
       setAutopilotMode(newMode);
-      toast.success(`Autopilot modu "${newMode}" olarak güncellendi.`);
+      toast.success(`Otopilot modu "${modeLabel(newMode)}" olarak güncellendi.`);
     } catch (error) {
       toast.error('Mod güncellenemedi.');
     }
@@ -87,8 +93,8 @@ const RevenueAutopilot = ({ user, tenant, onLogout, embedded }) => {
               <Cpu className="w-5 h-5" />
             </div>
             <div>
-              <h1 className="text-xl font-semibold text-slate-900">{interfaceLabel("navKeys.revenue_autopilot_v2", "Revenue Autopilot")}</h1>
-              <p className="text-sm text-slate-500">Tam otomatik revenue management ve fiyatlandırma motoru</p>
+              <h1 className="text-xl font-semibold text-slate-900">{interfaceLabel("navKeys.revenue_autopilot_v2", "Gelir Otopilotu")}</h1>
+              <p className="text-sm text-slate-500">Kural tabanlı gelir yönetimi ve fiyat önerileri</p>
             </div>
           </div>
           
@@ -127,7 +133,7 @@ const RevenueAutopilot = ({ user, tenant, onLogout, embedded }) => {
               <div>
                 <p className="text-xs text-slate-400 uppercase tracking-wider font-semibold mb-0.5">Aktif Sistem Modu</p>
                 <div className="flex items-center gap-3">
-                  <h2 className="text-2xl font-bold capitalize tracking-tight">{autopilotMode}</h2>
+                  <h2 className="text-2xl font-bold tracking-tight">{modeLabel(autopilotMode)}</h2>
                   <span className="px-2 py-0.5 bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 text-[10px] rounded uppercase font-bold flex items-center gap-1">
                     <CheckCircle2 className="w-3 h-3" />
                     Aktif
@@ -163,7 +169,7 @@ const RevenueAutopilot = ({ user, tenant, onLogout, embedded }) => {
               </div>
               {autopilotMode === 'full_auto' && <Check className="w-4 h-4 text-blue-600" />}
             </div>
-            <h3 className="font-semibold text-slate-900 text-sm mb-1">Full Auto</h3>
+            <h3 className="font-semibold text-slate-900 text-sm mb-1">{modeLabel("full_auto")}</h3>
             <p className="text-xs text-slate-500 leading-relaxed mb-4">
               Kurallar doğrudan OTA ve kanallara otomatik gönderilir.
             </p>
@@ -186,7 +192,7 @@ const RevenueAutopilot = ({ user, tenant, onLogout, embedded }) => {
               </div>
               {autopilotMode === 'supervised' && <Check className="w-4 h-4 text-blue-600" />}
             </div>
-            <h3 className="font-semibold text-slate-900 text-sm mb-1">{interfaceLabel("cm.pages_RevenueAutopilotMonitor.mode_supervised", "Supervised")}</h3>
+            <h3 className="font-semibold text-slate-900 text-sm mb-1">{modeLabel("supervised")}</h3>
             <p className="text-xs text-slate-500 leading-relaxed mb-4">
               Değişiklikler yayınlanmadan önce sizin onayınızı bekler.
             </p>
@@ -209,7 +215,7 @@ const RevenueAutopilot = ({ user, tenant, onLogout, embedded }) => {
               </div>
               {autopilotMode === 'advisory' && <Check className="w-4 h-4 text-blue-600" />}
             </div>
-            <h3 className="font-semibold text-slate-900 text-sm mb-1">{interfaceLabel("cm.pages_RevenueAutopilotMonitor.mode_advisory", "Advisory")}</h3>
+            <h3 className="font-semibold text-slate-900 text-sm mb-1">{modeLabel("advisory")}</h3>
             <p className="text-xs text-slate-500 leading-relaxed mb-4">
               Sadece rapor ve öneri sunar. İşlem yapmaz (Pasif Mod).
             </p>

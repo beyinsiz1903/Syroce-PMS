@@ -258,15 +258,17 @@ async def predict_no_shows(
 
 # ── GET /predictions/demand-forecast ──
 @router.get("/predictions/demand-forecast")
-async def demand_forecast(days: int = 30, current_user: User = Depends(get_current_user)):
+async def demand_forecast(days: int = 30, room_type: str | None = None, current_user: User = Depends(get_current_user)):
     """30 günlük talep tahmini"""
     from domains.ai.predictive_engine import get_predictive_engine
+    from domains.ai.pricing_rules import hotel_today
 
     engine = get_predictive_engine(db)
-    forecast = await engine.predict_demand(current_user.tenant_id, days)
+    forecast = await engine.predict_demand(current_user.tenant_id, days, room_type=room_type, today=hotel_today())
 
     return {
         "forecast_period": f"{days} days",
+        "room_type": room_type,
         "daily_forecast": forecast,
         "avg_occupancy": round(sum([f["occupancy_forecast"] for f in forecast]) / len(forecast), 1) if forecast else 0,
         "peak_days": [f for f in forecast if f["demand_level"] == "very_high"],
