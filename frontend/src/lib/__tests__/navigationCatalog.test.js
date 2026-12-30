@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { accessibleNavigationItems, explainNavigationItem, moduleNavigationStatus } from '@/lib/navigationCatalog';
+import { NAV_DATA_ACCESS, accessibleNavigationItems, explainNavigationItem, moduleNavigationStatus } from '@/lib/navigationCatalog';
 import { NAV_ITEMS as NAV_ITEMS_FOR_TEST } from '@/config/navItems';
 
 const admin = {
@@ -110,5 +110,27 @@ describe('menu explanations: review cases', () => {
     expect(mailing.find(({ key }) => key === 'mailing').visible).toBe(true);
     const store = moduleNavigationStatus('marketplace', fullAdmin, { modulePath: '/app/module-store' });
     expect(store.map(({ key }) => key)).toEqual(['module_store']);
+  });
+});
+
+describe('menu entries follow the data the page needs', () => {
+  const keysFor = (role, permissions) => accessibleNavigationItems({
+    user: { role, effective_permissions: permissions }, tenant: {}, hasModule: () => true,
+  }).map(({ key }) => key);
+
+  it('keeps sales away from pages the server refuses', () => {
+    const keys = keysFor('sales', ['view_bookings', 'create_booking', 'view_companies', 'create_company', 'edit_company', 'view_reports']);
+    for (const key of ['hurdle_rates', 'block_management', 'deposit_tracking', 'agency_statements', 'urgent_message_report', 'xchange']) expect(keys).not.toContain(key);
+  });
+
+  it('shows the room map to reception and agency work to supervisors', () => {
+    expect(keysFor('front_desk', ['view_bookings', 'checkin', 'view_folio', 'view_reports'])).toContain('room_map');
+    expect(keysFor('front_desk', ['view_bookings', 'checkin', 'view_folio', 'view_reports'])).not.toContain('long_stay');
+    expect(keysFor('supervisor', ['view_bookings', 'checkin', 'view_folio', 'view_reports', 'view_financial_reports'])).toContain('long_stay');
+  });
+
+  it('names only entries that exist and never limits an administrator', () => {
+    const all = accessibleNavigationItems({ user: { role: 'admin', effective_permissions: [] }, tenant: { chain_id: 'c' }, hasModule: () => true }).map(({ key }) => key);
+    expect(Object.keys(NAV_DATA_ACCESS).filter((key) => !all.includes(key))).toEqual([]);
   });
 });

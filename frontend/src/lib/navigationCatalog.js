@@ -6,6 +6,42 @@ import {
   supplementalModuleNavItems,
 } from '@/utils/moduleAccess';
 
+// What the page's own data needs on the server. Without this a role saw menu
+// entries and home shortcuts that opened to an empty or refused page. A value
+// is a permission, or a list of roles where the server checks the role.
+// Administrators always pass, as on the server.
+const HOTEL_MANAGERS = ['supervisor'];
+export const NAV_DATA_ACCESS = Object.freeze({
+  agency_pending: HOTEL_MANAGERS,
+  agency_readiness: HOTEL_MANAGERS,
+  agency_requests: HOTEL_MANAGERS,
+  agency_statements: HOTEL_MANAGERS,
+  block_management: 'view_financial_reports',
+  deposit_tracking: 'view_folio',
+  hurdle_rates: 'override_rate',
+  id_photo_view_report: 'view_audit_log',
+  long_stay: 'view_financial_reports',
+  maintenance_assets: 'system_settings',
+  maintenance_plans: 'system_settings',
+  multi_property: 'system_settings',
+  recalled_messages_report: 'view_audit_log',
+  report_scheduler: 'system_settings',
+  room_map: 'checkin',
+  room_mapping_wizard: 'system_settings',
+  stock_rehber: 'view_procurement',
+  urgent_message_report: 'view_audit_log',
+  urgent_permission_admin: 'system_settings',
+  xchange: 'system_settings',
+});
+
+function lacksDataAccess(user, item) {
+  const need = NAV_DATA_ACCESS[item.key];
+  if (!need || hasSuperAdminRole(user) || roleValue(user) === 'admin') return false;
+  if (Array.isArray(need)) return !need.includes(roleValue(user));
+  // Permissions arrive with /auth/me; do not blank the menu before that.
+  return Array.isArray(user?.effective_permissions) && !user.effective_permissions.includes(need);
+}
+
 /**
  * Otel kabuğu ile Uygulama Merkezi'nin kullandığı tek navigasyon kaynağı.
  * Yetki, lisans, tesis görünürlüğü ve zincir kapsamı burada birlikte uygulanır;
@@ -55,6 +91,7 @@ function hiddenReason(item, ctx) {
   if (item.requireSuperAdmin && !platformUser) return 'platform_only';
   if (item.allowedRoles?.length && !platformUser && !item.allowedRoles.includes(roleValue(ctx.user))) return 'role';
   if (!canAccessNavItem(ctx.user, item)) return 'staff_scope';
+  if (lacksDataAccess(ctx.user, item)) return 'role';
   // Property-level navigation choices describe the hotel's workspace and
   // must be honoured for administrators too. Platform-only entries remain
   // available through their explicit super-admin routes.
