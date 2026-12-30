@@ -5,6 +5,7 @@ from modules.pms_core.stay_night_metrics import (
     booking_nights,
     booking_occupies_night,
     calculate_stay_night_metrics,
+    count_day_movements,
     is_physical_room,
     room_block_overlap_match,
     stay_day_match,
@@ -38,14 +39,15 @@ async def manager_daily_operations(database, tenant_id, day):
         nights = booking_nights(row)
         lengths["1" if nights <= 1 else "2-3" if nights <= 3 else "4-7" if nights <= 7 else "7+"] += 1
     commercial = [row for row in rows if str(row.get("status") or "").lower() not in NON_COMMERCIAL_STATUSES]
+    movements = count_day_movements(rows, day)
     return {"date": day.isoformat(), "basis": "actual_in_house_reservations_on_business_date",
         "totalRooms": len(rooms), "availableRooms": metric["total_rooms"],
         "oooRooms": len(rooms) - metric["total_rooms"], "occupiedRooms": metric["occupied_rooms"],
         "emptyRooms": max(0, metric["total_rooms"] - metric["occupied_rooms"]), "occupancy": metric["occupancy_rate"],
         "inhouseReservations": len(cohort), "vipGuests": sum(bool(row.get("vip") or row.get("guest_vip")) for row in cohort),
         "groupBookings": sum(bool(row.get("group_id") or row.get("is_group")) for row in cohort),
-        "arrivals": sum(as_date(row.get("check_in")) == day for row in commercial),
-        "departures": sum(as_date(row.get("check_out")) == day for row in commercial),
+        "arrivals": movements["arrivals"],
+        "departures": movements["departures"],
         "noShows": sum(str(row.get("status") or "").lower() in {"no_show", "noshow"} and as_date(row.get("check_in")) == day for row in rows),
         "walkIns": sum(as_date(row.get("check_in")) == day and str(row.get("source") or row.get("channel") or row.get("booking_source") or "").lower() in {"walk_in", "walkin"} for row in commercial),
         "nationality": nationality, "losDistribution": lengths}

@@ -37,13 +37,12 @@ from modules.pms_core.reporting_ledger import charge_amount, posted_revenue_rows
 from modules.pms_core.reservation_reporting import reservation_value
 from modules.pms_core.role_permission_service import RolePermissionService, require_op
 from modules.pms_core.stay_night_metrics import (
-    NON_COMMERCIAL_STATUSES,
     OCCUPYING_STATUSES,
     allocated_revenue_for_night,
     as_date,
     booking_nights,
+    load_day_movements,
     load_stay_night_metrics,
-    stay_day_match,
     stay_overlap_match,
 )
 
@@ -842,7 +841,7 @@ async def export_forecast_detail_excel(
         end_date = (business_day + timedelta(days=29)).isoformat()
     _enforce(current_user, "view_finance_reports")  # Bug CU
     start, end = _report_dates(start_date, end_date)
-    forecast_response = await load_stay_night_metrics(db, current_user.tenant_id, start, end)
+    forecast_response = await load_stay_night_metrics(db, current_user.tenant_id, start, end, on_the_books=True)
 
     headers = ["Date", "Expected Occupancy %", "Currency", "Expected Revenue"]
     data: list[list[Any]] = []
@@ -876,12 +875,7 @@ async def export_operations_daily_summary_excel(
 ):
     """Daily operations summary: arrivals, departures, in-house guests."""
     target, _ = _report_dates(date, date)
-    bookings = await db.bookings.find(
-        {"tenant_id": current_user.tenant_id, **stay_day_match(target, include_stayovers=False)},
-        {"_id": 0},
-    ).to_list(None)
-    arrivals = sum(1 for booking in bookings if as_date(booking.get("check_in")) == target and str(booking.get("status") or "").lower() not in NON_COMMERCIAL_STATUSES)
-    departures = sum(1 for booking in bookings if as_date(booking.get("check_out")) == target and str(booking.get("status") or "").lower() not in NON_COMMERCIAL_STATUSES)
+    movements = await load_day_movements(db, current_user.tenant_id, target)
     metrics = await load_stay_night_metrics(db, current_user.tenant_id, target, target, actual_only=True)
     in_house = metrics[0]["occupied_rooms"] if metrics else 0
 
@@ -889,8 +883,8 @@ async def export_operations_daily_summary_excel(
     data = [
         ["Date", target.isoformat()],
         ["", ""],
-        ["Arrivals", arrivals],
-        ["Departures", departures],
+        ["Arrivals", movements["arrivals"]],
+        ["Departures", movements["departures"]],
         ["Occupied Rooms", in_house],
     ]
 

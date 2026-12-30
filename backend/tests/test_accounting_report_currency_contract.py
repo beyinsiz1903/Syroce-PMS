@@ -229,3 +229,20 @@ async def test_accounting_dashboard_does_not_add_foreign_bank_balances(monkeypat
 
     assert result["total_bank_balance"] == 100.0
     assert result["bank_balance_by_currency"] == {"TRY": 100.0, "EUR": 10.0}
+
+
+def test_document_month_reaches_the_calendar_day_when_night_audit_is_late(monkeypatch):
+    from datetime import date, datetime
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 12, 30, 9, 0, tzinfo=tz)
+
+    monkeypatch.setattr(accounting, "datetime", Clock)
+    # An invoice issued today (30 Dec) belongs to December although the PMS is on 28 Dec.
+    assert accounting._document_period_end(date(2026, 12, 28)).isoformat() == "2026-12-30"
+    # The open month never swallows the next month's documents...
+    assert accounting._document_period_end(date(2026, 11, 30)).isoformat() == "2026-11-30"
+    # ...and never ends before the open PMS day.
+    assert accounting._document_period_end(date(2026, 12, 31)).isoformat() == "2026-12-31"

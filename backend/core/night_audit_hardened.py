@@ -2222,8 +2222,11 @@ async def build_audit_preview(tenant_id: str, property_id: str | None = None) ->
 
     # 9) Misafir hareketleri ozeti
     in_house = operational["in_house_stays"]
-    arriving_today = operational["today_checkins"]
-    departing_today = operational["today_checkouts"]
+    # The snapshot counts only open stays. The person closing the day also needs
+    # the guests who already arrived and left on it.
+    from modules.pms_core.stay_night_metrics import load_day_movements
+
+    movements = await load_day_movements(db, tenant_id, dt_date.fromisoformat(bd[:10]))
     cancellations_today = await db.bookings.count_documents(
         {
             "tenant_id": tenant_id,
@@ -2233,8 +2236,8 @@ async def build_audit_preview(tenant_id: str, property_id: str | None = None) ->
     )
     guests_summary = {
         "in_house": in_house,
-        "arriving_today": arriving_today,
-        "departing_today": departing_today,
+        "arriving_today": movements["arrivals"],
+        "departing_today": movements["departures"],
         "cancellations_today": cancellations_today,
     }
 

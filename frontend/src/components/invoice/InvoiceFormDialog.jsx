@@ -58,6 +58,7 @@ const InvoiceFormDialog = ({
     t
   } = useTranslation();
   const { code: tenantCurrency } = useCurrency();
+  const [missingRequired, setMissingRequired] = useState(false);
   const [accommodationVatRate, setAccommodationVatRate] = useState(10);
   const [newInvoice, setNewInvoice] = useState({
     invoice_type: 'sales',
@@ -190,6 +191,7 @@ const InvoiceFormDialog = ({
   };
   const handleCreateInvoice = async e => {
     e.preventDefault();
+    setMissingRequired(false);
     try {
       const dueDate = new FormData(e.currentTarget).get('due_date');
       const payload = withSubmittedDueDate(newInvoice, dueDate);
@@ -251,9 +253,9 @@ const InvoiceFormDialog = ({
         <DialogContent className="max-w-4xl max-h-[80vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{t('invoice.createInvoice')}</DialogTitle>
-            <DialogDescription>{t('invoice.subtitle')}</DialogDescription>
+            <DialogDescription>Serbest fatura: bir rezervasyona veya folyoya bağlanmaz. Konaklama faturasını rezervasyon detayındaki Fatura sekmesinden kesin.</DialogDescription>
           </DialogHeader>
-          <form onSubmit={handleCreateInvoice} className="space-y-4">
+          <form onSubmit={handleCreateInvoice} onInvalidCapture={() => setMissingRequired(true)} className="space-y-4">
             <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
               <div>
                 <Label>{t('invoice.invoiceType')}</Label>
@@ -438,12 +440,15 @@ const InvoiceFormDialog = ({
             </div>
 
             <div>
-              <Label>{t('invoice.dueDate')}</Label>
-              <Input name="due_date" type="date" value={newInvoice.due_date} onChange={e => setNewInvoice({
+              <Label htmlFor="invoice-due-date">{t('invoice.dueDate')} *</Label>
+              <Input id="invoice-due-date" name="due_date" type="date" aria-invalid={missingRequired && !newInvoice.due_date} aria-describedby={missingRequired && !newInvoice.due_date ? 'invoice-due-date-error' : undefined} value={newInvoice.due_date} onChange={e => setNewInvoice({
               ...newInvoice,
               due_date: e.target.value
             })} required />
+              {missingRequired && !newInvoice.due_date && <p id="invoice-due-date-error" className="mt-1 text-sm text-red-600">Vade tarihini seçin.</p>}
             </div>
+
+            {missingRequired && <p role="alert" className="text-sm text-red-600">Fatura oluşturulmadı: yıldızlı alanları doldurun.</p>}
 
             <Button type="submit" className="w-full" data-testid="submit-invoice-btn">{t('invoice.createInvoice')}</Button>
           </form>
@@ -454,7 +459,7 @@ const InvoiceFormDialog = ({
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{t('invoice.addAdditionalTax')}</DialogTitle>
-            <DialogDescription>{t('invoice.subtitle')}</DialogDescription>
+            <DialogDescription>Seçtiğiniz fatura kalemine eklenir.</DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
             <div>

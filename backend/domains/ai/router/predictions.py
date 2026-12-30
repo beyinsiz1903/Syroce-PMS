@@ -440,91 +440,6 @@ async def predict_no_shows_detailed(
     }
 
 
-# ── GET /ai/pms/occupancy-prediction ──
-@router.get("/ai/pms/occupancy-prediction")
-@cached(ttl=900, key_prefix="ai_occupancy_pred")
-async def get_occupancy_prediction(
-    days: int = 30,
-    current_user: User = Depends(get_current_user),
-    _perm=Depends(require_op("view_executive_reports")),  # v86 DV: AI occupancy forecast
-):
-    """Get AI-powered occupancy prediction for next N days"""
-
-    # Perf: rooms count + bookings find sıralı çalışıyordu (~2 RTT). Paralelize.
-    import asyncio
-
-    start_date = datetime.now(UTC)
-    window_end = start_date + timedelta(days=days)
-
-    start_date_iso = start_date.isoformat()
-    window_end_iso = window_end.isoformat()
-
-    total_rooms, booking_docs = await asyncio.gather(
-        db.rooms.count_documents({"tenant_id": current_user.tenant_id}),
-        db.bookings.find(
-            {
-                "tenant_id": current_user.tenant_id,
-                "status": {"$in": ["confirmed", "guaranteed", "checked_in"]},
-                "check_in": {"$lte": window_end_iso},
-                "check_out": {"$gt": start_date_iso},
-            },
-            {"_id": 0, "check_in": 1, "check_out": 1},
-        ).to_list(10000),
-    )
-
-    parsed_bookings = []
-    for b in booking_docs:
-        ci_raw, co_raw = b.get("check_in"), b.get("check_out")
-        try:
-            ci = ci_raw if isinstance(ci_raw, datetime) else datetime.fromisoformat(str(ci_raw).replace("Z", "+00:00"))
-            co = co_raw if isinstance(co_raw, datetime) else datetime.fromisoformat(str(co_raw).replace("Z", "+00:00"))
-            parsed_bookings.append((ci, co))
-        except (ValueError, TypeError):
-            continue
-
-    predictions = []
-    daily_occ = []
-    for day_offset in range(days):
-        pred_date = start_date + timedelta(days=day_offset)
-        bookings_count = sum(1 for ci, co in parsed_bookings if ci <= pred_date < co)
-        occupancy_pct = round((bookings_count / total_rooms * 100) if total_rooms > 0 else 0, 1)
-        daily_occ.append(occupancy_pct)
-
-        # Tahmin = gerçek on-the-books doluluk. Gelecek tarihler için onaylı
-        # rezervasyonlar dolulugun TABANIDIR; uydurma hafta-ici/sonu carpani
-        # (eski Cuma/Cmt x1.15, Pzt/Paz x0.85) KALDIRILDI — sahte varyans yok.
-        predictions.append(
-            {
-                "date": pred_date.strftime("%Y-%m-%d"),
-                "day_of_week": pred_date.strftime("%A"),
-                "current_bookings": bookings_count,
-                "current_occupancy_pct": occupancy_pct,
-                "predicted_occupancy_pct": occupancy_pct,
-                "confidence": "high" if day_offset < 7 else "medium" if day_offset < 14 else "low",
-            }
-        )
-
-    # FrontdeskTab'in okudugu ust-duzey alanlar — hepsi gercek OTB verisinden.
-    today_midnight = start_date.replace(hour=0, minute=0, second=0, microsecond=0)
-    upcoming_bookings = sum(1 for ci, _co in parsed_bookings if ci >= today_midnight)
-    current_occupancy = daily_occ[0] if daily_occ else 0
-    tomorrow_prediction = daily_occ[1] if len(daily_occ) > 1 else current_occupancy
-    next_week_slice = daily_occ[1:8] if len(daily_occ) > 1 else daily_occ[:1]
-    next_week_prediction = round(sum(next_week_slice) / len(next_week_slice), 1) if next_week_slice else 0
-
-    return {
-        "predictions": predictions,
-        "total_rooms": total_rooms,
-        "prediction_period_days": days,
-        "current_occupancy": current_occupancy,
-        "upcoming_bookings": upcoming_bookings,
-        "prediction": {
-            "tomorrow_prediction": tomorrow_prediction,
-            "next_week_prediction": next_week_prediction,
-        },
-    }
-
-
 # ── GET /ai/pms/guest-patterns ──
 @router.get("/ai/pms/guest-patterns")
 @cached(ttl=900, key_prefix="ai_guest_patterns")
@@ -534,7 +449,7 @@ async def get_guest_patterns(
 ):
     """AI-powered guest behavior pattern analysis"""
 
-    from datetime import datetime, timedelta
+    from datetime import datetime
 
     # Get recent bookings (last 90 days)
     ninety_days_ago = datetime.now() - timedelta(days=90)

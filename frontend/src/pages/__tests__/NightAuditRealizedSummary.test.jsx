@@ -30,6 +30,9 @@ it('uses the real completed close even after a full page of simulations', async 
  expect(card('Son Oda Geliri')).toHaveTextContent('2026-11-11');
  expect(card('Son Tahsilat')).toHaveTextContent('4.900,00');
  expect(card('Toplam Denetim')).toHaveTextContent('Bugün bekliyor');
+ // 239 simulations are not audits: only the real close counts.
+ expect(card('Toplam Denetim')).toHaveTextContent(/Toplam Denetim\s*1\s*Bugün/);
+ expect(card('Toplam Denetim')).not.toHaveTextContent('239');
  expect(get).toHaveBeenCalledWith('/night-audit/financial-summary', { params: { date: '2026-11-11' } });
 });
 it.each([null, { ...simulation, status: 'completed' }])('does not promote missing or legacy dry-run data to realized money: %s', async value => {

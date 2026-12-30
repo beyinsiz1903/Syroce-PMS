@@ -121,11 +121,20 @@ def _invoice_charge_amount(charge: dict) -> float:
     return 0.0
 
 
+def _charge_service_day(charge: dict) -> str:
+    """The day the guest received the service, not the moment it was typed in.
+
+    Night audit may run days late, so the hotel's open day and the wall clock
+    differ; an invoice line must carry the service (business) day.
+    """
+    return str(charge.get("service_date") or charge.get("business_date") or charge.get("posted_at") or charge.get("created_at") or "")[:10]
+
+
 def _invoice_charge_item(charge: dict) -> dict:
     return {
         "id": str(charge.get("id", "")),
         "description": charge.get("description") or charge.get("name") or charge.get("category") or "Masraf",
-        "date": str(charge.get("posted_at") or charge.get("created_at") or "")[:10],
+        "date": _charge_service_day(charge),
         "amount": _invoice_charge_amount(charge),
         "category": charge.get("charge_category") or charge.get("category") or charge.get("charge_type") or "other",
     }

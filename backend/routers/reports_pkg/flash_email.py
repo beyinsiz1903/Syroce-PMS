@@ -30,6 +30,7 @@ from modules.pms_core.stay_night_metrics import (
     booking_nights,
     booking_occupies_night,
     load_daily_rate_index,
+    load_day_movements,
     load_stay_night_metrics,
     stay_day_match,
 )
@@ -403,12 +404,7 @@ async def get_daily_flash_report(
     occupied_rooms = metric["occupied_rooms"]
     sold_rooms = metric.get("sold_rooms", occupied_rooms)
     occupancy_rate = metric["occupancy_rate"]
-    movement_bookings = await db.bookings.find(
-        {"tenant_id": current_user.tenant_id, **stay_day_match(target_date, include_stayovers=False)},
-        {"_id": 0, "check_in": 1, "check_out": 1, "status": 1},
-    ).to_list(None)
-    arrivals = sum(1 for booking in movement_bookings if as_date(booking.get("check_in")) == target_date and str(booking.get("status") or "").lower() not in NON_COMMERCIAL_STATUSES)
-    departures = sum(1 for booking in movement_bookings if as_date(booking.get("check_out")) == target_date and str(booking.get("status") or "").lower() not in NON_COMMERCIAL_STATUSES)
+    movements = await load_day_movements(db, current_user.tenant_id, target_date)
 
     # Use the same ledger selection as the revenue screen: business-date first,
     # manual extras included, closed POS only, and transferred POS counted once.
@@ -448,7 +444,13 @@ async def get_daily_flash_report(
     return {
         "date": day_key,
         "occupancy": {"occupied_rooms": occupied_rooms, "total_rooms": total_rooms, "occupancy_rate": occupancy_rate},
-        "movements": {"arrivals": arrivals, "departures": departures, "stayovers": max(occupied_rooms - arrivals, 0)},
+        "movements": {
+            "arrivals": movements["arrivals"],
+            "departures": movements["departures"],
+            # Only arrivals who are actually in the hotel tonight are part of
+            # the occupied rooms; pending or already departed ones are not.
+            "stayovers": max(occupied_rooms - movements["staying_arrivals"], 0),
+        },
         "performance": metric.get("performance"),
         "revenue": {
             **property_kpis,

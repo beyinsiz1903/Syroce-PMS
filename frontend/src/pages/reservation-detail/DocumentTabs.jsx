@@ -271,7 +271,7 @@ export function InvoiceTab({ booking, bookingId }) {
           <div className="text-sm font-semibold text-gray-700">Fatura Bilgileri</div>
           <div className="border rounded-lg p-4 space-y-3 bg-blue-50/30">
             <div className="grid grid-cols-2 gap-3">
-              <FormField label="Fatura Edilen Ad/Unvan" value={billingInfo.name} onChange={v => setBillingInfo(p => ({ ...p, name: v }))} placeholder="Firma veya kisi adi" />
+              <FormField label="Fatura Edilen Ad/Unvan" value={billingInfo.name} onChange={v => setBillingInfo(p => ({ ...p, name: v }))} placeholder="Firma veya kişi adı" />
               <FormField label="Vergi No" value={billingInfo.tax_id} onChange={v => setBillingInfo(p => ({ ...p, tax_id: v }))} placeholder="Vergi / TC No" />
               <FormField label="Vergi Dairesi" value={billingInfo.tax_office} onChange={v => setBillingInfo(p => ({ ...p, tax_office: v }))} placeholder="Vergi dairesi" />
               <FormField label="E-posta" value={billingInfo.email} onChange={v => setBillingInfo(p => ({ ...p, email: v }))} placeholder="fatura@firma.com" />

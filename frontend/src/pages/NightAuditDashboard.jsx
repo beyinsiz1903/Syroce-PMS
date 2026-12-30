@@ -53,6 +53,7 @@ const NightAuditDashboard = ({ user, tenant, onLogout }) => {
   const [businessDateMeta, setBusinessDateMeta] = useState(null);
   const [history, setHistory] = useState([]);
   const [historyTotal, setHistoryTotal] = useState(0);
+  const [completedTotal, setCompletedTotal] = useState(0);
   const [lastCompletedRun, setLastCompletedRun] = useState(null);
   const [loading, setLoading] = useState(true);
   const [running, setRunning] = useState(false);
@@ -145,6 +146,7 @@ const NightAuditDashboard = ({ user, tenant, onLogout }) => {
       }));
       setHistory(normalizedRuns);
       setHistoryTotal(res.data.total || 0);
+      setCompletedTotal(completedRun ? completedRes.data.total || 0 : 0);
       return completedRun || null;
     } catch (err) {
       console.error("History fetch failed:", err);
@@ -605,7 +607,7 @@ const NightAuditDashboard = ({ user, tenant, onLogout }) => {
             icon={BarChart3}
             intent="success"
             label="Toplam Denetim"
-            value={historyTotal}
+            value={completedTotal}
             sub={todayCompleted ? "Bugün tamamlandı" : "Bugün bekliyor"}
           />
           <KpiCard
@@ -1000,7 +1002,7 @@ const NightAuditDashboard = ({ user, tenant, onLogout }) => {
                   ) : runOptions.dry_run ? (
                     <>
                       <Eye className="w-4 h-4 mr-1" />
-                      Simülasyon Baslat
+                      Simülasyon Başlat
                     </>
                   ) : (
                     <>

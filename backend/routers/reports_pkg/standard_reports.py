@@ -23,6 +23,7 @@ from modules.pms_core.role_permission_service import require_op
 from modules.pms_core.stay_night_metrics import (
     NON_COMMERCIAL_STATUSES,
     as_date,
+    count_day_movements,
     load_stay_night_metrics,
     stay_day_match,
 )
@@ -193,10 +194,10 @@ async def get_daily_summary(
     day = target_date.isoformat()
     bookings = await db.bookings.find(
         {"tenant_id": current_user.tenant_id, **stay_day_match(target_date)},
-        {"_id": 0, "status": 1, "check_in": 1, "check_out": 1, "checked_in_at": 1, "checked_out_at": 1},
+        {"_id": 0, "status": 1, "check_in": 1, "check_out": 1, "checked_in_at": 1, "checked_in_business_date": 1, "checked_out_at": 1, "checked_out_business_date": 1},
     ).to_list(None)
-    arrivals = sum(1 for booking in bookings if as_date(booking.get("check_in")) == target_date and str(booking.get("status") or "").lower() not in NON_COMMERCIAL_STATUSES)
-    departures = sum(1 for booking in bookings if as_date(booking.get("check_out")) == target_date and str(booking.get("status") or "").lower() not in NON_COMMERCIAL_STATUSES)
+    movements = count_day_movements(bookings, target_date)
+    arrivals, departures = movements["arrivals"], movements["departures"]
     metrics = await load_stay_night_metrics(db, current_user.tenant_id, target_date, target_date, actual_only=True)
     inhouse = metrics[0]["occupied_rooms"] if metrics else 0
     total_rooms = metrics[0]["total_rooms"] if metrics else 0
@@ -256,7 +257,7 @@ async def get_forecast(
 
         raise HTTPException(status_code=422, detail="days 1 ile 366 arasında olmalı")
     today = await _default_business_date(current_user.tenant_id)
-    metrics = await load_stay_night_metrics(db, current_user.tenant_id, today, today + timedelta(days=days - 1))
+    metrics = await load_stay_night_metrics(db, current_user.tenant_id, today, today + timedelta(days=days - 1), on_the_books=True)
     return [
         {
             "date": row["date"],
