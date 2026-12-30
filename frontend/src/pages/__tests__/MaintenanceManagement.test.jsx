@@ -54,6 +54,17 @@ describe('maintenance asset and plan controls', () => {
 
   afterEach(() => cleanup());
 
+  it('lets the maintenance team read but not add records', async () => {
+    axiosGet.mockResolvedValue({ data: { items: assets } });
+    const technician = { role: 'maintenance_technician', effective_permissions: ['view_hk_board'] };
+    const { unmount } = render(<MaintenanceAssets user={technician} />);
+    expect(await screen.findByText('Test HVAC')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: turkish.maintenance.assetPage.new_asset })).not.toBeInTheDocument();
+    unmount();
+    render(<MaintenanceAssets user={{ role: 'admin', effective_permissions: [] }} />);
+    expect(await screen.findByRole('button', { name: turkish.maintenance.assetPage.new_asset })).toBeInTheDocument();
+  });
+
   it('reloads assets when the type filter changes', async () => {
     axiosGet
       .mockResolvedValueOnce({ data: { items: assets } })

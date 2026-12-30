@@ -11,6 +11,7 @@ import {
 // is a permission, or a list of roles where the server checks the role.
 // Administrators always pass, as on the server.
 const HOTEL_MANAGERS = ['supervisor'];
+const MAINTENANCE_TEAM = ['supervisor', 'maintenance_technician'];
 export const NAV_DATA_ACCESS = Object.freeze({
   agency_pending: HOTEL_MANAGERS,
   agency_readiness: HOTEL_MANAGERS,
@@ -21,8 +22,8 @@ export const NAV_DATA_ACCESS = Object.freeze({
   hurdle_rates: 'override_rate',
   id_photo_view_report: 'view_audit_log',
   long_stay: 'view_financial_reports',
-  maintenance_assets: 'system_settings',
-  maintenance_plans: 'system_settings',
+  maintenance_assets: MAINTENANCE_TEAM,
+  maintenance_plans: MAINTENANCE_TEAM,
   multi_property: 'system_settings',
   recalled_messages_report: 'view_audit_log',
   report_scheduler: 'system_settings',

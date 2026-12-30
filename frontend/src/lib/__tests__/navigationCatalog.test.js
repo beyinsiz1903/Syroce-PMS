@@ -129,6 +129,12 @@ describe('menu entries follow the data the page needs', () => {
     expect(keysFor('supervisor', ['view_bookings', 'checkin', 'view_folio', 'view_reports', 'view_financial_reports'])).toContain('long_stay');
   });
 
+  it('shows equipment and planned maintenance to the maintenance team', () => {
+    for (const role of ['supervisor', 'maintenance_technician']) {
+      expect(keysFor(role, ['view_hk_board'])).toEqual(expect.arrayContaining(['maintenance_assets', 'maintenance_plans']));
+    }
+  });
+
   it('names only entries that exist and never limits an administrator', () => {
     const all = accessibleNavigationItems({ user: { role: 'admin', effective_permissions: [] }, tenant: { chain_id: 'c' }, hasModule: () => true }).map(({ key }) => key);
     expect(Object.keys(NAV_DATA_ACCESS).filter((key) => !all.includes(key))).toEqual([]);
