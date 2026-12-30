@@ -486,7 +486,7 @@ async def create_appointment(
 ) -> dict:
     require_spa_ops(current_user)
     return await create_appointment_for_tenant(
-        current_user.tenant_id, body, created_by=current_user.username
+        current_user.tenant_id, body, created_by=getattr(current_user, "username", None)
     )
 
 
@@ -494,7 +494,7 @@ async def create_appointment_for_tenant(
     tenant_id: str,
     body: AppointmentIn,
     *,
-    created_by: str,
+    created_by: str | None,
     extra: dict[str, Any] | None = None,
 ) -> dict:
     """Randevu oluşturmanın ortak çekirdeği.
