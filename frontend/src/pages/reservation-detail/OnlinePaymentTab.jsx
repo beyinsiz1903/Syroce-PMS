@@ -151,7 +151,7 @@ export function OnlinePaymentTab({ booking, summary, onSwitchTab, onRefresh, rea
       <div className="flex items-start gap-2 bg-blue-50 border border-blue-200 rounded-lg px-3 py-2">
         <Info className="w-4 h-4 text-blue-500 mt-0.5 flex-shrink-0" />
         <p className="text-xs text-blue-700">
-          {t('cm.pages_reservationdetail_OnlinePaymentTab.ota_ve_acente_sanal_kart_bilgileri_sifre')} <strong>en fazla 3 kez</strong> goruntulenebilir.
+          {t('cm.pages_reservationdetail_OnlinePaymentTab.ota_ve_acente_sanal_kart_bilgileri_sifre')} <strong>en fazla 3 kez</strong> görüntülenebilir.
         </p>
       </div>
 
@@ -181,7 +181,7 @@ export function OnlinePaymentTab({ booking, summary, onSwitchTab, onRefresh, rea
               />
             </div>
             <div>
-              <Label className="text-xs">Son Kullanim *</Label>
+              <Label className="text-xs">Son Kullanım *</Label>
               <Input
                 value={form.expiry}
                 onChange={e => setForm(p => ({ ...p, expiry: e.target.value }))}
@@ -275,7 +275,7 @@ export function OnlinePaymentTab({ booking, summary, onSwitchTab, onRefresh, rea
                   <Shield className="w-4 h-4 text-emerald-500" />
                 )}
                 <span className="text-sm font-medium text-gray-700">
-                  Goruntuleme: {vcc.view_count}/{vcc.max_views}
+                  Görüntüleme: {vcc.view_count}/{vcc.max_views}
                 </span>
               </div>
               <Badge className={`text-xs ${
@@ -285,7 +285,7 @@ export function OnlinePaymentTab({ booking, summary, onSwitchTab, onRefresh, rea
                     ? 'bg-amber-100 text-amber-700 border-amber-200'
                     : 'bg-emerald-100 text-emerald-700 border-emerald-200'
               }`} data-testid="vcc-remaining-badge">
-                {isLocked ? 'Kilitlendi' : `${remaining} hak kaldi`}
+                {isLocked ? 'Kilitlendi' : `${remaining} hak kaldı`}
               </Badge>
             </div>
 
@@ -304,7 +304,7 @@ export function OnlinePaymentTab({ booking, summary, onSwitchTab, onRefresh, rea
             {remaining === 1 && !isLocked && (
               <div className="flex items-center gap-2 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
                 <AlertTriangle className="w-4 h-4 text-amber-500 flex-shrink-0" />
-                <span className="text-xs text-amber-700">Son goruntuleme hakkiniz kaldi!</span>
+                <span className="text-xs text-amber-700">Son görüntüleme hakkınız kaldı!</span>
               </div>
             )}
 
@@ -313,7 +313,7 @@ export function OnlinePaymentTab({ booking, summary, onSwitchTab, onRefresh, rea
               <div className="flex items-center gap-2 bg-red-50 border border-red-200 rounded-lg px-3 py-2" data-testid="vcc-locked-msg">
                 <Lock className="w-4 h-4 text-red-500 flex-shrink-0" />
                 <span className="text-xs text-red-700">
-                  Kart bilgileri kalici olarak kilitlendi. Goruntuleme hakki dolmustur.
+                  Kart bilgileri kalıcı olarak kilitlendi. Görüntüleme hakkı dolmuştur.
                 </span>
               </div>
             )}
@@ -359,7 +359,7 @@ export function OnlinePaymentTab({ booking, summary, onSwitchTab, onRefresh, rea
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Eye className="w-4 h-4 text-indigo-600" />
-              <span className="text-sm font-semibold text-indigo-800">Kart Detaylari</span>
+              <span className="text-sm font-semibold text-indigo-800">Kart Detayları</span>
             </div>
             <Button
               size="sm"
@@ -385,7 +385,7 @@ export function OnlinePaymentTab({ booking, summary, onSwitchTab, onRefresh, rea
               </div>
             </div>
             <div>
-              <Label className="text-xs text-gray-500">Son Kullanim</Label>
+              <Label className="text-xs text-gray-500">Son Kullanım</Label>
               <div className="bg-white border rounded-lg px-3 py-2 text-sm" data-testid="revealed-card-expiry">
                 {revealedCard.card?.expiry}
               </div>
@@ -402,7 +402,7 @@ export function OnlinePaymentTab({ booking, summary, onSwitchTab, onRefresh, rea
           <div className="flex items-center gap-2 text-xs text-gray-500 pt-1">
             <Shield className="w-3 h-3" />
             <span>
-              Goruntuleme: {revealedCard.view_count}/{revealedCard.max_views}
+              Görüntüleme: {revealedCard.view_count}/{revealedCard.max_views}
               {revealedCard.remaining_views > 0 && ` — ${revealedCard.remaining_views} hak kaldi`}
               {revealedCard.locked && ' — Kilitlendi'}
             </span>

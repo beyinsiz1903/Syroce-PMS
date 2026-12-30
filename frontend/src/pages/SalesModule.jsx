@@ -61,7 +61,7 @@ const SalesModule = ({ user, tenant, onLogout }) => {
   const sendProposalEmail = (opp) => {
     const subject = encodeURIComponent(`Teklif: ${opp.name}`);
     const body = encodeURIComponent(
-      `Sayın ${opp.contact},\n\n${opp.name} için ${opp.rooms} oda x ${opp.nights} gece, tahmini değer $${opp.value.toLocaleString()}.\n\nGiriş tarihi: ${opp.arrival}\n\nDetaylı teklifimizi ekte bulabilirsiniz.\n\nİyi günler.`,
+      `Sayın ${opp.contact},\n\n${opp.name} için ${opp.rooms} oda x ${opp.nights} gece, tahmini değer $${opp.value.toLocaleString('tr-TR')}.\n\nGiriş tarihi: ${opp.arrival}\n\nDetaylı teklifimizi ekte bulabilirsiniz.\n\nİyi günler.`,
     );
     window.location.href = `mailto:${opp.email}?subject=${subject}&body=${body}`;
   };
@@ -175,7 +175,7 @@ const SalesModule = ({ user, tenant, onLogout }) => {
   const formatHistoryTime = (iso) => {
     if (!iso) return '-';
     const d = new Date(iso);
-    return Number.isNaN(d.getTime()) ? String(iso) : d.toLocaleString();
+    return Number.isNaN(d.getTime()) ? String(iso) : d.toLocaleString('tr-TR');
   };
 
   return (
@@ -190,7 +190,7 @@ const SalesModule = ({ user, tenant, onLogout }) => {
             <p className="text-gray-600 mt-1">MICE, Corporate Contracts & Group Bookings</p>
           </div>
           <div className="flex space-x-2">
-            <Button onClick={() => notifyComingSoon('Yeni firsat oluşturma')}>
+            <Button onClick={() => notifyComingSoon('Yeni fırsat oluşturma')}>
               <Plus className="w-4 h-4 mr-2" />
               New Opportunity
             </Button>
@@ -306,7 +306,7 @@ const SalesModule = ({ user, tenant, onLogout }) => {
                         </div>
                         <div>
                           <div className="text-gray-600">{interfaceLabel("reportBuilder.value", "Value")}</div>
-                          <div className="font-semibold text-green-600">${opp.value.toLocaleString()}</div>
+                          <div className="font-semibold text-green-600">${opp.value.toLocaleString('tr-TR')}</div>
                         </div>
                         <div>
                           <div className="text-gray-600">{interfaceLabel("sales.probability", "Probability")}</div>
@@ -325,7 +325,7 @@ const SalesModule = ({ user, tenant, onLogout }) => {
                       <div className="flex items-center space-x-6 text-sm text-gray-600">
                         <div className="flex items-center">
                           <Calendar className="w-4 h-4 mr-1" />
-                          Arrival: {new Date(opp.arrival).toLocaleDateString()}
+                          Arrival: {new Date(opp.arrival).toLocaleDateString('tr-TR')}
                         </div>
                         <div className="flex items-center">
                           <Users className="w-4 h-4 mr-1" />
@@ -351,7 +351,7 @@ const SalesModule = ({ user, tenant, onLogout }) => {
                         <Mail className="w-4 h-4 mr-1" />
                         Proposal
                       </Button>
-                      <Button size="sm" variant="outline" onClick={() => notifyComingSoon('Rezervasyona donusturme')}>
+                      <Button size="sm" variant="outline" onClick={() => notifyComingSoon('Rezervasyona dönüştürme')}>
                         <CheckCircle className="w-4 h-4 mr-1" />
                         Convert
                       </Button>
@@ -376,7 +376,7 @@ const SalesModule = ({ user, tenant, onLogout }) => {
                     </Badge>
                   </CardTitle>
                   <CardDescription>
-                    {new Date(block.blockStart).toLocaleDateString()} - {new Date(block.blockEnd).toLocaleDateString()}
+                    {new Date(block.blockStart).toLocaleDateString('tr-TR')} - {new Date(block.blockEnd).toLocaleDateString('tr-TR')}
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
@@ -398,7 +398,7 @@ const SalesModule = ({ user, tenant, onLogout }) => {
                       <div>
                         <div className="text-sm text-gray-600">Expected Revenue</div>
                         <div className="text-xl font-bold text-green-600">
-                          ${block.revenue.toLocaleString()}
+                          ${block.revenue.toLocaleString('tr-TR')}
                         </div>
                       </div>
                       <div className="flex space-x-2">
@@ -484,7 +484,7 @@ const SalesModule = ({ user, tenant, onLogout }) => {
                         <FileText className="w-4 h-4 mr-1" />
                         Contract
                       </Button>
-                      <Button size="sm" variant="outline" onClick={() => notifyComingSoon('Kullanim raporu')}>
+                      <Button size="sm" variant="outline" onClick={() => notifyComingSoon('Kullanım raporu')}>
                         <TrendingUp className="w-4 h-4 mr-1" />
                         Report
                       </Button>
@@ -504,7 +504,7 @@ const SalesModule = ({ user, tenant, onLogout }) => {
               {detailKind === 'opportunity' ? detailItem?.name : detailItem?.company}
             </DialogTitle>
             <DialogDescription>
-              {detailKind === 'opportunity' ? 'Firsat detaylari' : 'Kurumsal sozlesme detaylari'}
+              {detailKind === 'opportunity' ? 'Fırsat detayları' : 'Kurumsal sözleşme detayları'}
             </DialogDescription>
           </DialogHeader>
           {detailItem && detailKind === 'contract' ? (

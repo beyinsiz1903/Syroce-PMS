@@ -37,11 +37,11 @@ const RoomCreateDialog = ({ open, onClose, onRoomCreated }) => {
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-w-lg">
         <DialogHeader>
-          <DialogTitle>{t('pms.createRoom', 'Create Room')}</DialogTitle>
+          <DialogTitle>{t('pms.createRoom', 'Oda oluştur')}</DialogTitle>
         </DialogHeader>
         <form onSubmit={handleCreateRoom} className="space-y-4">
           <RoomConfigurationFields value={newRoom} onChange={setNewRoom} testIdPrefix="quick-new-room" />
-          <Button type="submit" className="w-full">{t('pms.createRoom', 'Create Room')}</Button>
+          <Button type="submit" className="w-full">{t('pms.createRoom', 'Oda oluştur')}</Button>
         </form>
       </DialogContent>
     </Dialog>

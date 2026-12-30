@@ -73,7 +73,7 @@ function ChannelForm({
             </select>
           </div>
           <div>
-            <label className="text-xs text-slate-400 block mb-1">Throttle (sec)</label>
+            <label className="text-xs text-slate-400 block mb-1">Throttle (seç)</label>
             <input data-testid="throttle-input" type="number" value={form.throttle_seconds} onChange={e => setForm({
             ...form,
             throttle_seconds: parseInt(e.target.value) || 300

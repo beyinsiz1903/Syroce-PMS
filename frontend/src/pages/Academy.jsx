@@ -121,7 +121,7 @@ export default function Academy({
         }
       }));
     } catch (e) {
-      toast.error("Ders tamamlanamadi");
+      toast.error("Ders tamamlanamadı");
     }
   };
   const startExam = async () => {
@@ -142,7 +142,7 @@ export default function Academy({
   const submitExam = async () => {
     if (!exam || !course) return;
     if (Object.keys(answers).length < (exam.questions?.length || 0)) {
-      toast.error("Lutfen tum sorulari yanitlayin");
+      toast.error("Lütfen tüm soruları yanıtlayın");
       return;
     }
     setSubmitting(true);
@@ -154,7 +154,7 @@ export default function Academy({
       setView("result");
       await loadList();
     } catch (e) {
-      toast.error("Sinav gönderilemedi");
+      toast.error("Sınav gönderilemedi");
     } finally {
       setSubmitting(false);
     }
@@ -361,7 +361,7 @@ export default function Academy({
         </>}
 
       {view === "exam" && exam && <>
-          <PageHeader title={`Sinav: ${exam.title}`} subtitle={`${exam.question_count} soru · Gecme notu: ${exam.pass_threshold}`} actions={<Button variant="outline" onClick={() => setView("course")}>
+          <PageHeader title={`Sınav: ${exam.title}`} subtitle={`${exam.question_count} soru · Geçme notu: ${exam.pass_threshold}`} actions={<Button variant="outline" onClick={() => setView("course")}>
                 <ArrowLeft className="w-4 h-4 mr-2" />{t("cm.pages_Academy.geri")}</Button>} />
           <div className="space-y-4">
             {(exam.questions || []).map((q, qi) => <Card key={q.id} className="p-4">

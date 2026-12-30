@@ -205,7 +205,7 @@ const ExelyIntegration = ({
       setAutoMapSuggestions(data);
       setAutoMapOpen(true);
     } catch (e) {
-      toast.error(displayErrorMessage(e.response?.data?.detail || "Otomatik eşleme onerisi alinamadi"));
+      toast.error(displayErrorMessage(e.response?.data?.detail || "Otomatik eşleme önerisi alınamadı"));
     } finally {
       setAutoMapLoading(false);
     }
@@ -318,7 +318,7 @@ const ExelyIntegration = ({
         data
       } = await axios.post(`/channel-manager/exely/test`, {}, requestConfig);
       const result = parseExelyConnectionTestResult(data);
-      if (result.connected) toast.success(`Bağlantı basarili (${result.durationMs}ms)`);else toast.error(`Bağlantı hatası: ${result.errorCode}`);
+      if (result.connected) toast.success(`Bağlantı başarılı (${result.durationMs}ms)`);else toast.error(`Bağlantı hatası: ${result.errorCode}`);
     } catch (e) {
       toast.error(getExelyErrorMessage(e, 'Bağlantı testi tamamlanamadı'));
     } finally {
@@ -333,7 +333,7 @@ const ExelyIntegration = ({
       } = await axios.get(`/channel-manager/exely/rooms/discover`, requestConfig);
       setRoomTypes(data.room_types || []);
       setRatePlans(data.rate_plans || []);
-      toast.success(`${(data.room_types || []).length} oda tipi, ${(data.rate_plans || []).length} fiyat plani kesfedildi`);
+      toast.success(`${(data.room_types || []).length} oda tipi, ${(data.rate_plans || []).length} fiyat planı keşfedildi`);
     } catch (e) {
       toast.error(getExelyErrorMessage(e, 'Oda ve fiyat planı keşfi tamamlanamadı; bağlantı ve canlı erişim anahtarlarını kontrol edin'));
     } finally {
@@ -442,7 +442,7 @@ const ExelyIntegration = ({
             <p className="text-sm text-slate-500 mt-1">{t('cm.pages_ExelyIntegration.soap_channel_manager_ota_standart_rezerv')}</p>
           </div>
           <Badge data-testid="exely-connection-badge" variant={isConnected ? 'default' : 'destructive'} className={isConnected ? 'bg-emerald-600' : ''}>
-            {isConnected ? <><CheckCircle className="w-3 h-3 mr-1" /> Bağlı</> : <><XCircle className="w-3 h-3 mr-1" /> Bagli Degil</>}
+            {isConnected ? <><CheckCircle className="w-3 h-3 mr-1" /> Bağlı</> : <><XCircle className="w-3 h-3 mr-1" /> Bağlı Değil</>}
           </Badge>
         </div>
 
@@ -481,14 +481,14 @@ const ExelyIntegration = ({
                     </div>
                     <div>
                       <Label htmlFor="exely-hotel">Otel Kodu</Label>
-                      <Input id="exely-hotel" data-testid="exely-hotel-code-input" placeholder="Ornek: 12345" value={connectForm.hotel_code} onChange={e => setConnectForm(p => ({
+                      <Input id="exely-hotel" data-testid="exely-hotel-code-input" placeholder="Örnek: 12345" value={connectForm.hotel_code} onChange={e => setConnectForm(p => ({
                     ...p,
                     hotel_code: e.target.value
                   }))} />
                     </div>
                     <div>
                       <Label htmlFor="exely-name">{t('cm.pages_ExelyIntegration.tesis_adi_opsiyonel')}</Label>
-                      <Input id="exely-name" data-testid="exely-name-input" placeholder="Ornek: Otelim" value={connectForm.property_name} onChange={e => setConnectForm(p => ({
+                      <Input id="exely-name" data-testid="exely-name-input" placeholder="Örnek: Otelim" value={connectForm.property_name} onChange={e => setConnectForm(p => ({
                     ...p,
                     property_name: e.target.value
                   }))} />
@@ -516,15 +516,15 @@ const ExelyIntegration = ({
                     ...p,
                     currency: e.target.value
                   }))} className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">
-                        <option value="TRY">TRY - Turk Lirasi</option>
-                        <option value="USD">USD - Amerikan Dolari</option>
+                        <option value="TRY">TRY - Türk Lirası</option>
+                        <option value="USD">USD - Amerikan Doları</option>
                         <option value="EUR">EUR - Euro</option>
                         <option value="GBP">GBP - Ingiliz Sterlini</option>
                         <option value="RUB">RUB - Rus Rublesi</option>
                       </select>
                     </div>
                     <div>
-                      <Label htmlFor="exely-interval">Sync Araligi (dk)</Label>
+                      <Label htmlFor="exely-interval">Sync Aralığı (dk)</Label>
                       <Input id="exely-interval" type="number" min={3} max={60} value={connectForm.sync_interval_minutes} onChange={e => setConnectForm(p => ({
                     ...p,
                     sync_interval_minutes: parseInt(e.target.value) || 15
@@ -540,7 +540,7 @@ const ExelyIntegration = ({
                   </div>
                   <Button data-testid="exely-connect-btn" onClick={handleConnect} disabled={loading} className="w-full">
                     {loading ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Link2 className="w-4 h-4 mr-2" />}
-                    Baglan
+                    Bağlan
                   </Button>
                 </CardContent>
               </Card> : <div className="space-y-4">
@@ -644,11 +644,11 @@ const ExelyIntegration = ({
               <CardHeader className="flex flex-row items-center justify-between">
                 <div>
                   <CardTitle>{t('cm.pages_ExelyIntegration.exely_oda_tipleri_fiyat_planlari')}</CardTitle>
-                  <CardDescription>OTA_HotelAvailRQ ile kesfedilen oda ve rate bilgileri</CardDescription>
+                  <CardDescription>OTA_HotelAvailRQ ile keşfedilen oda ve rate bilgileri</CardDescription>
                 </div>
                 <Button data-testid="exely-discover-btn" onClick={handleDiscover} disabled={loading}>
                   {loading ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Search className="w-4 h-4 mr-2" />}
-                  Kesfet
+                  Keşfet
                 </Button>
               </CardHeader>
               <CardContent className="space-y-6">
@@ -675,7 +675,7 @@ const ExelyIntegration = ({
                         </div>
                       </div>}
                     {ratePlans.length > 0 && <div>
-                        <h3 className="text-sm font-semibold text-slate-700 mb-2">Fiyat Planlari ({ratePlans.length})</h3>
+                        <h3 className="text-sm font-semibold text-slate-700 mb-2">Fiyat Planları ({ratePlans.length})</h3>
                         <div className="overflow-x-auto">
                           <table className="w-full text-sm" data-testid="exely-rate-plans-table">
                             <thead>
@@ -703,12 +703,12 @@ const ExelyIntegration = ({
             <Card>
               <CardHeader className="flex flex-row items-center justify-between">
                 <div>
-                  <CardTitle>Exely Rezervasyonlari</CardTitle>
-                  <CardDescription>OTA_ReadRQ ile cekilen rezervasyonlar</CardDescription>
+                  <CardTitle>Exely Rezervasyonları</CardTitle>
+                  <CardDescription>OTA_ReadRQ ile çekilen rezervasyonlar</CardDescription>
                 </div>
                 <Button data-testid="exely-pull-btn" onClick={handlePull} disabled={loading}>
                   {loading ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <RefreshCw className="w-4 h-4 mr-2" />}
-                  Rezervasyonlari Cek
+                  Rezervasyonları Çek
                 </Button>
               </CardHeader>
               <CardContent>
@@ -750,7 +750,7 @@ const ExelyIntegration = ({
                             <td className="py-2">
                               {res.pms_status !== 'imported' && res.state === 'confirmed' ? <Button data-testid={`exely-import-btn-${i}`} size="sm" variant="outline" className="h-7 text-xs" onClick={() => handleImport(res.id || res.external_id)}>
                                   <Download className="w-3 h-3 mr-1" /> PMS'e Aktar
-                                </Button> : res.pms_status === 'imported' ? <span className="text-xs text-emerald-600 font-medium">Aktarildi</span> : null}
+                                </Button> : res.pms_status === 'imported' ? <span className="text-xs text-emerald-600 font-medium">Aktarıldı</span> : null}
                             </td>
                           </tr>)}
                       </tbody>
@@ -797,7 +797,7 @@ const ExelyIntegration = ({
               <CardHeader className="flex flex-row items-center justify-between">
                 <div>
                   <CardTitle>{t('cm.pages_ExelyIntegration.oda_eslemeleri')}</CardTitle>
-                  <CardDescription>PMS oda tipleri ile Exely oda/fiyat planlarini esleyin</CardDescription>
+                  <CardDescription>PMS oda tipleri ile Exely oda/fiyat planlarını eşleyin</CardDescription>
                 </div>
                 <div className="flex gap-2">
                   <Button variant="default" size="sm" onClick={() => { setEditingMappingId(null); setManualMap(emptyManualMap()); setManualMapOpen(true); }} data-testid="exely-add-rate-mapping-btn">
@@ -813,7 +813,7 @@ const ExelyIntegration = ({
                 {mappings.length === 0 ? <div className="text-center py-8">
                     <ArrowDownUp className="w-10 h-10 text-slate-300 mx-auto mb-3" />
                     <p className="text-sm text-slate-500">{t('cm.pages_ExelyIntegration.henuz_oda_eslemesi_yok')}</p>
-                    <p className="text-xs text-slate-400 mt-1">Odalar kesfedildikten sonra eşleme yapilabilir</p>
+                    <p className="text-xs text-slate-400 mt-1">Odalar keşfedildikten sonra eşleme yapılabilir</p>
                   </div> : <div className="overflow-x-auto">
                     <table className="w-full text-sm" data-testid="exely-mappings-table">
                       <thead>
@@ -859,7 +859,7 @@ const ExelyIntegration = ({
                     <div className="flex items-start gap-2">
                       <AlertTriangle className="w-4 h-4 text-amber-600 mt-0.5 flex-shrink-0" />
                       <div>
-                        <p className="text-sm font-medium text-amber-800">{mappingStatus.unmapped_count} PMS oda tipi eslenmemis</p>
+                        <p className="text-sm font-medium text-amber-800">{mappingStatus.unmapped_count} PMS oda tipi eşlenmemiş</p>
                         <p className="text-xs text-amber-600 mt-1">
                           {t('cm.pages_ExelyIntegration.eslenmemis_oda_tipleri_exely_ye_fiyat_mu')}
                         </p>
@@ -969,12 +969,12 @@ const ExelyIntegration = ({
                               <AlertTriangle className="w-3 h-3 mr-1" /> {t.name} ({t.room_count} oda)
                             </Badge>)}
                         </div>
-                        <p className="text-xs text-slate-500 mt-2">Bu oda tiplerini Exely panelinden olusturup tekrar eşleme yapabilirsiniz.</p>
+                        <p className="text-xs text-slate-500 mt-2">Bu oda tiplerini Exely panelinden oluşturup tekrar eşleme yapabilirsiniz.</p>
                       </div>}
 
                     {/* Unmapped provider rooms */}
                     {autoMapSuggestions.unmapped_provider_rooms?.length > 0 && <div className="border-t pt-4">
-                        <p className="text-sm font-medium text-blue-700 mb-2">Eslenmemis Provider Odalari:</p>
+                        <p className="text-sm font-medium text-blue-700 mb-2">Eşlenmemiş Provider Odaları:</p>
                         <div className="flex flex-wrap gap-2">
                           {autoMapSuggestions.unmapped_provider_rooms.map((r, i) => <Badge key={r.id || i} variant="outline" className="bg-blue-50 border-blue-300 text-blue-700">
                               {r.name} ({r.code})
@@ -991,7 +991,7 @@ const ExelyIntegration = ({
             <Card>
               <CardHeader className="flex flex-row items-center justify-between">
                 <div>
-                  <CardTitle>Senkronizasyon Loglari</CardTitle>
+                  <CardTitle>Senkronizasyon Logları</CardTitle>
                   <CardDescription>{t('cm.pages_ExelyIntegration.exely_soap_islem_gecmisi')}</CardDescription>
                 </div>
                 <Button variant="outline" size="sm" onClick={fetchAll}>

@@ -164,7 +164,7 @@ function OverviewPanel({
     icon: AlertTriangle,
     color: 'text-amber-600'
   }, {
-    label: 'Yüksek Talep Gunu',
+    label: 'Yüksek Talep Günü',
     value: `${mlSummary.high_demand_days_next_14 || 0}/14`,
     icon: Zap,
     color: 'text-indigo-600'
@@ -224,7 +224,7 @@ function OverviewPanel({
         <Card data-testid="global-alerts-overview">
           <CardHeader className="pb-3">
             <CardTitle className="text-sm font-medium flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 text-red-500" /> Global Uyarilar
+              <AlertTriangle className="w-4 h-4 text-red-500" /> Global Uyarılar
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -256,8 +256,8 @@ function OverviewPanel({
           <CardContent>
             <div className="grid grid-cols-2 gap-4">
               <StatBox label="Riskli Rez. Geliri" value={money(mlData?.cancellation_risk?.total_at_risk_revenue, mlData?.cancellation_risk?.currency)} color="text-red-600" />
-              <StatBox label="Fiyat Opt. Firsati" value={mlData?.price_optimization?.price_points?.length || 0} color="text-teal-600" />
-              <StatBox label="Düşük Talep Gunu" value={`${mlData?.summary?.low_demand_days_next_14 || 0}/14`} color="text-amber-600" />
+              <StatBox label="Fiyat Opt. Fırsatı" value={mlData?.price_optimization?.price_points?.length || 0} color="text-teal-600" />
+              <StatBox label="Düşük Talep Günü" value={`${mlData?.summary?.low_demand_days_next_14 || 0}/14`} color="text-amber-600" />
               <StatBox label="Riskli Rez. Sayısı" value={mlData?.cancellation_risk?.at_risk_count || 0} color="text-amber-600" />
             </div>
           </CardContent>
@@ -266,7 +266,7 @@ function OverviewPanel({
         <Card data-testid="event-priority-overview">
           <CardHeader className="pb-3">
             <CardTitle className="text-sm font-medium flex items-center gap-2">
-              <Radio className="w-4 h-4 text-indigo-600" /> Olay Oncelik Dagilimi
+              <Radio className="w-4 h-4 text-indigo-600" /> Olay Öncelik Dağılımı
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -357,7 +357,7 @@ function EventArchitecturePanel({
         {/* Publish Event */}
         <Card data-testid="publish-event-card">
           <CardHeader className="pb-3">
-            <CardTitle className="text-sm font-medium">Olay Yayinla</CardTitle>
+            <CardTitle className="text-sm font-medium">Olay Yayınla</CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
             <select data-testid="event-type-select" value={publishForm.event_type} onChange={e => setPublishForm(p => ({
@@ -369,9 +369,9 @@ function EventArchitecturePanel({
             <textarea data-testid="event-payload-input" value={publishForm.payload} onChange={e => setPublishForm(p => ({
             ...p,
             payload: e.target.value
-          }))} className="w-full border rounded-lg px-3 py-2 text-sm h-20" placeholder='{"message": "Test olayi"}' />
+          }))} className="w-full border rounded-lg px-3 py-2 text-sm h-20" placeholder='{"message": "Test olayı"}' />
             <Button onClick={handlePublish} disabled={publishing} className="w-full" size="sm" data-testid="publish-event-btn">
-              <Zap className="w-4 h-4 mr-1" /> {publishing ? 'Yayinlaniyor...' : 'Yayinla'}
+              <Zap className="w-4 h-4 mr-1" /> {publishing ? 'Yayınlanıyor...' : 'Yayınla'}
             </Button>
           </CardContent>
         </Card>
@@ -379,14 +379,14 @@ function EventArchitecturePanel({
         {/* Analytics */}
         <Card className="lg:col-span-2" data-testid="event-analytics-card">
           <CardHeader className="pb-3">
-            <CardTitle className="text-sm font-medium">Olay Analitigi (24 saat)</CardTitle>
+            <CardTitle className="text-sm font-medium">Olay Analitiği (24 saat)</CardTitle>
           </CardHeader>
           <CardContent>
             <div className="grid grid-cols-4 gap-4 mb-4">
               <StatBox label="Toplam" value={data?.total_events || 0} color="text-slate-800" />
               <StatBox label="Kritik" value={data?.by_priority?.critical || 0} color="text-red-600" />
               <StatBox label="Yüksek" value={data?.by_priority?.high || 0} color="text-amber-600" />
-              <StatBox label="Onaysiz Kritik" value={data?.unacknowledged_critical || 0} color="text-red-500" />
+              <StatBox label="Onaysız Kritik" value={data?.unacknowledged_critical || 0} color="text-red-500" />
             </div>
             {data?.by_type && Object.keys(data.by_type).length > 0 ? <div className="h-40">
                 <ResponsiveContainer width="100%" height="100%">
@@ -413,7 +413,7 @@ function EventArchitecturePanel({
         <Card data-testid="event-stream-card">
           <CardHeader className="pb-3">
             <CardTitle className="text-sm font-medium flex items-center gap-2">
-              <Activity className="w-4 h-4" /> Canli Olay Akisi
+              <Activity className="w-4 h-4" /> Canlı Olay Akışı
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -434,7 +434,7 @@ function EventArchitecturePanel({
         <Card data-testid="escalation-queue-card">
           <CardHeader className="pb-3">
             <CardTitle className="text-sm font-medium flex items-center gap-2">
-              <Shield className="w-4 h-4 text-red-500" /> Eskalasyon Kuyrugu
+              <Shield className="w-4 h-4 text-red-500" /> Eskalasyon Kuyruğu
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -448,7 +448,7 @@ function EventArchitecturePanel({
                 </div>)}
               {escalations.length === 0 && <div className="text-center py-8">
                   <Shield className="w-8 h-8 text-green-400 mx-auto mb-2" />
-                  <p className="text-sm text-green-600">Tüm olaylar zamaninda islenidi</p>
+                  <p className="text-sm text-green-600">Tüm olaylar zamanında işlendi</p>
                 </div>}
             </div>
           </CardContent>
@@ -459,14 +459,14 @@ function EventArchitecturePanel({
       <Card data-testid="gateway-stats-card">
         <CardHeader className="pb-3">
           <CardTitle className="text-sm font-medium flex items-center gap-2">
-            <Globe className="w-4 h-4 text-blue-600" /> WebSocket Gateway Istatistikleri
+            <Globe className="w-4 h-4 text-blue-600" /> WebSocket Gateway İstatistikleri
           </CardTitle>
         </CardHeader>
         <CardContent>
           <div className="grid grid-cols-3 gap-4">
             <StatBox label="Aktif Bağlantı" value={data?.gateway_stats?.total_connections || 0} color="text-blue-600" />
-            <StatBox label="Bagli Tenant" value={data?.gateway_stats?.tenants_connected || 0} color="text-teal-600" />
-            <StatBox label="Son Yayinlar" value={data?.gateway_stats?.recent_broadcasts || 0} color="text-indigo-600" />
+            <StatBox label="Bağlı Tenant" value={data?.gateway_stats?.tenants_connected || 0} color="text-teal-600" />
+            <StatBox label="Son Yayınlar" value={data?.gateway_stats?.recent_broadcasts || 0} color="text-indigo-600" />
           </div>
         </CardContent>
       </Card>
@@ -535,7 +535,7 @@ function MultiPropertyPanel({
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <Card data-testid="revenue-chart-card">
           <CardHeader className="pb-3">
-            <CardTitle className="text-sm font-medium">Property Gelir Dagilimi</CardTitle>
+            <CardTitle className="text-sm font-medium">Property Gelir Dağılımı</CardTitle>
           </CardHeader>
           <CardContent>
             {(revenue.properties || []).length > 0 ? <div className="h-56">
@@ -656,7 +656,7 @@ function CompetitivePanel({
                   </div>
                   <Badge variant="outline">{c.star_rating} Yıldız</Badge>
                 </div>)}
-              {competitors.length === 0 && <p className="text-sm text-slate-400 text-center py-4">Rakip eklenmemis</p>}
+              {competitors.length === 0 && <p className="text-sm text-slate-400 text-center py-4">Rakip eklenmemiş</p>}
             </div>
           </CardContent>
         </Card>
@@ -700,7 +700,7 @@ function CompetitivePanel({
       <Card data-testid="adr-suggestions-card">
         <CardHeader className="pb-3">
           <CardTitle className="text-sm font-medium flex items-center gap-2">
-            <DollarSign className="w-4 h-4 text-green-600" /> ADR Ayarlama Onerileri
+            <DollarSign className="w-4 h-4 text-green-600" /> ADR Ayarlama Önerileri
             {totalImpact !== 0 && <Badge variant={totalImpact > 0 ? 'default' : 'destructive'} className="ml-2">
                 {totalImpact > 0 ? '+' : ''}{money(totalImpact, data?.currency)}/ay
               </Badge>}
@@ -726,7 +726,7 @@ function CompetitivePanel({
                   <ActionBadge action={s.action} />
                 </div>
               </div>)}
-            {suggestions.length === 0 && <p className="text-sm text-slate-400 text-center py-4">ADR onerisi yok</p>}
+            {suggestions.length === 0 && <p className="text-sm text-slate-400 text-center py-4">ADR önerisi yok</p>}
           </div>
         </CardContent>
       </Card>
@@ -783,12 +783,12 @@ function ActionBadge({
 }) {
   const map = {
     increase: {
-      label: 'Artir',
+      label: 'Artır',
       icon: ArrowUp,
       cls: 'text-green-600'
     },
     slight_increase: {
-      label: 'Hafif Artir',
+      label: 'Hafif Artır',
       icon: ArrowUp,
       cls: 'text-teal-600'
     },
@@ -798,12 +798,12 @@ function ActionBadge({
       cls: 'text-blue-600'
     },
     decrease: {
-      label: 'Dusur',
+      label: 'Düşür',
       icon: ArrowDown,
       cls: 'text-red-600'
     },
     slight_decrease: {
-      label: 'Hafif Dusur',
+      label: 'Hafif Düşür',
       icon: ArrowDown,
       cls: 'text-amber-600'
     },
@@ -827,7 +827,7 @@ function PositionBadge({
       cls: 'bg-indigo-100 text-indigo-700'
     },
     above_market: {
-      label: 'Pazar Ustu',
+      label: 'Pazar Üstü',
       cls: 'bg-blue-100 text-blue-700'
     },
     at_market: {
@@ -839,7 +839,7 @@ function PositionBadge({
       cls: 'bg-yellow-100 text-yellow-700'
     },
     budget: {
-      label: 'Butce',
+      label: 'Bütçe',
       cls: 'bg-red-100 text-red-700'
     },
     unknown: {

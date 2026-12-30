@@ -54,7 +54,7 @@ const MultiPropertyTab = () => {
           <CardContent className="p-4 flex items-center gap-3">
             <ScoreRing score={data.average_health_score} size={48} />
             <div>
-              <p className="text-xs text-slate-400">Ort. Saglik</p>
+              <p className="text-xs text-slate-400">Ort. Sağlık</p>
               <p className="text-lg font-semibold text-white flex items-center gap-1"><StatusDot status={data.tenant_health_status} /> {data.average_health_score}</p>
             </div>
           </CardContent>
@@ -64,7 +64,7 @@ const MultiPropertyTab = () => {
       {view === 'dashboard' ? <div className="space-y-3">
           {/* Provider Distribution */}
           {Object.keys(data.provider_distribution || {}).length > 0 && <Card className="bg-slate-800/50 border-slate-700">
-              <CardHeader className="pb-2"><CardTitle className="text-sm text-slate-300">Provider Dagilimi</CardTitle></CardHeader>
+              <CardHeader className="pb-2"><CardTitle className="text-sm text-slate-300">Provider Dağılımı</CardTitle></CardHeader>
               <CardContent>
                 <div className="flex gap-4 flex-wrap">
                   {Object.entries(data.provider_distribution).map(([provider, count]) => <div key={provider} className="bg-slate-900/50 rounded px-3 py-2">
@@ -112,14 +112,14 @@ const MultiPropertyTab = () => {
             </Card>)}
         </div> : <div className="space-y-2">
           <Card className="bg-slate-800/50 border-slate-700">
-            <CardHeader className="pb-2"><CardTitle className="text-sm text-slate-300">Cross-Property Karsilastirmasi</CardTitle></CardHeader>
+            <CardHeader className="pb-2"><CardTitle className="text-sm text-slate-300">Cross-Property Karşılaştırması</CardTitle></CardHeader>
             <CardContent>
               <div className="overflow-x-auto">
                 <table className="w-full text-xs">
                   <thead>
                     <tr className="text-slate-500 border-b border-slate-700">
                       <th className="text-left p-2">{interfaceLabel("common.property", "Property")}</th>
-                      <th className="text-center p-2">Saglik</th>
+                      <th className="text-center p-2">Sağlık</th>
                       <th className="text-center p-2">Connector</th>
                       <th className="text-center p-2">Sync %</th>
                       <th className="text-center p-2">ACK %</th>

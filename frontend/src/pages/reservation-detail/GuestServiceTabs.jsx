@@ -25,7 +25,7 @@ export function CommunicationTab({ booking, onRefresh, communicationLogs }) {
   useEffect(() => { setLogs(communicationLogs || []); }, [communicationLogs]);
 
   const handleAdd = async () => {
-    if (!form.content.trim()) { toast.error('Mesaj icerigi zorunlu'); return; }
+    if (!form.content.trim()) { toast.error('Mesaj içeriği zorunlu'); return; }
     setLoading(true);
     try {
       await axios.post(`/pms/reservations/${booking.id}/communication`, form);
@@ -50,14 +50,14 @@ export function CommunicationTab({ booking, onRefresh, communicationLogs }) {
           <div className="grid grid-cols-3 gap-3">
             <SelectField label="Kanal" value={form.channel} onChange={v => setForm(p => ({ ...p, channel: v }))}
               options={[['email','E-posta'],['sms','SMS'],['phone','Telefon'],['whatsapp','WhatsApp']]} />
-            <SelectField label="Yon" value={form.direction} onChange={v => setForm(p => ({ ...p, direction: v }))}
+            <SelectField label="Yön" value={form.direction} onChange={v => setForm(p => ({ ...p, direction: v }))}
               options={[['outbound','Giden'],['inbound','Gelen']]} />
-            <FormField label="Alici" value={form.recipient} onChange={v => setForm(p => ({ ...p, recipient: v }))} placeholder="E-posta/Tel" />
+            <FormField label="Alıcı" value={form.recipient} onChange={v => setForm(p => ({ ...p, recipient: v }))} placeholder="E-posta/Tel" />
           </div>
           <FormField label="Konu" value={form.subject} onChange={v => setForm(p => ({ ...p, subject: v }))} placeholder="Konu (opsiyonel)" />
           <div>
-            <Label className="text-xs">Icerik</Label>
-            <textarea value={form.content} onChange={e => setForm(p => ({ ...p, content: e.target.value }))} className="w-full h-20 text-sm border rounded-lg p-2 resize-none bg-white" placeholder="Mesaj icerigi..." />
+            <Label className="text-xs">İçerik</Label>
+            <textarea value={form.content} onChange={e => setForm(p => ({ ...p, content: e.target.value }))} className="w-full h-20 text-sm border rounded-lg p-2 resize-none bg-white" placeholder="Mesaj içeriği..." />
           </div>
           <div className="flex gap-2">
             <Button size="sm" onClick={handleAdd} disabled={loading} className="bg-sky-600 hover:bg-sky-700 text-white h-8 text-xs">
@@ -69,7 +69,7 @@ export function CommunicationTab({ booking, onRefresh, communicationLogs }) {
       )}
 
       <div className="space-y-2">
-        {logs.length === 0 ? <EmptyState icon={Mail} text="Henüz iletişim kaydi yok" /> : (
+        {logs.length === 0 ? <EmptyState icon={Mail} text="Henüz iletişim kaydı yok" /> : (
           logs.map((log, i) => {
             const Icon = channelIcons[log.channel] || Mail;
             return (
@@ -104,7 +104,7 @@ export function NotesTab({ notes, booking, onRefresh }) {
   const [noteType, setNoteType] = useState('general');
   const [loading, setLoading] = useState(false);
   const typeColors = { general: 'bg-gray-100 text-gray-700', important: 'bg-red-100 text-red-700', internal: 'bg-blue-100 text-blue-700', guest_request: 'bg-amber-100 text-amber-700' };
-  const typeLabels = { general: 'Genel', important: 'Onemli', internal: 'Dahili', guest_request: 'Misafir Istegi' };
+  const typeLabels = { general: 'Genel', important: 'Önemli', internal: 'Dahili', guest_request: 'Misafir İsteği' };
 
   const handleAdd = async () => {
     if (!content.trim()) return;
@@ -161,9 +161,9 @@ export function HistoryTab({ history, roomMoves, currency = 'TRY' }) {
 
   const labels = {
     exely_reservation_updated: 'Exely rezervasyon değişikliği',
-    payment_recorded: 'Ödeme kaydedildi', transferred_to_cari: 'Cariye aktarildi', agency_payment_recorded: 'Acente ödemesi',
+    payment_recorded: 'Ödeme kaydedildi', transferred_to_cari: 'Cariye aktarıldı', agency_payment_recorded: 'Acente ödemesi',
     charge_split: 'Masraf bölündü', note_added: 'Not eklendi', room_changed: 'Oda değiştirildi',
-    early_checkin: 'Erken giriş', late_checkout: 'Gec çıkış', marked_noshow: 'No-show',
+    early_checkin: 'Erken giriş', late_checkout: 'Geç çıkış', marked_noshow: 'No-show',
     vip_status_changed: 'VIP durumu', deposit_recorded: 'Depozito', deposit_refunded: 'Depozito iade',
     extra_charge_added: 'Ekstra ücret', extra_charge_voided: 'Ekstra ücret iptal edildi', daily_rates_updated: 'Fiyat güncelleme', guest_updated: 'Misafir güncelleme',
     communication_logged: 'İletişim', group_checkin: 'Grup giriş', group_checkout: 'Grup çıkış',

@@ -201,7 +201,7 @@ const OTAMessagingHub = ({ tenant }) => {
               <p className="text-sm text-gray-600 truncate">{conv.last_message}</p>
               <div className="flex items-center justify-between mt-2">
                 <span className="text-xs text-gray-500">
-                  {new Date(conv.last_message_at).toLocaleDateString()}
+                  {new Date(conv.last_message_at).toLocaleDateString('tr-TR')}
                 </span>
                 {conv.unread_count > 0 && (
                   <Badge className="bg-red-500 text-white">{conv.unread_count}</Badge>
@@ -253,7 +253,7 @@ const OTAMessagingHub = ({ tenant }) => {
                     >
                       <p>{msg.message}</p>
                       <span className="text-xs opacity-75">
-                        {new Date(msg.sent_at).toLocaleTimeString()}
+                        {new Date(msg.sent_at).toLocaleTimeString('tr-TR')}
                       </span>
                     </div>
                   </div>

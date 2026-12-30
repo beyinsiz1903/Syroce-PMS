@@ -184,7 +184,7 @@ function DeployRow({
                 <span className="text-gray-700">{deploy.sha || "--"}</span>
               </div>
               <div>
-                <span className="text-gray-500">sure: </span>
+                <span className="text-gray-500">süre: </span>
                 <span className="text-gray-700">
                   {deploy.duration_seconds ? `${deploy.duration_seconds}s` : "--"}
                 </span>
@@ -276,7 +276,7 @@ export function DeployDashboard() {
       {/* Stats Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <StatCard label={t('cm.components_DeployDashboard.toplam_deploy')} value={overall.total_deploys || 0} sub={envStats.map(e => `${e.environment}: ${e.total}`).join(" | ") || "Henüz veri yok"} icon={Rocket} color="blue" testId="stat-total-deploys" />
-        <StatCard label="Basari Orani" value={`${overall.overall_success_rate || 0}%`} sub={`${overall.total_success || 0} basarili / ${overall.total_failure || 0} başarısız`} icon={CheckCircle} color={(overall.overall_success_rate || 0) >= 95 ? "emerald" : (overall.overall_success_rate || 0) >= 80 ? "amber" : "red"} testId="stat-success-rate" />
+        <StatCard label="Başarı Oranı" value={`${overall.overall_success_rate || 0}%`} sub={`${overall.total_success || 0} başarılı / ${overall.total_failure || 0} başarısız`} icon={CheckCircle} color={(overall.overall_success_rate || 0) >= 95 ? "emerald" : (overall.overall_success_rate || 0) >= 80 ? "amber" : "red"} testId="stat-success-rate" />
         <StatCard label="Rollback" value={overall.total_rollbacks || 0} sub="Otomatik geri alma" icon={RotateCcw} color={overall.total_rollbacks > 0 ? "amber" : "emerald"} testId="stat-rollbacks" />
         <StatCard label="Son Deploy" value={history[0] ? new Date(history[0].recorded_at).toLocaleString("tr-TR", {
         day: "2-digit",
@@ -347,7 +347,7 @@ export function DeployDashboard() {
             <Rocket className="h-10 w-10 mx-auto mb-3 opacity-20" />
             <p className="text-sm">{t('cm.components_DeployDashboard.henuz_deploy_kaydi_yok')}</p>
             <p className="text-xs mt-1 text-gray-500">
-              CI/CD pipeline deploy sonuclarini buraya raporlar
+              CI/CD pipeline deploy sonuçlarını buraya raporlar
             </p>
           </div> : <div>
             {history.map(deploy => <DeployRow key={`${deploy.sha}-${deploy.recorded_at}`} deploy={deploy} isExpanded={expandedSha === `${deploy.sha}-${deploy.recorded_at}`} onToggle={() => setExpandedSha(expandedSha === `${deploy.sha}-${deploy.recorded_at}` ? null : `${deploy.sha}-${deploy.recorded_at}`)} />)}

@@ -57,7 +57,7 @@ export default function EventBusDashboard() {
       await axios.post(`/event-bus/publish?event_type=test_event&priority=normal`, {}, {
         headers
       });
-      toast.success("Test event yayinlandi");
+      toast.success("Test event yayınlandı");
       fetchData();
     } catch {
       toast.error("Event yayın başarısız");
@@ -96,14 +96,14 @@ export default function EventBusDashboard() {
               <StatusDot status={backendStatus} />
             </div>
             <div className="text-xs text-zinc-500 mt-1">
-              Redis: {redisConfigured ? "Konfigüre" : "Pasif"} | Fallback: {fallbackAvailable ? "Hazir" : "Yok"}
+              Redis: {redisConfigured ? "Konfigüre" : "Pasif"} | Fallback: {fallbackAvailable ? "Hazır" : "Yok"}
             </div>
           </CardContent>
         </Card>
 
         <Card className="bg-zinc-900/60 border-zinc-800">
           <CardContent className="p-4">
-            <div className="text-xs text-zinc-400 uppercase tracking-wider flex items-center gap-1"><Zap className="w-3 h-3" /> Yayinlanan</div>
+            <div className="text-xs text-zinc-400 uppercase tracking-wider flex items-center gap-1"><Zap className="w-3 h-3" /> Yayınlanan</div>
             <div className="text-2xl font-bold text-zinc-100 mt-1">{metrics?.total_published || 0}</div>
             <div className="text-xs text-zinc-500">Son 1h: {metrics?.events_last_hour || 0}</div>
           </CardContent>
@@ -111,7 +111,7 @@ export default function EventBusDashboard() {
 
         <Card className="bg-zinc-900/60 border-zinc-800">
           <CardContent className="p-4">
-            <div className="text-xs text-zinc-400 uppercase tracking-wider flex items-center gap-1"><ArrowDownToLine className="w-3 h-3" /> Iletilen</div>
+            <div className="text-xs text-zinc-400 uppercase tracking-wider flex items-center gap-1"><ArrowDownToLine className="w-3 h-3" /> İletilen</div>
             <div className="text-2xl font-bold text-emerald-400 mt-1">{metrics?.total_delivered || 0}</div>
             <div className="text-xs text-zinc-500">Hata: {metrics?.total_errors || 0}</div>
           </CardContent>
@@ -159,7 +159,7 @@ export default function EventBusDashboard() {
         {/* Backend Details */}
         <Card className="bg-zinc-900/60 border-zinc-800" data-testid="backend-details">
           <CardHeader className="pb-3">
-            <CardTitle className="text-base text-zinc-200">Backend Detaylari</CardTitle>
+            <CardTitle className="text-base text-zinc-200">Backend Detayları</CardTitle>
           </CardHeader>
           <CardContent className="space-y-2">
             {status?.backend_details && Object.entries(status.backend_details).map(([key, val]) => <div key={key} className="flex justify-between py-1 border-b border-zinc-800 last:border-0">
@@ -173,14 +173,14 @@ export default function EventBusDashboard() {
         <Card className="bg-zinc-900/60 border-zinc-800" data-testid="top-event-types">
           <CardHeader className="pb-3">
             <CardTitle className="text-base text-zinc-200 flex items-center gap-2">
-              <Activity className="w-4 h-4" /> En Cok Event Tipleri
+              <Activity className="w-4 h-4" /> En Çok Event Tipleri
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-2">
             {metrics?.top_event_types && Object.entries(metrics.top_event_types).length > 0 ? Object.entries(metrics.top_event_types).map(([type, count]) => <div key={type} className="flex justify-between py-1 border-b border-zinc-800 last:border-0">
                   <span className="text-xs font-mono text-zinc-300">{type}</span>
                   <Badge variant="outline" className="text-xs">{count}</Badge>
-                </div>) : <p className="text-xs text-zinc-500">Henüz event yayinlanmadi</p>}
+                </div>) : <p className="text-xs text-zinc-500">Henüz event yayınlanmadı</p>}
           </CardContent>
         </Card>
       </div>
@@ -188,7 +188,7 @@ export default function EventBusDashboard() {
       {/* Replay Summary */}
       {replaySummary && <Card className="bg-zinc-900/60 border-zinc-800" data-testid="replay-summary">
           <CardHeader className="pb-3">
-            <CardTitle className="text-base text-zinc-200">Replay Ozeti (24h)</CardTitle>
+            <CardTitle className="text-base text-zinc-200">Replay Özeti (24h)</CardTitle>
           </CardHeader>
           <CardContent>
             <div className="text-sm text-zinc-300 mb-3">

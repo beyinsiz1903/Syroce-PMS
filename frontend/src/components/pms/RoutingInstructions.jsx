@@ -14,15 +14,15 @@ import { useTranslation } from 'react-i18next';
 import { cachedTenantCurrency, formatCurrency } from '@/lib/currency';
 
 const CHARGE_CATEGORIES = [
-  { value: 'room', label: 'Oda Ucreti' },
-  { value: 'fb', label: 'Yiyecek & Icecek' },
+  { value: 'room', label: 'Oda Ücreti' },
+  { value: 'fb', label: 'Yiyecek & İçecek' },
   { value: 'minibar', label: 'Minibar' },
-  { value: 'laundry', label: 'Camasirhane' },
+  { value: 'laundry', label: 'Çamaşırhane' },
   { value: 'telephone', label: 'Telefon' },
   { value: 'spa', label: 'Spa & Wellness' },
   { value: 'parking', label: 'Otopark' },
   { value: 'business_center', label: 'Is Merkezi' },
-  { value: 'other', label: 'Diger' },
+  { value: 'other', label: 'Diğer' },
 ];
 
 const ROUTING_TARGETS = [

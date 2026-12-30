@@ -588,7 +588,7 @@ const ProcurementPage = ({
                               {over && <Badge className="ml-2 bg-rose-100 text-rose-800 border-0">{t('procurement.creditWatch.overLimit')}</Badge>}
                             </div>
                             <div className="text-xs text-slate-600 tabular-nums">
-                              {s.open.toLocaleString()} / {s.limit.toLocaleString()}
+                              {s.open.toLocaleString('tr-TR')} / {s.limit.toLocaleString('tr-TR')}
                             </div>
                           </div>
                         </div>
@@ -816,10 +816,10 @@ const ProcurementPage = ({
                       <td className="p-2 text-right">{s.payment_terms_days} {t('procurement.supplierList.daysSuffix')}</td>
                       <td className={`p-2 text-right tabular-nums ${tone}`}>
                         {hasLimit ? <span title={t('procurement.supplierList.openCommitmentTooltip', {
-                          open: open.toLocaleString(),
-                          limit: limitNum.toLocaleString()
+                          open: open.toLocaleString('tr-TR'),
+                          limit: limitNum.toLocaleString('tr-TR')
                         })}>
-                            {open.toLocaleString()} / {limitNum.toLocaleString()} {limitCurrency}
+                            {open.toLocaleString('tr-TR')} / {limitNum.toLocaleString('tr-TR')} {limitCurrency}
                           </span> : mixed ? <span data-testid={`supplier-open-mixed-${s.id}`}>{formatCurrencyBreakdown(s.open_commitment_by_currency, null, tenantCurrency, i18n.language)}</span> : <span>—</span>}
                       </td>
                       <td className="p-2">

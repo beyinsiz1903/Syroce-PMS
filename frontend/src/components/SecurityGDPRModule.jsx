@@ -168,7 +168,7 @@ const SecurityGDPRModule = () => {
               </thead>
               <tbody>
                 {auditLogs.slice(0, 30).map((log, idx) => <tr key={idx} className="border-b hover:bg-gray-50 text-sm">
-                    <td className="p-2">{new Date(log.timestamp).toLocaleString()}</td>
+                    <td className="p-2">{new Date(log.timestamp).toLocaleString('tr-TR')}</td>
                     <td className="p-2">{log.user}</td>
                     <td className="p-2">
                       <Badge variant="outline" className="text-xs">{log.action}</Badge>

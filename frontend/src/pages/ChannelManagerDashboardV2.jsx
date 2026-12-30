@@ -32,7 +32,7 @@ const StatusBadge = ({
     },
     disabled: {
       cls: 'bg-gray-100 text-gray-500',
-      label: 'Devre Disi'
+      label: 'Devre Dışı'
     }
   };
   const m = map[status] || {
@@ -79,12 +79,12 @@ const TimeAgo = ({
   if (!ts) return <span className="text-slate-400">—</span>;
   const diff = Date.now() - new Date(ts).getTime();
   const mins = Math.floor(diff / 60000);
-  if (mins < 1) return <span className="text-emerald-600">Az once</span>;
-  if (mins < 60) return <span className="text-slate-600">{mins}dk once</span>;
+  if (mins < 1) return <span className="text-emerald-600">Az önce</span>;
+  if (mins < 60) return <span className="text-slate-600">{mins}dk önce</span>;
   const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return <span className="text-slate-600">{hrs}sa once</span>;
+  if (hrs < 24) return <span className="text-slate-600">{hrs}sa önce</span>;
   const days = Math.floor(hrs / 24);
-  return <span className={`${days > 3 ? 'text-amber-600' : 'text-slate-600'}`}>{days}g once</span>;
+  return <span className={`${days > 3 ? 'text-amber-600' : 'text-slate-600'}`}>{days}g önce</span>;
 };
 const ChannelManagerDashboardV2 = ({
   user,
@@ -220,11 +220,11 @@ const ChannelManagerDashboardV2 = ({
 
         <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-3" data-testid="kpi-grid">
           <KpiCard icon={Plug} label={t('cm.pages_ChannelManagerDashboardV2.toplam_connector')} value={kpis.total_connectors || 0} />
-          <KpiCard icon={CheckCircle} label="Saglikli" value={kpis.healthy || 0} color="text-emerald-600" />
-          <KpiCard icon={AlertTriangle} label="Bozulmus" value={(kpis.degraded || 0) + (kpis.error || 0)} color={(kpis.degraded || 0) + (kpis.error || 0) > 0 ? 'text-red-600' : 'text-slate-500'} sub={`${kpis.degraded || 0} yavaslama, ${kpis.error || 0} hata`} />
+          <KpiCard icon={CheckCircle} label="Sağlıklı" value={kpis.healthy || 0} color="text-emerald-600" />
+          <KpiCard icon={AlertTriangle} label="Bozulmuş" value={(kpis.degraded || 0) + (kpis.error || 0)} color={(kpis.degraded || 0) + (kpis.error || 0) > 0 ? 'text-red-600' : 'text-slate-500'} sub={`${kpis.degraded || 0} yavaşlama, ${kpis.error || 0} hata`} />
           <KpiCard icon={Users} label="Son 24s Rez." value={kpis.recent_reservations_24h || 0} color="text-blue-600" />
-          <KpiCard icon={WifiOff} label="Basarisiz Import" value={kpis.failed_imports || 0} color={kpis.failed_imports > 0 ? 'text-red-600' : 'text-slate-500'} />
-          <KpiCard icon={Layers} label="Push Kuyrugu" value={kpis.push_queue_depth || 0} color={kpis.push_queue_depth > 10 ? 'text-amber-600' : 'text-slate-500'} sub={`${kpis.wire_failures_24h || 0} wire hatası`} />
+          <KpiCard icon={WifiOff} label="Başarısız Import" value={kpis.failed_imports || 0} color={kpis.failed_imports > 0 ? 'text-red-600' : 'text-slate-500'} />
+          <KpiCard icon={Layers} label="Push Kuyruğu" value={kpis.push_queue_depth || 0} color={kpis.push_queue_depth > 10 ? 'text-amber-600' : 'text-slate-500'} sub={`${kpis.wire_failures_24h || 0} wire hatası`} />
         </div>
 
         {(kpis.review_queue > 0 || kpis.dlq_count > 0 || mapping.total_conflicts > 0) && <div className="flex flex-wrap gap-2" data-testid="alert-strip">
@@ -240,7 +240,7 @@ const ChannelManagerDashboardV2 = ({
               </div>}
             {mapping.total_conflicts > 0 && <div className="flex items-center gap-2 px-3 py-2 bg-amber-50 border border-amber-200 rounded-lg text-sm cursor-pointer hover:bg-amber-100 transition-colors" onClick={() => navigate('/room-mapping-wizard')} data-testid="alert-mapping-conflicts">
                 <ArrowLeftRight className="w-4 h-4 text-amber-600" />
-                <span className="text-amber-800 font-medium">{mapping.total_conflicts} mapping cakismasi</span>
+                <span className="text-amber-800 font-medium">{mapping.total_conflicts} mapping çakışması</span>
                 <ArrowRight className="w-3.5 h-3.5 text-amber-500" />
               </div>}
           </div>}
@@ -364,33 +364,33 @@ const ChannelManagerDashboardV2 = ({
                   </div>
                   <div className={`p-2.5 rounded-lg text-center ${mapping.total_review_pending > 0 ? 'bg-amber-50' : 'bg-slate-50'}`}>
                     <div className={`text-lg font-bold ${mapping.total_review_pending > 0 ? 'text-amber-700' : 'text-slate-400'}`}>{mapping.total_review_pending || 0}</div>
-                    <div className="text-[10px] text-slate-500">Inceleme Bekliyor</div>
+                    <div className="text-[10px] text-slate-500">İnceleme Bekliyor</div>
                   </div>
                 </div>
                 {mapping.total_conflicts > 0 && <div className="p-2.5 rounded-lg bg-red-50 flex items-center gap-2 cursor-pointer hover:bg-red-100 transition-colors" onClick={() => navigate('/room-mapping-wizard')} data-testid="mapping-conflict-cta">
                     <AlertTriangle className="w-4 h-4 text-red-500" />
                     <div className="flex-1">
                       <div className="text-sm font-bold text-red-700">{mapping.total_conflicts} Çakışma</div>
-                      <div className="text-[10px] text-red-600">Mapping Sihirbazi&apos;ndan cozun</div>
+                      <div className="text-[10px] text-red-600">Mapping Sihirbazı&apos;ndan çözün</div>
                     </div>
                     <ArrowRight className="w-3.5 h-3.5 text-red-400" />
                   </div>}
 
                 {(mapping.provider_summaries || []).length > 0 && <div className="space-y-2 pt-2 border-t">
-                    <p className="text-xs font-medium text-slate-500">Provider Bazli</p>
+                    <p className="text-xs font-medium text-slate-500">Provider Bazlı</p>
                     {mapping.provider_summaries.map((ps, i) => <div key={ps.id || i} className="p-2 rounded border bg-white text-xs space-y-1">
                         <div className="flex items-center justify-between">
                           <div className="flex items-center gap-1.5">
                             <ProviderBadge provider={ps.provider} />
                             <span className="font-medium text-slate-700 truncate max-w-[120px]">{ps.connector_name}</span>
                           </div>
-                          {ps.conflicts > 0 && <Badge className="bg-red-100 text-red-700 text-[10px]">{ps.conflicts} cakisma</Badge>}
+                          {ps.conflicts > 0 && <Badge className="bg-red-100 text-red-700 text-[10px]">{ps.conflicts} çakışma</Badge>}
                         </div>
                         <div className="flex gap-3 text-[10px] text-slate-500">
-                          <span><span className="font-medium text-emerald-600">{ps.mapped}</span> eslesmis</span>
+                          <span><span className="font-medium text-emerald-600">{ps.mapped}</span> eşleşmiş</span>
                           <span><span className="font-medium text-blue-600">{ps.auto_matched}</span> otomatik</span>
                           <span><span className="font-medium text-amber-600">{ps.needs_review}</span> inceleme</span>
-                          <span><span className="font-medium text-red-600">{ps.unmatched}</span> eslesmedi</span>
+                          <span><span className="font-medium text-red-600">{ps.unmatched}</span> eşleşmedi</span>
                         </div>
                       </div>)}
                   </div>}
@@ -404,21 +404,21 @@ const ChannelManagerDashboardV2 = ({
                   <CardTitle className="text-base" style={{
                   fontFamily: 'Manrope, sans-serif'
                 }}>
-                    Operasyon Ozeti
+                    Operasyon Özeti
                   </CardTitle>
                 </div>
               </CardHeader>
               <CardContent className="space-y-2.5">
                 <div className="flex items-center justify-between text-sm">
-                  <span className="text-slate-600">Push Kuyrugu</span>
+                  <span className="text-slate-600">Push Kuyruğu</span>
                   <Badge className={kpis.push_queue_depth > 0 ? 'bg-amber-100 text-amber-700' : 'bg-slate-100 text-slate-500'}>{kpis.push_queue_depth || 0}</Badge>
                 </div>
                 <div className="flex items-center justify-between text-sm">
-                  <span className="text-slate-600">Wire Hatalari (24s)</span>
+                  <span className="text-slate-600">Wire Hataları (24s)</span>
                   <Badge className={kpis.wire_failures_24h > 0 ? 'bg-red-100 text-red-700' : 'bg-slate-100 text-slate-500'}>{kpis.wire_failures_24h || 0}</Badge>
                 </div>
                 <div className="flex items-center justify-between text-sm">
-                  <span className="text-slate-600">DLQ Mesajlari</span>
+                  <span className="text-slate-600">DLQ Mesajları</span>
                   <Badge className={kpis.dlq_count > 0 ? 'bg-red-100 text-red-700' : 'bg-slate-100 text-slate-500'}>{kpis.dlq_count || 0}</Badge>
                 </div>
                 <div className="flex items-center justify-between text-sm">
@@ -531,10 +531,10 @@ const ChannelManagerDashboardV2 = ({
                       {mp.summary && <div>
                           <h4 className="text-sm font-semibold text-slate-700 mb-2">Mapping Durumu</h4>
                           <div className="flex flex-wrap gap-2 text-xs">
-                            <Badge className="bg-emerald-100 text-emerald-700">{mp.summary.already_mapped || 0} eslesmis</Badge>
+                            <Badge className="bg-emerald-100 text-emerald-700">{mp.summary.already_mapped || 0} eşleşmiş</Badge>
                             <Badge className="bg-blue-100 text-blue-700">{mp.summary.auto_matched || 0} otomatik</Badge>
                             <Badge className="bg-amber-100 text-amber-700">{mp.summary.needs_review || 0} inceleme</Badge>
-                            <Badge className="bg-red-100 text-red-700">{mp.summary.unmatched || 0} eslesmedi</Badge>
+                            <Badge className="bg-red-100 text-red-700">{mp.summary.unmatched || 0} eşleşmedi</Badge>
                           </div>
                           {(mp.conflicts || []).length > 0 && <div className="mt-2 p-2 bg-red-50 rounded border border-red-100 space-y-1">
                               {mp.conflicts.map((cf, ci) => <div key={ci} className="text-[11px] text-red-700">• {cf.message}</div>)}

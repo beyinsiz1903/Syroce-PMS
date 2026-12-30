@@ -257,7 +257,7 @@ export default function ReservationsTab(props) {
               {/* Imported Reservations Table */}
               <Card className="bg-white shadow-sm border-slate-200">
                 <CardHeader className="pb-2">
-                  <CardTitle className="text-base text-slate-900">Imported Reservations</CardTitle>
+                  <CardTitle className="text-base text-slate-900">İçe Aktarılan Rezervasyonlar</CardTitle>
                   <CardDescription className="text-xs text-slate-500">{importedReservations.length} {t('cm.components_integrationhub_tabs_ReservationsTab.kayit')}</CardDescription>
                 </CardHeader>
                 <CardContent>
@@ -266,7 +266,7 @@ export default function ReservationsTab(props) {
                       <table className="w-full text-sm" data-testid="reservations-table">
                         <thead className="bg-slate-50 text-slate-500">
                           <tr>
-                            <th className="text-left px-4 py-2">Ref</th>
+                            <th className="text-left px-4 py-2">Referans</th>
                             <th className="text-left px-4 py-2">{t('cm.components_integrationhub_tabs_ReservationsTab.misafir')}</th>
                             <th className="text-left px-4 py-2">{t('cm.components_integrationhub_tabs_ReservationsTab.tarih')}</th>
                             <th className="text-left px-4 py-2">Kanal</th>

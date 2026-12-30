@@ -65,14 +65,14 @@ export default function CrossPropertyGuests({
       <div className="p-6 space-y-6">
         <div>
           <h1 className="text-2xl font-bold">Cross-Property Misafir Profilleri</h1>
-          <p className="text-gray-500">Tek misafir kaydı tum otellerde geçerli</p>
+          <p className="text-gray-500">Tek misafir kaydı tüm otellerde geçerli</p>
         </div>
 
         <Tabs value={activeTab} onValueChange={setActiveTab}>
           <TabsList>
             <TabsTrigger value="search">Misafir Ara</TabsTrigger>
-            <TabsTrigger value="profile">Birlesik Profil</TabsTrigger>
-            <TabsTrigger value="loyalty">Sadakat Ozeti</TabsTrigger>
+            <TabsTrigger value="profile">Birleşik Profil</TabsTrigger>
+            <TabsTrigger value="loyalty">Sadakat Özeti</TabsTrigger>
           </TabsList>
 
           <TabsContent value="search" className="space-y-4">
@@ -80,7 +80,7 @@ export default function CrossPropertyGuests({
               <CardContent className="pt-6">
                 <div className="flex gap-2">
                   <Input value={searchQuery} onChange={e => setSearchQuery(e.target.value)} placeholder="Ad, e-posta veya telefon ile arama..." onKeyPress={e => e.key === 'Enter' && searchGuests()} />
-                  <Button onClick={searchGuests} disabled={loading}>{loading ? 'Araniyor...' : 'Ara'}</Button>
+                  <Button onClick={searchGuests} disabled={loading}>{loading ? 'Aranıyor...' : 'Ara'}</Button>
                 </div>
 
                 {searchResults && <div className="mt-4 space-y-2">
@@ -130,7 +130,7 @@ export default function CrossPropertyGuests({
                   </Card>
 
                   <Card className="md:col-span-2">
-                    <CardHeader><CardTitle>Yasam Boyu Istatistikler</CardTitle></CardHeader>
+                    <CardHeader><CardTitle>Yaşam Boyu İstatistikler</CardTitle></CardHeader>
                     <CardContent>
                       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                         <div className="text-center">
@@ -173,7 +173,7 @@ export default function CrossPropertyGuests({
                   </Card>}
               </> : <Card>
                 <CardContent className="py-12 text-center text-gray-400">
-                  Bir misafir seçin veya arama yapin
+                  Bir misafir seçin veya arama yapın
                 </CardContent>
               </Card>}
           </TabsContent>
@@ -181,7 +181,7 @@ export default function CrossPropertyGuests({
           <TabsContent value="loyalty" className="space-y-4">
             <Card>
               <CardHeader>
-                <CardTitle>Cross-Property Sadik Misafirler</CardTitle>
+                <CardTitle>Cross-Property Sadık Misafirler</CardTitle>
                 <CardDescription>Birden fazla otelde konaklama yapan misafirler</CardDescription>
               </CardHeader>
               <CardContent>

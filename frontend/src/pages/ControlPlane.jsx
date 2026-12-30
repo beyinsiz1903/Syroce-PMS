@@ -253,7 +253,7 @@ function TraceTimeline({
                 e.stopPropagation();
                 onLoadRaw(evt.correlation_id);
               }} data-testid={`load-raw-payload-${idx}`}>
-                        <ExternalLink className="h-3 w-3 mr-1" /> Raw Payload Gor
+                        <ExternalLink className="h-3 w-3 mr-1" /> Raw Payload Gör
                       </Button>}
                   </div>
                 </div>}
@@ -368,7 +368,7 @@ function SystemHealth() {
 
       {/* Pipeline depth */}
       {dashboard.pipeline?.stages && <div className="bg-white border border-gray-200 rounded-lg p-4" data-testid="pipeline-depth">
-          <div className="text-xs font-medium text-gray-600 uppercase tracking-wider mb-3">Pipeline Derinligi</div>
+          <div className="text-xs font-medium text-gray-600 uppercase tracking-wider mb-3">Pipeline Derinliği</div>
           <div className="flex items-center gap-4">
             {dashboard.pipeline.stages.map((s, i) => <div key={s.id || i} className="flex items-center gap-2">
                 <span className="text-xs text-gray-600 font-mono">{s.name.replace(/_/g, " ")}</span>
@@ -447,13 +447,13 @@ export function LiveFeed() {
         <div className="flex items-center gap-2">
           <div className={`h-2 w-2 rounded-full ${autoRefresh ? "bg-emerald-500 animate-pulse" : "bg-gray-100"}`} />
           <span className="text-xs text-gray-600">
-            {total} toplam event · son 50 gosteriliyor
+            {total} toplam event · son 50 gösteriliyor
           </span>
         </div>
         <div className="flex items-center gap-2">
           <Button variant="ghost" size="sm" className="h-7 text-xs text-gray-600" onClick={() => setAutoRefresh(!autoRefresh)} data-testid="toggle-auto-refresh">
             <Radio className={`h-3 w-3 mr-1 ${autoRefresh ? "text-emerald-500" : ""}`} />
-            {autoRefresh ? "Canli" : "Durduruldu"}
+            {autoRefresh ? "Canlı" : "Durduruldu"}
           </Button>
           <Button variant="ghost" size="sm" className="h-7 text-xs text-gray-600" onClick={fetchEvents} data-testid="refresh-feed-button">
             <RefreshCw className="h-3 w-3" />

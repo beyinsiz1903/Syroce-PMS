@@ -148,7 +148,7 @@ describe('CorporateContractApprovals — rejection reason view', () => {
     // "by" and "at" are surfaced together.
     expect(screen.getByText(/Carol tarafından/)).toBeInTheDocument();
     expect(
-      screen.getByText(new RegExp(new Date(at).toLocaleString().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))),
+      screen.getByText(new RegExp(new Date(at).toLocaleString("tr-TR").replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))),
     ).toBeInTheDocument();
   });
 

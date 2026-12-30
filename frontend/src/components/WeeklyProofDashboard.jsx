@@ -58,7 +58,7 @@ function ImprovementCard({
         <span>{sign}{delta}{unit}</span>
       </div>
       <div className="text-[10px] text-gray-500 mt-1.5">
-        {isPositive ? "Iyilesiyor" : isNegative ? "Kotulesme" : "Degisim yok"} (ilk hafta → son hafta)
+        {isPositive ? "İyileşiyor" : isNegative ? "Kötüleşme" : "Değişim yok"} (ilk hafta → son hafta)
       </div>
     </div>;
 }
@@ -138,7 +138,7 @@ export function WeeklyProof() {
 
       {/* Improvement cards */}
       {Object.keys(imp).length > 0 && <div className="grid grid-cols-2 lg:grid-cols-5 gap-3" data-testid="improvement-cards">
-          <ImprovementCard icon={<TrendingUp className="h-4 w-4" />} label="Sync Basari" delta={imp.sync_success_delta ?? 0} unit="%" testId="imp-sync" />
+          <ImprovementCard icon={<TrendingUp className="h-4 w-4" />} label="Sync Başarı" delta={imp.sync_success_delta ?? 0} unit="%" testId="imp-sync" />
           <ImprovementCard icon={<TrendingDown className="h-4 w-4" />} label={t('cm.components_WeeklyProofDashboard.drift_sayisi')} delta={imp.drift_delta ?? 0} unit="" invertGood testId="imp-drift" />
           <ImprovementCard icon={<Clock className="h-4 w-4" />} label="MTTR" delta={imp.mttr_delta ?? 0} unit="s" invertGood testId="imp-mttr" />
           <ImprovementCard icon={<Shield className="h-4 w-4" />} label="SLA Uyum" delta={imp.sla_delta ?? 0} unit="%" testId="imp-sla" />

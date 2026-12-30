@@ -64,15 +64,15 @@ function ConfidenceBadge({
 }) {
   const map = {
     high: {
-      label: 'Yüksek Guven',
+      label: 'Yüksek Güven',
       cls: 'bg-emerald-100 text-emerald-800 border-emerald-200'
     },
     medium: {
-      label: 'Orta Guven',
+      label: 'Orta Güven',
       cls: 'bg-amber-100 text-amber-800 border-amber-200'
     },
     low: {
-      label: 'Düşük Guven',
+      label: 'Düşük Güven',
       cls: 'bg-red-100 text-red-800 border-red-200'
     }
   };
@@ -98,7 +98,7 @@ function ErrorState({
 }) {
   return <div data-testid="error-state" className="flex flex-col items-center justify-center py-20">
       <AlertTriangle className="h-10 w-10 text-red-400 mb-3" />
-      <p className="text-sm text-muted-foreground mb-3">{message || 'Veri yuklenirken hata olustu'}</p>
+      <p className="text-sm text-muted-foreground mb-3">{message || 'Veri yüklenirken hata oluştu'}</p>
       {onRetry && <Button variant="outline" size="sm" onClick={onRetry}><RefreshCw className="h-3 w-3 mr-1" />Tekrar Dene</Button>}
     </div>;
 }
@@ -170,11 +170,11 @@ function RevenueTab() {
       <div className="flex items-center justify-between">
         <div>
           <h3 className="text-lg font-semibold">Revenue Intelligence</h3>
-          <p className="text-sm text-muted-foreground">ML tabanli fiyatlama oneri ve talep tahmin sistemi</p>
+          <p className="text-sm text-muted-foreground">ML tabanlı fiyatlama öneri ve talep tahmin sistemi</p>
         </div>
         <Button data-testid="run-pipeline-btn" onClick={runPipeline} disabled={running} size="sm">
           {running ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <Zap className="h-4 w-4 mr-1" />}
-          {running ? 'Calistiriliyor...' : 'Pipeline Calistir'}
+          {running ? 'Çalıştırılıyor...' : 'Pipeline Çalıştır'}
         </Button>
       </div>
 
@@ -182,14 +182,14 @@ function RevenueTab() {
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <StatCard testId="forecast-avg-occ" title="Ort. Doluluk (14g)" value={`${forecastList.length > 0 ? Math.round(forecastList.reduce((s, f) => s + (f.predicted_occupancy_pct || 0), 0) / forecastList.length) : 0}%`} icon={BarChart3} color="blue" />
         <StatCard testId="at-risk-count" title="Riskli Rez." value={cancellation.at_risk_count || 0} subtitle={`${formatCurrency(cancellation.at_risk_revenue, cancellation.currency || cachedTenantCurrency())} risk`} icon={AlertTriangle} color="red" />
-        <StatCard testId="pending-recs" title="Bekleyen Oneri" value={autopricing.pending_count || 0} icon={Target} color="amber" />
+        <StatCard testId="pending-recs" title="Bekleyen Öneri" value={autopricing.pending_count || 0} icon={Target} color="amber" />
         <StatCard testId="applied-recs" title="Uygulanan" value={autopricing.stats?.applied || 0} icon={TrendingUp} color="green" />
       </div>
 
       {/* Pipeline Result */}
       {pipelineResult && pipelineResult.recommendations && <Card data-testid="pipeline-result">
           <CardHeader className="pb-3">
-            <CardTitle className="text-base">Pipeline Sonuclari</CardTitle>
+            <CardTitle className="text-base">Pipeline Sonuçları</CardTitle>
           </CardHeader>
           <CardContent>
             <div className="space-y-3">
@@ -218,7 +218,7 @@ function RevenueTab() {
                   </div>
                   <div className="text-right ml-4">
                     <div className="text-lg font-bold">{Math.round((rec.confidence_score || 0) * 100)}%</div>
-                    <div className="text-xs text-muted-foreground">guven</div>
+                    <div className="text-xs text-muted-foreground">güven</div>
                   </div>
                 </div>)}
             </div>
@@ -251,7 +251,7 @@ function RevenueTab() {
       {/* Recent ML Recommendations */}
       {recs.length > 0 && <Card data-testid="recent-recommendations">
           <CardHeader className="pb-3">
-            <CardTitle className="text-base">Son ML Onerileri</CardTitle>
+            <CardTitle className="text-base">Son ML Önerileri</CardTitle>
           </CardHeader>
           <CardContent>
             <div className="overflow-x-auto">
@@ -327,14 +327,14 @@ function OperationalTab() {
   return <div data-testid="operational-tab" className="space-y-6">
       <div>
         <h3 className="text-lg font-semibold">{interfaceLabel("aiModule.operationalAI", "Operational AI")}</h3>
-        <p className="text-sm text-muted-foreground">Operasyon tahmin ve personel onerileri</p>
+        <p className="text-sm text-muted-foreground">Operasyon tahmin ve personel önerileri</p>
       </div>
 
       {/* Summary Cards */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <StatCard testId="expected-arrivals" title="Beklenen Varis" value={checkin.total_expected_arrivals || 0} subtitle={`Peak: ${checkin.peak_hour || '-'}`} icon={Users} color="blue" />
-        <StatCard testId="hk-rooms" title="Temizlenecek Oda" value={hkWorkload.total_rooms_to_clean || 0} subtitle={`${hkWorkload.total_hours || 0} saat is yuku`} icon={Activity} color="amber" />
-        <StatCard testId="rooms-pending" title="Hazirlik Bekleyen" value={readiness.total_rooms_pending || 0} subtitle={`Ort. ${readiness.avg_eta_minutes || 0} dk`} icon={Clock} color="purple" />
+        <StatCard testId="expected-arrivals" title="Beklenen Varış" value={checkin.total_expected_arrivals || 0} subtitle={`Peak: ${checkin.peak_hour || '-'}`} icon={Users} color="blue" />
+        <StatCard testId="hk-rooms" title="Temizlenecek Oda" value={hkWorkload.total_rooms_to_clean || 0} subtitle={`${hkWorkload.total_hours || 0} saat iş yükü`} icon={Activity} color="amber" />
+        <StatCard testId="rooms-pending" title="Hazırlık Bekleyen" value={readiness.total_rooms_pending || 0} subtitle={`Ort. ${readiness.avg_eta_minutes || 0} dk`} icon={Clock} color="purple" />
         <StatCard testId="maint-risk" title="Bakım Riski" value={maint.at_risk_rooms || 0} subtitle={`${maint.high_risk_count || 0} yüksek risk`} icon={Shield} color="red" />
       </div>
 
@@ -342,7 +342,7 @@ function OperationalTab() {
       <div className="grid md:grid-cols-2 gap-4">
         <Card data-testid="frontdesk-staffing">
           <CardHeader className="pb-3">
-            <CardTitle className="text-base flex items-center gap-2"><Users className="h-4 w-4" />Resepsiyon Personel Onerisi</CardTitle>
+            <CardTitle className="text-base flex items-center gap-2"><Users className="h-4 w-4" />Resepsiyon Personel Önerisi</CardTitle>
           </CardHeader>
           <CardContent>
             <div className="flex items-center justify-between mb-3">
@@ -358,7 +358,7 @@ function OperationalTab() {
 
         <Card data-testid="hk-staffing">
           <CardHeader className="pb-3">
-            <CardTitle className="text-base flex items-center gap-2"><Activity className="h-4 w-4" />Housekeeping Personel Onerisi</CardTitle>
+            <CardTitle className="text-base flex items-center gap-2"><Activity className="h-4 w-4" />Housekeeping Personel Önerisi</CardTitle>
           </CardHeader>
           <CardContent>
             <div className="flex items-center justify-between mb-3">
@@ -396,7 +396,7 @@ function OperationalTab() {
       {/* HK Workload Breakdown */}
       <Card data-testid="hk-workload-breakdown">
         <CardHeader className="pb-3">
-          <CardTitle className="text-base">Housekeeping Is Yuku Dagilimi</CardTitle>
+          <CardTitle className="text-base">Housekeeping İş Yükü Dağılımı</CardTitle>
         </CardHeader>
         <CardContent>
           <div className="grid grid-cols-3 gap-4 text-center">
@@ -410,7 +410,7 @@ function OperationalTab() {
             </div>
             <div className="p-3 rounded-lg bg-blue-50 border border-blue-100">
               <div className="text-2xl font-bold text-blue-700">{hkWorkload.arrivals || 0}</div>
-              <div className="text-xs text-blue-600">Varis (Hazirlama)</div>
+              <div className="text-xs text-blue-600">Varış (Hazırlama)</div>
             </div>
           </div>
         </CardContent>
@@ -419,7 +419,7 @@ function OperationalTab() {
       {/* Maintenance Risk */}
       {(maint.risk_items || []).length > 0 && <Card data-testid="maintenance-risk-table">
           <CardHeader className="pb-3">
-            <CardTitle className="text-base">Bakım Ariza Risk Tablosu</CardTitle>
+            <CardTitle className="text-base">Bakım Arıza Risk Tablosu</CardTitle>
           </CardHeader>
           <CardContent>
             <div className="overflow-x-auto">
@@ -429,8 +429,8 @@ function OperationalTab() {
                     <th className="pb-2">Oda</th>
                     <th className="pb-2">Risk Skoru</th>
                     <th className="pb-2">Seviye</th>
-                    <th className="pb-2">Ariza Sayısı</th>
-                    <th className="pb-2">Oneri</th>
+                    <th className="pb-2">Arıza Sayısı</th>
+                    <th className="pb-2">Öneri</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -493,21 +493,21 @@ function GuestTab() {
   return <div data-testid="guest-tab" className="space-y-6">
       <div>
         <h3 className="text-lg font-semibold">Guest Intelligence</h3>
-        <p className="text-sm text-muted-foreground">Misafir değeri, segmentasyon, kayip riski ve satış firsatlari</p>
+        <p className="text-sm text-muted-foreground">Misafir değeri, segmentasyon, kayıp riski ve satış fırsatları</p>
       </div>
 
       {/* Summary Cards */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <StatCard testId="total-guests" title="Analiz Edilen" value={totalGuests} icon={Users} color="blue" />
         <StatCard testId="platinum-guests" title="Platinum Misafir" value={valDist.platinum || 0} icon={Star} color="purple" />
-        <StatCard testId="high-churn" title="Yüksek Kayip Riski" value={churnSummary.high || 0} icon={AlertTriangle} color="red" />
-        <StatCard testId="upsell-count" title="Upsell Firsati" value={upsellOps.length} icon={Target} color="green" />
+        <StatCard testId="high-churn" title="Yüksek Kayıp Riski" value={churnSummary.high || 0} icon={AlertTriangle} color="red" />
+        <StatCard testId="upsell-count" title="Upsell Fırsatı" value={upsellOps.length} icon={Target} color="green" />
       </div>
 
       {/* Value Distribution */}
       <Card data-testid="value-distribution">
         <CardHeader className="pb-3">
-          <CardTitle className="text-base">Misafir Deger Dagilimi</CardTitle>
+          <CardTitle className="text-base">Misafir Değer Dağılımı</CardTitle>
         </CardHeader>
         <CardContent>
           <div className="grid grid-cols-4 gap-3">
@@ -543,7 +543,7 @@ function GuestTab() {
       {/* Segment Breakdown */}
       <Card data-testid="segment-breakdown">
         <CardHeader className="pb-3">
-          <CardTitle className="text-base">Segment Dagilimi</CardTitle>
+          <CardTitle className="text-base">Segment Dağılımı</CardTitle>
         </CardHeader>
         <CardContent>
           {Object.keys(segDist).length === 0 ? <EmptyState message="Segment verisi yok" /> : <div className="space-y-2">
@@ -559,7 +559,7 @@ function GuestTab() {
         {/* Churn Risk Table */}
         <Card data-testid="churn-risk-table">
           <CardHeader className="pb-3">
-            <CardTitle className="text-base flex items-center gap-2"><AlertTriangle className="h-4 w-4 text-red-500" />Yüksek Kayip Riski</CardTitle>
+            <CardTitle className="text-base flex items-center gap-2"><AlertTriangle className="h-4 w-4 text-red-500" />Yüksek Kayıp Riski</CardTitle>
           </CardHeader>
           <CardContent>
             {highChurn.length === 0 ? <EmptyState message="Yüksek riskli misafir yok" /> : <div className="space-y-2">
@@ -577,10 +577,10 @@ function GuestTab() {
         {/* Upsell Opportunities */}
         <Card data-testid="upsell-opportunities">
           <CardHeader className="pb-3">
-            <CardTitle className="text-base flex items-center gap-2"><Target className="h-4 w-4 text-emerald-500" />Upsell Firsatlari</CardTitle>
+            <CardTitle className="text-base flex items-center gap-2"><Target className="h-4 w-4 text-emerald-500" />Upsell Fırsatları</CardTitle>
           </CardHeader>
           <CardContent>
-            {upsellOps.length === 0 ? <EmptyState message="Upsell firsati yok" /> : <div className="space-y-2">
+            {upsellOps.length === 0 ? <EmptyState message="Upsell fırsatı yok" /> : <div className="space-y-2">
                 {upsellOps.map((u, i) => <div key={u.id || i} className="flex items-center justify-between p-2 rounded bg-emerald-50 border border-emerald-100">
                     <div>
                       <div className="text-sm font-medium">{guestLabel(u)}</div>
@@ -596,7 +596,7 @@ function GuestTab() {
       {/* Top Value Guests */}
       {topGuests.length > 0 && <Card data-testid="top-value-guests">
           <CardHeader className="pb-3">
-            <CardTitle className="text-base">En Degerli Misafirler</CardTitle>
+            <CardTitle className="text-base">En Değerli Misafirler</CardTitle>
           </CardHeader>
           <CardContent>
             <div className="overflow-x-auto">
@@ -604,7 +604,7 @@ function GuestTab() {
                 <thead>
                   <tr className="border-b text-left text-xs text-muted-foreground">
                     <th className="pb-2">Misafir</th>
-                    <th className="pb-2">Deger Skoru</th>
+                    <th className="pb-2">Değer Skoru</th>
                     <th className="pb-2">Toplam Gelir</th>
                     <th className="pb-2">{interfaceLabel("loyalty.tier", "Tier")}</th>
                   </tr>

@@ -140,28 +140,28 @@ export default function SustainabilityReport() {
             <Card className="bg-slate-50">
               <CardContent className="p-6 text-center">
                 <p className="text-sm font-medium text-slate-500">Toplam Scope 1</p>
-                <h3 className="text-3xl font-bold text-amber-600">{report.total_scope_1.toLocaleString()}</h3>
+                <h3 className="text-3xl font-bold text-amber-600">{report.total_scope_1.toLocaleString('tr-TR')}</h3>
                 <p className="text-xs text-slate-500">kgCO2e</p>
               </CardContent>
             </Card>
             <Card className="bg-slate-50">
               <CardContent className="p-6 text-center">
                 <p className="text-sm font-medium text-slate-500">Toplam Scope 2</p>
-                <h3 className="text-3xl font-bold text-yellow-600">{report.total_scope_2.toLocaleString()}</h3>
+                <h3 className="text-3xl font-bold text-yellow-600">{report.total_scope_2.toLocaleString('tr-TR')}</h3>
                 <p className="text-xs text-slate-500">kgCO2e</p>
               </CardContent>
             </Card>
             <Card className="bg-slate-50">
               <CardContent className="p-6 text-center">
                 <p className="text-sm font-medium text-slate-500">Toplam Scope 3 (Atık/Su)</p>
-                <h3 className="text-3xl font-bold text-blue-600">{report.total_scope_3.toLocaleString()}</h3>
+                <h3 className="text-3xl font-bold text-blue-600">{report.total_scope_3.toLocaleString('tr-TR')}</h3>
                 <p className="text-xs text-slate-500">kgCO2e</p>
               </CardContent>
             </Card>
             <Card className="bg-green-50 border-green-200">
               <CardContent className="p-6 text-center">
                 <p className="text-sm font-medium text-green-700">Oda Gece Başına Emisyon</p>
-                <h3 className="text-3xl font-bold text-green-700" data-testid="sustainability-per-night">{report.emissions_per_room_night == null ? 'Hesaplanamaz' : report.emissions_per_room_night.toLocaleString()}</h3>
+                <h3 className="text-3xl font-bold text-green-700" data-testid="sustainability-per-night">{report.emissions_per_room_night == null ? 'Hesaplanamaz' : report.emissions_per_room_night.toLocaleString('tr-TR')}</h3>
                 <p className="text-xs text-green-600">kgCO2e / Oda-Gece (dolu oda-gece: {report.total_room_nights}{report.total_room_nights === 0 ? ' — dönemde konaklama yok' : ''})</p>
               </CardContent>
             </Card>
@@ -193,8 +193,8 @@ export default function SustainabilityReport() {
                             {factor ? factor.name : r.consumption_type}
                           </td>
                           <td className="px-4 py-3">{r.period_start} to {r.period_end}</td>
-                          <td className="px-4 py-3 text-right">{r.amount.toLocaleString()} {factor?.unit}</td>
-                          <td className="px-4 py-3 text-right font-medium">{r.emissions_kg_co2e.toLocaleString()}</td>
+                          <td className="px-4 py-3 text-right">{r.amount.toLocaleString('tr-TR')} {factor?.unit}</td>
+                          <td className="px-4 py-3 text-right font-medium">{r.emissions_kg_co2e.toLocaleString('tr-TR')}</td>
                           <td className="px-4 py-3 text-center">
                             {r.evidence_url ? (
                               <a href={r.evidence_url} target="_blank" rel="noreferrer" className="inline-flex items-center text-blue-600 hover:underline">

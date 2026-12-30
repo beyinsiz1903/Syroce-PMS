@@ -35,7 +35,7 @@ const ObservabilityTab = () => {
   const trendData = trends?.trends || [];
   return <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h3 className="text-sm font-medium text-slate-300">Operasyonel Gozlemlenebilirlik</h3>
+        <h3 className="text-sm font-medium text-slate-300">Operasyonel Gözlemlenebilirlik</h3>
         <div className="flex gap-2">
           <Select value={period} onValueChange={setPeriod}>
             <SelectTrigger className="w-24 bg-slate-800 border-slate-700 text-white text-xs"><SelectValue /></SelectTrigger>
@@ -83,22 +83,22 @@ const ObservabilityTab = () => {
                 <p className="text-sm font-medium text-white mb-3">{m.display_name} <span className="text-slate-500 text-xs">({m.provider})</span></p>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                   <div className="bg-slate-900/50 rounded p-2 text-center">
-                    <p className="text-[10px] text-slate-500">Sync Basari Orani</p>
+                    <p className="text-[10px] text-slate-500">Sync Başarı Oranı</p>
                     <p className={`text-xl font-semibold ${m.sync_success_rate >= 90 ? 'text-emerald-400' : m.sync_success_rate >= 50 ? 'text-amber-400' : 'text-red-400'}`}>{m.sync_success_rate}%</p>
                     <p className="text-[9px] text-slate-600">{m.sync_succeeded}/{m.sync_total}</p>
                   </div>
                   <div className="bg-slate-900/50 rounded p-2 text-center">
-                    <p className="text-[10px] text-slate-500">ACK Basari Orani</p>
+                    <p className="text-[10px] text-slate-500">ACK Başarı Oranı</p>
                     <p className={`text-xl font-semibold ${m.ack_success_rate >= 90 ? 'text-emerald-400' : 'text-amber-400'}`}>{m.ack_success_rate}%</p>
                     <p className="text-[9px] text-slate-600">{m.ack_sent}/{m.total_imports}</p>
                   </div>
                   <div className="bg-slate-900/50 rounded p-2 text-center">
-                    <p className="text-[10px] text-slate-500">Retry Orani</p>
+                    <p className="text-[10px] text-slate-500">Retry Oranı</p>
                     <p className="text-xl font-semibold text-amber-400">{m.retry_rate}%</p>
                     <p className="text-[9px] text-slate-600">{m.retry_jobs} retry</p>
                   </div>
                   <div className="bg-slate-900/50 rounded p-2 text-center">
-                    <p className="text-[10px] text-slate-500">Mapping Dogruluk</p>
+                    <p className="text-[10px] text-slate-500">Mapping Doğruluk</p>
                     <p className={`text-xl font-semibold ${m.mapping_validation_rate >= 90 ? 'text-emerald-400' : 'text-amber-400'}`}>{m.mapping_validation_rate}%</p>
                     <p className="text-[9px] text-slate-600">{m.valid_mappings}/{m.total_mappings}</p>
                   </div>

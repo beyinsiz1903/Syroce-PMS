@@ -154,7 +154,7 @@ const AgencyManagement = ({ user, tenant, onLogout }) => {
   };
 
   const handleRegenerateApiKey = async (agencyId) => {
-    if (!await confirmDialog({ message: 'Mevcut API key iptal edilecek ve yeni key olusturulacak. Devam etmek istiyor musunuz?', variant: 'danger' })) return;
+    if (!await confirmDialog({ message: 'Mevcut API key iptal edilecek ve yeni key oluşturulacak. Devam etmek istiyor musunuz?', variant: 'danger' })) return;
     setApiKeyLoading(prev => ({ ...prev, [agencyId]: true }));
     try {
       const { data } = await axios.post(`/b2b/api-keys/${agencyId}/regenerate`);
@@ -169,7 +169,7 @@ const AgencyManagement = ({ user, tenant, onLogout }) => {
   };
 
   const handleRevokeApiKey = async (agencyId) => {
-    if (!await confirmDialog({ message: 'API key iptal edilecek. Acente artik B2B API erisimi yapamayacak. Devam?', variant: 'danger' })) return;
+    if (!await confirmDialog({ message: 'API key iptal edilecek. Acente artık B2B API erişimi yapamayacak. Devam?', variant: 'danger' })) return;
     setApiKeyLoading(prev => ({ ...prev, [agencyId]: true }));
     try {
       await axios.delete(`/b2b/api-keys/${agencyId}`);
@@ -185,7 +185,7 @@ const AgencyManagement = ({ user, tenant, onLogout }) => {
 
   const copyToClipboard = (text) => {
     navigator.clipboard.writeText(text);
-    toast.success('Panoya kopyalandi');
+    toast.success('Panoya kopyalandı');
   };
 
   const openAgencyForm = (agency = null) => {
@@ -205,10 +205,10 @@ const AgencyManagement = ({ user, tenant, onLogout }) => {
 
   const handleSaveAgency = async () => {
     const trimmedName = agencyForm.name.trim();
-    if (trimmedName.length < 2) return toast.error('Acente adi en az 2 karakter olmalidir');
+    if (trimmedName.length < 2) return toast.error('Acente adı en az 2 karakter olmalıdır');
     const cr = Number(agencyForm.commission_rate);
     if (!Number.isFinite(cr) || cr < 0 || cr > 100) {
-      return toast.error('Komisyon orani 0 ile 100 arasinda olmalidir');
+      return toast.error('Komisyon oranı 0 ile 100 arasında olmalıdır');
     }
     setSaving(true);
     try {
@@ -253,21 +253,21 @@ const AgencyManagement = ({ user, tenant, onLogout }) => {
     const totalCount = usage?.total_bookings || 0;
     const userCount = usage?.user_count || 0;
 
-    let message = `"${agency.name}" acentesini devre disi birakmak istediginize emin misiniz?`;
+    let message = `"${agency.name}" acentesini devre dışı bırakmak istediğinize emin misiniz?`;
     if (usage) {
       const lines = [
-        `"${agency.name}" acentesi devre disi birakilacak.`,
+        `"${agency.name}" acentesi devre dışı bırakılacak.`,
         '',
         `Toplam rezervasyon: ${totalCount}`,
         `Aktif/gelecek rezervasyon: ${futureCount}`,
-        `Bagli kullanici: ${userCount}`,
+        `Bağlı kullanıcı: ${userCount}`,
         '',
       ];
       if (futureCount > 0) {
-        lines.push(`UYARI: ${futureCount} aktif/gelecek rezervasyon bu acenteye bagli kalacak. ` +
-          'Acente pasiflestikten sonra portala giris yapamaz, ancak mevcut rezervasyonlar etkilenmez (soft delete).');
+        lines.push(`UYARI: ${futureCount} aktif/gelecek rezervasyon bu acenteye bağlı kalacak. ` +
+          'Acente pasifleştikten sonra portala giriş yapamaz, ancak mevcut rezervasyonlar etkilenmez (soft delete).');
       } else {
-        lines.push('Aktif rezervasyon yok, guvenle pasiflestirilebilir.');
+        lines.push('Aktif rezervasyon yok, güvenle pasifleştirilebilir.');
       }
       message = lines.join('\n');
     }
@@ -276,7 +276,7 @@ const AgencyManagement = ({ user, tenant, onLogout }) => {
 
     try {
       await axios.delete(`/agencies/${agency.id}`);
-      toast.success('Acente devre disi birakildi');
+      toast.success('Acente devre dışı bırakıldı');
       fetchAgencies();
     } catch (err) {
       // Backend 409 dondurduyse: "force" onayi al ve tekrar dene.
@@ -285,21 +285,21 @@ const AgencyManagement = ({ user, tenant, onLogout }) => {
         const future = detail.future_active_bookings ?? futureCount;
         const ok = await confirmDialog({
           message: `Bu acentenin ${future} aktif/gelecek rezervasyonu var.\n\n` +
-            'Yine de devre disi birakmak istiyor musunuz? Mevcut rezervasyonlar korunur, ' +
-            'ancak acente portala giris yapamaz.',
+            'Yine de devre dışı bırakmak istiyor musunuz? Mevcut rezervasyonlar korunur, ' +
+            'ancak acente portala giriş yapamaz.',
           variant: 'danger',
         });
         if (!ok) return;
         try {
           await axios.delete(`/agencies/${agency.id}`, { params: { force: true } });
-          toast.success('Acente devre disi birakildi (zorla)');
+          toast.success('Acente devre dışı bırakıldı (zorla)');
           fetchAgencies();
         } catch (e2) {
-          toast.error(displayErrorMessage(e2?.response?.data?.detail?.message || e2?.response?.data?.detail || 'Acente devre disi birakilamadi'));
+          toast.error(displayErrorMessage(e2?.response?.data?.detail?.message || e2?.response?.data?.detail || 'Acente devre dışı bırakılamadı'));
         }
         return;
       }
-      toast.error(displayErrorMessage(err?.response?.data?.detail || 'Acente devre disi birakilamadi'));
+      toast.error(displayErrorMessage(err?.response?.data?.detail || 'Acente devre dışı bırakılamadı'));
     }
   };
 
@@ -431,7 +431,7 @@ const AgencyManagement = ({ user, tenant, onLogout }) => {
                     <Percent size={12} />{agency.commission_rate}%
                   </span>
                   {agency.published_content && (
-                    <Badge variant="outline" className="text-xs text-blue-600 border-blue-200">Icerik Yayinda</Badge>
+                    <Badge variant="outline" className="text-xs text-blue-600 border-blue-200">İçerik Yayında</Badge>
                   )}
                   {expandedAgency === agency.id ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
                 </div>
@@ -478,7 +478,7 @@ const AgencyManagement = ({ user, tenant, onLogout }) => {
                           e.stopPropagation();
                           const url = `${window.location.origin}/b2b/docs`;
                           navigator.clipboard.writeText(url);
-                          toast.success('API Dokumantasyon linki kopyalandi');
+                          toast.success('API Dokümantasyon linki kopyalandı');
                         }}
                         data-testid={`copy-docs-link-${agency.id}`}
                       >
@@ -545,7 +545,7 @@ const AgencyManagement = ({ user, tenant, onLogout }) => {
                   {/* Users */}
                   <div>
                     <h4 className="text-sm font-medium text-slate-700 mb-2 flex items-center gap-2">
-                      <Users size={14} /> Kullanicilar
+                      <Users size={14} /> Kullanıcılar
                     </h4>
                     {(agencyUsers[agency.id] || []).length === 0 ? (
                       <p className="text-xs text-slate-400">{t('cm.pages_AgencyManagement.henuz_kullanici_eklenmemis')}</p>
@@ -611,7 +611,7 @@ const AgencyManagement = ({ user, tenant, onLogout }) => {
           <div className="space-y-4 py-2">
             <div>
               <Label>{t('cm.pages_AgencyManagement.acente_adi')}</Label>
-              <Input value={agencyForm.name} onChange={e => setAgencyForm(p => ({ ...p, name: e.target.value }))} data-testid="agency-name-input" placeholder="Orn: Antalya Turizm" />
+              <Input value={agencyForm.name} onChange={e => setAgencyForm(p => ({ ...p, name: e.target.value }))} data-testid="agency-name-input" placeholder="Örn: Antalya Turizm" />
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
@@ -619,7 +619,7 @@ const AgencyManagement = ({ user, tenant, onLogout }) => {
                 <Input value={agencyForm.contact_name} onChange={e => setAgencyForm(p => ({ ...p, contact_name: e.target.value }))} placeholder="Ad Soyad" />
               </div>
               <div>
-                <Label>Komisyon (%) — 0 ile 100 arasi</Label>
+                <Label>Komisyon (%) — 0 ile 100 arası</Label>
                 <Input
                   type="number"
                   min={0}
@@ -654,7 +654,7 @@ const AgencyManagement = ({ user, tenant, onLogout }) => {
             <Button variant="outline" onClick={() => setShowAgencyForm(false)}>{t('cm.pages_AgencyManagement.iptal_25174')}</Button>
             <Button onClick={handleSaveAgency} disabled={saving} data-testid="save-agency-btn">
               {saving ? <Loader2 className="animate-spin mr-2" size={14} /> : null}
-              {editingAgency ? 'Guncelle' : 'Olustur'}
+              {editingAgency ? 'Güncelle' : 'Oluştur'}
             </Button>
           </DialogFooter>
         </DialogContent>

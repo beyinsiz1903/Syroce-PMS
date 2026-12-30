@@ -44,8 +44,8 @@ const ConfidenceBadge = ({
         {hasBreakdown && <Info className="w-3 h-3 ml-1 opacity-60" />}
       </Badge>
       {expanded && hasBreakdown && <div className="absolute right-0 top-full mt-1 z-20 w-64 bg-white rounded-lg shadow-xl border p-3 space-y-2" data-testid="score-breakdown">
-          <div className="text-xs font-semibold text-slate-700 mb-2">Skor Detayi</div>
-          <ScoreBar label="Isim" value={breakdown.name_similarity} color="bg-blue-500" />
+          <div className="text-xs font-semibold text-slate-700 mb-2">Skor Detayı</div>
+          <ScoreBar label="İsim" value={breakdown.name_similarity} color="bg-blue-500" />
           {breakdown.alias_boost > 0 && <ScoreBar label="Alias" value={breakdown.alias_boost} color="bg-indigo-400" />}
           <ScoreBar label="Kapasite" value={breakdown.capacity_match} color="bg-emerald-500" />
           <ScoreBar label="Fiyat" value={breakdown.price_proximity} color="bg-amber-500" />
@@ -64,15 +64,15 @@ const ConfidenceBadge = ({
 };
 const STEPS = [{
   id: 'connector',
-  label: 'Kanal Secimi',
+  label: 'Kanal Seçimi',
   icon: '1'
 }, {
   id: 'rooms',
-  label: 'Oda Eslestirme',
+  label: 'Oda Eşleştirme',
   icon: '2'
 }, {
   id: 'rates',
-  label: 'Fiyat Plani',
+  label: 'Fiyat Planı',
   icon: '3'
 }, {
   id: 'confirm',
@@ -149,7 +149,7 @@ const RoomMappingWizard = ({
         enabled: s.status === 'auto'
       })));
     } catch {
-      toast.error('Oda eşleştirme onerileri yüklenemedi');
+      toast.error('Oda eşleştirme önerileri yüklenemedi');
     } finally {
       setLoading(false);
     }
@@ -177,7 +177,7 @@ const RoomMappingWizard = ({
         enabled: s.status !== 'unmatched'
       })));
     } catch {
-      toast.error('Fiyat plani onerileri yüklenemedi');
+      toast.error('Fiyat planı önerileri yüklenemedi');
     } finally {
       setLoading(false);
     }
@@ -199,7 +199,7 @@ const RoomMappingWizard = ({
       toast.success(`${data.room_types_count} oda tipi ve ${data.rate_plans_count} fiyat planı başarıyla çekildi`);
       return true;
     } catch (e) {
-      const msg = e?.response?.data?.detail || 'Kanaldan veri cekilemedi';
+      const msg = e?.response?.data?.detail || 'Kanaldan veri çekilemedi';
       setFetchResult({
         success: false,
         error: msg
@@ -214,7 +214,7 @@ const RoomMappingWizard = ({
   const goNext = async () => {
     if (step === 0) {
       if (!selectedConnectorId) {
-        toast.warning('Lutfen bir kanal seçin');
+        toast.warning('Lütfen bir kanal seçin');
         return;
       }
       // First fetch external data from channel, then load suggestions
@@ -340,7 +340,7 @@ const RoomMappingWizard = ({
           }}>
               {t('cm.pages_RoomMappingWizard.oda_eslestirme_sihirbazi')}
             </h1>
-            <p className="text-sm text-slate-500">PMS oda tiplerini kanal oda tiplerine otomatik eslestirin</p>
+            <p className="text-sm text-slate-500">PMS oda tiplerini kanal oda tiplerine otomatik eşleştirin</p>
           </div>
         </div>
 
@@ -361,7 +361,7 @@ const RoomMappingWizard = ({
               <CardTitle className="text-lg" style={{
             fontFamily: 'Manrope, sans-serif'
           }}>
-                Kanal Secimi
+                Kanal Seçimi
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -389,7 +389,7 @@ const RoomMappingWizard = ({
               {selectedConnector && <div className="mt-4 p-3 bg-slate-50 rounded-lg border border-slate-100">
                   <div className="grid grid-cols-3 gap-4 text-sm">
                     <div>
-                      <span className="text-slate-500">Saglayici:</span>
+                      <span className="text-slate-500">Sağlayıcı:</span>
                       <p className="font-medium">{selectedConnector.provider}</p>
                     </div>
                     <div>
@@ -422,21 +422,21 @@ const RoomMappingWizard = ({
               </div>
               {roomData?.summary && <div className="flex gap-2 flex-wrap">
                   <Badge className="bg-emerald-100 text-emerald-800">{roomData.summary.auto_matched} Otomatik</Badge>
-                  <Badge className="bg-amber-100 text-amber-800">{roomData.summary.needs_review} Inceleme</Badge>
-                  <Badge className="bg-red-100 text-red-800">{roomData.summary.unmatched} Eslesmedi</Badge>
+                  <Badge className="bg-amber-100 text-amber-800">{roomData.summary.needs_review} İnceleme</Badge>
+                  <Badge className="bg-red-100 text-red-800">{roomData.summary.unmatched} Eşleşmedi</Badge>
                   {(roomData.summary.conflicts || 0) > 0 && <Badge className="bg-red-500 text-white animate-pulse">{roomData.summary.conflicts} Çakışma</Badge>}
                 </div>}
             </CardHeader>
             <CardContent>
               {loading ? <div className="flex items-center justify-center py-12">
                   <Loader2 className="w-6 h-6 animate-spin text-[#C09D63]" />
-                  <span className="ml-2 text-slate-500">Oneriler hesaplaniyor...</span>
+                  <span className="ml-2 text-slate-500">Öneriler hesaplanıyor...</span>
                 </div> : <div className="space-y-3">
                   {/* Fetch result warning */}
                   {fetchResult && !fetchResult.success && <div className="flex items-center gap-3 p-3 bg-amber-50 rounded-lg border border-amber-200 mb-4" data-testid="fetch-warning">
                       <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0" />
                       <div>
-                        <p className="text-sm font-medium text-amber-900">Kanal verileri cekilemedi</p>
+                        <p className="text-sm font-medium text-amber-900">Kanal verileri çekilemedi</p>
                         <p className="text-xs text-amber-700 mt-1">{fetchResult.error}</p>
                         <p className="text-xs text-amber-600 mt-1">Connector kimlik bilgilerini kontrol edin veya kanaldan oda tiplerini manuel olarak ekleyin.</p>
                       </div>
@@ -444,13 +444,13 @@ const RoomMappingWizard = ({
                   {fetchResult?.success && <div className="flex items-center gap-3 p-3 bg-emerald-50 rounded-lg border border-emerald-200 mb-4" data-testid="fetch-success">
                       <CheckCircle className="w-4 h-4 text-emerald-600 shrink-0" />
                       <p className="text-sm text-emerald-800">
-                        Kanaldan <strong>{fetchResult.room_types_count}</strong> oda tipi ve <strong>{fetchResult.rate_plans_count}</strong> fiyat plani cekildi.
+                        Kanaldan <strong>{fetchResult.room_types_count}</strong> oda tipi ve <strong>{fetchResult.rate_plans_count}</strong> fiyat planı çekildi.
                       </p>
                     </div>}
 
                   {/* Already mapped */}
                   {roomData?.already_mapped?.length > 0 && <div className="mb-4">
-                      <p className="text-sm font-medium text-slate-600 mb-2">Mevcut Eslestirmeler ({roomData.already_mapped.length})</p>
+                      <p className="text-sm font-medium text-slate-600 mb-2">Mevcut Eşleştirmeler ({roomData.already_mapped.length})</p>
                       <div className="space-y-1">
                         {roomData.already_mapped.map((m, i) => <div key={m.id || i} className="flex items-center gap-3 px-3 py-2 bg-emerald-50 rounded-md text-sm">
                             <CheckCircle className="w-4 h-4 text-emerald-600" />
@@ -466,7 +466,7 @@ const RoomMappingWizard = ({
                   {roomData?.conflicts?.length > 0 && <div className="mb-4 p-3 bg-red-50 rounded-lg border border-red-200" data-testid="conflict-warnings">
                       <div className="flex items-center gap-2 mb-2">
                         <ShieldAlert className="w-4 h-4 text-red-600" />
-                        <span className="text-sm font-semibold text-red-800">Cakisma Uyarilari</span>
+                        <span className="text-sm font-semibold text-red-800">Çakışma Uyarıları</span>
                       </div>
                       {roomData.conflicts.map((c, i) => <div key={c.id || i} className="text-xs text-red-700 ml-6 mb-1">• {c.message}</div>)}
                     </div>}
@@ -516,7 +516,7 @@ const RoomMappingWizard = ({
                         {autoItems.length > 0 && <div className="space-y-2" data-testid="auto-section">
                             <div className="flex items-center gap-2 py-1">
                               <CheckCircle className="w-4 h-4 text-emerald-600" />
-                              <span className="text-sm font-semibold text-emerald-800">Otomatik Eslestirmeler ({autoItems.length})</span>
+                              <span className="text-sm font-semibold text-emerald-800">Otomatik Eşleştirmeler ({autoItems.length})</span>
                               <span className="text-[10px] text-slate-400">{t('cm.pages_RoomMappingWizard.yuksek_guven_otomatik_uygulanabilir')}</span>
                             </div>
                             {autoItems.map(sel => renderRow(sel, roomSelections.indexOf(sel)))}
@@ -525,7 +525,7 @@ const RoomMappingWizard = ({
                         {reviewItems.length > 0 && <div className="space-y-2 mt-4" data-testid="review-section">
                             <div className="flex items-center gap-2 py-1">
                               <Eye className="w-4 h-4 text-amber-600" />
-                              <span className="text-sm font-semibold text-amber-800">Inceleme Gerektiren ({reviewItems.length})</span>
+                              <span className="text-sm font-semibold text-amber-800">İnceleme Gerektiren ({reviewItems.length})</span>
                               <span className="text-[10px] text-slate-400">{t('cm.pages_RoomMappingWizard.dusuk_guven_operator_onayi_gerekli')}</span>
                             </div>
                             {reviewItems.map(sel => renderRow(sel, roomSelections.indexOf(sel)))}
@@ -534,7 +534,7 @@ const RoomMappingWizard = ({
                         {unmatchedItems.length > 0 && <div className="space-y-2 mt-4" data-testid="unmatched-section">
                             <div className="flex items-center gap-2 py-1">
                               <XCircle className="w-4 h-4 text-red-500" />
-                              <span className="text-sm font-semibold text-red-700">Eslesmedi ({unmatchedItems.length})</span>
+                              <span className="text-sm font-semibold text-red-700">Eşleşmedi ({unmatchedItems.length})</span>
                               <span className="text-[10px] text-slate-400">{t('cm.pages_RoomMappingWizard.kanal_oda_tipi_bulunamadi_manuel_secim_y')}</span>
                             </div>
                             {unmatchedItems.map(sel => renderRow(sel, roomSelections.indexOf(sel)))}
@@ -551,26 +551,26 @@ const RoomMappingWizard = ({
                 <CardTitle className="text-lg" style={{
               fontFamily: 'Manrope, sans-serif'
             }}>
-                  Fiyat Plani Eşleştirme
+                  Fiyat Planı Eşleştirme
                 </CardTitle>
                 <p className="text-sm text-slate-500 mt-1">
-                  Fiyat planlarini kanal fiyat planlariyla eslestirin.
+                  Fiyat planlarını kanal fiyat planlarıyla eşleştirin.
                 </p>
               </div>
               {rateData?.summary && <div className="flex gap-2">
                   <Badge className="bg-emerald-100 text-emerald-800">{rateData.summary.auto_matched} Otomatik</Badge>
-                  <Badge className="bg-amber-100 text-amber-800">{rateData.summary.needs_review} Inceleme</Badge>
-                  <Badge className="bg-red-100 text-red-800">{rateData.summary.unmatched} Eslesmedi</Badge>
+                  <Badge className="bg-amber-100 text-amber-800">{rateData.summary.needs_review} İnceleme</Badge>
+                  <Badge className="bg-red-100 text-red-800">{rateData.summary.unmatched} Eşleşmedi</Badge>
                 </div>}
             </CardHeader>
             <CardContent>
               {loading ? <div className="flex items-center justify-center py-12">
                   <Loader2 className="w-6 h-6 animate-spin text-[#C09D63]" />
-                  <span className="ml-2 text-slate-500">Oneriler hesaplaniyor...</span>
+                  <span className="ml-2 text-slate-500">Öneriler hesaplanıyor...</span>
                 </div> : <div className="space-y-3">
                   {/* Already mapped */}
                   {rateData?.already_mapped?.length > 0 && <div className="mb-4">
-                      <p className="text-sm font-medium text-slate-600 mb-2">Mevcut Eslestirmeler ({rateData.already_mapped.length})</p>
+                      <p className="text-sm font-medium text-slate-600 mb-2">Mevcut Eşleştirmeler ({rateData.already_mapped.length})</p>
                       <div className="space-y-1">
                         {rateData.already_mapped.map((m, i) => <div key={m.id || i} className="flex items-center gap-3 px-3 py-2 bg-emerald-50 rounded-md text-sm">
                             <CheckCircle className="w-4 h-4 text-emerald-600" />
@@ -637,7 +637,7 @@ const RoomMappingWizard = ({
                         </div>}
                     </div>}
                   {results.rates && <div className="p-3 bg-white rounded-lg border">
-                      <p className="text-sm font-medium mb-1">Fiyat Plani Eslestirmeleri</p>
+                      <p className="text-sm font-medium mb-1">Fiyat Planı Eşleştirmeleri</p>
                       <p className="text-sm text-slate-600">
                         {results.rates.created} {t('cm.pages_RoomMappingWizard.olusturuldu_9f448')} {results.rates.failed} {t('cm.pages_RoomMappingWizard.basarisiz_f592b')}
                       </p>
@@ -673,7 +673,7 @@ const RoomMappingWizard = ({
                     </div>
                     {/* Rate summary */}
                     <div className="p-4 bg-slate-50 rounded-lg border">
-                      <p className="text-sm font-medium text-slate-700 mb-3">Fiyat Plani Eslestirmeleri</p>
+                      <p className="text-sm font-medium text-slate-700 mb-3">Fiyat Planı Eşleştirmeleri</p>
                       {rateSelections.filter(s => s.enabled && s.external_entity_id).length === 0 ? <p className="text-sm text-slate-400">{t('cm.pages_RoomMappingWizard.secili_eslestirme_yok_90619')}</p> : <div className="space-y-2">
                           {rateSelections.filter(s => s.enabled && s.external_entity_id).map((s, i) => <div key={s.id || i} className="flex items-center gap-2 text-sm">
                               <CheckCircle className="w-3 h-3 text-emerald-600" />

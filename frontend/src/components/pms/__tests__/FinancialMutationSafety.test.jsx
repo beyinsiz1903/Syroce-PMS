@@ -73,7 +73,7 @@ describe('financial and destructive mutation safety', () => {
     });
     fireEvent.click(refundButton);
 
-    expect(screen.getByText('Depozito Iade')).toBeInTheDocument();
+    expect(screen.getByText('Depozito İade')).toBeInTheDocument();
   });
 
   it('disables new deposits for terminal reservations while keeping refunds available', () => {

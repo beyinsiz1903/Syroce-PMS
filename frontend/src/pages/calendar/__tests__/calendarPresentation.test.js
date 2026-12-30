@@ -31,4 +31,9 @@ describe('calendar presentation normalization', () => {
       new Date('2027-01-10T00:00:00'),
     ])).toBe('ARALIK 2026 — OCAK 2027');
   });
+
+  it('keeps an upper-case room type in the same group as its mixed-case spelling', () => {
+    expect(normalizeRoomTypeKey('SUITE')).toBe(normalizeRoomTypeKey('Suite'));
+    expect(normalizeRoomTypeKey('AİLE ODASI')).toBe(normalizeRoomTypeKey('Aile Odası'));
+  });
 });

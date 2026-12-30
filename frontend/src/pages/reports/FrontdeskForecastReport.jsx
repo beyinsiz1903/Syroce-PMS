@@ -16,7 +16,6 @@ const percent = value => value == null ? '—' : `%${Number(value).toLocaleStrin
 const dateText = value => new Date(`${value}T12:00:00Z`).toLocaleDateString('tr-TR', { day: '2-digit', month: 'short', timeZone: 'UTC' });
 const moneyText = (value, currency) => value == null ? 'Doğrulanamadı' : formatCurrencyBreakdown(value, 0, currency);
 const tooltipStyle = { backgroundColor: 'hsl(var(--card))', borderColor: 'hsl(var(--border))', color: 'hsl(var(--foreground))' };
-const legendLabel = label => <span className="text-foreground">{label}</span>;
 const shift = (day, days) => { const value = validateReportDate(day); value.setUTCDate(value.getUTCDate() + days); return value.toISOString().slice(0, 10); };
 function validRange(first, last) {
   const days = (validateReportDate(last) - validateReportDate(first)) / 86400000;
@@ -154,13 +153,13 @@ export default function FrontdeskForecastReport() {
           {view === 'availability' && <div aria-label="Grafik renkleri" className="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-xs">{[['Rezervasyon', '#38bdf8'], ['Kesin grup bloğu (kalan)', '#818cf8'], ['Müsait oda', '#fde68a'], ['Kapalı oda', '#64748b']].map(([label, color]) => <span key={label} className="flex items-center gap-1"><span className="inline-block h-3 w-3 rounded-sm" style={{ backgroundColor: color }} />{label}</span>)}</div>}
           {view === 'availability' && <p className="mb-2 text-xs text-muted-foreground">Her günün üzerindeki sayı net kalan odadır; oda kapasitesi değildir. 0 müsait oda olmadığını, eksi değer fazla satışı gösterir.</p>}
           <div className="forecast-chart-scroll" aria-label="Günlük forecast grafiği">
-            <div className="forecast-chart" style={{ minWidth: Math.max(700, chartRows.length * 38 + 70) }}>
+            <div className="forecast-chart [&_.recharts-legend-item-text]:!text-foreground" style={{ minWidth: Math.max(700, chartRows.length * 38 + 70) }}>
               <ResponsiveContainer width="100%" height={260}>
                 {view === 'occupancy' || view === 'revenue' ? <LineChart data={chartRows} onClick={chooseChartDay} margin={{ top: 12, right: 20, left: 0, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} /><XAxis dataKey="label" tick={{ fontSize: 11 }} /><YAxis tick={{ fontSize: 11 }} /><Tooltip contentStyle={tooltipStyle} itemStyle={tooltipStyle} /><Legend formatter={legendLabel} />
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} /><XAxis dataKey="label" tick={{ fontSize: 11 }} /><YAxis tick={{ fontSize: 11 }} /><Tooltip contentStyle={tooltipStyle} itemStyle={tooltipStyle} /><Legend />
                   <Line dataKey={view === 'revenue' ? 'chart_revenue' : occupancyKey} name={view === 'revenue' ? `Rezervasyon oda bedeli (${chartCurrency})` : 'Doluluk %'} stroke="#2563eb" strokeWidth={2} connectNulls={false} />
                 </LineChart> : <ComposedChart data={chartRows} onClick={chooseChartDay} margin={{ top: 28, right: 20, left: 0, bottom: 0 }} barCategoryGap="12%">
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} /><XAxis dataKey="label" tick={{ fontSize: 11 }} /><YAxis allowDecimals={false} tick={{ fontSize: 11 }} /><Tooltip content={view === 'availability' ? <AvailabilityTooltip /> : undefined} contentStyle={tooltipStyle} itemStyle={tooltipStyle} />{view !== 'availability' && <Legend formatter={legendLabel} wrapperStyle={{ fontSize: 11 }} />}
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} /><XAxis dataKey="label" tick={{ fontSize: 11 }} /><YAxis allowDecimals={false} tick={{ fontSize: 11 }} /><Tooltip content={view === 'availability' ? <AvailabilityTooltip /> : undefined} contentStyle={tooltipStyle} itemStyle={tooltipStyle} />{view !== 'availability' && <Legend wrapperStyle={{ fontSize: 11 }} />}
                   {(view === 'availability' ? [['booked_rooms', 'Rezervasyon', '#38bdf8'], ['block_rooms', 'Kesin grup bloğu (kalan)', '#818cf8'], ['vacant_rooms', 'Müsait oda', '#fde68a'], ['blocked_rooms', 'Kapalı oda', '#64748b']]
                     : view === 'movements' ? [['arrivals', 'Gelen oda', '#2563eb'], ['departures', 'Ayrılan oda', '#64748b'], ['stayovers', 'Devam eden', '#38bdf8']]
                       : [['comp_rooms', 'Comp', '#38bdf8'], ['house_use_rooms', 'House-use', '#64748b'], ['day_use_rooms', 'Day-use', '#fde68a'], ['group_rooms', 'Pickup grup oda', '#818cf8']]).map(([key, label, fill]) => <Bar key={key} dataKey={key} name={label} fill={fill} stackId={view === 'availability' ? 'rooms' : undefined} isAnimationActive={false} />)}

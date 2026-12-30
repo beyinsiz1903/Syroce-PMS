@@ -1015,7 +1015,7 @@ const ChannelManagerModule = ({ user, tenant, onLogout }) => {
                             <p className="text-sm text-red-800">{exception.error_message}</p>
                             <div className="text-xs text-red-600 space-y-1">
                               <p>Channel: {exception.channel_type}</p>
-                              <p>Time: {new Date(exception.created_at).toLocaleString()}</p>
+                              <p>Time: {new Date(exception.created_at).toLocaleString('tr-TR')}</p>
                               {exception.ota_booking_id && (
                                 <p>OTA Booking: {exception.ota_booking_id}</p>
                               )}

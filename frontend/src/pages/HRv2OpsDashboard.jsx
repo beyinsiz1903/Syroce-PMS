@@ -163,7 +163,7 @@ function ReadinessGauge({
   const strokeDashoffset = circumference - score / 100 * circumference;
   const componentLabels = {
     drift: "Drift",
-    error_rate: "Hata Orani",
+    error_rate: "Hata Oranı",
     retry: "Retry",
     dlq: "DLQ",
     latency: "Latency"
@@ -270,7 +270,7 @@ function AlertItem({
     drift_count_24h: "Drift (24s)",
     retry_count_24h: "Retry (24s)",
     dlq_count: "DLQ",
-    error_rate_pct: "Hata Orani",
+    error_rate_pct: "Hata Oranı",
     avg_latency_ms: "Ort. Latency",
     auth_failure_count: "Auth Hatası",
     duplicate_ingest_count: "Tekrar Ingest",
@@ -333,7 +333,7 @@ export default function HRv2OpsDashboard({
       if (showToast) toast.success("Dashboard yenilendi");
     } catch (err) {
       console.error("Ops dashboard fetch error:", err);
-      toast.error("Dashboard verisi alinamadi");
+      toast.error("Dashboard verisi alınamadı");
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -383,7 +383,7 @@ export default function HRv2OpsDashboard({
         }
       });
       if (res.data?.success) {
-        toast.success("Reconciliation tamamlandi", {
+        toast.success("Reconciliation tamamlandı", {
           description: `${res.data.mismatch_count} drift tespit edildi`
         });
       } else {
@@ -463,8 +463,8 @@ export default function HRv2OpsDashboard({
         }
       });
       if (res.data?.success) {
-        toast.success("Dry-run zincir tamamlandi", {
-          description: `${res.data.success_count}/${res.data.step_count} basarili | ${res.data.correlation_id}`
+        toast.success("Dry-run zincir tamamlandı", {
+          description: `${res.data.success_count}/${res.data.step_count} başarılı | ${res.data.correlation_id}`
         });
       } else {
         toast.error("Dry-run zincir başarısız", {
@@ -496,12 +496,12 @@ export default function HRv2OpsDashboard({
         validation_error: "Validation Error",
         rate_limit: "Rate Limit"
       }[failureType] || failureType;
-      toast.info(`${label} simule edildi`, {
+      toast.info(`${label} simüle edildi`, {
         description: `Correlation: ${res.data?.correlation_id}`
       });
       fetchDashboard();
     } catch (err) {
-      toast.error("Simulasyon hatası", {
+      toast.error("Simülasyon hatası", {
         description: err.message
       });
     } finally {
@@ -519,7 +519,7 @@ export default function HRv2OpsDashboard({
       const score = res.data?.readiness?.overall_score;
       const alerts = res.data?.alerts_generated || 0;
       const chainOk = res.data?.dry_run_chain?.success;
-      toast.success("Otomasyon snapshot tamamlandi", {
+      toast.success("Otomasyon snapshot tamamlandı", {
         description: `Readiness: ${score} | Chain: ${chainOk ? "OK" : "FAIL"} | Alert: ${alerts}`
       });
       fetchDashboard();
@@ -601,7 +601,7 @@ export default function HRv2OpsDashboard({
                   <p className="text-sm font-semibold text-slate-800" style={{
                   fontFamily: "Manrope, sans-serif"
                 }}>
-                    Write Path Gecis Durumu
+                    Write Path Geçiş Durumu
                   </p>
                   <Badge variant="outline" className="text-[10px] bg-slate-50 ml-auto">
                     Gün {transition.phase_day || 0}
@@ -636,7 +636,7 @@ export default function HRv2OpsDashboard({
                     <CardTitle className="text-base font-semibold text-slate-800" style={{
                     fontFamily: "Manrope, sans-serif"
                   }}>
-                      Provider Sagligi
+                      Provider Sağlığı
                     </CardTitle>
                   </div>
                   <Badge variant="outline" className="text-xs bg-slate-50">{ph.connector_version || "v2"}</Badge>
@@ -681,7 +681,7 @@ export default function HRv2OpsDashboard({
                   <CardTitle className="text-base font-semibold text-slate-800" style={{
                   fontFamily: "Manrope, sans-serif"
                 }}>
-                    Operasyonel Islemler
+                    Operasyonel İşlemler
                   </CardTitle>
                 </div>
               </CardHeader>
@@ -692,7 +692,7 @@ export default function HRv2OpsDashboard({
                 </Button>
                 <Button data-testid="trigger-reconciliation-btn" onClick={handleReconcile} disabled={triggeringRecon} variant="outline" className="w-full justify-start text-sm h-10 border-slate-200 hover:bg-slate-50">
                   {triggeringRecon ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <GitCompare className="w-4 h-4 mr-2" />}
-                  Reconciliation Baslat
+                  Reconciliation Başlat
                 </Button>
                 <Button data-testid="refresh-status-btn" onClick={handleRefresh} disabled={refreshing} variant="outline" className="w-full justify-start text-sm h-10 border-slate-200 hover:bg-slate-50">
                   <RefreshCw className={`w-4 h-4 mr-2 ${refreshing ? "animate-spin" : ""}`} />
@@ -772,7 +772,7 @@ export default function HRv2OpsDashboard({
                 {/* Dry-run stats summary */}
                 <div className="space-y-2">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="text-slate-600">{interfaceLabel("cm.pages_AcademyReport.basari_orani", "Basari Orani")}</span>
+                    <span className="text-slate-600">{interfaceLabel("cm.pages_AcademyReport.basari_orani", "Başarı Oranı")}</span>
                     <span className={`font-semibold ${dryRun.success_rate >= 95 ? "text-emerald-600" : dryRun.success_rate >= 70 ? "text-amber-600" : "text-red-600"}`}>
                       {dryRun.total_runs > 0 ? `%${dryRun.success_rate}` : "—"}
                     </span>
@@ -788,7 +788,7 @@ export default function HRv2OpsDashboard({
                   {dryRun.last_chain && <div className="flex items-center justify-between text-xs">
                       <span className="text-slate-600">Son Zincir</span>
                       <span className={`font-medium ${dryRun.last_chain.success ? "text-emerald-600" : "text-red-600"}`}>
-                        {dryRun.last_chain.success ? "Basarili" : "Basarisiz"} ({dryRun.last_chain.success_count}/{dryRun.last_chain.step_count})
+                        {dryRun.last_chain.success ? "Başarılı" : "Başarısız"} ({dryRun.last_chain.success_count}/{dryRun.last_chain.step_count})
                       </span>
                     </div>}
                   {dryRun.last_result && <div className="mt-2 p-2 rounded-lg bg-slate-50 border border-slate-100">
@@ -859,7 +859,7 @@ export default function HRv2OpsDashboard({
                     <CardTitle className="text-base font-semibold text-slate-800" style={{
                     fontFamily: "Manrope, sans-serif"
                   }}>
-                      Write Acma Kriterleri
+                      Write Açma Kriterleri
                     </CardTitle>
                   </div>
                   <Badge variant="outline" className={`text-[10px] ${writeCriteria.all_met ? "text-emerald-600 border-emerald-200 bg-emerald-50" : "text-amber-600 border-amber-200 bg-amber-50"}`}>
@@ -905,7 +905,7 @@ export default function HRv2OpsDashboard({
                 <div className="grid grid-cols-2 gap-3">
                   <MetricCard icon={Database} label={t('cm.pages_HRv2OpsDashboard.drift_sayisi')} value={sync.drift_count ?? 0} color={sync.drift_count > 0 ? "text-amber-600" : "text-emerald-600"} subtext="Toplam drift" />
                   <MetricCard icon={TrendingUp} label={t('cm.pages_HRv2OpsDashboard.islem_basari')} value={m24.overall_success_rate ? `%${m24.overall_success_rate}` : "—"} color={m24.overall_success_rate >= 90 ? "text-emerald-600" : "text-amber-600"} subtext={`${m24.total_operations ?? 0} işlem (24s)`} />
-                  <MetricCard icon={Timer} label="Son Reconciliation" value={formatTime(sync.last_reconciliation?.timestamp)} subtext={sync.last_reconciliation?.mismatch_count != null ? `${sync.last_reconciliation.mismatch_count} mismatch` : "Henüz calismadi"} />
+                  <MetricCard icon={Timer} label="Son Reconciliation" value={formatTime(sync.last_reconciliation?.timestamp)} subtext={sync.last_reconciliation?.mismatch_count != null ? `${sync.last_reconciliation.mismatch_count} mismatch` : "Henüz çalışmadı"} />
                   <MetricCard icon={BarChart3} label={t('cm.pages_HRv2OpsDashboard.toplam_islem')} value={m24.total_operations ?? 0} subtext="Son 24 saat" />
                 </div>
               </CardContent>
@@ -1035,7 +1035,7 @@ export default function HRv2OpsDashboard({
                           <th className="text-right py-2.5 px-3 text-xs font-medium text-slate-500 uppercase tracking-wide">{t('cm.pages_HRv2OpsDashboard.toplam')}</th>
                           <th className="text-right py-2.5 px-3 text-xs font-medium text-slate-500 uppercase tracking-wide">{t('cm.pages_HRv2OpsDashboard.basarili')}</th>
                           <th className="text-right py-2.5 px-3 text-xs font-medium text-slate-500 uppercase tracking-wide">Başarısız</th>
-                          <th className="text-right py-2.5 px-3 text-xs font-medium text-slate-500 uppercase tracking-wide">Basari %</th>
+                          <th className="text-right py-2.5 px-3 text-xs font-medium text-slate-500 uppercase tracking-wide">Başarı %</th>
                           <th className="text-right py-2.5 px-3 text-xs font-medium text-slate-500 uppercase tracking-wide">Ort. Latency</th>
                           <th className="text-right py-2.5 px-3 text-xs font-medium text-slate-500 uppercase tracking-wide">Max Latency</th>
                         </tr>
@@ -1240,7 +1240,7 @@ export default function HRv2OpsDashboard({
                   </div>
                   <div className="flex items-center justify-between text-[10px]">
                     <span className="text-slate-500">{t('cm.pages_HRv2OpsDashboard.gunluk_ozetler')}</span>
-                    <span className="text-slate-600">90 gun</span>
+                    <span className="text-slate-600">90 gün</span>
                   </div>
                 </div>
               </CardContent>

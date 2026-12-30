@@ -555,7 +555,7 @@ const KBSNotification = ({ tenantId = '' }) => {
         <div className="flex items-center justify-between flex-wrap gap-2">
           <div className="text-xs font-semibold text-gray-700 flex items-center gap-2">
             <Shield className="w-4 h-4 text-gray-500" />
-            KBS Tarayici Eklentisi
+            KBS Tarayıcı Eklentisi
             {extInfo.present ? (
               <Badge className={
                 authorityState === 'configured' ? 'bg-green-100 text-green-800'
@@ -593,7 +593,7 @@ const KBSNotification = ({ tenantId = '' }) => {
             {authority === 'polis' && (
               <Button variant="outline" size="sm" className="h-7 px-2 text-xs"
                 onClick={() => window.open('https://kbs.egm.gov.tr/', '_blank', 'noopener,noreferrer')}>
-                EGM KBS girisini ac
+                EGM KBS girişini aç
               </Button>
             )}
             {extReady && (
@@ -605,7 +605,7 @@ const KBSNotification = ({ tenantId = '' }) => {
                 <Button variant="outline" size="sm" className="h-7 px-2 text-xs"
                   onClick={drainViaExtension} disabled={draining || ((authority === 'polis' || extInfo.backgroundSupported) && backgroundOwned)}>
                   <Send className={`w-3 h-3 mr-1 ${draining ? 'animate-pulse' : ''}`} />
-                  Simdi gönder
+                  Şimdi gönder
                 </Button>
               </>
             )}

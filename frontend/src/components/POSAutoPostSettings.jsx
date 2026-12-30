@@ -188,7 +188,7 @@ const POSAutoPostSettings = () => {
         {/* Last Sync Info */}
         {lastSync && (
           <div className="text-xs text-gray-500 text-center pt-2 border-t">
-            Son senkronizasyon: {new Date(lastSync).toLocaleString()}
+            Son senkronizasyon: {new Date(lastSync).toLocaleString('tr-TR')}
           </div>
         )}
       </CardContent>

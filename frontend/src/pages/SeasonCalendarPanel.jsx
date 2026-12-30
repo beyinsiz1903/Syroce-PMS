@@ -83,7 +83,7 @@ export default function SeasonCalendarPanel() {
   };
   const handleSave = async () => {
     if (!form.name || !form.start_date || !form.end_date) {
-      toast.error('Gerekli alanlari doldurun');
+      toast.error('Gerekli alanları doldurun');
       return;
     }
     try {
@@ -127,7 +127,7 @@ export default function SeasonCalendarPanel() {
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-xl font-semibold text-slate-800">Sezon Takvimi</h2>
-          <p className="text-sm text-slate-500">Fiyat carpanlarini ve minimum konaklama kurallarini belirleyin</p>
+          <p className="text-sm text-slate-500">Fiyat çarpanlarını ve minimum konaklama kurallarını belirleyin</p>
         </div>
         <Button size="sm" onClick={openAdd} data-testid="add-season-btn">
           <Plus className="w-4 h-4 mr-1" /> {t('cm.pages_SeasonCalendarPanel.yeni_sezon')}
@@ -214,7 +214,7 @@ export default function SeasonCalendarPanel() {
             </div>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
               <div>
-                <Label className="text-xs">Fiyat Carpani</Label>
+                <Label className="text-xs">Fiyat Çarpanı</Label>
                 <Input type="number" step="0.05" value={form.rate_multiplier} onChange={e => setForm(p => ({
               ...p,
               rate_multiplier: e.target.value
@@ -241,7 +241,7 @@ export default function SeasonCalendarPanel() {
             </div>
             <div className="flex justify-end gap-2 pt-2">
               <Button variant="outline" size="sm" onClick={() => setShowForm(false)}>{t('cm.pages_SeasonCalendarPanel.iptal')}</Button>
-              <Button size="sm" onClick={handleSave} data-testid="save-season-btn">{editId ? 'Guncelle' : 'Kaydet'}</Button>
+              <Button size="sm" onClick={handleSave} data-testid="save-season-btn">{editId ? 'Güncelle' : 'Kaydet'}</Button>
             </div>
           </CardContent>
         </Card>}
@@ -269,7 +269,7 @@ export default function SeasonCalendarPanel() {
                           {s.start_date} ~ {s.end_date}
                         </p>
                         <div className="flex items-center gap-3 mt-1 text-xs text-slate-500">
-                          <span>Carpan: <strong className="text-slate-700">x{s.rate_multiplier}</strong></span>
+                          <span>Çarpan: <strong className="text-slate-700">x{s.rate_multiplier}</strong></span>
                           <span>Min. konaklama: <strong className="text-slate-700">{s.min_stay} gece</strong></span>
                         </div>
                       </div>

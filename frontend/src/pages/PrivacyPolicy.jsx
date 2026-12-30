@@ -13,19 +13,19 @@ export default function PrivacyPolicy() {
         <div className="space-y-8 text-gray-700 leading-relaxed">
           <section>
             <h2 className="text-xl font-semibold text-gray-900 mb-3">1. Giriş / Introduction</h2>
-            <p>Syroce PMS ("Uygulama", "Biz") olarak kullanicilarimizin gizliligini korumaya onem veriyoruz. Bu Gizlilik Politikasi, kisisel verilerinizi nasil topladigimizi, kullandigimizi, paylasitigimizi ve korudigimizi aciklar.</p>
+            <p>Syroce PMS ("Uygulama", "Biz") olarak kullanıcılarımızın gizliliğini korumaya önem veriyoruz. Bu Gizlilik Politikası, kişisel verilerinizi nasıl topladığımızı, kullandığımızı, paylaştığımızı ve koruduğumuzu açıklar.</p>
             <p className="mt-2">Syroce PMS ("App", "We") values the privacy of our users. This Privacy Policy explains how we collect, use, share, and protect your personal data.</p>
           </section>
 
           <section>
             <h2 className="text-xl font-semibold text-gray-900 mb-3">2. Toplanan Veriler / Data We Collect</h2>
-            <p className="font-medium mb-2">Asagidaki kisisel verileri topluyoruz / We collect the following personal data:</p>
+            <p className="font-medium mb-2">Aşağıdaki kişisel verileri topluyoruz / We collect the following personal data:</p>
             <ul className="list-disc pl-6 space-y-1">
               <li><strong>Hesap Bilgileri / Account Info:</strong> Ad, soyad, e-posta adresi, şifre (şifrelenmiş / encrypted)</li>
-              <li><strong>Otel Bilgileri / Hotel Info:</strong> Otel adi, oda bilgileri, rezervasyon verileri</li>
-              <li><strong>Misafir Bilgileri / Guest Info:</strong> Misafir adi, iletişim bilgileri, kimlik numarası, konaklama geçmişi</li>
-              <li><strong>Finansal Veriler / Financial Data:</strong> Fatura bilgileri, ödeme kayitlari, folio detayları</li>
-              <li><strong>Kullanim Verileri / Usage Data:</strong> Uygulama kullanım istatistikleri, cihaz bilgileri, IP adresi</li>
+              <li><strong>Otel Bilgileri / Hotel Info:</strong> Otel adı, oda bilgileri, rezervasyon verileri</li>
+              <li><strong>Misafir Bilgileri / Guest Info:</strong> Misafir adı, iletişim bilgileri, kimlik numarası, konaklama geçmişi</li>
+              <li><strong>Finansal Veriler / Financial Data:</strong> Fatura bilgileri, ödeme kayıtları, folio detayları</li>
+              <li><strong>Kullanım Verileri / Usage Data:</strong> Uygulama kullanım istatistikleri, cihaz bilgileri, IP adresi</li>
               <li><strong>Demo Talepleri / Demo Requests:</strong> Ad soyad, işletme, telefon, e-posta, mesaj ve varsa kampanya kaynağı (UTM) ile ziyaret edilen açılış sayfası</li>
             </ul>
           </section>
@@ -44,12 +44,12 @@ export default function PrivacyPolicy() {
           </section>
 
           <section>
-            <h2 className="text-xl font-semibold text-gray-900 mb-3">4. Veri Paylasimi / Data Sharing</h2>
-            <p>Kisisel verilerinizi ucuncu taraflarla satmiyoruz. Verilerinizi yalnızca aşağıdaki durumlarda paylasabiliriz:</p>
+            <h2 className="text-xl font-semibold text-gray-900 mb-3">4. Veri Paylaşımı / Data Sharing</h2>
+            <p>Kişisel verilerinizi üçüncü taraflarla satmıyoruz. Verilerinizi yalnızca aşağıdaki durumlarda paylaşabiliriz:</p>
             <p className="mt-1">We do not sell your personal data. We may share your data only in these cases:</p>
             <ul className="list-disc pl-6 space-y-1 mt-2">
               <li>Yasal zorunluluklar gerektirdiginde / When required by law</li>
-              <li>Hizmet saglayicilarimiz ile (sunucu, veritabani) / With our service providers (servers, database)</li>
+              <li>Hizmet sağlayıcılarımız ile (sunucu, veritabanı) / With our service providers (servers, database)</li>
               <li>Açık izniniz ile / With your explicit consent</li>
             </ul>
             {import.meta.env.VITE_PUBLIC_SITE_ORIGIN && <>
@@ -59,50 +59,50 @@ export default function PrivacyPolicy() {
           </section>
 
           <section>
-            <h2 className="text-xl font-semibold text-gray-900 mb-3">5. Veri Guvenligi / Data Security</h2>
-            <p>Verilerinizi korumak için aşağıdaki onlemleri aliyoruz / We take the following measures to protect your data:</p>
+            <h2 className="text-xl font-semibold text-gray-900 mb-3">5. Veri Güvenliği / Data Security</h2>
+            <p>Verilerinizi korumak için aşağıdaki önlemleri alıyoruz / We take the following measures to protect your data:</p>
             <ul className="list-disc pl-6 space-y-1 mt-2">
-              <li>SSL/TLS sifreleme ile veri iletimi / Data transmission with SSL/TLS encryption</li>
+              <li>SSL/TLS şifreleme ile veri iletimi / Data transmission with SSL/TLS encryption</li>
               <li>Sifreler bcrypt ile hashlenir / Passwords are hashed with bcrypt</li>
-              <li>JWT tabanli güvenli kimlik doğrulama / JWT-based secure authentication</li>
-              <li>Rol tabanli erişim kontrolu / Role-based access control</li>
+              <li>JWT tabanlı güvenli kimlik doğrulama / JWT-based secure authentication</li>
+              <li>Rol tabanlı erişim kontrolü / Role-based access control</li>
               <li>Duzeli güvenlik denetimleri / Regular security audits</li>
             </ul>
           </section>
 
           <section>
             <h2 className="text-xl font-semibold text-gray-900 mb-3">6. Veri Saklama / Data Retention</h2>
-            <p>Kisisel verilerinizi, hizmet sundugumuz sure boyunca ve yasal yukumluluklerin gerektirdigi sure boyunca saklariz. Hesabinizi sildiginizde, kisisel verileriniz makul bir sure icinde silinir.</p>
+            <p>Kişisel verilerinizi, hizmet sunduğumuz süre boyunca ve yasal yükümlülüklerin gerektirdiği süre boyunca saklarız. Hesabınızı sildiğinizde, kişisel verileriniz makul bir süre içinde silinir.</p>
             <p className="mt-1">We retain your personal data for as long as we provide services and as required by legal obligations. When you delete your account, your personal data will be deleted within a reasonable time.</p>
           </section>
 
           <section id="kvkk" className="scroll-mt-24">
-            <h2 className="text-xl font-semibold text-gray-900 mb-3">7. KVKK & GDPR — Kullanıcı Haklari / Your Rights</h2>
-            <p>KVKK ve GDPR kapsaminda aşağıdaki haklara sahipsiniz / Under KVKK and GDPR, you have the right to:</p>
+            <h2 className="text-xl font-semibold text-gray-900 mb-3">7. KVKK & GDPR — Kullanıcı Hakları / Your Rights</h2>
+            <p>KVKK ve GDPR kapsamında aşağıdaki haklara sahipsiniz / Under KVKK and GDPR, you have the right to:</p>
             <ul className="list-disc pl-6 space-y-1 mt-2">
               <li>Verilerinize erişim talep etme / Request access to your data</li>
               <li>Verilerinizin duzeltilmesini isteme / Request correction of your data</li>
               <li>Verilerinizin silinmesini talep etme / Request deletion of your data</li>
-              <li>Veri tasima hakki / Right to data portability</li>
-              <li>İşlem kisitlama hakki / Right to restrict processing</li>
+              <li>Veri taşıma hakkı / Right to data portability</li>
+              <li>İşlem kısıtlama hakkı / Right to restrict processing</li>
             </ul>
           </section>
 
           <section>
-            <h2 className="text-xl font-semibold text-gray-900 mb-3">8. Cerezler / Cookies</h2>
+            <h2 className="text-xl font-semibold text-gray-900 mb-3">8. Çerezler / Cookies</h2>
             <p>Oturum için gerekli çerezler kullanılabilir. Pazarlama sayfalarında Google ölçüm etiketi yalnızca analitik çerez tercihini kabul ettiğinizde yüklenir; reddettiğinizde yüklenmez. Tercihiniz tarayıcınızın yerel depolamasında saklanır. Demo formu bu tercihten bağımsız çalışır.</p>
             <p className="mt-1">Essential session cookies may be used. On marketing pages, the Google measurement tag is loaded only after you accept optional analytics. The demo form remains available if you decline.</p>
           </section>
 
           <section>
-            <h2 className="text-xl font-semibold text-gray-900 mb-3">9. Degisiklikler / Changes</h2>
-            <p>Bu gizlilik politikasini zaman zaman guncelleyebiliriz. Degisiklikler bu sayfada yayinlanacaktir.</p>
+            <h2 className="text-xl font-semibold text-gray-900 mb-3">9. Değişiklikler / Changes</h2>
+            <p>Bu gizlilik politikasını zaman zaman güncelleyebiliriz. Değişiklikler bu sayfada yayınlanacaktır.</p>
             <p className="mt-1">We may update this privacy policy from time to time. Changes will be posted on this page.</p>
           </section>
 
           <section>
             <h2 className="text-xl font-semibold text-gray-900 mb-3">10. İletişim / Contact</h2>
-            <p>Gizlilik politikamiz hakkinda sorulariniz için bize ulasin:</p>
+            <p>Gizlilik politikamız hakkında sorularınız için bize ulaşın:</p>
             <p className="mt-1">For questions about our privacy policy, contact us:</p>
             <div className="mt-3 p-4 bg-gray-50 rounded-lg">
               <p className="font-medium">Syroce Hotel Management</p>

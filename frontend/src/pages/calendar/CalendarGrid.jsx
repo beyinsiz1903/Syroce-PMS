@@ -82,7 +82,12 @@ export const clearCalendarTextSelection = () => {
   window.getSelection?.()?.removeAllRanges();
 };
 
-export const normalizeRoomTypeKey = (value) => String(value || 'standard').trim().toLocaleLowerCase('tr-TR');
+// "SUITE" gibi Türkçe harf içermeyen adlarda Türkçe küçültme "suıte" üretir ve
+// aynı oda tipini ikiye böler; bu adlarda dilden bağımsız küçültme kullanılır.
+export const normalizeRoomTypeKey = (value) => {
+  const raw = String(value || 'standard').trim();
+  return /[çğıöşüÇĞİÖŞÜ]/.test(raw) ? raw.toLocaleLowerCase('tr-TR') : raw.toLowerCase();
+};
 
 // The normalized key only groups rows; people see the name the hotel gave.
 export const formatRoomTypeLabel = (value) => {

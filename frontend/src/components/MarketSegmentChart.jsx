@@ -71,7 +71,7 @@ const MarketSegmentChart = () => {
           <div className="flex items-center justify-between">
             <span className="font-bold">{t('cm.components_MarketSegmentChart.toplam_gelir')}</span>
             <span className="text-lg font-bold text-green-600">
-              ₺{segmentData.total_revenue.toLocaleString()}
+              ₺{segmentData.total_revenue.toLocaleString('tr-TR')}
             </span>
           </div>
         </div>

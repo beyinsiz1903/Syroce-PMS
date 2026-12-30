@@ -43,7 +43,7 @@ const SandboxValidationTab = () => {
         data
       } = await axios.post(`${API}/sandbox/validate/${selectedConnector}/full`);
       setReport(data);
-      toast.success('Validation tamamlandi');
+      toast.success('Validation tamamlandı');
     } catch (e) {
       toast.error(displayErrorMessage(e.response?.data?.detail || 'Validation hatası'));
     }
@@ -64,11 +64,11 @@ const SandboxValidationTab = () => {
           </SelectContent>
         </Select>
         <Button data-testid="run-sandbox-validation" size="sm" className="bg-blue-600 hover:bg-blue-700" disabled={loading || !selectedConnector} onClick={runValidation}>
-          {loading ? <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" /> : <Play className="w-3.5 h-3.5 mr-1" />} Full Validation Baslat
+          {loading ? <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" /> : <Play className="w-3.5 h-3.5 mr-1" />} Full Validation Başlat
         </Button>
       </div>
 
-      {loading && <div className="flex justify-center py-12"><Loader2 className="w-6 h-6 animate-spin text-slate-400" /><span className="ml-2 text-sm text-slate-400">Dogrulama calistiriliyor...</span></div>}
+      {loading && <div className="flex justify-center py-12"><Loader2 className="w-6 h-6 animate-spin text-slate-400" /><span className="ml-2 text-sm text-slate-400">Doğrulama çalıştırılıyor...</span></div>}
 
       {report && <div className="space-y-4">
           <Card className="bg-slate-800/50 border-slate-700">

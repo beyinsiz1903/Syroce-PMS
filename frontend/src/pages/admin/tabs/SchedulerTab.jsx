@@ -49,10 +49,10 @@ const SchedulerTab = () => {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h3 className="text-sm font-medium text-slate-300">Zamanlayici Durumu</h3>
+        <h3 className="text-sm font-medium text-slate-300">Zamanlayıcı Durumu</h3>
         <div className="flex gap-2">
           <Button data-testid="trigger-all-btn" size="sm" variant="outline" className="border-slate-700 text-slate-300" disabled={triggerLoading === 'all'} onClick={handleTriggerAll}>
-            {triggerLoading === 'all' ? <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" /> : <Zap className="w-3.5 h-3.5 mr-1" />} Tumu Calistir
+            {triggerLoading === 'all' ? <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" /> : <Zap className="w-3.5 h-3.5 mr-1" />} Tümü Çalıştır
           </Button>
           <Button size="sm" variant="outline" className="border-slate-700 text-slate-300" onClick={fetchStatus}><RefreshCw className="w-3.5 h-3.5 mr-1" /> {t('cm.pages_admin_tabs_SchedulerTab.yenile')}</Button>
         </div>

@@ -1237,7 +1237,7 @@ const ReservationCalendar = ({ user, tenant, onLogout }) => {
         headers: { 'Idempotency-Key': idempotencyKey },
       });
       const newRoom = rooms.find(r => r.id === newRoomId);
-      toast.success(`Rezervasyon ${newRoom?.room_number || ''} numarali odaya atandi`);
+      toast.success(`Rezervasyon ${newRoom?.room_number || ''} numaralı odaya atandı`);
       loadCalendarData();
     } catch (error) {
       toast.error('Oda ataması başarısız');
@@ -1536,7 +1536,7 @@ const ReservationCalendar = ({ user, tenant, onLogout }) => {
   const handleSendConfirmation = async (booking) => {
     try {
       await axios.post(`/whatsapp/send-confirmation?booking_id=${booking.id}`);
-      toast.success("Onay mesaji gönderildi!");
+      toast.success("Onay mesajı gönderildi!");
     } catch (error) {
       const detail = error.response?.data?.detail;
       if (detail && detail.includes('telefon')) {
@@ -1565,7 +1565,7 @@ const ReservationCalendar = ({ user, tenant, onLogout }) => {
         charge_first_night: false,
         no_show_reason: noShowReason,
       });
-      toast.success('No-show işlemi tamamlandi, sanal odaya atandi');
+      toast.success('No-show işlemi tamamlandı, sanal odaya atandı');
       setShowNoShowDialog(false);
       setNoShowBookingId(null);
       setNoShowReason('misafir_gelmedi');

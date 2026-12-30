@@ -586,7 +586,7 @@ const ShiftPlannerPage = () => {
             <table className="w-full text-xs border-collapse">
               <thead>
                 <tr>
-                  <th className="text-left py-2 px-2 border-b w-44">{t("cm.pages_ShiftPlannerPage.personel")}</th>
+                  <th className="text-left py-2 px-2 border-b w-44">{t("cm.pages_ShiftPlannerPage.personel_baslik", "Personel")}</th>
                   {days.map(d => <th key={fmtDate(d)} className="text-left py-2 px-2 border-b">
                       <div className="font-medium">
                         {d.toLocaleDateString('tr-TR', {
@@ -725,7 +725,7 @@ const ShiftPlannerPage = () => {
           </DialogHeader>
           {dialog.form && <form onSubmit={submit} className="grid gap-3">
               <div>
-                <Label className="text-xs">{t("cm.pages_ShiftPlannerPage.personel")}</Label>
+                <Label className="text-xs">{t("cm.pages_ShiftPlannerPage.personel_baslik", "Personel")}</Label>
                 <select value={dialog.form.staff_id} onChange={e => setDialog({
               ...dialog,
               form: {

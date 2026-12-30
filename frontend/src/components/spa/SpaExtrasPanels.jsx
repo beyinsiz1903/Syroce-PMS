@@ -136,7 +136,7 @@ export function SpaRetailPanel() {
 
 const RISKS = [['pregnant', 'Hamilelik'], ['heart_condition', 'Kalp rahatsızlığı'], ['high_blood_pressure', 'Yüksek tansiyon'],
   ['diabetes', 'Diyabet'], ['recent_surgery', 'Yakın zamanda ameliyat'], ['skin_condition', 'Cilt rahatsızlığı'],
-  ['epilepsy', 'Epilepsi'], ['varicose_veins', 'Varis']];
+  ['epilepsy', 'Epilepsi'], ['varicose_veins', 'Varış']];
 
 export function HealthFormPanel() {
   const [settings, setSettings] = useState(null);

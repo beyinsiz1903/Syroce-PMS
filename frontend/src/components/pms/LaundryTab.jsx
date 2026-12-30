@@ -365,7 +365,7 @@ const LaundryTab = () => {
   };
   const deleteItem = async id => {
     if (!(await confirmDialog({
-      message: 'Bu urunu silmek istediginize emin misiniz?',
+      message: 'Bu ürünü silmek istediğinize emin misiniz?',
       variant: 'danger'
     }))) return;
     try {
@@ -390,11 +390,11 @@ const LaundryTab = () => {
       color: 'bg-yellow-100 text-yellow-700'
     },
     in_progress: {
-      label: 'Isleniyor',
+      label: 'İşleniyor',
       color: 'bg-blue-100 text-blue-700'
     },
     ready: {
-      label: 'Hazir',
+      label: 'Hazır',
       color: 'bg-emerald-100 text-emerald-700'
     },
     delivered: {
@@ -463,11 +463,11 @@ const LaundryTab = () => {
             count: orders.filter(o => o.status === 'pending').length,
             color: 'yellow'
           }, {
-            label: 'Islenen',
+            label: 'İşlenen',
             count: orders.filter(o => o.status === 'in_progress').length,
             color: 'blue'
           }, {
-            label: 'Hazir',
+            label: 'Hazır',
             count: orders.filter(o => o.status === 'ready').length,
             color: 'emerald'
           }, {
@@ -539,7 +539,7 @@ const LaundryTab = () => {
               </CardTitle>
             </CardHeader>
             <CardContent className="grid grid-cols-1 md:grid-cols-6 gap-3">
-              <Input placeholder="Kod (orn: shirt)" value={newItem.code} onChange={e => setNewItem(p => ({
+              <Input placeholder="Kod (örn: shirt)" value={newItem.code} onChange={e => setNewItem(p => ({
               ...p,
               code: e.target.value
             }))} />
@@ -638,7 +638,7 @@ const LaundryTab = () => {
               <div>
                 <Label>
                   {t('cm.components_pms_LaundryTab.misafir_adi')}
-                  {roomLookupBusy && <span className="ml-2 text-xs text-blue-500">araniyor...</span>}
+                  {roomLookupBusy && <span className="ml-2 text-xs text-blue-500">aranıyor...</span>}
                   {orderForm.booking_id && <Badge className="ml-2 bg-emerald-100 text-emerald-700 text-[10px]">{t('cm.components_pms_LaundryTab.aktif')}</Badge>}
                 </Label>
                 <Input aria-label="Misafir adı" value={orderForm.guest_name} readOnly />

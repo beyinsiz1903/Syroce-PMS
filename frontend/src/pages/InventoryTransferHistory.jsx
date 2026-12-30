@@ -18,7 +18,7 @@ function formatDateTime(value) {
   try {
     const d = new Date(value);
     if (Number.isNaN(d.getTime())) return value;
-    return d.toLocaleString();
+    return d.toLocaleString('tr-TR');
   } catch {
     return value;
   }
@@ -26,7 +26,7 @@ function formatDateTime(value) {
 function formatQty(value) {
   const n = Number(value);
   if (!Number.isFinite(n)) return '—';
-  return n.toLocaleString(undefined, {
+  return n.toLocaleString('tr-TR', {
     maximumFractionDigits: 3
   });
 }

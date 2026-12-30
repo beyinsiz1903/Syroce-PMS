@@ -66,7 +66,7 @@ const SiteContentEditor = () => {
       setForm(mergeLandingContent(res.data));
     } catch (err) {
       setForm(mergeLandingContent(null));
-      toast.error('Icerik yuklenemedi, varsayilanlar gosteriliyor.');
+      toast.error('İçerik yüklenemedi, varsayılanlar gösteriliyor.');
     } finally {
       setLoading(false);
     }
@@ -124,7 +124,7 @@ const SiteContentEditor = () => {
   const handleSave = async () => {
     // Backend duz-metin korumasinin istemci tarafi aynasi (anlik geri bildirim).
     if (collectStrings(form).some(hasMarkup)) {
-      toast.error('Metin alanlarinda < veya > karakteri kullanilamaz.');
+      toast.error('Metin alanlarında < veya > karakteri kullanılamaz.');
       return;
     }
     const payload = {
@@ -137,17 +137,17 @@ const SiteContentEditor = () => {
     setSaving(true);
     try {
       await axios.put('/admin/site-content', payload);
-      toast.success('Landing icerigi kaydedildi.');
+      toast.success('Landing içeriği kaydedildi.');
       setForm(mergeLandingContent(payload));
     } catch (err) {
       const detail = err?.response?.data?.detail;
-      toast.error(displayErrorMessage(typeof detail === 'string' ? detail : 'Kaydedilemedi. Lutfen alanlari kontrol edin.'));
+      toast.error(displayErrorMessage(typeof detail === 'string' ? detail : 'Kaydedilemedi. Lütfen alanları kontrol edin.'));
     } finally {
       setSaving(false);
     }
   };
   return <div className="mx-auto max-w-4xl space-y-6 p-4 sm:p-6">
-      <PageHeader icon={Globe} title="Landing Icerigi" subtitle="Herkese acik tanitim sayfasinin metinlerini buradan duzenleyin. Bos birakilan alanlar varsayilana doner." actions={<>
+      <PageHeader icon={Globe} title="Landing İçeriği" subtitle="Herkese açık tanıtım sayfasının metinlerini buradan düzenleyin. Boş bırakılan alanlar varsayılana döner." actions={<>
             <Button variant="outline" onClick={load} disabled={loading || saving}>
               <RefreshCw className="mr-2 h-4 w-4" />
               Yenile
@@ -164,11 +164,11 @@ const SiteContentEditor = () => {
           <CardTitle className="flex items-center gap-2 text-base">
             <Globe className="h-4 w-4 text-slate-500" /> Marka
           </CardTitle>
-          <CardDescription>Sayfa basligi, ust menu ve alt bilgide gosterilen marka adi.</CardDescription>
+          <CardDescription>Sayfa başlığı, üst menü ve alt bilgide gösterilen marka adı.</CardDescription>
         </CardHeader>
         <CardContent>
           <div className="space-y-1.5">
-            <Label htmlFor="brandName">Marka Adi</Label>
+            <Label htmlFor="brandName">Marka Adı</Label>
             <Input id="brandName" value={form.brandName} maxLength={LIMITS.brandName} onChange={e => setTop('brandName', e.target.value)} />
           </div>
         </CardContent>
@@ -178,9 +178,9 @@ const SiteContentEditor = () => {
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
-            <FileText className="h-4 w-4 text-slate-500" /> Hero (Ust Bolum)
+            <FileText className="h-4 w-4 text-slate-500" /> Hero (Üst Bölüm)
           </CardTitle>
-          <CardDescription>Sayfanin en ustundeki rozet, ana baslik ve açıklama.</CardDescription>
+          <CardDescription>Sayfanın en üstündeki rozet, ana başlık ve açıklama.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="space-y-1.5">
@@ -189,15 +189,15 @@ const SiteContentEditor = () => {
           </div>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <div className="space-y-1.5">
-              <Label htmlFor="hero-pre">Baslik (1. kisim)</Label>
+              <Label htmlFor="hero-pre">Başlık (1. kısım)</Label>
               <Input id="hero-pre" value={form.hero.titlePre} maxLength={LIMITS.hero.titlePre} onChange={e => setNested('hero', 'titlePre', e.target.value)} />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="hero-accent">Baslik (vurgulu)</Label>
+              <Label htmlFor="hero-accent">Başlık (vurgulu)</Label>
               <Input id="hero-accent" value={form.hero.titleAccent} maxLength={LIMITS.hero.titleAccent} onChange={e => setNested('hero', 'titleAccent', e.target.value)} />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="hero-post">Baslik (son kisim)</Label>
+              <Label htmlFor="hero-post">Başlık (son kısım)</Label>
               <Input id="hero-post" value={form.hero.titlePost} maxLength={LIMITS.hero.titlePost} onChange={e => setNested('hero', 'titlePost', e.target.value)} />
             </div>
           </div>
@@ -212,13 +212,13 @@ const SiteContentEditor = () => {
         </CardContent>
       </Card>
 
-      {/* Iletisim */}
+      {/* İletişim */}
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
             <Phone className="h-4 w-4 text-slate-500" /> İletişim
           </CardTitle>
-          <CardDescription>Iletisim bolumunde gosterilen telefon, e-posta ve adres.</CardDescription>
+          <CardDescription>İletişim bölümünde gösterilen telefon, e-posta ve adres.</CardDescription>
         </CardHeader>
         <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <div className="space-y-1.5">
@@ -240,10 +240,10 @@ const SiteContentEditor = () => {
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
-            <LayoutGrid className="h-4 w-4 text-slate-500" /> Çözüm Kartlari
+            <LayoutGrid className="h-4 w-4 text-slate-500" /> Çözüm Kartları
           </CardTitle>
           <CardDescription>
-            "Cozumler" bolumundeki kartlar (en fazla {LIMITS.maxSolutions}). Ikonlar sabittir.
+            "Çözümler" bölümündeki kartlar (en fazla {LIMITS.maxSolutions}). İkonlar sabittir.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -256,7 +256,7 @@ const SiteContentEditor = () => {
               </div>
               <div className="space-y-3">
                 <div className="space-y-1.5">
-                  <Label htmlFor={`sol-title-${i}`}>{interfaceLabel("cm.pages_AcademyManage.baslik", "Baslik")}</Label>
+                  <Label htmlFor={`sol-title-${i}`}>{interfaceLabel("cm.pages_AcademyManage.baslik", "Başlık")}</Label>
                   <Input id={`sol-title-${i}`} value={s.title} maxLength={LIMITS.solution.title} onChange={e => setSolution(i, 'title', e.target.value)} />
                 </div>
                 <div className="space-y-1.5">

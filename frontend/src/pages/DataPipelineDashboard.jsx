@@ -79,10 +79,10 @@ export default function DataPipelineDashboard() {
       await axios.post(`/data-pipeline/runs/execute?model_type=${modelType}`, {}, {
         headers
       });
-      toast.success(`${modelType} pipeline tamamlandi`);
+      toast.success(`${modelType} pipeline tamamlandı`);
       fetchData();
     } catch (err) {
-      toast.error("Pipeline calistirilamadi");
+      toast.error("Pipeline çalıştırılamadı");
     } finally {
       setExecuting(null);
     }
@@ -97,11 +97,11 @@ export default function DataPipelineDashboard() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-white">{t("techDashboards.dataPipeline")}</h1>
-          <p className="text-sm text-slate-400 mt-1">ML model veri hatti yönetimi</p>
+          <p className="text-sm text-slate-400 mt-1">ML model veri hattı yönetimi</p>
         </div>
         <div className="flex gap-2">
           {["revenue_ml", "operational_ai", "guest_intelligence"].map(mt => <Button key={mt} data-testid={`run-pipeline-${mt}`} onClick={() => executePipeline(mt)} disabled={executing === mt} size="sm" className="bg-cyan-600 hover:bg-cyan-700 text-white">
-              {executing === mt ? "Calisiyor..." : `${mt.replace("_", " ")} Calistir`}
+              {executing === mt ? "Çalışıyor..." : `${mt.replace("_", " ")} Çalıştır`}
             </Button>)}
         </div>
       </div>
@@ -110,8 +110,8 @@ export default function DataPipelineDashboard() {
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <MetricCard testId="metric-feature-sets" title="Feature Sets" value={featureSets.length || "0"} subtitle={`${health?.feature_store?.available_sets?.length || 3} mevcut`} />
         <MetricCard testId="metric-models" title="Modeller" value={Object.keys(modelTypes).length || "0"} subtitle="Kayıtlı model tipi" />
-        <MetricCard testId="metric-stale" title="Stale Uyarilar" value={staleModels.length + stalePredictions.length || "0"} subtitle="Dikkat gerektiren" />
-        <MetricCard testId="metric-runs" title="Pipeline Runs" value={runs.length || "0"} subtitle="Son calistirmalar" />
+        <MetricCard testId="metric-stale" title="Stale Uyarılar" value={staleModels.length + stalePredictions.length || "0"} subtitle="Dikkat gerektiren" />
+        <MetricCard testId="metric-runs" title="Pipeline Runs" value={runs.length || "0"} subtitle="Son çalıştırmalar" />
       </div>
 
       <Tabs defaultValue="runs" className="space-y-4">
@@ -124,16 +124,16 @@ export default function DataPipelineDashboard() {
 
         <TabsContent value="runs">
           <Card className="bg-slate-900/60 border-slate-700/50">
-            <CardHeader><CardTitle className="text-white text-base">Son Pipeline Calistirmalari</CardTitle></CardHeader>
+            <CardHeader><CardTitle className="text-white text-base">Son Pipeline Çalıştırmaları</CardTitle></CardHeader>
             <CardContent>
-              {runs.length === 0 ? <p className="text-slate-500 text-sm">Henüz pipeline calistirilmamis</p> : <div className="space-y-3">
+              {runs.length === 0 ? <p className="text-slate-500 text-sm">Henüz pipeline çalıştırılmamış</p> : <div className="space-y-3">
                   {runs.map((run, i) => <div key={run.id || i} data-testid={`pipeline-run-${i}`} className="flex items-center justify-between p-3 rounded-lg bg-slate-800/50 border border-slate-700/40">
                       <div>
                         <p className="text-sm font-medium text-white">{run.model_type}</p>
                         <p className="text-xs text-slate-400">{new Date(run.started_at).toLocaleString("tr-TR")}</p>
                       </div>
                       <div className="flex items-center gap-3">
-                        <span className="text-xs text-slate-500">{Object.keys(run.steps || {}).length} adim</span>
+                        <span className="text-xs text-slate-500">{Object.keys(run.steps || {}).length} adım</span>
                         <StatusBadge status={run.status} />
                       </div>
                     </div>)}
@@ -144,9 +144,9 @@ export default function DataPipelineDashboard() {
 
         <TabsContent value="predictions">
           <Card className="bg-slate-900/60 border-slate-700/50">
-            <CardHeader><CardTitle className="text-white text-base">Prediction Guven Ozeti</CardTitle></CardHeader>
+            <CardHeader><CardTitle className="text-white text-base">Prediction Güven Özeti</CardTitle></CardHeader>
             <CardContent>
-              {predModels.length === 0 ? <p className="text-slate-500 text-sm">Henüz tahmin uretilmemis</p> : <div className="space-y-3">
+              {predModels.length === 0 ? <p className="text-slate-500 text-sm">Henüz tahmin üretilmemiş</p> : <div className="space-y-3">
                   {predModels.map((m, i) => <div key={m.id || i} data-testid={`prediction-model-${i}`} className="p-3 rounded-lg bg-slate-800/50 border border-slate-700/40">
                       <div className="flex items-center justify-between mb-2">
                         <p className="text-sm font-medium text-white">{m.model_type}</p>
@@ -158,7 +158,7 @@ export default function DataPipelineDashboard() {
                           <p className="text-sm text-white font-medium">{m.total_predictions}</p>
                         </div>
                         <div>
-                          <p className="text-xs text-slate-500">Ort. Guven</p>
+                          <p className="text-xs text-slate-500">Ort. Güven</p>
                           <p className="text-sm text-white font-medium">{(m.avg_confidence * 100).toFixed(1)}%</p>
                         </div>
                         <div>
@@ -176,7 +176,7 @@ export default function DataPipelineDashboard() {
           <Card className="bg-slate-900/60 border-slate-700/50">
             <CardHeader><CardTitle className="text-white text-base">Feature Store</CardTitle></CardHeader>
             <CardContent>
-              {featureSets.length === 0 ? <p className="text-slate-500 text-sm">Feature extraction henüz yapilmamis. Pipeline calistirin.</p> : <div className="space-y-3">
+              {featureSets.length === 0 ? <p className="text-slate-500 text-sm">Feature extraction henüz yapılmamış. Pipeline çalıştırın.</p> : <div className="space-y-3">
                   {featureSets.map((fs, i) => <div key={fs.id || i} data-testid={`feature-set-${i}`} className="p-3 rounded-lg bg-slate-800/50 border border-slate-700/40">
                       <div className="flex items-center justify-between">
                         <p className="text-sm font-medium text-white">{fs.name}</p>
@@ -191,7 +191,7 @@ export default function DataPipelineDashboard() {
 
         <TabsContent value="stale">
           <Card className="bg-slate-900/60 border-slate-700/50">
-            <CardHeader><CardTitle className="text-white text-base">Stale Model & Prediction Uyarilari</CardTitle></CardHeader>
+            <CardHeader><CardTitle className="text-white text-base">Stale Model & Prediction Uyarıları</CardTitle></CardHeader>
             <CardContent>
               {staleModels.length === 0 && stalePredictions.length === 0 ? <p className="text-emerald-400 text-sm">Tüm modeller ve tahminler güncel</p> : <div className="space-y-2">
                   {stalePredictions.map((sp, i) => <div key={sp.id || i} data-testid={`stale-prediction-${i}`} className="flex items-center justify-between p-3 rounded-lg bg-amber-900/20 border border-amber-700/30">

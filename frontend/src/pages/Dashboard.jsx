@@ -663,7 +663,7 @@ const Dashboard = ({
                     </div>
                   </div>
                   <div className="text-xs opacity-75 mt-2 text-right">
-                    {aiBriefing.ai_powered ? t('ai.poweredBy') : t('ai.autoSummary')} • {new Date(aiBriefing.generated_at).toLocaleTimeString()}
+                    {aiBriefing.ai_powered ? t('ai.poweredBy') : t('ai.autoSummary')} • {new Date(aiBriefing.generated_at).toLocaleTimeString('tr-TR')}
                   </div>
                 </CardContent>
               </Card>}

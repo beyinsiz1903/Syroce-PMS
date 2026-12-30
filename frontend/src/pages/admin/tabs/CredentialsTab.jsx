@@ -25,7 +25,7 @@ const CredentialsTab = () => {
 
   const handleTest = async (cid) => {
     setActionLoading(`test-${cid}`);
-    try { const { data } = await axios.post(`${API}/admin/credentials/${cid}/test`); toast.success(`Bağlantı testi: ${data.success ? 'Basarili' : 'Basarisiz'}`); } catch (e) { toast.error(displayErrorMessage(e.response?.data?.detail || 'Test hatası')); }
+    try { const { data } = await axios.post(`${API}/admin/credentials/${cid}/test`); toast.success(`Bağlantı testi: ${data.success ? 'Başarılı' : 'Başarısız'}`); } catch (e) { toast.error(displayErrorMessage(e.response?.data?.detail || 'Test hatası')); }
     setActionLoading(null);
   };
 

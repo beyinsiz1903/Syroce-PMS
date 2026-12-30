@@ -163,7 +163,7 @@ const AIActivityLog = () => {
                     <div className="flex items-center gap-4 mt-2 text-xs text-gray-500">
                       <span className="flex items-center gap-1">
                         <Clock className="w-3 h-3" />
-                        {new Date(activity.timestamp).toLocaleString()}
+                        {new Date(activity.timestamp).toLocaleString('tr-TR')}
                       </span>
                       {activity.execution_time && (
                         <span>{interfaceLabel("interfaceCopy.ExecutionTime", "Execution time:")} {activity.execution_time}ms</span>

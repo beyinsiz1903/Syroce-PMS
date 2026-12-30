@@ -110,7 +110,7 @@ export default function MLDashboard({
       <div className="p-6 space-y-6">
         <div>
           <h1 className="text-2xl font-bold">AI/ML Modelleri</h1>
-          <p className="text-gray-500">Gercek ML model egitimi ve tahminleme</p>
+          <p className="text-gray-500">Gerçek ML model eğitimi ve tahminleme</p>
         </div>
 
         {message && <div className="p-3 bg-green-50 rounded-lg text-green-700">{message}</div>}
@@ -129,13 +129,13 @@ export default function MLDashboard({
                   <CardHeader>
                     <CardTitle className="flex items-center gap-2">
                       {{
-                    pricing: 'Fiyatlandirma',
+                    pricing: 'Fiyatlandırma',
                     noshow: 'No-Show Tahmini',
                     upsell: 'Upsell Skorlama',
                     sentiment: 'Duygu Analizi'
                   }[key] || key}
                       <Badge className={val.in_memory_trained || val.ready ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}>
-                        {val.in_memory_trained || val.ready ? 'Hazir' : 'Egitilmedi'}
+                        {val.in_memory_trained || val.ready ? 'Hazır' : 'Eğitilmedi'}
                       </Badge>
                     </CardTitle>
                   </CardHeader>
@@ -156,14 +156,14 @@ export default function MLDashboard({
           <TabsContent value="training" className="space-y-4">
             <Card>
               <CardHeader>
-                <CardTitle>Model Egitimi</CardTitle>
+                <CardTitle>Model Eğitimi</CardTitle>
                 <CardDescription>Otel verilerinizle ML modelleri egitin</CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                   <Button onClick={() => trainModel('pricing')} disabled={loading} className="h-20">
                     <div className="text-center">
-                      <p className="font-bold">Fiyatlandirma Modeli</p>
+                      <p className="font-bold">Fiyatlandırma Modeli</p>
                       <p className="text-xs opacity-80">GradientBoosting</p>
                     </div>
                   </Button>
@@ -232,7 +232,7 @@ export default function MLDashboard({
             <Card>
               <CardHeader>
                 <CardTitle>NLP Duygu Analizi</CardTitle>
-                <CardDescription>Misafir yorumlarini analiz edin</CardDescription>
+                <CardDescription>Misafir yorumlarını analiz edin</CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
                 <div className="flex gap-2">
@@ -254,7 +254,7 @@ export default function MLDashboard({
                           {{
                         positive: 'Pozitif',
                         negative: 'Negatif',
-                        neutral: 'Notr'
+                        neutral: 'Nötr'
                       }[sentimentResult.sentiment]}
                         </Badge>
                         <p className="text-sm text-gray-500 mt-1">Polarite: {sentimentResult.polarity} | Subjektivite: {sentimentResult.subjectivity}</p>

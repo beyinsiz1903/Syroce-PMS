@@ -538,7 +538,7 @@ export default function RuntimeCockpitPage({
         {tab === 'readiness' && <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
             <div className="lg:col-span-2 space-y-4">
               {/* Issues List */}
-              <Section title="Sorun Listesi (Oncelik Sirasina Gore)" icon={AlertTriangle} iconColor="text-amber-700" testId="readiness-issues-section">
+              <Section title="Sorun Listesi (Öncelik Sırasına Göre)" icon={AlertTriangle} iconColor="text-amber-700" testId="readiness-issues-section">
                 {rsIssues.length === 0 ? <div className="flex items-center justify-center gap-2 py-6 text-emerald-500/60">
                     <CheckCircle className="w-5 h-5" />
                     <span className="text-sm">{t('cm.pages_RuntimeCockpitPage.tum_kontroller_gecti_sistem_hazir')}</span>
@@ -622,13 +622,13 @@ export default function RuntimeCockpitPage({
             </Section>
 
             {/* Revalidate Mapping */}
-            <Section title="Mapping Dogrulama" icon={ClipboardCheck} iconColor="text-emerald-700" testId="action-revalidate-section">
+            <Section title="Mapping Doğrulama" icon={ClipboardCheck} iconColor="text-emerald-700" testId="action-revalidate-section">
               <p className="text-xs text-slate-600 mb-3">
                 {t('cm.pages_RuntimeCockpitPage.tum_provider_mapping_lerini_bastan_dogru')}
               </p>
               <Button data-testid="action-revalidate-btn" onClick={() => handleSafeAction('revalidate-mapping', {})} disabled={actionLoading['revalidate-mapping']} className="w-full bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100">
                 {actionLoading['revalidate-mapping'] ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <ClipboardCheck className="w-4 h-4 mr-2" />}
-                Mapping'leri Dogrula
+                Mapping'leri Doğrula
               </Button>
             </Section>
 
@@ -646,7 +646,7 @@ export default function RuntimeCockpitPage({
             </Section>
 
             {/* Auto-Heal */}
-            <Section title="Auto-Heal Calistir" icon={HeartPulse} iconColor="text-violet-700" testId="action-heal-section">
+            <Section title="Auto-Heal Çalıştır" icon={HeartPulse} iconColor="text-violet-700" testId="action-heal-section">
               <p className="text-xs text-slate-600 mb-3">
                 {t('cm.pages_RuntimeCockpitPage.guvenli_auto_heal_dongusu_calistir_sadec')}
               </p>
@@ -671,7 +671,7 @@ export default function RuntimeCockpitPage({
             }
           }} disabled={actionLoading.heal} className="w-full bg-violet-50 text-violet-700 border border-violet-200 hover:bg-violet-100">
                 {actionLoading.heal ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <HeartPulse className="w-4 h-4 mr-2" />}
-                Auto-Heal Calistir
+                Auto-Heal Çalıştır
               </Button>
             </Section>
           </div>}
@@ -708,7 +708,7 @@ export default function RuntimeCockpitPage({
                         {gateChecks.map((check, i) => <GateCheck key={check.id || i} check={check} />)}
                       </div>
                       {ro.is_active && ro.gate_evaluation.gate_passed && <Button data-testid="rollout-advance-btn" className="w-full mt-3 bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100" onClick={handleRolloutAdvance}>
-                          <Rocket className="w-4 h-4 mr-2" /> Sonraki Faza Gec
+                          <Rocket className="w-4 h-4 mr-2" /> Sonraki Faza Geç
                         </Button>}
                       {ro.is_active && !ro.gate_evaluation.gate_passed && <div className="mt-3 p-2 rounded bg-red-500/5 border border-red-500/20">
                           <p className="text-[10px] text-rose-700">
@@ -728,7 +728,7 @@ export default function RuntimeCockpitPage({
                           <span className="text-[10px] text-slate-500 font-mono">
                             {ph.started_at ? new Date(ph.started_at).toLocaleDateString('tr-TR') : ''}
                           </span>
-                          {ph.gate_results?.length > 0 && <span className="text-[10px] text-slate-500">{ph.gate_results.length} gate kontrolu</span>}
+                          {ph.gate_results?.length > 0 && <span className="text-[10px] text-slate-500">{ph.gate_results.length} gate kontrolü</span>}
                         </div>)}
                     </div>
                   </Section>}
@@ -738,19 +738,19 @@ export default function RuntimeCockpitPage({
               <div className="space-y-4">
                 <Section title="Rollout Durumu" icon={Activity} iconColor="text-blue-700" testId="rollout-status-section">
                   <div className="space-y-2">
-                    <MetricPill label={t('cm.pages_RuntimeCockpitPage.aktif_faz')} value={ro.phase_label || 'Baslatilmadi'} testId="rollout-current-phase" />
-                    <MetricPill label="Faz Suresi" value={`${ro.phase_duration_hours || 0}h`} testId="rollout-phase-duration" />
+                    <MetricPill label={t('cm.pages_RuntimeCockpitPage.aktif_faz')} value={ro.phase_label || 'Başlatılmadı'} testId="rollout-current-phase" />
+                    <MetricPill label="Faz Süresi" value={`${ro.phase_duration_hours || 0}h`} testId="rollout-phase-duration" />
                     <MetricPill label="Min Gerekli" value={`${ro.min_duration_hours || 0}h`} testId="rollout-min-duration" />
                     <MetricPill label={t('cm.pages_RuntimeCockpitPage.toplam_rollout')} value={`${ro.total_rollout_hours || 0}h`} testId="rollout-total-hours" />
                     <MetricPill label={t('cm.pages_RuntimeCockpitPage.durum')} value={ro.is_active ? 'AKTIF' : 'BASLATILMADI'} good={ro.is_active} testId="rollout-active-status" />
                   </div>
                 </Section>
 
-                <Section title="Basari Kriterleri" icon={CheckCircle} iconColor="text-emerald-700" testId="rollout-criteria-section">
+                <Section title="Başarı Kriterleri" icon={CheckCircle} iconColor="text-emerald-700" testId="rollout-criteria-section">
                   <div className="space-y-1.5 text-xs text-slate-600">
                     <div className="flex items-center gap-2">
                       <span className="w-1.5 h-1.5 rounded-full bg-red-400" />
-                      0 veri kaybi
+                      0 veri kaybı
                     </div>
                     <div className="flex items-center gap-2">
                       <span className="w-1.5 h-1.5 rounded-full bg-red-400" />
@@ -766,7 +766,7 @@ export default function RuntimeCockpitPage({
                     </div>
                     <div className="flex items-center gap-2">
                       <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                      7 gun kesintisiz basari
+                      7 gün kesintisiz başarı
                     </div>
                   </div>
                 </Section>

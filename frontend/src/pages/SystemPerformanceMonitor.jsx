@@ -501,7 +501,7 @@ const SystemPerformanceMonitor = ({
                 <CardContent>
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                     {Object.entries(dbStats?.operations || database?.opcounters || {}).map(([op, count]) => <div key={op} className="text-center p-3 bg-gray-50 dark:bg-slate-800/50 rounded-lg">
-                        <div className="text-xl font-bold text-gray-700 dark:text-slate-200">{(count || 0).toLocaleString()}</div>
+                        <div className="text-xl font-bold text-gray-700 dark:text-slate-200">{(count || 0).toLocaleString('tr-TR')}</div>
                         <div className="text-xs text-gray-400 dark:text-slate-500 uppercase">{op}</div>
                       </div>)}
                   </div>
@@ -531,7 +531,7 @@ const SystemPerformanceMonitor = ({
                       <tbody>
                         {Object.entries(dbStats.collections).filter(([, v]) => typeof v === 'object' && v.count !== undefined).sort((a, b) => (b[1].count || 0) - (a[1].count || 0)).map(([name, stats]) => <tr key={name} className="border-b hover:bg-gray-50 dark:hover:bg-slate-800/50">
                               <td className="py-2 px-2 font-mono">{name}</td>
-                              <td className="text-right py-2 px-2 font-semibold">{(stats.count || 0).toLocaleString()}</td>
+                              <td className="text-right py-2 px-2 font-semibold">{(stats.count || 0).toLocaleString('tr-TR')}</td>
                               <td className="text-right py-2 px-2">{stats.size_mb || 0} MB</td>
                               <td className="text-right py-2 px-2">{stats.indexes || 0}</td>
                               <td className="text-right py-2 px-2">{stats.index_size_mb || 0} MB</td>

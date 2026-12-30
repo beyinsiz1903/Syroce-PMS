@@ -240,7 +240,7 @@ export function SettingsTab({ onChanged }) {
               <option value="zoho_api">Zoho Mail HTTPS API (443)</option>
             </select>
             {emailForm.email_transport === 'smtp' && <p className="mt-2 text-sm text-slate-600">
-              SMTP çıkışı kısıtlı sunucularda (ör. DigitalOcean Droplet) Zoho için HTTPS API (443) kullanın.
+              SMTP çıkışı kısıtlı sunucularda Zoho için HTTPS API (443) kullanın.
               Port veya parola değiştirmek ağ engelini çözmez. Yöntem değişikliği için Zoho OAuth yetkilendirmesi gerekir; otomatik geçiş yapılmaz.
             </p>}
           </div>

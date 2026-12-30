@@ -156,7 +156,7 @@ const MobileFrontDesk = ({ user }) => {
         )),
       });
       if (result.offlineQueued) {
-        toast.info("Cevrimdisi: check-in kuyruga alındı, bağlantı gelince gonderilecek.");
+        toast.info("Çevrimdışı: check-in kuyruğa alındı, bağlantı gelince gönderilecek.");
       } else {
         toast.success("Check-in tamamlandı");
         warnKbsAfterCheckin(result.data || result);

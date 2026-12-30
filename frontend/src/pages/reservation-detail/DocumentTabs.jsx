@@ -43,7 +43,7 @@ export function DepositsTab({ deposits, booking, folios = [], onRefresh }) {
   };
 
   const handleRefund = async (depositId) => {
-    if (!refundForm.refund_amount) { toast.error('Iade tutari giriniz'); return; }
+    if (!refundForm.refund_amount) { toast.error('İade tutarı giriniz'); return; }
     setLoading(true);
     try {
       await submitDepositIntent(booking.id, 'refund', { deposit_id: depositId, ...refundForm, refund_amount: parseFloat(refundForm.refund_amount) },
@@ -65,7 +65,7 @@ export function DepositsTab({ deposits, booking, folios = [], onRefresh }) {
       <DepositIntentRecovery bookingId={booking.id} onRecovered={onRefresh} />
       <div className="grid grid-cols-3 gap-3">
         <SummaryCard currency={currency} label={t('cm.pages_reservationdetail_DocumentTabs.toplam_depozito')} value={totalDeposits} color="blue" />
-        <SummaryCard currency={currency} label="Iade Edilen" value={totalRefunded} color="amber" />
+        <SummaryCard currency={currency} label="İade Edilen" value={totalRefunded} color="amber" />
         <SummaryCard currency={currency} label={t('cm.pages_reservationdetail_DocumentTabs.aktif')} value={totalDeposits - totalRefunded} color="emerald" />
       </div>
 
@@ -80,7 +80,7 @@ export function DepositsTab({ deposits, booking, folios = [], onRefresh }) {
             options={[["", "Folyo seçin"], ...openFolios.map(f => [f.id, `${f.folio_number || f.id} · ${f.folio_type || 'Misafir'}`])]} />}
           <div className="grid grid-cols-3 gap-3">
             <FormField label={`Tutar (${currency})`} type="number" value={depForm.amount} onChange={v => setDepForm(p => ({ ...p, amount: v }))} />
-            <SelectField label="Yontem" value={depForm.method} onChange={v => setDepForm(p => ({ ...p, method: v }))}
+            <SelectField label="Yöntem" value={depForm.method} onChange={v => setDepForm(p => ({ ...p, method: v }))}
               options={[['cash','Nakit'],['card','Kredi Kartı'],['bank_transfer','Havale/EFT']]} />
             <FormField label="Referans" value={depForm.reference} onChange={v => setDepForm(p => ({ ...p, reference: v }))} />
           </div>
@@ -108,7 +108,7 @@ export function DepositsTab({ deposits, booking, folios = [], onRefresh }) {
                 </div>
                 <div className={`text-sm font-bold ${d.status === 'refunded' ? 'text-gray-400 line-through' : 'text-blue-700'}`}>{fmtCurrency(d.amount, d.currency || currency)}</div>
                 <Badge className={`text-xs ${d.status === 'refunded' ? 'bg-gray-100 text-gray-500' : d.status === 'partially_refunded' ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700'}`}>
-                  {d.status === 'refunded' ? 'Iade Edildi' : d.status === 'partially_refunded' ? 'Kismi Iade' : 'Aktif'}
+                  {d.status === 'refunded' ? 'İade Edildi' : d.status === 'partially_refunded' ? 'Kısmi İade' : 'Aktif'}
                 </Badge>
                 {d.status !== 'refunded' && (
                   <Button
@@ -124,13 +124,13 @@ export function DepositsTab({ deposits, booking, folios = [], onRefresh }) {
               </div>
               {showRefund === d.id && (
                 <div className="mt-3 border-t pt-3 space-y-2">
-                  <div className="text-xs font-semibold text-red-600">Depozito Iade</div>
+                  <div className="text-xs font-semibold text-red-600">Depozito İade</div>
                   <div className="grid grid-cols-3 gap-2">
                     <FormField label={`İade Tutarı (${d.currency || currency})`} type="number" value={refundForm.refund_amount} onChange={v => setRefundForm(p => ({ ...p, refund_amount: v }))} />
-                    <SelectField label="Yontem" value={refundForm.refund_method} onChange={v => setRefundForm(p => ({ ...p, refund_method: v }))}
+                    <SelectField label="Yöntem" value={refundForm.refund_method} onChange={v => setRefundForm(p => ({ ...p, refund_method: v }))}
                       options={[['cash','Nakit'],['card','Kart'],['bank_transfer','Havale']]} />
                     <div className="flex items-end">
-                      <Button size="sm" onClick={() => handleRefund(d.id)} disabled={loading} className="w-full h-8 text-xs bg-red-600 hover:bg-red-700 text-white">Iade Et</Button>
+                      <Button size="sm" onClick={() => handleRefund(d.id)} disabled={loading} className="w-full h-8 text-xs bg-red-600 hover:bg-red-700 text-white">İade Et</Button>
                     </div>
                   </div>
                   <FormField label="İade açıklaması" value={refundForm.reason} onChange={v => setRefundForm(p => ({ ...p, reason: v }))} />

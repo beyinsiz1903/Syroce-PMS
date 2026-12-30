@@ -170,7 +170,7 @@ const ProviderTestRow = ({
     </div>
     <div className="flex items-center gap-3">
       {data?.latency_ms > 0 && <span className="text-[11px] text-gray-600 tabular-nums">{data.latency_ms.toFixed(0)}ms</span>}
-      {data?.validated_at && <span className="text-[10px] text-gray-600">{new Date(data.validated_at).toLocaleTimeString()}</span>}
+      {data?.validated_at && <span className="text-[10px] text-gray-600">{new Date(data.validated_at).toLocaleTimeString('tr-TR')}</span>}
       <Badge status={data?.status || "pending"} />
       <button data-testid={`test-btn-${name}`} onClick={() => onTest(name)} disabled={testing} className="px-2.5 py-1 rounded-md text-[11px] font-medium bg-gray-50 border border-gray-200 text-gray-700 hover:bg-gray-50 hover:text-gray-900 transition-all disabled:opacity-40">
         {testing ? "..." : "Test"}
@@ -415,7 +415,7 @@ export default function ProductionGoLiveDashboard({
               })}
                     <div>
                       <div className={`text-lg font-bold ${(LAUNCH_COLORS[prelaunchResult.recommendation] || LAUNCH_COLORS.NOT_READY).text}`}>{prelaunchResult.recommendation?.replace(/_/g, " ")}</div>
-                      <div className="text-[11px] text-gray-600">Son doğrulama: {prelaunchResult.started_at ? new Date(prelaunchResult.started_at).toLocaleString() : "N/A"}</div>
+                      <div className="text-[11px] text-gray-600">Son doğrulama: {prelaunchResult.started_at ? new Date(prelaunchResult.started_at).toLocaleString('tr-TR') : "N/A"}</div>
                     </div>
                   </div>
                   <div className="text-right">
@@ -754,7 +754,7 @@ export default function ProductionGoLiveDashboard({
                     </div>
                     <div className="flex items-center gap-3">
                       <span className="text-xs text-gray-700 tabular-nums">{h.readiness_score}%</span>
-                      <span className="text-[11px] text-gray-600">{h.started_at ? new Date(h.started_at).toLocaleString() : ""}</span>
+                      <span className="text-[11px] text-gray-600">{h.started_at ? new Date(h.started_at).toLocaleString('tr-TR') : ""}</span>
                     </div>
                   </div>)}
               </Panel>}
@@ -798,7 +798,7 @@ export default function ProductionGoLiveDashboard({
                   <div className="text-sm text-gray-700">{alertsSummary.last_alert.description}</div>
                   <div className="text-[11px] text-gray-600 mt-1">{alertsSummary.last_alert.fired_at}</div>
                 </div>}
-              {(!alertsSummary.total_alerts || alertsSummary.total_alerts === 0) && <div className="text-sm text-gray-600 text-center py-6">Henüz alert olusturulmadi. Pre-launch validation calismasi sirasinda otomatik alert uretilir.</div>}
+              {(!alertsSummary.total_alerts || alertsSummary.total_alerts === 0) && <div className="text-sm text-gray-600 text-center py-6">Henüz alert oluşturulmadı. Pre-launch validation çalışması sırasında otomatik alert üretilir.</div>}
             </Panel>
 
             <Panel title="Alert Definitions" testId="panel-alert-defs" icon={FileText}>

@@ -76,7 +76,7 @@ function SnapshotChart({
   const maxLat = Math.max(...recent.flatMap(s => (s.endpoint_probes || []).filter(p => p.ok).map(p => p.latency_ms)), 1);
   return <div data-testid="snapshot-chart" className="space-y-4">
       <div>
-        <h4 className="text-xs font-medium text-slate-500 uppercase mb-2">Bellek Kullanimi (MB)</h4>
+        <h4 className="text-xs font-medium text-slate-500 uppercase mb-2">Bellek Kullanımı (MB)</h4>
         <div className="flex items-end gap-1 h-16">
           {recent.map((s, i) => {
           const h = Math.max(s.backend_memory_mb / maxMem * 100, 4);
@@ -136,10 +136,10 @@ export default function SoakTestDashboard() {
       await axios.post(`/production/soak-test/start?duration=${duration}&users=${users}`, {}, {
         headers
       });
-      toast.success(`Soak test başlatıldı: ${users} kullanici, ${duration}`);
+      toast.success(`Soak test başlatıldı: ${users} kullanıcı, ${duration}`);
       setTimeout(fetchStatus, 3000);
     } catch (e) {
-      toast.error(displayErrorMessage(e.response?.data?.detail || "Test baslatma hatası"));
+      toast.error(displayErrorMessage(e.response?.data?.detail || "Test başlatma hatası"));
     } finally {
       setStarting(false);
     }
@@ -174,13 +174,13 @@ export default function SoakTestDashboard() {
               Staging Soak Test
             </h1>
             <p className="text-slate-500 text-sm mt-1">
-              Uzun sureli yuk altinda sistem dayaniklilik testi
+              Uzun süreli yük altında sistem dayanıklılık testi
             </p>
           </div>
           <div className="flex items-center gap-3">
             {isRunning && <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-500/20 border border-emerald-500/30">
                 <div className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                <span className="text-xs font-medium text-emerald-300">Test Calisiyor</span>
+                <span className="text-xs font-medium text-emerald-300">Test Çalışıyor</span>
               </div>}
             <button data-testid="refresh-btn" onClick={fetchStatus} className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 transition">
               <RefreshCw size={16} className="text-slate-400" />
@@ -215,7 +215,7 @@ export default function SoakTestDashboard() {
               </select>
             </div>
             {!isRunning ? <button data-testid="start-soak-btn" onClick={startTest} disabled={starting} className="flex items-center gap-2 px-5 py-2 bg-emerald-600 hover:bg-emerald-500 rounded-lg text-sm font-medium transition disabled:opacity-50">
-                <Play size={14} /> {starting ? "Baslatiliyor..." : "Testi Baslat"}
+                <Play size={14} /> {starting ? "Başlatılıyor..." : "Testi Başlat"}
               </button> : <button data-testid="stop-soak-btn" onClick={stopTest} disabled={stopping} className="flex items-center gap-2 px-5 py-2 bg-red-600 hover:bg-red-500 rounded-lg text-sm font-medium transition disabled:opacity-50">
                 <Square size={14} /> {stopping ? "Durduruluyor..." : "Testi Durdur"}
               </button>}
@@ -225,12 +225,12 @@ export default function SoakTestDashboard() {
         {/* Final Report Metrics */}
         {fr && <div data-testid="final-report-section">
             <h2 className="text-sm font-semibold text-slate-300 mb-3 flex items-center gap-2">
-              <Gauge size={16} className="text-cyan-400" /> Test Sonuclari
+              <Gauge size={16} className="text-cyan-400" /> Test Sonuçları
               <span className={`ml-2 px-2 py-0.5 rounded text-xs font-bold ${fr.verdict === "PASS" ? "bg-emerald-500/20 text-emerald-300" : "bg-red-500/20 text-red-300"}`}>{fr.verdict}</span>
             </h2>
             <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-3">
               <MetricCard label={t('cm.pages_SoakTestDashboard.sure_09363')} value={fr.duration_minutes?.toFixed(1)} unit="dk" icon={Clock} status="neutral" />
-              <MetricCard label={t('cm.pages_SoakTestDashboard.toplam_istek')} value={fr.total_requests?.toLocaleString()} unit="" icon={Activity} status="neutral" />
+              <MetricCard label={t('cm.pages_SoakTestDashboard.toplam_istek')} value={fr.total_requests?.toLocaleString('tr-TR')} unit="" icon={Activity} status="neutral" />
               <MetricCard label={t('cm.pages_SoakTestDashboard.hata_orani')} value={fr.error_rate_pct?.toFixed(2)} unit="%" icon={AlertTriangle} status={fr.error_rate_pct <= 2 ? "good" : fr.error_rate_pct <= 5 ? "warn" : "bad"} />
               <MetricCard label="p50 Gecikme" value={fr.latency_p50?.toFixed(0)} unit="ms" icon={Gauge} status={fr.latency_p50 < 500 ? "good" : fr.latency_p50 < 2000 ? "warn" : "bad"} />
               <MetricCard label="p95 Gecikme" value={fr.latency_p95?.toFixed(0)} unit="ms" icon={TrendingUp} status={fr.latency_p95 < 3000 ? "good" : "bad"} />
@@ -294,7 +294,7 @@ export default function SoakTestDashboard() {
 
         {/* Locust Stats Table */}
         {data?.locust_stats?.length > 0 && <div data-testid="locust-stats-section" className="rounded-xl border border-slate-700/50 bg-slate-900/50 p-5">
-            <h3 className="text-sm font-semibold text-slate-300 mb-3">Locust Endpoint Istatistikleri</h3>
+            <h3 className="text-sm font-semibold text-slate-300 mb-3">Locust Endpoint İstatistikleri</h3>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead>
@@ -333,7 +333,7 @@ export default function SoakTestDashboard() {
         {!loading && !fr && !sm && !isRunning && <div data-testid="no-data-state" className="text-center py-16 text-slate-500">
             <Activity size={48} className="mx-auto mb-4 opacity-30" />
             <p className="text-lg">{t('cm.pages_SoakTestDashboard.henuz_soak_test_sonucu_yok')}</p>
-            <p className="text-sm mt-1">Yukaridaki kontrollerden bir test baslatin</p>
+            <p className="text-sm mt-1">Yukarıdaki kontrollerden bir test başlatın</p>
           </div>}
       </div>
     </div>;

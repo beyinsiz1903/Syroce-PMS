@@ -64,7 +64,7 @@ export function FieldEncryptionPanel() {
       if (progressRes.status === "fulfilled") setProgress(progressRes.value.data?.progress || []);
       if (auditRes.status === "fulfilled") setAudit(auditRes.value.data?.audit || []);
     } catch {
-      toast.error("Alan sifreleme verileri yüklenemedi");
+      toast.error("Alan şifreleme verileri yüklenemedi");
     } finally {
       setLoading(false);
     }
@@ -82,7 +82,7 @@ export function FieldEncryptionPanel() {
         headers: {}
       });
       const migration = res.data?.migration || {};
-      toast.success(`${collection}: ${migration.processed} kayıt sifrelendi (${migration.errors} hata)`);
+      toast.success(`${collection}: ${migration.processed} kayıt şifrelendi (${migration.errors} hata)`);
       fetchData();
     } catch (err) {
       toast.error(displayErrorMessage(`Migration hatası: ${err.response?.data?.detail || err.message}`));
@@ -115,7 +115,7 @@ export function FieldEncryptionPanel() {
         <div className="flex items-center justify-between">
           <CardTitle className="text-xs font-medium text-gray-600 uppercase tracking-wider flex items-center gap-2">
             <Database className="h-3.5 w-3.5" />
-            P2 At-Rest PII Sifreleme
+            P2 At-Rest PII Şifreleme
           </CardTitle>
           <div className="flex items-center gap-2">
             <Button variant="ghost" size="sm" className="h-6 text-[10px] text-gray-500" onClick={ensureIndexes} data-testid="ensure-indexes-btn">
@@ -137,7 +137,7 @@ export function FieldEncryptionPanel() {
             <span className="text-xl font-bold font-mono text-gray-900">{overallPct}%</span>
           </div>
           <div className="text-xs text-gray-500">
-            <span className="text-gray-700 font-mono">{totalEnc}</span> / {totalDocs} dokuman sifrelendi
+            <span className="text-gray-700 font-mono">{totalEnc}</span> / {totalDocs} doküman şifrelendi
           </div>
           <Badge variant="outline" className={`text-[9px] px-2 py-0 font-mono ${overallPct >= 100 ? "text-emerald-600 border-emerald-500/30 bg-emerald-500/10" : "text-amber-600 border-yellow-500/30 bg-yellow-500/10"}`}>
             {overallPct >= 100 ? "TAM KAPSAM" : "MIGRATION GEREKLI"}
@@ -162,7 +162,7 @@ export function FieldEncryptionPanel() {
         {/* Migration Progress */}
         {progress.length > 0 && <div className="border-t border-gray-200 pt-3">
             <h4 className="text-[10px] text-gray-500 uppercase tracking-wider mb-2">
-              Son Migration Sonuclari
+              Son Migration Sonuçları
             </h4>
             <div className="space-y-1">
               {progress.map((p, i) => <div key={p.id || i} className="flex items-center justify-between text-[10px] text-gray-600">

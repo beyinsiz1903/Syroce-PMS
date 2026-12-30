@@ -12,47 +12,59 @@ import {
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
+// Seçenekler eskiden Türkçe harfsiz kaydediliyordu ("Yumusak"). Kayıtlı eski
+// değer, aynı seçeneğin doğru yazılmış haliyle eşlenir; tercih kaybolmaz.
+const foldOption = (value) => String(value || '').toLocaleLowerCase('tr-TR')
+  .replace(/[çğıöşü]/g, (c) => ({ ç: 'c', ğ: 'g', ı: 'i', ö: 'o', ş: 's', ü: 'u' })[c])
+  .replace('asansordan', 'asansorden');
+
+export const matchPreferenceOption = (options, saved) => {
+  if (!saved) return '';
+  const wanted = foldOption(saved);
+  return options.find((option) => foldOption(option) === wanted) || saved;
+};
+
 const PREFERENCE_CATEGORIES = {
   room: {
     label: 'Oda Tercihleri',
     icon: Bed,
     items: [
-      { key: 'pillow_type', label: 'Yastik Tipi', options: ['Yumusak', 'Sert', 'Ortopedik', 'Tuy', 'Anti-Alerjik'] },
+      { key: 'pillow_type', label: 'Yastık Tipi', options: ['Yumuşak', 'Sert', 'Ortopedik', 'Tüy', 'Anti-Alerjik'] },
       { key: 'bed_type', label: 'Yatak Tercihi', options: ['King', 'Twin', 'Queen', 'Ekstra Yatak'] },
-      { key: 'floor_pref', label: 'Kat Tercihi', options: ['Yüksek Kat', 'Alcak Kat', 'Orta Kat', 'Fark Etmez'] },
-      { key: 'room_view', label: 'Manzara', options: ['Deniz', 'Havuz', 'Bahce', 'Sehir', 'Fark Etmez'] },
-      { key: 'room_location', label: 'Konum', options: ['Asansore Yakin', 'Asansordan Uzak', 'Köşe Oda', 'Sessiz Bolge'] },
+      { key: 'floor_pref', label: 'Kat Tercihi', options: ['Yüksek Kat', 'Alçak Kat', 'Orta Kat', 'Fark Etmez'] },
+      { key: 'room_view', label: 'Manzara', options: ['Deniz', 'Havuz', 'Bahçe', 'Şehir', 'Fark Etmez'] },
+      { key: 'room_location', label: 'Konum', options: ['Asansöre Yakın', 'Asansörden Uzak', 'Köşe Oda', 'Sessiz Bölge'] },
     ]
   },
   comfort: {
     label: 'Konfor Tercihleri',
     icon: Thermometer,
     items: [
-      { key: 'room_temp', label: 'Oda Sicakligi', options: ['18°C', '20°C', '22°C', '24°C', '26°C'] },
-      { key: 'extra_blanket', label: 'Ekstra Battaniye', options: ['Evet', 'Hayir'] },
-      { key: 'bath_amenities', label: 'Banyo Urunleri', options: ['Standart', 'Premium', 'Hipoalerjenik'] },
-      { key: 'towel_pref', label: 'Havlu', options: ['Günlük Degisim', 'Talep Uzerine', 'Cevreci (2 Gunde Bir)'] },
+      { key: 'room_temp', label: 'Oda Sıcaklığı', options: ['18°C', '20°C', '22°C', '24°C', '26°C'] },
+      { key: 'extra_blanket', label: 'Ekstra Battaniye', options: ['Evet', 'Hayır'] },
+      { key: 'bath_amenities', label: 'Banyo Ürünleri', options: ['Standart', 'Premium', 'Hipoalerjenik'] },
+      { key: 'towel_pref', label: 'Havlu', options: ['Günlük Değişim', 'Talep Üzerine', 'Çevreci (2 Günde Bir)'] },
     ]
   },
   dining: {
-    label: 'Yeme-Icme',
+    label: 'Yeme-İçme',
     icon: Coffee,
     items: [
-      { key: 'diet', label: 'Diyet', options: ['Normal', 'Vejetaryen', 'Vegan', 'Glutensiz', 'Helal', 'Koser'] },
-      { key: 'breakfast_time', label: 'Kahvalti Saati', options: ['Erken (06:30)', 'Normal (08:00)', 'Gec (10:00)'] },
-      { key: 'minibar_pref', label: 'Minibar', options: ['Dolu', 'Bos', 'Sadece Su', 'Alkolsuz'] },
-      { key: 'welcome_drink', label: 'Hosgeldin Icecegi', options: ['Cay', 'Kahve', 'Meyve Suyu', 'Sampanya', 'Yok'] },
+      { key: 'diet', label: 'Diyet', options: ['Normal', 'Vejetaryen', 'Vegan', 'Glutensiz', 'Helal', 'Koşer'] },
+      { key: 'breakfast_time', label: 'Kahvaltı Saati', options: ['Erken (06:30)', 'Normal (08:00)', 'Geç (10:00)'] },
+      { key: 'minibar_pref', label: 'Minibar', options: ['Dolu', 'Boş', 'Sadece Su', 'Alkolsüz'] },
+      { key: 'welcome_drink', label: 'Hoş Geldin İçeceği', options: ['Çay', 'Kahve', 'Meyve Suyu', 'Şampanya', 'Yok'] },
     ]
   },
   special: {
     label: 'Özel Durumlar',
     icon: AlertTriangle,
     items: [
-      { key: 'allergies', label: 'Alerjiler', type: 'text', placeholder: 'Fistik, toz, kedi...' },
-      { key: 'medical', label: 'Saglik Notu', type: 'text', placeholder: 'Özel saglik durumu...' },
-      { key: 'mobility', label: 'Hareket Kisitlamasi', options: ['Yok', 'Tekerlekli Sandalye', 'Yurume Guclugu', 'Gorme Engeli'] },
-      { key: 'smoking', label: 'Sigara', options: ['Icmez', 'Icer (Balkon)', 'Icer (Dis Alan)'] },
-      { key: 'pet', label: 'Evcil Hayvan', options: ['Yok', 'Kopek', 'Kedi', 'Diger'] },
+      { key: 'allergies', label: 'Alerjiler', type: 'text', placeholder: 'Fıstık, toz, kedi...' },
+      { key: 'medical', label: 'Sağlık Notu', type: 'text', placeholder: 'Özel sağlık durumu...' },
+      { key: 'mobility', label: 'Hareket Kısıtlaması', options: ['Yok', 'Tekerlekli Sandalye', 'Yürüme Güçlüğü', 'Görme Engeli'] },
+      { key: 'smoking', label: 'Sigara', options: ['İçmez', 'İçer (Balkon)', 'İçer (Dış Alan)'] },
+      { key: 'pet', label: 'Evcil Hayvan', options: ['Yok', 'Köpek', 'Kedi', 'Diğer'] },
     ]
   }
 };
@@ -119,7 +131,7 @@ const GuestPreferences = ({ guest, onSave }) => {
               <Input type="date" value={birthday} onChange={e => setBirthday(e.target.value)} />
             </div>
             <div>
-              <Label className="flex items-center gap-1"><Gift className="h-3 w-3" /> Evlilik Yildonumu</Label>
+              <Label className="flex items-center gap-1"><Gift className="h-3 w-3" /> Evlilik Yıldönümü</Label>
               <Input type="date" value={anniversary} onChange={e => setAnniversary(e.target.value)} />
             </div>
           </CardContent>
@@ -160,7 +172,7 @@ const GuestPreferences = ({ guest, onSave }) => {
                       className="h-8 text-sm"
                     />
                   ) : (
-                    <Select value={prefs[item.key] || ''} onValueChange={v => updatePref(item.key, v)}>
+                    <Select value={matchPreferenceOption(item.options, prefs[item.key])} onValueChange={v => updatePref(item.key, v)}>
                       <SelectTrigger className="h-8 text-sm"><SelectValue placeholder="Seçin..." /></SelectTrigger>
                       <SelectContent>
                         {item.options.map(opt => <SelectItem key={opt} value={opt}>{opt}</SelectItem>)}

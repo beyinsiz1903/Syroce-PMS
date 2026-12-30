@@ -303,7 +303,7 @@ const MarketplaceModule = ({ user, tenant, onLogout }) => {
                       <div className="flex-1">
                         <div className="font-semibold text-lg mb-2">Order #{order.id.slice(0, 8)}</div>
                         <div className="text-sm text-gray-600 space-y-1">
-                          <p>Date: {new Date(order.created_at).toLocaleDateString()}</p>
+                          <p>Date: {new Date(order.created_at).toLocaleDateString('tr-TR')}</p>
                           <p>Items: {order.items.length}</p>
                           <p>Delivery: {order.delivery_address}</p>
                           <p className="capitalize">{interfaceLabel("procurement.poDetail.status", "Status:")} <span className={`font-medium ${
