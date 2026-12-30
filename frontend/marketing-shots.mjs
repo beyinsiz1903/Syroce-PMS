@@ -35,7 +35,8 @@ async function links() {
     const p = await c.newPage(); p.on('pageerror', e => note('onizleme hata', e.message));
     await p.goto(`file://${process.cwd()}/onizleme.html`); await p.waitForTimeout(3000);
     await p.screenshot({ path: `${OUT}/oniz-${width}.png` });
-    const state = () => p.evaluate(() => ({ hash: location.hash, h1: [...document.querySelectorAll('article')].find(a => !a.hidden).querySelector('h1').innerText, y: Math.round(scrollY), tasma: document.documentElement.scrollWidth - innerWidth }));
+    const state = () => p.evaluate(() => ({ kart: [...document.querySelectorAll('article article')].filter(e => e.offsetHeight).length, resim: [...document.images].filter(i => i.dataset.src && !i.naturalWidth).length, hash: location.hash, h1: [...document.querySelectorAll('body>article')].find(a => !a.hidden).querySelector('h1').innerText, y: Math.round(scrollY), tasma: document.documentElement.scrollWidth - innerWidth }));
+    note('ilk', width, await state());
     for (const l of ['Fiyatlar', 'Yardım merkezi', 'Demo talep et']) {
       await p.evaluate(() => { location.hash = '#golf'; }); await p.waitForTimeout(400);
       await p.locator('#golf header nav a', { hasText: l }).click(); await p.waitForTimeout(700);
