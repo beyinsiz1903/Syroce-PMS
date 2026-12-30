@@ -13,7 +13,8 @@ const args = (over = {}) => ({
 });
 
 describe('sendNewMessage', () => {
-  beforeEach(() => post.mockReset());
+  // Süslü ayraç şart: vitest, beforeEach'in döndürdüğü fonksiyonu temizlik adımı sanıp çağırır.
+  beforeEach(() => { post.mockReset(); });
 
   it('confirms with the readable recipient and closes the dialog', async () => {
     post.mockResolvedValue({ data: { delivered_to: 'department:housekeeping' } });
