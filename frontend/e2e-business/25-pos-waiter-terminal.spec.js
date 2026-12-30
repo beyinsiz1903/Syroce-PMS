@@ -57,6 +57,10 @@ async function driveToCart(page, pick, testInfo) {
     await tableBtn.first().waitFor({ state: 'visible', timeout: 15_000 });
     rec(testInfo, { module: M, scope: SCOPE, step: 'Masa kartı render', status: PASS, note: `masa=${pick.table.table_number}` });
     await tableBtn.first().click();
+    // Temizlenecek/rezerve masa önce müsait yapılır; onay penceresi yalnız o durumda çıkar.
+    if (['dirty', 'reserved'].includes(pick.table.status) && !pick.table.current_order_id) {
+        await page.locator('[data-testid="dialog-confirm-btn"]').click({ timeout: 10_000 });
+    }
 
     // Step 3: menü → sepet
     const menuCard = page.locator(`[data-testid="menu-item-${pick.menuItem.id}"]`);
