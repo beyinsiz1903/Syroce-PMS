@@ -86,6 +86,51 @@ it('loads saved payroll runs without requiring a new preview', async () => {
   await waitFor(() => expect(axios.get).toHaveBeenCalledWith('/hr/payroll/runs', { params: { month: expect.stringMatching(/^\d{4}-\d{2}$/) } }));
 });
 
+it('shows deducted leave days next to calendar days and says both after approval', async () => {
+  const originalGet = axios.get.getMockImplementation();
+  axios.get.mockImplementation((url, ...args) => (url === '/hr/leave-requests'
+    ? Promise.resolve({ data: { total: 2, counts: { pending: 0, approved: 0, rejected: 0 }, items: [
+      { id: 'yil', staff_name: 'Yılbaşı İzni', leave_type: 'annual', start_date: '2026-12-31', end_date: '2027-01-04', total_days: 5, chargeable_days: 3, status: 'dept_approved' },
+      { id: 'rapor', staff_name: 'Raporlu Personel', leave_type: 'sick', start_date: '2026-12-28', end_date: '2026-12-29', total_days: 2, chargeable_days: 2, status: 'approved' },
+    ] } })
+    : originalGet(url, ...args)));
+  axios.post.mockResolvedValue({ data: { success: true, status: 'approved', on_leave_shifts_created: 5, total_days: 5, chargeable_days: 3 } });
+
+  render(<MemoryRouter initialEntries={['/hr?tab=leave']}><HRHub user={{ role: 'admin' }} /></MemoryRouter>);
+
+  const row = await screen.findByRole('row', { name: /Yılbaşı İzni/ });
+  expect(within(row).getByText('3')).toBeInTheDocument();
+  expect(within(row).getByText('5 takvim günü')).toBeInTheDocument();
+  expect(within(screen.getByRole('row', { name: /Raporlu Personel/ })).queryByText(/takvim günü/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/POST \/hr/)).not.toBeInTheDocument();
+
+  await userEvent.click(within(row).getByTestId('btn-hr-final-yil'));
+  await waitFor(() => expect(toast.success).toHaveBeenCalledWith(
+    'İzin onaylandı • izinden 3 gün düşüldü, vardiya planında 5 takvim günü kapatıldı',
+  ));
+});
+
+it('says the staff list is loading instead of empty, then shows Turkish department names', async () => {
+  const pendingStaff = [];
+  const originalGet = axios.get.getMockImplementation();
+  axios.get.mockImplementation((url, ...args) => {
+    if (url === '/hr/staff') return new Promise((resolve) => { pendingStaff.push(resolve); });
+    if (url === '/hr/attendance/records') return Promise.resolve({ data: { records: [
+      { id: 'r1', staff_id: 'qa', staff_name: 'Kayıtlı Personel', department: 'front_desk', date: '2026-12-30', clock_in: '2026-12-30T05:00:00+00:00' },
+    ], range: {} } });
+    return originalGet(url, ...args);
+  });
+
+  render(<MemoryRouter><HRHub /></MemoryRouter>);
+
+  expect(screen.getByRole('option', { name: 'Personel yükleniyor…' })).toBeInTheDocument();
+  expect(screen.queryByText('Personel listesi boş')).not.toBeInTheDocument();
+  expect(within(await screen.findByRole('row', { name: /Kayıtlı Personel/ })).getByText('Resepsiyon')).toBeInTheDocument();
+
+  await act(async () => pendingStaff.forEach((resolve) => resolve({ data: { staff: [] } })));
+  expect(await screen.findByText('Personel listesi boş')).toBeInTheDocument();
+});
+
 function CurrentSearch() {
   return <output data-testid="hr-search">{useLocation().search}</output>;
 }

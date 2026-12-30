@@ -27,7 +27,7 @@ from pydantic import BaseModel, Field, ValidationError, field_validator
 from pymongo.errors import DuplicateKeyError
 
 from common.json_safe import json_safe
-from core.business_date_service import ensure_business_date_initialized
+from core.business_date_service import _local_calendar_date
 from core.database import db, get_motor_database
 from core.entitlements.enforcement import get_tenant_limit, require_feature
 from core.entitlements.quota import QuotaExceededException, bootstrap_hr_active_employees, release_quota, reserve_quota
@@ -349,18 +349,15 @@ def _today_local() -> date:
     return datetime.now(TR_TZ).date()
 
 
-async def _attendance_business_date(tenant_id: str) -> date:
-    """Devam kayıtları için PMS'nin açık iş gününü döndür.
+async def _attendance_date(tenant_id: str) -> date:
+    """Devam kaydının yazılacağı gün: otelin saat dilimindeki takvim günü.
 
-    Personel giriş/çıkışları operasyonel günün parçasıdır. Takvim tarihini
-    kullanmak, gün sonu yapılmamışken kayıtların bir sonraki güne yazılmasına
-    ve bordro/devam ekranlarının PMS ile ayrışmasına yol açar.
+    PMS iş günü burada kullanılmaz. Gün sonu birkaç gün yapılmadığında iş günü
+    geride kalır; giriş/çıkış o güne yazılırsa puantaj ve bordro personelin
+    gerçekte çalışmadığı bir günü (ay başında önceki ayı) gösterir.
     """
-    business_date = (await ensure_business_date_initialized(db, tenant_id)).get("business_date")
-    try:
-        return date.fromisoformat(str(business_date))
-    except (TypeError, ValueError) as exc:
-        raise RuntimeError(f"Geçersiz PMS iş günü: {business_date!r}") from exc
+    settings = await db.tenant_settings.find_one({"tenant_id": tenant_id}, {"_id": 0, "timezone": 1})
+    return _local_calendar_date(str((settings or {}).get("timezone") or "Europe/Istanbul"))
 
 
 # ============= HR COMPLETE SUITE =============
@@ -551,14 +548,14 @@ class JobDecisionPayload(BaseModel):
 
 @router.post("/hr/clock-in", dependencies=[Depends(require_feature("hr", "shift"))])
 async def clock_in(payload: ClockInRequest, current_user: User = Depends(get_current_user)):
-    """Personel giriş kaydı — tenant scoped, PMS iş günü, validated staff_id."""
+    """Personel giriş kaydı — tenant scoped, takvim günü, validated staff_id."""
     staff = await _verify_staff_in_tenant(payload.staff_id, current_user.tenant_id)
     if not staff:
         raise HTTPException(status_code=404, detail="Personel bulunamadı veya bu tenant'a ait değil")
 
-    business_date_iso = (await _attendance_business_date(current_user.tenant_id)).isoformat()
-    # Açık giriş kaydını iş gününden bağımsız engelle: gece yarısı / gün sonu
-    # sonrasında aynı personel için ikinci açık vardiya oluşmamalı.
+    work_date_iso = (await _attendance_date(current_user.tenant_id)).isoformat()
+    # Açık giriş kaydını tarihten bağımsız engelle: gece yarısından
+    # sonra aynı personel için ikinci açık vardiya oluşmamalı.
     existing = await db.attendance_records.find_one(
         {
             "tenant_id": current_user.tenant_id,
@@ -574,7 +571,7 @@ async def clock_in(payload: ClockInRequest, current_user: User = Depends(get_cur
         "tenant_id": current_user.tenant_id,
         "staff_id": payload.staff_id,
         "staff_name": staff.get("name"),
-        "date": business_date_iso,
+        "date": work_date_iso,
         "clock_in": datetime.now(UTC).isoformat(),
         "clock_out": None,
         "status": "present",
@@ -619,7 +616,7 @@ async def get_attendance_records(start_date: str | None = None, end_date: str | 
         start_date,
         end_date,
         days=7,
-        default_today=await _attendance_business_date(current_user.tenant_id),
+        default_today=await _attendance_date(current_user.tenant_id),
     )
     query: dict[str, Any] = {"tenant_id": current_user.tenant_id, "date": {"$gte": start_dt.isoformat(), "$lte": end_dt.isoformat()}}
     if staff_id:
@@ -641,7 +638,7 @@ async def get_attendance_summary(start_date: str | None = None, end_date: str | 
         start_date,
         end_date,
         days=30,
-        default_today=await _attendance_business_date(current_user.tenant_id),
+        default_today=await _attendance_date(current_user.tenant_id),
     )
     query = {"tenant_id": current_user.tenant_id, "date": {"$gte": start_dt.isoformat(), "$lte": end_dt.isoformat()}}
     # Totals over every record in the range, grouped in the database: a
@@ -705,6 +702,59 @@ async def get_attendance_summary(start_date: str | None = None, end_date: str | 
 
 # ============= Leave =============
 
+LEAVE_TYPE_LABELS = {
+    "annual": "Yıllık izin",
+    "sick": "Hastalık izni",
+    "maternity": "Doğum izni",
+    "paternity": "Babalık izni",
+    "unpaid": "Ücretsiz izin",
+    "bereavement": "Vefat izni",
+    "excused": "Mazeret izni",
+}
+LEAVE_STATUS_LABELS = {
+    "pending": "Onay bekliyor",
+    "dept_approved": "Departman onayladı",
+    "approved": "Onaylandı",
+    "hr_approved": "Onaylandı",
+    "rejected": "Reddedildi",
+    "cancelled": "İptal edildi",
+}
+
+
+def _leave_day_counts(leave: dict, staff: dict | None) -> tuple[int, float]:
+    """(takvim günü, izinden düşülen gün).
+
+    Yıllık izinde hafta tatili ve resmi tatiller düşülmez (İş K. m.56); diğer
+    izin türlerinde ikisi aynıdır. Kayıtta alan olmasa da hesaplanır.
+    """
+    try:
+        start = date.fromisoformat(str(leave.get("start_date"))[:10])
+        end = date.fromisoformat(str(leave.get("end_date"))[:10])
+    except ValueError:  # bozuk eski kayıt listeyi düşürmesin
+        stored = int(leave.get("total_days") or 0)
+        return stored, stored
+    total = max(0, (end - start).days + 1)
+    if leave.get("leave_type") != "annual":
+        return total, total
+    return total, leave_rules.chargeable_leave_days(start, end, rest_days=leave_rules.weekly_rest_days(staff))
+
+
+async def _leave_staff(tenant_id: str, leaves: list[dict]) -> dict[str, dict]:
+    """İzin satırlarındaki personelin hafta tatili bilgisi."""
+    ids = list({leave.get("staff_id") for leave in leaves if leave.get("staff_id")})
+    if not ids:
+        return {}
+    rows = await db.staff_members.find(
+        {"tenant_id": tenant_id, "id": {"$in": ids}}, {"_id": 0, "id": 1, "weekly_off_days": 1}
+    ).to_list(None)
+    return {row["id"]: row for row in rows}
+
+
+def _leave_days_text(total: int, chargeable: float) -> str:
+    if chargeable == total:
+        return f"{total} gün"
+    return f"izinden {chargeable:g} gün düşülür, {total} takvim günü".replace(".", ",")
+
 
 @router.post("/hr/leave-request", dependencies=[Depends(require_feature("hr", "leave"))])
 async def create_leave_request(
@@ -751,11 +801,9 @@ async def create_leave_request(
         state = "onaylı" if overlap["status"] in LEAVE_APPROVED_STATUSES else "onay bekleyen"
         raise HTTPException(409, f"Bu personelin {overlap['start_date']} → {overlap['end_date']} tarihlerinde {state} izni var")
 
-    # Yıllık izinde hafta tatili ve resmi tatiller izinden düşülmez (İş K. m.56).
-    chargeable_days = (
-        leave_rules.chargeable_leave_days(payload.start_date, payload.end_date, rest_days=leave_rules.weekly_rest_days(staff))
-        if payload.leave_type == "annual"
-        else total_days
+    _, chargeable_days = _leave_day_counts(
+        {"start_date": payload.start_date, "end_date": payload.end_date, "leave_type": payload.leave_type},
+        staff,
     )
 
     leave = {
@@ -780,7 +828,7 @@ async def create_leave_request(
         current_user.tenant_id,
         kind="leave_request",
         title="Yeni izin talebi",
-        body=(f"{leave['staff_name']} • {payload.leave_type} • {payload.start_date} → {payload.end_date} ({total_days} gün)"),
+        body=(f"{leave['staff_name']} • {LEAVE_TYPE_LABELS[payload.leave_type]} • {payload.start_date} → {payload.end_date} ({_leave_days_text(total_days, chargeable_days)})"),
         link=f"/hr?tab=leave&id={leave['id']}",
         ref_id=leave["id"],
     )
@@ -814,6 +862,9 @@ async def list_leave_requests(
 
     skip = (page - 1) * limit
     items = await db.leave_requests.find(query, {"_id": 0}).sort("created_at", -1).skip(skip).limit(limit).to_list(None)
+    staff_by_id = await _leave_staff(current_user.tenant_id, items)
+    for item in items:
+        item["total_days"], item["chargeable_days"] = _leave_day_counts(item, staff_by_id.get(item.get("staff_id")))
 
     total_pages = (total + limit - 1) // limit if limit > 0 else 0
     return {"items": items, "total": total, "counts": counts, "page": page, "limit": limit, "total_pages": total_pages}
@@ -836,9 +887,19 @@ async def _apply_leave_to_shifts(
     cur = start
     written = 0
     leave_type = leave.get("leave_type")
-    leave_notes = f"İzin: {leave_type}" if leave_type else "İzin"
+    leave_label = LEAVE_TYPE_LABELS.get(leave_type, leave_type)
+    rest_days = leave_rules.weekly_rest_days(
+        await database.staff_members.find_one(
+            {"tenant_id": tenant_id, "id": leave["staff_id"]}, {"_id": 0, "weekly_off_days": 1}
+        )
+    )
+    # Hafta tatili ve resmi tatil de planda kapatılır (izindeki personele o gün
+    # vardiya yazılmasın) ama yıllık izinden düşülmez; not bunu söyler.
     while cur <= end:
         d_iso = cur.isoformat()
+        leave_notes = f"İzin: {leave_label}" if leave_label else "İzin"
+        if leave_type == "annual" and leave_rules.chargeable_leave_days(cur, cur, rest_days=rest_days) == 0:
+            leave_notes += " (tatil günü, izinden düşülmez)"
         # Task #263: Mevcut shift'i `on_leave` olarak işaretle (eski davranış
         # yeni satır eklerdi → planner çift kayıt görüyordu). Mevcut shift
         # varsa status='on_leave' + leave_id setle; lock konvansiyonel olarak
@@ -976,12 +1037,16 @@ async def _decide_leave_request(leave_id, payload, current_user, database):
     if not leave:
         raise HTTPException(status_code=404, detail="İzin talebi bulunamadı")
 
+    staff = await database.staff_members.find_one({"tenant_id": current_user.tenant_id, "id": leave["staff_id"]}, {"_id": 0, "weekly_off_days": 1})
+    total_days, chargeable_days = _leave_day_counts(leave, staff)
+    day_counts = {"total_days": total_days, "chargeable_days": chargeable_days}
+
     current_status = leave.get("status", "pending")
     if current_status == "approved" and payload.decision == "approve":
         written = await _apply_leave_to_shifts(current_user.tenant_id, leave, database=database)
-        return {"success": True, "status": "approved", "on_leave_shifts_created": written}
+        return {"success": True, "status": "approved", "on_leave_shifts_created": written, **day_counts}
     if (current_status, payload.decision) in {("dept_approved", "dept_approve"), ("rejected", "reject")}:
-        return {"success": True, "status": current_status, "on_leave_shifts_created": 0}
+        return {"success": True, "status": current_status, "on_leave_shifts_created": 0, **day_counts}
     # Task #263: 2-aşamalı state machine.
     if payload.decision == "reject":
         if current_status not in ("pending", "dept_approved"):
@@ -1066,7 +1131,7 @@ async def _decide_leave_request(leave_id, payload, current_user, database):
             user_id=requester_id,
             kind=f"leave_{new_status}",
             title=notif_title,
-            body=(f"{leave.get('start_date')} → {leave.get('end_date')} • {leave.get('total_days', 0)} gün" + (f" • Not: {payload.note}" if payload.note else "")),
+            body=(f"{leave.get('start_date')} → {leave.get('end_date')} • {_leave_days_text(total_days, chargeable_days)}" + (f" • Not: {payload.note}" if payload.note else "")),
             link=f"/hr?tab=leave&id={leave_id}",
             ref_id=leave_id,
             database=database,
@@ -1075,6 +1140,7 @@ async def _decide_leave_request(leave_id, payload, current_user, database):
         "success": True,
         "status": new_status,
         "on_leave_shifts_created": on_leave_written,
+        **day_counts,
     }
 
 
@@ -7992,7 +8058,7 @@ async def attendance_department_summary(
         start,
         end,
         days=30,
-        default_today=await _attendance_business_date(current_user.tenant_id),
+        default_today=await _attendance_date(current_user.tenant_id),
     )
     records = await db.attendance_records.find(
         {
@@ -8212,7 +8278,8 @@ async def export_leave_xlsx(
     wb = Workbook()
     ws = wb.active
     ws.title = "İzin Geçmişi"
-    headers = ["Personel", "Tip", "Başlangıç", "Bitiş", "Gün", "Durum", "Sebep", "Onay Notu"]
+    staff_by_id = await _leave_staff(current_user.tenant_id, items)
+    headers = ["Personel", "Tip", "Başlangıç", "Bitiş", "İzinden Düşülen Gün", "Takvim Günü", "Durum", "Sebep", "Onay Notu"]
     header_font = Font(bold=True, color="FFFFFF")
     header_fill = PatternFill(start_color="1F2937", end_color="1F2937", fill_type="solid")
     for col, h in enumerate(headers, 1):
@@ -8221,13 +8288,15 @@ async def export_leave_xlsx(
         c.fill = header_fill
     for r_idx, it in enumerate(items, 2):
         ws.cell(row=r_idx, column=1, value=it.get("staff_name") or it.get("staff_id"))
-        ws.cell(row=r_idx, column=2, value=it.get("leave_type"))
+        total_days, chargeable_days = _leave_day_counts(it, staff_by_id.get(it.get("staff_id")))
+        ws.cell(row=r_idx, column=2, value=LEAVE_TYPE_LABELS.get(it.get("leave_type"), it.get("leave_type")))
         ws.cell(row=r_idx, column=3, value=it.get("start_date"))
         ws.cell(row=r_idx, column=4, value=it.get("end_date"))
-        ws.cell(row=r_idx, column=5, value=it.get("total_days"))
-        ws.cell(row=r_idx, column=6, value=it.get("status"))
-        ws.cell(row=r_idx, column=7, value=(it.get("reason") or "")[:200])
-        ws.cell(row=r_idx, column=8, value=(it.get("decision_note") or "")[:200])
+        ws.cell(row=r_idx, column=5, value=chargeable_days)
+        ws.cell(row=r_idx, column=6, value=total_days)
+        ws.cell(row=r_idx, column=7, value=LEAVE_STATUS_LABELS.get(it.get("status"), it.get("status")))
+        ws.cell(row=r_idx, column=8, value=(it.get("reason") or "")[:200])
+        ws.cell(row=r_idx, column=9, value=(it.get("decision_note") or "")[:200])
     for col_idx in range(1, len(headers) + 1):
         ws.column_dimensions[chr(64 + col_idx)].width = 18
     resp = _xlsx_stream(wb)

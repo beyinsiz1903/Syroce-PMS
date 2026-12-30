@@ -197,27 +197,68 @@ class TestPerformanceMetrics:
 @pytest.mark.asyncio
 class TestHRRouterEndpoints:
     @pytest.mark.asyncio
-    async def test_clock_in_uses_pms_business_date_and_blocks_any_open_shift(self, monkeypatch):
+    async def test_clock_in_uses_hotel_calendar_date_not_open_business_date(self, monkeypatch):
+        """Gün sonu geride kalsa da giriş, otelin takvim gününe yazılır."""
         from domains.hr import router as hr_router
 
+        class Clock(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                # İstanbul'da 30 Aralık 01:30
+                return cls(2026, 12, 29, 22, 30, tzinfo=UTC)
+
         attendance = FakeCollection()
-        monkeypatch.setattr(hr_router, "db", SimpleNamespace(attendance_records=attendance))
+        settings = SimpleNamespace(
+            find_one=AsyncMock(return_value={"business_date": "2026-12-28", "timezone": "Europe/Istanbul"})
+        )
+        monkeypatch.setattr(
+            hr_router, "db", SimpleNamespace(attendance_records=attendance, tenant_settings=settings)
+        )
+        monkeypatch.setattr("core.business_date_service.datetime", Clock)
         monkeypatch.setattr(
             hr_router,
             "_verify_staff_in_tenant",
             AsyncMock(return_value={"id": "s1", "name": "Test Personel"}),
         )
-        monkeypatch.setattr(
-            hr_router,
-            "ensure_business_date_initialized",
-            AsyncMock(return_value={"business_date": "2026-09-03"}),
-        )
 
         result = await hr_router.clock_in(hr_router.ClockInRequest(staff_id="s1"), FakeUser())
 
         assert result["success"] is True
-        assert attendance.inserted[0]["date"] == "2026-09-03"
+        assert attendance.inserted[0]["date"] == "2026-12-30"
         assert attendance.inserted[0]["clock_out"] is None
+
+    async def test_clock_in_is_refused_while_an_older_shift_is_open(self, monkeypatch):
+        from domains.hr import router as hr_router
+
+        attendance = FakeCollection(
+            [{"id": "open", "tenant_id": "t1", "staff_id": "s1", "date": "2026-12-28",
+              "clock_in": "2026-12-28T05:00:00+00:00", "clock_out": None}]
+        )
+        settings = SimpleNamespace(find_one=AsyncMock(return_value=None))
+        monkeypatch.setattr(
+            hr_router, "db", SimpleNamespace(attendance_records=attendance, tenant_settings=settings)
+        )
+        monkeypatch.setattr(
+            hr_router, "_verify_staff_in_tenant", AsyncMock(return_value={"id": "s1", "name": "Test Personel"})
+        )
+
+        result = await hr_router.clock_in(hr_router.ClockInRequest(staff_id="s1"), FakeUser())
+
+        assert result["success"] is False
+        assert attendance.inserted == []
+
+    async def test_attendance_date_falls_back_to_istanbul(self, monkeypatch):
+        from domains.hr import router as hr_router
+
+        class Clock(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return cls(2026, 12, 31, 21, 5, tzinfo=UTC)
+
+        settings = SimpleNamespace(find_one=AsyncMock(return_value=None))
+        monkeypatch.setattr(hr_router, "db", SimpleNamespace(tenant_settings=settings))
+        monkeypatch.setattr("core.business_date_service.datetime", Clock)
+        assert await hr_router._attendance_date("t1") == date(2027, 1, 1)
 
     @pytest.mark.asyncio
     async def test_clock_out_closes_legacy_open_shift_after_business_day_changes(self, monkeypatch):

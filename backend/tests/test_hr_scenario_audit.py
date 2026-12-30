@@ -96,6 +96,47 @@ async def test_annual_leave_over_public_holidays_counts_only_working_days(isolat
 
 
 @pytest.mark.asyncio
+async def test_annual_leave_reports_deducted_and_calendar_days(isolated):
+    # 31 Aralık Perşembe – 4 Ocak Pazartesi: 5 takvim günü; 1 Ocak resmi tatil
+    # ve 3 Ocak Pazar izinden düşülmez → 3 gün.
+    await isolated.staff_members.insert_one({"id": "staff", "tenant_id": "qa", "name": "QA"})
+    for year in (2026, 2027):
+        await isolated.leave_balances.insert_one({"tenant_id": "qa", "staff_id": "staff", "year": year, "annual_entitlement": 14})
+    # Eski kayıt: chargeable_days alanı yok.
+    await leave(isolated, start_date="2026-12-31", end_date="2027-01-04", total_days=5, created_at="2026-12-30")
+
+    result = await approve()
+    assert (result["total_days"], result["chargeable_days"], result["on_leave_shifts_created"]) == (5, 3, 5)
+
+    listed = (await hr.list_leave_requests(status=None, staff_id=None, page=1, limit=50, current_user=USER))["items"][0]
+    assert (listed["total_days"], listed["chargeable_days"]) == (5, 3)
+
+    # İzindeki personele hiçbir gün vardiya yazılamaz; tatil günleri notta ayrılır.
+    notes = {row["shift_date"]: row["notes"] async for row in isolated.shift_schedules.find({"status": "on_leave"})}
+    assert notes == {
+        "2026-12-31": "İzin: Yıllık izin",
+        "2027-01-01": "İzin: Yıllık izin (tatil günü, izinden düşülmez)",
+        "2027-01-02": "İzin: Yıllık izin",
+        "2027-01-03": "İzin: Yıllık izin (tatil günü, izinden düşülmez)",
+        "2027-01-04": "İzin: Yıllık izin",
+    }
+
+    response = await hr.export_leave_xlsx(start="2026-12-01", end="2027-01-31", current_user=USER, _perm=None)
+    body = b"".join([chunk async for chunk in response.body_iterator])
+    rows = list(load_workbook(io.BytesIO(body)).active.iter_rows(values_only=True))
+    assert rows[0][1:7] == ("Tip", "Başlangıç", "Bitiş", "İzinden Düşülen Gün", "Takvim Günü", "Durum")
+    assert rows[1][1:7] == ("Yıllık izin", "2026-12-31", "2027-01-04", 3, 5, "Onaylandı")
+
+
+def test_leave_day_text_only_splits_when_days_differ():
+    assert hr._leave_days_text(2, 2) == "2 gün"
+    assert hr._leave_days_text(5, 3) == "izinden 3 gün düşülür, 5 takvim günü"
+    assert hr._leave_days_text(7, 1.5) == "izinden 1,5 gün düşülür, 7 takvim günü"
+    assert hr._leave_day_counts({"leave_type": "sick", "start_date": "2026-12-31", "end_date": "2027-01-04"}, None) == (5, 5)
+    assert hr._leave_day_counts({"leave_type": "annual", "start_date": None, "end_date": None, "total_days": 4}, None) == (4, 4)
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("month,days", [("2026-12", 1), ("2027-01", 2)])
 async def test_payroll_leave_month_clipping(isolated, month, days):
     await leave(isolated, status="approved", start_date="2026-12-31", end_date="2027-01-02", total_days=3)
