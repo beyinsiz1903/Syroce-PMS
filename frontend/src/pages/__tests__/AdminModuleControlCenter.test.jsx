@@ -61,6 +61,22 @@ describe('AdminModuleControlCenter', () => {
     expect(screen.queryByText('Teklif talepleri')).not.toBeInTheDocument();
   });
 
+  it('shows every module on and locked for the development hotel', async () => {
+    axios.get.mockImplementation((url) => {
+      if (url.endsWith('/admin/tenants')) return Promise.resolve({ data: { tenants: [{
+        id: 'dev-hotel', property_name: 'Geliştirme Alanı', subscription_tier: 'basic', modules: { hr: false }, is_development: true,
+      }] } });
+      return Promise.resolve({ data: {} });
+    });
+    render(<AdminModuleControlCenter />);
+    await screen.findByText('Geliştirme Alanı');
+    expect(await screen.findByTestId('development-hotel-note')).toBeInTheDocument();
+    for (const toggle of screen.getAllByRole('switch')) {
+      expect(toggle).toBeChecked();
+      expect(toggle).toBeDisabled();
+    }
+  });
+
   it('says why an enabled module is not in the menu (property allow-list)', async () => {
     axios.get.mockImplementation((url) => {
       if (url.endsWith('/admin/tenants')) return Promise.resolve({ data: { tenants: [{

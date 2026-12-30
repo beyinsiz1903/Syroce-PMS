@@ -57,6 +57,9 @@ class Tenant(BaseModel):
     # yetkili, salt-okunur konsolidasyon kapsamını belirler.
     chain_id: str | None = None
     is_chain_headquarters: bool = False
+    # Platform's own artificial hotel: every module is open there
+    # (core.development_tenant). Never set for a real hotel.
+    is_development: bool = False
 
 
 class User(BaseModel):

@@ -483,9 +483,12 @@ async def _with_effective_agency_extranet(tenant_doc: dict) -> dict:
     """The session carries the hotel's raw module flags; add Agency Extranet
     as the server enforces it (plan, channel-manager transition, store
     subscription) so the menu matches what the API allows."""
+    from core.development_tenant import is_development_tenant
     from core.entitlement import effective_tenant_modules
     from core.helpers import AGENCY_EXTRANET_MODULE
 
+    if is_development_tenant(tenant_doc):
+        return {**tenant_doc, "modules": await effective_tenant_modules(tenant_doc)}
     own = tenant_doc.get("modules")
     if not isinstance(own, dict) or AGENCY_EXTRANET_MODULE in own:
         return tenant_doc

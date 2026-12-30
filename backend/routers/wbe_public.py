@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 
 from core.atomic_booking import BookingConflictError, create_booking_atomic, release_booking_nights
 from core.database import db
+from core.development_tenant import is_development_tenant
 from core.email import send_email
 from core.stay_overlap import stay_overlap_filter
 from core.tenant_db import get_current_tenant_id, tenant_context
@@ -88,7 +89,8 @@ def _stay_bounds(check_in: date, check_out: date) -> tuple[str, str, int]:
 async def _public_tenant(tenant_id: str) -> dict:
     tenant = await db.tenants.find_one({"id": tenant_id}, {"_id": 0})
     modules = (tenant or {}).get("modules") or {}
-    if not tenant or modules.get("booking_engine") is False or tenant.get("subscription_status") not in {None, "active", "trial"}:
+    closed = modules.get("booking_engine") is False and not is_development_tenant(tenant)
+    if not tenant or closed or tenant.get("subscription_status") not in {None, "active", "trial"}:
         raise HTTPException(status_code=404, detail="Rezervasyon sayfası kullanıma açık değil.")
     return tenant
 

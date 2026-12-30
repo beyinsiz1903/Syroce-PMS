@@ -12,6 +12,8 @@ import logging
 from datetime import UTC, datetime
 from typing import Any
 
+from core.development_tenant import DEVELOPMENT_FIELD, is_development_tenant
+
 logger = logging.getLogger(__name__)
 
 
@@ -105,8 +107,10 @@ async def tenant_has_module(tenant_id: str, module_key: str) -> bool:
 
     tenant = await db.tenants.find_one(
         {"id": tenant_id},
-        {"_id": 0, "modules": 1},
+        {"_id": 0, "modules": 1, DEVELOPMENT_FIELD: 1},
     )
+    if is_development_tenant(tenant):
+        return True
     if tenant:
         modules = tenant.get("modules") or {}
         if isinstance(modules, dict):

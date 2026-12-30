@@ -61,6 +61,24 @@ describe('EntitlementContext', () => {
     expect(screen.getByTestId('hasModule').textContent).toBe('true');
   });
 
+  it.each([
+    [{ is_development: true }, 'true'],
+    [{ is_development: false }, 'false'],
+    [undefined, 'false'],
+  ])('opens every module only in the development hotel: %j', async (tenant, expected) => {
+    axios.get.mockResolvedValue({ data: { modules: {}, entitlements: {}, tenant } });
+
+    render(
+      <EntitlementProvider currentTenantId="tenant-1" isSuperAdmin={false}>
+        <TestComponent moduleKey="module_added_later" />
+      </EntitlementProvider>
+    );
+
+    await act(async () => { await new Promise(r => setTimeout(r, 0)); });
+
+    expect(screen.getByTestId('hasModule').textContent).toBe(expected);
+  });
+
   it('denies access if pos_fnb is missing (strict module)', async () => {
     axios.get.mockResolvedValue({ data: { modules: {}, entitlements: {} } });
 

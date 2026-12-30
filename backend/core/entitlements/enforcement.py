@@ -6,6 +6,7 @@ from fastapi import Depends, HTTPException
 from starlette.requests import Request
 
 from core.database import db
+from core.development_tenant import DEVELOPMENT_FIELD, is_development_tenant
 from core.entitlements.registry import get_module_definition
 from core.security import get_current_user
 from core.subscriptions import tenant_has_module
@@ -32,6 +33,12 @@ async def _plan_includes(tenant_id: str, module_key: str) -> bool:
     # Same raw database handle as tenant_has_module (one seam for tests).
     tenant = await subscriptions._db().tenants.find_one({"id": tenant_id}, _MODULE_FIELDS)
     return bool(tenant) and bool((await effective_tenant_modules({"id": tenant_id, **tenant})).get(module_key))
+
+
+async def _is_development(tenant_id: str) -> bool:
+    from core import subscriptions
+
+    return is_development_tenant(await subscriptions._db().tenants.find_one({"id": tenant_id}, {"_id": 0, DEVELOPMENT_FIELD: 1}))
 
 
 async def get_tenant_active_editions(tenant_id: str, module_key: str) -> list[str]:
@@ -65,6 +72,10 @@ async def get_tenant_active_editions(tenant_id: str, module_key: str) -> list[st
             editions.append("pro")
         elif pk.startswith(f"{module_key}_"):
             editions.append(pk[len(module_key) + 1 :])
+
+    # The development hotel tries every feature: always the full edition.
+    if "pro" not in editions and await _is_development(tenant_id):
+        editions.append("pro")
 
     # No edition subscription. Using the module is not owning Pro:
     if not editions:

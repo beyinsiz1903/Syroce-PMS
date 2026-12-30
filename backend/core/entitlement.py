@@ -16,6 +16,7 @@ from starlette.datastructures import MutableHeaders
 from starlette.responses import JSONResponse
 
 from core.database import db
+from core.development_tenant import DEVELOPMENT_FIELD, is_development_tenant
 from core.metering import UsageEventType, record_usage
 
 logger = logging.getLogger(__name__)
@@ -230,7 +231,7 @@ async def check_module_access(tenant_id: str, module: str) -> bool:
 
 # Everything get_tenant_modules reads: the plan name decides PMS Lite, which
 # a projection without it would silently treat as the default tier.
-_MODULE_FIELDS = {"_id": 0, "id": 1, "modules": 1, "subscription_tier": 1, "subscription_plan": 1, "plan": 1}
+_MODULE_FIELDS = {"_id": 0, "id": 1, "modules": 1, "subscription_tier": 1, "subscription_plan": 1, "plan": 1, DEVELOPMENT_FIELD: 1}
 
 
 async def _check_module_access(tenant_id: str, module: str) -> bool:
@@ -429,13 +430,17 @@ async def check_quota(tenant_id: str, resource: str) -> dict[str, Any]:
     from core.database import _raw_db
     from domains.admin.subscription_models import SUBSCRIPTION_PLANS, SubscriptionTier
 
-    tenant = await _raw_db.tenants.find_one({"id": tenant_id}, {"_id": 0, "subscription_tier": 1})
+    tenant = await _raw_db.tenants.find_one({"id": tenant_id}, {"_id": 0, "subscription_tier": 1, DEVELOPMENT_FIELD: 1})
     if not tenant:
         return {"allowed": True, "current": 0, "limit": None, "resource": resource}
 
     tier = (tenant.get("subscription_tier") or "basic").lower()
     tier_map = {"pro": "professional", "ultra": "enterprise"}
     tier = tier_map.get(tier, tier)
+
+    # The development hotel has no plan ceiling: count as Enterprise.
+    if is_development_tenant(tenant):
+        tier = "enterprise"
 
     try:
         plan = SUBSCRIPTION_PLANS[SubscriptionTier(tier)]

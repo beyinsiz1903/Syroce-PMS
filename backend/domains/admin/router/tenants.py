@@ -20,6 +20,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 
 from common.request_context import get_client_ip, get_user_agent
 from core.database import db
+from core.development_tenant import is_development_tenant
 from core.entitlement import effective_tenant_modules, effective_tenant_modules_many
 from core.helpers import (
     get_tenant_modules,
@@ -1400,6 +1401,11 @@ async def update_tenant_modules(
     if isinstance(previous_choices, list):
         choices = set(previous_choices) | {key for key, value in payload.modules.items() if bool(value) != bool(shown.get(key, False))}
         module_choice_keys = sorted(choices & set(modules_to_save))
+    if is_development_tenant(before):
+        # Every module is always open there; switches change nothing, and the
+        # flags it would have without the marker stay as they were.
+        modules_to_save = own_modules
+        module_choice_keys = previous_choices if isinstance(previous_choices, list) else None
 
     before_modules = get_tenant_modules(before)
     after_modules = get_tenant_modules({**before, "modules": modules_to_save})

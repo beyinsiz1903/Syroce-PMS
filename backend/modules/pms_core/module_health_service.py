@@ -12,6 +12,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from core.database import db
+from core.development_tenant import DEVELOPMENT_FIELD, is_development_tenant
 
 MODULE_CATALOG: tuple[dict[str, Any], ...] = (
     {"key": "frontdesk", "name": "Ön büro", "core": True, "usage_collection": "bookings", "usage_field": "updated_at"},
@@ -184,10 +185,12 @@ class ModuleHealthService:
     async def get_snapshot(self, tenant_id: str) -> dict[str, Any]:
         tenant = await db.tenants.find_one(
             {"id": tenant_id},
-            {"_id": 0, "modules": 1, "subscription_status": 1, "subscription_plan": 1, "plan": 1},
+            {"_id": 0, "modules": 1, "subscription_status": 1, "subscription_plan": 1, "plan": 1, DEVELOPMENT_FIELD: 1},
         ) or {}
         modules_value = tenant.get("modules") or {}
         enabled_modules = modules_value if isinstance(modules_value, dict) else {key: True for key in modules_value if isinstance(key, str)}
+        if is_development_tenant(tenant):
+            enabled_modules = {key: True for module in MODULE_CATALOG for key in module.get("entitlement_keys") or (module["key"],)}
         now = datetime.now(UTC)
         subscriptions = await db.tenant_subscriptions.find(
             {"tenant_id": tenant_id},
