@@ -359,8 +359,8 @@ test.describe('F8AG § 98C — 2FA TOTP Lifecycle', () => {
             test.skip(true, 'not enrolled');
             return;
         }
-        const email = process.env.E2E_STRESS_ADMIN_EMAIL;
-        const password = process.env.E2E_STRESS_ADMIN_PASSWORD;
+        const email = testEmail;
+        const password = testPassword;
         const login = await freshLogin(request, email, password);
         const isChallenge = login.ok && login.body?.requires_2fa === true && typeof login.body?.challenge_token === 'string';
         rec(testInfo, { module: MOD, step: 'login_challenge',
@@ -438,8 +438,8 @@ test.describe('F8AG § 98C — 2FA TOTP Lifecycle', () => {
             test.skip(true, 'not enrolled');
             return;
         }
-        const email = process.env.E2E_STRESS_ADMIN_EMAIL;
-        const password = process.env.E2E_STRESS_ADMIN_PASSWORD;
+        const email = testEmail;
+        const password = testPassword;
         // Task-137 + Bug AS doctrine — /api/auth/2fa/verify consumes the
         // challenge_token jti atomically via consumed_jtis unique index
         // BEFORE the throttle enforce() can run (auth.py L779-788 vs L765).
@@ -527,8 +527,8 @@ test.describe('F8AG § 98C — 2FA TOTP Lifecycle', () => {
         // First use via /disable would actually disable 2FA. We don't want
         // that mid-spec. Instead, test single-use semantics by using the
         // backup code via /api/auth/2fa/verify which also consumes it.
-        const email = process.env.E2E_STRESS_ADMIN_EMAIL;
-        const password = process.env.E2E_STRESS_ADMIN_PASSWORD;
+        const email = testEmail;
+        const password = testPassword;
         const login1 = await freshLogin(request, email, password);
         if (!login1.ok || !login1.body?.challenge_token) {
             // Throttle bleed from test D? Soft-skip with P2.
@@ -725,7 +725,7 @@ test.describe('F8AG § 98C — 2FA TOTP Lifecycle', () => {
         // Primary cleanup happens here so it shows up as a PASS in the suite
         // report; afterAll is the belt-and-braces fallback.
         if (twofaEnabled && secret) {
-            const password = process.env.E2E_STRESS_ADMIN_PASSWORD;
+            const password = testPassword;
             // Pick a TOTP slot different from any previously used (regen used
             // a slot too; wait for next window to be safe).
             const now = Math.floor(Date.now() / 1000);

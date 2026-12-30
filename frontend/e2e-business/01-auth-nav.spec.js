@@ -29,7 +29,7 @@ test.describe('Scope 1 — Login & temel gezinme', () => {
 
     test('Yanlış şifre — login fail davranışı', async ({ browser }, testInfo) => {
         // Yeni izole context (storageState YOK)
-        const ctx = await browser.newContext({ baseURL: process.env.E2E_BASE_URL, ignoreHTTPSErrors: true });
+        const ctx = await browser.newContext({ baseURL: process.env.E2E_BASE_URL, ignoreHTTPSErrors: true, storageState: { cookies: [], origins: [] } });
         const page = await ctx.newPage();
         await page.goto('/login');
         await page.locator('[data-testid="hotel-login-email"]').fill(process.env.E2E_ADMIN_EMAIL);

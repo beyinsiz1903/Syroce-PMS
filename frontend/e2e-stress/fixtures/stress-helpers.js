@@ -1,4 +1,5 @@
 // F8A — operasyonel stress helpers: pagination, latency, pilot drift snapshot.
+import { randomUUID } from 'node:crypto';
 import { request as plRequest } from '@playwright/test';
 
 export async function fetchAllByPrefix(request, token, listPath, prefixField, prefixValue, opts = {}) {
@@ -233,7 +234,28 @@ async function _doCallOnce(request, method, path, body, token, timeoutMs, extraH
     return result;
 }
 
+// Rezervasyon detayını değiştiren istekler, ekranda olduğu gibi düzenleme
+// kilidi ister (X-Reservation-Lock-ID). Kilit istekten hemen önce alınır,
+// sonra bırakılır; böylece aynı rezervasyonu başka testler de düzenleyebilir.
+const LOCKED_PATH = /^\/api\/(?:pms\/reservations|frontdesk\/(?:checkin|checkout))\/([^/?]+)/;
+
 export async function callTimed(request, method, path, body, token, opts = {}) {
+    const locked = method.toLowerCase() !== 'get' && !path.includes('/edit-lock')
+        && !opts.headers?.['X-Reservation-Lock-ID'] && path.match(LOCKED_PATH);
+    if (!locked) return callTimedRaw(request, method, path, body, token, opts);
+    const lockId = randomUUID();
+    const lockUrl = `/api/pms/reservations/${locked[1]}/edit-lock`;
+    const lease = await callTimedRaw(request, 'post', `${lockUrl}/acquire`, { lock_id: lockId }, token);
+    if (!lease.ok) return callTimedRaw(request, method, path, body, token, opts);
+    try {
+        return await callTimedRaw(request, method, path, body, token,
+            { ...opts, headers: { ...(opts.headers ?? {}), 'X-Reservation-Lock-ID': lockId } });
+    } finally {
+        await callTimedRaw(request, 'post', `${lockUrl}/release`, { lock_id: lockId }, token);
+    }
+}
+
+async function callTimedRaw(request, method, path, body, token, opts = {}) {
     // tur-27 (CI #42 NO-GO follow-up): per-call timeout override.
     // Default stays 30_000 (back-compat). Heavy endpoints (night-audit/run on
     // 500-folio stress tenant) need 60–120s; pass opts.timeout to override.
@@ -1728,4 +1750,19 @@ export async function assertIdempotentReplay(testInfo, module, request, method, 
         });
     }
     return { pass, idempotencyKey, first, second, sameResource };
+}
+
+// Satış ucu yalnız otelin menüsündeki ürünü kabul eder.
+export async function createMenuItem(request, token, outletId, name, price) {
+    const r = await callTimed(request, 'post', '/api/pos/menu-item',
+        { outlet_id: outletId, name, category: 'beverage', price, cost: 10, tax_rate: 0.1, available: true }, token);
+    if (!r.ok) throw new Error(`menü ürünü açılamadı: http=${r.status} ${JSON.stringify(r.body).slice(0, 200)}`);
+    return r.body.item_id ?? r.body.id;
+}
+
+export async function createOutlet(request, token, name) {
+    const r = await callTimed(request, 'post', '/api/pos/outlets',
+        { outlet_name: name, outlet_type: 'restaurant', location: 'Zemin kat', capacity: 40 }, token);
+    if (!r.ok) throw new Error(`satış noktası açılamadı: http=${r.status} ${JSON.stringify(r.body).slice(0, 200)}`);
+    return r.body.item_id ?? r.body.id;
 }

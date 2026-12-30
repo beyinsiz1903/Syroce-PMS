@@ -256,7 +256,7 @@ class PosFnbServiceV2:
                     prior = await self._db.pos_orders.find_one({"tenant_id": ctx.tenant_id, "idempotency_key": idempotency_key})
                     if prior and prior.get("request_hash") == request_hash:
                         return ServiceResult.success({"order_id": prior["id"], "idempotent": True})
-                return ServiceResult.fail(f"Table {table_number} is unavailable", "TABLE_UNAVAILABLE")
+                return ServiceResult.fail(f"Masa {table_number} müsait değil. Masa durumunu yenileyip tekrar deneyin.", "TABLE_UNAVAILABLE")
 
         now = datetime.now(UTC)
         from domains.pms.pos_extensions.pos_happy_hour import hotel_local_time
@@ -345,7 +345,7 @@ class PosFnbServiceV2:
                     prior = await self._db.pos_orders.find_one({"tenant_id": ctx.tenant_id, "idempotency_key": idempotency_key})
                     if prior and prior.get("request_hash") == request_hash:
                         return ServiceResult.success({"order_id": prior["id"], "idempotent": True})
-                return ServiceResult.fail(f"Table {table_number} is unavailable", "TABLE_UNAVAILABLE")
+                return ServiceResult.fail(f"Masa {table_number} müsait değil. Masa durumunu yenileyip tekrar deneyin.", "TABLE_UNAVAILABLE")
         else:
             async def commit_counter(session):
                 await assert_day_writable(self._db, ctx.tenant_id, business_date, session)
@@ -1131,7 +1131,7 @@ class PosFnbServiceV2:
             or target.get("current_order_id")
             or target.get("current_transaction_id")
         ):
-            return ServiceResult.fail("Target table is unavailable", "TABLE_UNAVAILABLE")
+            return ServiceResult.fail("Hedef masa müsait değil. Masa durumunu yenileyip tekrar deneyin.", "TABLE_UNAVAILABLE")
 
         now = datetime.now(UTC).isoformat()
         async def commit(session):

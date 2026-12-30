@@ -36,6 +36,9 @@ import {
 import fs from 'node:fs';
 import path from 'node:path';
 
+// Anahtar en az bir yetki alanıyla oluşturulur.
+const ALL_SCOPES = ['booking_engine', 'folio', 'groups', 'guest_journey', 'guests', 'housekeeping', 'identity', 'kbs', 'lost_found', 'services', 'wake_up', 'webhooks']
+    .map((s) => `&scopes=${s}`).join('');
 const MOD = 'b2b_api';
 
 test.describe.configure({ mode: 'serial' });
@@ -105,7 +108,7 @@ test.describe('F8M § 41 — B2B API Key Scope', () => {
 
         // Key create — agency_id Query param, success body {api_key, key_prefix, ...}.
         const create = await callTimed(request, 'post',
-            `/api/b2b/api-keys?agency_id=${stressAgencyId}`,
+            `/api/b2b/api-keys?agency_id=${stressAgencyId}${ALL_SCOPES}`,
             {}, stressTokens.stress_token);
 
         // Architect review fix #2: create.ok=false (RBAC/deploy/network) ile
@@ -465,7 +468,7 @@ test.describe('F8M § 41 — B2B API Key Scope', () => {
         try {
             // Re-create stress key for wrong-tenant test.
             const recreate = await callTimed(request, 'post',
-                `/api/b2b/api-keys?agency_id=${createdKeyAgencyId}`, {}, stressTokens.stress_token);
+                `/api/b2b/api-keys?agency_id=${createdKeyAgencyId}${ALL_SCOPES}`, {}, stressTokens.stress_token);
             if (recreate.ok && recreate.body?.api_key) {
                 const wtKey = recreate.body.api_key;
                 createdRawKey = wtKey; // afterAll temizlesin diye güncelle.

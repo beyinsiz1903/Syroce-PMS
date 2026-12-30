@@ -4,6 +4,7 @@ import { alertDialog, confirmDialog } from '@/lib/dialogs';
 
 const axiosGet = vi.fn();
 const axiosPost = vi.fn();
+const axiosPut = vi.fn();
 let initialRouteState = null;
 let configuredTerminals = [];
 
@@ -13,6 +14,7 @@ vi.mock('axios', () => ({
       ? Promise.resolve({ data: { terminals: configuredTerminals } })
       : axiosGet(...args),
     post: (...args) => axiosPost(...args),
+    put: (...args) => axiosPut(...args),
   },
 }));
 
@@ -32,6 +34,28 @@ describe('POS waiter menu regressions', () => {
     confirmDialog.mockClear();
     alertDialog.mockClear();
     confirmDialog.mockResolvedValue(true);
+  });
+
+  it('releases a table waiting to be cleaned before a new check is started', async () => {
+    axiosPut.mockResolvedValue({ data: {} });
+    axiosGet.mockImplementation(url => {
+      if (url === '/pos/v2/session') return Promise.resolve({ data: { tenant_id: 't1', actor_id: 'u1' } });
+      if (url === '/pos/outlets') return Promise.resolve({ data: { outlets: [{ id: 'o1', name: 'Restoran', currency: 'TRY' }] } });
+      if (url === '/pos/table-layout/o1') return Promise.resolve({ data: { tables: [{ id: 't1', table_number: '1', status: 'dirty' }] } });
+      if (url === '/pos/menu-items') return Promise.resolve({ data: { menu_items: [{ id: 'm1', name: 'Çorba', price: 100, tax_rate: 0.1 }] } });
+      throw new Error(`Unexpected GET ${url}`);
+    });
+    confirmDialog.mockResolvedValueOnce(false);
+    render(<POSWaiterTerminal />);
+    fireEvent.click(await screen.findByTestId('outlet-o1'));
+    fireEvent.click(await screen.findByTestId('table-1'));
+    await waitFor(() => expect(confirmDialog).toHaveBeenCalledTimes(1));
+    expect(axiosPut).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('menu-item-m1')).toBeNull();
+
+    fireEvent.click(screen.getByTestId('table-1'));
+    expect(await screen.findByTestId('menu-item-m1')).toBeInTheDocument();
+    expect(axiosPut).toHaveBeenCalledWith('/pos/tables/t1/status', null, { params: { new_status: 'available' } });
   });
 
   it('rejects a tipped room transfer before creating, quoting or closing a check and retains the tip', async () => {

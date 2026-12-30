@@ -45,7 +45,9 @@ test.describe('F8C § 14 — MICE Events', () => {
         const stressSpaces = allSpaces.filter(
             (s) => typeof s.name === 'string' && s.name.includes(prefix),
         );
-        const usable = stressSpaces.length > 0 ? stressSpaces : allSpaces;
+        // Denemedeki etkinlikler 40 kişilik; kapasitesi yetmeyen salonu sistem reddeder.
+        const usable = (stressSpaces.length > 0 ? stressSpaces : allSpaces)
+            .filter((s) => Number(s.capacity_theatre || 0) >= 40);
         seededSpaceIds = usable.map((s) => s.id).slice(0, 8);
         moduleBlocked = !spacesResp.ok || seededSpaceIds.length < 1;
         rec(testInfo, { module: MOD, step: 'setup', status: moduleBlocked ? 'REVIEW' : 'PASS',

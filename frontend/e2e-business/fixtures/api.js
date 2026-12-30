@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { request } from '@playwright/test';
 
@@ -46,7 +47,25 @@ async function _parse(r) {
     return { status: r.status(), ok: r.ok(), body: text, json };
 }
 
+const LOCKED_PATH = /^\/api\/(?:pms\/reservations|frontdesk\/(?:checkin|checkout))\/([^/?]+)/;
+
+// Rezervasyon detayını değiştiren istekler, ekranda olduğu gibi düzenleme
+// kilidi ister; kilit istekten hemen önce alınır, sonra bırakılır.
 export async function safePost(ctx, url, data, opts = {}) {
+    const locked = !url.includes('/edit-lock') && url.match(LOCKED_PATH);
+    if (!locked) return rawPost(ctx, url, data, opts);
+    const lockId = randomUUID();
+    const lockUrl = `/api/pms/reservations/${locked[1]}/edit-lock`;
+    const lease = await rawPost(ctx, `${lockUrl}/acquire`, { lock_id: lockId });
+    if (!lease.ok) return rawPost(ctx, url, data, opts);
+    try {
+        return await rawPost(ctx, url, data, { ...opts, headers: { ...(opts.headers ?? {}), 'X-Reservation-Lock-ID': lockId } });
+    } finally {
+        await rawPost(ctx, `${lockUrl}/release`, { lock_id: lockId });
+    }
+}
+
+async function rawPost(ctx, url, data, opts = {}) {
     try {
         const r = await ctx.post(url, { data, failOnStatusCode: false, ...opts });
         return await _parse(r);

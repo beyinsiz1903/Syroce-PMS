@@ -40,6 +40,9 @@ import {
 import fs from 'node:fs';
 import path from 'node:path';
 
+// Anahtar en az bir yetki alanıyla oluşturulur.
+const ALL_SCOPES = ['booking_engine', 'folio', 'groups', 'guest_journey', 'guests', 'housekeeping', 'identity', 'kbs', 'lost_found', 'services', 'wake_up', 'webhooks']
+    .map((s) => `&scopes=${s}`).join('');
 const MOD = 'b2b_api';
 
 // 11 X-API-Key sub-router matrix. `collection` = id-siz read endpoint (varsa);
@@ -141,7 +144,7 @@ test.describe('F8M v2 § 41B — B2B Sub-Router Matrix', () => {
             undefined, stressTokens.stress_token);
 
         const create = await callTimed(request, 'post',
-            `/api/b2b/api-keys?agency_id=${stressAgencyId}`,
+            `/api/b2b/api-keys?agency_id=${stressAgencyId}${ALL_SCOPES}`,
             {}, stressTokens.stress_token);
         if (!create.ok) {
             moduleBlocked = true;

@@ -42,6 +42,17 @@ const MOD = 'fnb_beo';
 const SUB_PREFIX = 'F9C_BEO';
 const GAP_MS = 1500;
 
+// Açık mutfak emrini iptal eder; iptal ancak mutfak onaylayınca tamamlanır.
+async function cancelOpenKitchenOrder(request, token, eventId) {
+    const base = `/api/mice/events/${eventId}/fnb-orders`;
+    const list = await callTimed(request, 'get', base, null, token);
+    const open = (list.body?.orders || []).find((o) => ['sent', 'acknowledged'].includes(o.status) && o.target === 'kitchen');
+    if (!open) return null;
+    await callTimed(request, 'post', `${base}/${open.id}/cancel`, { reason: 'Yeni sürüm gönderilecek' }, token);
+    await callTimed(request, 'post', `${base}/${open.id}/transition`, { status: 'cancelled' }, token);
+    return open.id;
+}
+
 test.describe.configure({ mode: 'serial' });
 
 test.describe('F9C § 98 — F&B BEO Generator Lifecycle', () => {
@@ -543,21 +554,24 @@ test.describe('F9C § 98 — F&B BEO Generator Lifecycle', () => {
             rec(testInfo, { module: MOD, step: 'P3_fnb_idem', status: 'SKIP', note: reason });
             test.skip(true, reason);
         }
+        // Aynı mutfakta açık emir varken ikincisi gönderilmez: önce iptal, mutfak onayı.
         const evId = createdEventIds[0];
+        const replacesOrderId = await cancelOpenKitchenOrder(request, stressTokens.stress_token, evId);
         const key = idemKey('P3_fnb_idem');
         const headers = { 'Idempotency-Key': key };
         const first = await callTimed(
             request, 'post', `/api/mice/events/${evId}/fnb-order/send`,
-            { target: 'kitchen', note: `${SUB_PREFIX} idem probe` },
+            { target: 'kitchen', note: `${SUB_PREFIX} idem probe`, replaces_order_id: replacesOrderId },
             stressTokens.stress_token, { timeout: 20_000, headers },
         );
         expect(first.status, `P3 first 5xx status=${first.status}`).toBeLessThan(500);
         expect(first.status, `P3 first non-200 status=${first.status}`).toBe(200);
         const firstId = first.body?.id;
+        sentFnbOrderId = firstId;
         expect(firstId, 'P3 first order id yok').toBeTruthy();
         const second = await callTimed(
             request, 'post', `/api/mice/events/${evId}/fnb-order/send`,
-            { target: 'kitchen', note: `${SUB_PREFIX} idem probe` },
+            { target: 'kitchen', note: `${SUB_PREFIX} idem probe`, replaces_order_id: replacesOrderId },
             stressTokens.stress_token, { timeout: 20_000, headers },
         );
         expect(second.status, `P3 replay 5xx status=${second.status}`).toBeLessThan(500);

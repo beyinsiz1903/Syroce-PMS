@@ -62,6 +62,11 @@ export default async function globalSetup() {
             if (token) {
                 fs.writeFileSync(path.join(AUTH_DIR, 'bearer.txt'), token);
                 console.log('[global-setup] Bearer token cache yazıldı.');
+                // Nakit tahsilat açık kasa vardiyası ister; zaten açıksa 400 döner.
+                const shift = await apiCtx.post('/api/cashier/open-shift', {
+                    data: { opening_amount: 0 }, headers: { Authorization: `Bearer ${token}` }, failOnStatusCode: false,
+                });
+                console.log(`[global-setup] Kasa vardiyası: HTTP ${shift.status()}`);
             }
         } else {
             console.warn(`[global-setup] /api/auth/login non-OK: ${resp.status()} (token cache atlandı)`);

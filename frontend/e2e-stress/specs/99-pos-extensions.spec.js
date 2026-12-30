@@ -26,7 +26,7 @@ import { test, expect, rec } from '../fixtures/stress-context.js';
 import {
     callTimed, recFinding,
     assertNoExternalCallsPostBatch, assertPilotDriftZero,
-    pilotBookingsCount, withModuleProbe,
+    pilotBookingsCount, withModuleProbe, createMenuItem, createOutlet,
 } from '../fixtures/stress-helpers.js';
 
 const MOD = 'pos_extensions';
@@ -395,8 +395,10 @@ test.describe.serial('F8AI POS Extensions', () => {
         try {
             const barcode = `${prefix}BC${Date.now()}`.replace(/[^A-Za-z0-9-]/g, '');
             created.barcodes.push(barcode);
+            const outletId = await createOutlet(request, sToken, `${prefix}Barkod`);
+            const menuItemId = await createMenuItem(request, sToken, outletId, 'Test Cola 330ml', 45);
             const m = await callTimed(request, 'post', '/api/pos/ext/barcode/map',
-                { barcode, name: 'Test Cola 330ml', unit_price: 45, sku: 'TST-COLA' }, sToken);
+                { barcode, menu_item_id: menuItemId, sku: 'TST-COLA' }, sToken);
             expect(m.status).toBe(200);
 
             // Lookup found
