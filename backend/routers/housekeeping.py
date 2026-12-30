@@ -867,6 +867,15 @@ async def update_room_status_hk(
     if not room:
         raise HTTPException(status_code=404, detail="Room not found")
 
+    # Same rule as the housekeeping grid: marking a room clean must not put a
+    # room with an open fault, or one closed by hand, back on sale.
+    from domains.pms.maintenance_room_release import MAINTENANCE_STATUSES, cleaning_hold_reason
+
+    if room.get("status") in MAINTENANCE_STATUSES and new_status not in MAINTENANCE_STATUSES:
+        hold_reason = await cleaning_hold_reason(room, current_user.tenant_id, current_user, db)
+        if hold_reason:
+            raise HTTPException(status_code=409, detail=hold_reason)
+
     now = datetime.now(UTC).isoformat()
     housekeeping_status = "clean" if new_status in {"available", "inspected"} else new_status
     update_data = {

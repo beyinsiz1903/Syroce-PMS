@@ -1,3 +1,4 @@
+import uuid
 from datetime import UTC, datetime
 
 from pymongo import ReturnDocument
@@ -66,6 +67,41 @@ class InvoiceSyncRepository:
         if not result:
             return None
         return InvoiceSync.model_validate(result)
+
+    @staticmethod
+    async def requeue_corrected(record: InvoiceSync) -> InvoiceSync | None:
+        """Restart a failed dispatch under a new document UUID, once.
+
+        The business key stays unique, so the same record is reused; the failed
+        attempt is kept in ``previous_attempts``. Returns None when another
+        request changed the record first.
+        """
+        db = get_db_for_tenant(record.tenant_id)
+        now = datetime.now(UTC)
+        fresh = InvoiceSync(
+            id=record.id, tenant_id=record.tenant_id, invoice_id=record.invoice_id, provider=record.provider,
+            document_kind=record.document_kind, idempotency_key=record.idempotency_key, request_uuid=str(uuid.uuid4()),
+            state=InvoiceSyncState.PREPARED, prepared_at=now, created_at=record.created_at, updated_at=now,
+        )
+        kept = {"id", "tenant_id", "invoice_id", "provider", "document_kind", "idempotency_key", "created_at", "version"}
+        result = await db.invoice_sync.find_one_and_update(
+            {"id": record.id, "tenant_id": record.tenant_id, "state": record.state.value, "version": record.version},
+            {
+                "$set": fresh.model_dump(exclude=kept),
+                "$inc": {"version": 1},
+                "$push": {
+                    "previous_attempts": {
+                        "request_uuid": record.request_uuid,
+                        "state": record.state.value,
+                        "provider_document_id": record.provider_document_id,
+                        "error": record.last_error_message or record.provider_status_message,
+                        "replaced_at": now,
+                    }
+                },
+            },
+            return_document=ReturnDocument.AFTER,
+        )
+        return InvoiceSync.model_validate(result) if result else None
 
     @staticmethod
     async def get_by_id(tenant_id: str, dispatch_id: str) -> InvoiceSync | None:

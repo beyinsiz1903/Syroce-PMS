@@ -2610,6 +2610,43 @@ NILVERA_STATE_MESSAGES = {
 }
 
 
+@router.get("/accounting/nilvera-dispatches")
+async def list_nilvera_dispatch_states(
+    current_user: User = Depends(get_current_user),
+    _perm=Depends(require_op("view_finance_reports")),
+):
+    """Nilvera'ya gönderilen faturaların güncel durumu (fatura kimliğine göre).
+
+    Fatura listesi önbelleklidir; gönderim sonucu arka planda değiştiği için
+    ayrı okunur, yoksa reddedilen fatura ekranda "kuyrukta" görünür.
+    """
+    from core.integrations.dispatch import can_resend
+    from models.schemas.invoice_sync import InvoiceSync
+
+    tenant_id = current_user.tenant_id
+    invoices = await db.accounting_invoices.find(
+        {"tenant_id": tenant_id, "nilvera_dispatch_id": {"$nin": [None, ""]}}, {"_id": 0, "id": 1, "nilvera_dispatch_id": 1}
+    ).to_list(None)
+    if not invoices:
+        return {"dispatches": {}}
+    rows = await db.invoice_sync.find(
+        {"tenant_id": tenant_id, "id": {"$in": [row["nilvera_dispatch_id"] for row in invoices]}}, {"_id": 0}
+    ).to_list(None)
+    records = {row["id"]: InvoiceSync.model_validate(row) for row in rows}
+    dispatches = {}
+    for invoice in invoices:
+        record = records.get(invoice["nilvera_dispatch_id"])
+        if record:
+            dispatches[invoice["id"]] = {
+                "state": record.state.value,
+                "document_kind": record.document_kind.value,
+                "message": NILVERA_STATE_MESSAGES.get(record.state.value, record.state.value),
+                "error": record.last_error_message or record.provider_status_message,
+                "can_resend": can_resend(record),
+            }
+    return {"dispatches": dispatches}
+
+
 @router.get("/accounting/invoices/{invoice_id}/efatura-status")
 async def get_invoice_efatura_status(invoice_id: str, current_user: User = Depends(get_current_user)):
     """Get E-Fatura status for accounting invoice"""
@@ -2628,6 +2665,7 @@ async def get_invoice_efatura_status(invoice_id: str, current_user: User = Depen
     inv_status = invoice.get("efatura_status")
 
     if invoice.get("nilvera_dispatch_id"):
+        from core.integrations.dispatch import can_resend
         from core.integrations.invoice_sync_repository import InvoiceSyncRepository
 
         record = await InvoiceSyncRepository.get_by_id(current_user.tenant_id, invoice["nilvera_dispatch_id"])
@@ -2643,6 +2681,7 @@ async def get_invoice_efatura_status(invoice_id: str, current_user: User = Depen
                 "provider_status": record.provider_status,
                 "efatura_error": getattr(record, "last_error_message", None),
                 "message": NILVERA_STATE_MESSAGES.get(record.state.value, record.state.value),
+                "can_resend": can_resend(record),
             }
 
     if not efatura:
@@ -2812,7 +2851,8 @@ async def send_invoice_via_nilvera(
     Alıcı e-Fatura mükellefiyse (Nilvera mükellef sorgusu) e-Fatura, değilse
     e-Arşiv kesilir. Konaklama vergisi oda satırına 0059 vergisi olarak
     eklenir. Gönderimi arka plandaki Nilvera gönderim çalışanı yapar; durum
-    ``efatura-status`` ucundan izlenir. Aynı fatura ikinci kez kuyruğa alınmaz.
+    ``efatura-status`` ucundan izlenir. Süren ya da kabul edilen gönderim ikinci
+    kez kuyruğa alınmaz; reddedilen fatura düzeltilip yeniden gönderilebilir.
     """
     from core.integrations.nilvera.accounting_bridge import AccountingBridgeError, queue_accounting_invoice
     from core.integrations.nilvera.errors import NilveraApiError
@@ -2850,6 +2890,7 @@ async def send_invoice_via_nilvera(
         )
     except Exception:
         logger.exception("audit log for send-nilvera failed")
+    _invalidate_accounting_caches(current_user.tenant_id, "accounting_invoices_list")
 
     kind_label = "e-Fatura" if result["document_kind"] == "E_INVOICE" else "e-Arşiv"
     return {

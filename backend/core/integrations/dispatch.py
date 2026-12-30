@@ -1,7 +1,7 @@
 import hashlib
 from datetime import timedelta
 
-from models.schemas.invoice_sync import InvoiceDocumentKind, InvoiceProvider, InvoiceSyncState
+from models.schemas.invoice_sync import DispatchErrorCategory, InvoiceDocumentKind, InvoiceProvider, InvoiceSync, InvoiceSyncState
 
 _TRANSITIONS = {
     None: {InvoiceSyncState.PREPARED},
@@ -63,6 +63,21 @@ def assert_transition(current: InvoiceSyncState | None, target: InvoiceSyncState
 
 def is_terminal(state: InvoiceSyncState) -> bool:
     return state in _TERMINAL_STATES
+
+
+def can_resend(record: InvoiceSync) -> bool:
+    """True when no valid document exists at the provider, so the operator may
+    correct the invoice and send it again under a new document UUID.
+
+    An uncertain outcome (no usable answer, reconciliation still open) is never
+    resendable: the first document may exist and a second one would duplicate it.
+    """
+    if record.reconciliation_required or record.last_error_category == DispatchErrorCategory.INVALID_PROVIDER_RESPONSE:
+        return False
+    if record.state == InvoiceSyncState.RETRYABLE_ERROR:
+        # Raised before any provider call when the API key is missing.
+        return record.last_error_category == DispatchErrorCategory.AUTHENTICATION
+    return record.state in (InvoiceSyncState.PERMANENT_ERROR, InvoiceSyncState.REJECTED, InvoiceSyncState.CONFIGURATION_ERROR)
 
 
 def generate_idempotency_key(tenant_id: str, invoice_id: str, provider: InvoiceProvider, document_kind: InvoiceDocumentKind) -> str:

@@ -236,6 +236,19 @@ async def test_cancelled_appointment_returns_voucher_balance():
     assert len(updates) == 1
 
 
+def test_voucher_part_is_not_collected_again():
+    from domains.spa.finance import settlement_totals
+
+    charge = {"total": 1500.0, "paid_by_gift_voucher": 600.0}
+    totals = settlement_totals(charge, [])
+    assert totals["gift_voucher"] == 600.0 and totals["outstanding"] == 900.0
+    paid = [{"status": "paid", "amount": 900.0}]
+    assert settlement_totals(charge, paid)["outstanding"] == 0.0
+    refunded = [*paid, {"status": "refunded", "payment_type": "refund", "amount": -100.0}]
+    assert settlement_totals(charge, refunded)["outstanding"] == 100.0
+    assert settlement_totals({"total": 1500.0}, [])["outstanding"] == 1500.0
+
+
 def test_voucher_sale_is_try_only():
     body = vouchers.VoucherIn(amount="500", currency="EUR", purchaser_name="Ayşe", payment_method="cash",
                               request_id="00000000-0000-0000-0000-00000000000c")

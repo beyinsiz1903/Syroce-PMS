@@ -75,7 +75,7 @@ async def test_cash_partial_refund_receipt_gl_and_cashier_are_not_room_money(fin
         await finance.record_settlement('a', request(request_id=f'spa-refund-{i}', kind='refund', amount=amount,
             original_payment_id=first['payment']['id']), user())
     result = await finance.list_settlements('a', user())
-    assert result['totals'] == {'service_total': 1500, 'collected': 100, 'refunded': 100, 'net_collected': 0, 'outstanding': 1500}
+    assert result['totals'] == {'service_total': 1500, 'gift_voucher': 0, 'collected': 100, 'refunded': 100, 'net_collected': 0, 'outstanding': 1500}
     assert len(result['payments']) == 3 and all(p['receipt_number'].startswith('SPA-') for p in result['payments'])
     assert await financial.payments.count_documents({}) == await financial.cash_flow.count_documents({}) == await financial.gl_journal_entries.count_documents({}) == 3
     assert not await financial.payments.count_documents({'$or': [{'folio_id': {'$exists': True}}, {'booking_id': {'$exists': True}}]})

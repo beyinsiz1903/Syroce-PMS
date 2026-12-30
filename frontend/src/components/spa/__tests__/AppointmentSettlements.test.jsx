@@ -26,6 +26,13 @@ describe('Independent SPA settlements', () => {
     expect(refundableMinor({ ...original, amount: 'invalid' }, [])).toBeNull();
   });
 
+  it('shows the part already paid by gift voucher', async () => {
+    axios.get.mockResolvedValue({ data: result({ totals: { service_total: 1500, gift_voucher: 600, net_collected: 0, outstanding: 900 } }) });
+    render(<AppointmentSettlements appointmentId="appt" />);
+    expect((await screen.findByText('Hediye çekiyle ödenen')).nextSibling).toHaveTextContent('600');
+    expect(screen.getByText('Kalan').nextSibling).toHaveTextContent('900');
+  });
+
   it('disables repeat refunds after the original receipt has been fully refunded', async () => {
     axios.get.mockResolvedValue({ data: result({ payments: [
       { id: 'original', amount: 100, method: 'bank_transfer', payment_type: 'payment', status: 'paid' },

@@ -10,6 +10,8 @@ Kural:
   günceller (temiz -> satışa açık).
 - Açık kayıt varsa oda bakımda kalır; son açık kayıt kapanınca oda, kat
   hizmetleri durumuna göre satışa açılır (temiz) ya da kirliye düşer.
+- İş emri olmadan elle ``out_of_order`` (arızalı) yapılan odayı temizlik
+  satışa açmaz; odayı süpervizör ya da yönetici açar.
 """
 
 from __future__ import annotations
@@ -35,6 +37,24 @@ async def maintenance_hold_reason(room: dict, tenant_id: str, database=None) -> 
     if await database.tasks.find_one({**scope, "department": "maintenance"}, {"_id": 1}):
         return "Odada açık arıza bildirimi var; teknik servis kapatınca oda satışa döner."
     return None
+
+
+_ROOM_RELEASE_ROLES = frozenset({"supervisor", "admin", "super_admin"})
+
+
+async def cleaning_hold_reason(room: dict, tenant_id: str, user, database=None) -> str | None:
+    """Temizlik işleminin satış dışı odayı açmasını engelleyen neden, yoksa None.
+
+    İş emri olmadan arızalı yapılan odada kapanacak bir kayıt yoktur; odayı
+    neden kapattığını bilen yetkili açmalı, kat görevlisinin "temiz"i değil.
+    """
+    reason = await maintenance_hold_reason(room, tenant_id, database)
+    if reason or room.get("status") != "out_of_order":
+        return reason
+    role = getattr(user, "role", None)
+    if str(getattr(role, "value", role) or "") in _ROOM_RELEASE_ROLES:
+        return None
+    return "Oda elle arızalı yapılmış; odayı süpervizör veya yönetici satışa açabilir."
 
 
 async def release_room_after_maintenance(tenant_id: str, room_id: str | None, actor: str | None = None) -> bool:

@@ -92,19 +92,13 @@ def within_hours(local_now: datetime, start: str, end: str) -> bool:
     return current >= begin or current <= finish  # gece yarısını geçen pencere
 
 
-def line_included(rule: dict[str, Any], line: dict[str, Any]) -> bool:
-    item_id = line.get("item_id")
-    if item_id and item_id in set(rule.get("excluded_item_ids") or []):
-        return False
-    if item_id and item_id in set(rule.get("item_ids") or []):
-        return True
-    category = str(line.get("category") or "").strip().lower()
-    return bool(category) and category in set(rule.get("categories") or [])
+def applicable_rules(rules: list[dict[str, Any]], booking: dict[str, Any], outlet_id: str | None, local_now: datetime) -> list[dict[str, Any]]:
+    """Every active rule for this board plan, outlet and time, ordered by name.
 
-
-def pick_rule(rules: list[dict[str, Any]], booking: dict[str, Any], outlet_id: str | None, local_now: datetime):
-    """The first active rule for this board plan, outlet and time, by name."""
+    Food and drinks are often entered as separate rules, so all of them count.
+    """
     plans = booking_plan_codes(booking)
+    found = []
     for rule in sorted(rules, key=lambda row: (row.get("name") or "", row.get("id") or "")):
         if not rule.get("active", True) or not plans.intersection(rule.get("plan_codes") or []):
             continue
@@ -113,16 +107,39 @@ def pick_rule(rules: list[dict[str, Any]], booking: dict[str, Any], outlet_id: s
             continue
         if not within_hours(local_now, rule.get("start_time") or "00:00", rule.get("end_time") or "23:59"):
             continue
-        return rule
-    return None
+        found.append(rule)
+    return found
 
 
-def split_lines(rule: dict[str, Any] | None, lines: list[dict[str, Any]]):
-    if not rule:
-        return [], list(lines)
-    included = [line for line in lines if line_included(rule, line)]
-    chargeable = [line for line in lines if not line_included(rule, line)]
-    return included, chargeable
+def covering_rule(rules: list[dict[str, Any]], line: dict[str, Any]) -> dict[str, Any] | None:
+    """The rule that makes this line free, or None when the guest pays.
+
+    An item excluded by any rule is not freed by another rule's category; only
+    a rule that names the item itself can include it.
+    """
+    item_id = line.get("item_id")
+    if item_id:
+        for rule in rules:
+            if item_id in (rule.get("item_ids") or []) and item_id not in (rule.get("excluded_item_ids") or []):
+                return rule
+        if any(item_id in (rule.get("excluded_item_ids") or []) for rule in rules):
+            return None
+    category = str(line.get("category") or "").strip().lower()
+    return next((rule for rule in rules if category and category in (rule.get("categories") or [])), None)
+
+
+def split_lines(rules: list[dict[str, Any]], lines: list[dict[str, Any]]):
+    """Return (included lines, chargeable lines, rules that covered something)."""
+    included, chargeable, used = [], [], []
+    for line in lines:
+        rule = covering_rule(rules, line)
+        if rule is None:
+            chargeable.append(line)
+            continue
+        included.append(line)
+        if rule not in used:
+            used.append(rule)
+    return included, chargeable, used
 
 
 def wristband_matches(booking: dict[str, Any], code: str | None) -> bool:
