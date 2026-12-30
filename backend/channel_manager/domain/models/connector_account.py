@@ -73,4 +73,8 @@ class ConnectorAccount(BaseModel):
     @classmethod
     def from_doc(cls, doc: dict[str, Any]) -> "ConnectorAccount":
         doc.pop("_id", None)
+        # Older setup data stored "inactive", which is not a valid state; one
+        # such record made every screen action on that connection fail.
+        if doc.get("status") == "inactive":
+            doc["status"] = ConnectorStatus.DISABLED
         return cls(**doc)

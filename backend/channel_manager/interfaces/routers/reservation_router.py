@@ -41,14 +41,16 @@ async def trigger_reservation_pull(
     _perm=Depends(require_op("manage_channel_connectors")),  # v97 DW
 ):
     svc = ReservationImportService()
-    result = await svc.pull_and_import(
-        tenant_id=current_user.tenant_id,
-        connector_id=req.connector_id,
-        date_start=req.date_start,
-        date_end=req.date_end,
-        triggered_by="user",
-    )
-    return result
+    try:
+        return await svc.pull_and_import(
+            tenant_id=current_user.tenant_id,
+            connector_id=req.connector_id,
+            date_start=req.date_start,
+            date_end=req.date_end,
+            triggered_by="user",
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
 
 
 @router.get("/reservations/imported")

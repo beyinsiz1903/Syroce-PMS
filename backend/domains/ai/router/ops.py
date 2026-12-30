@@ -487,6 +487,36 @@ async def ai_housekeeping_smart_scheduler(
     }
 
 
+_OTA_CHANNELS = ("booking_com", "expedia", "airbnb")
+_NOT_A_STAY = ("cancelled", "canceled", "no_show")
+
+
+def _stay_day(value):
+    """Calendar day of a stay date stored as text, date or datetime."""
+    if isinstance(value, datetime):
+        return value.date()
+    try:
+        return datetime.fromisoformat(str(value).replace("Z", "+00:00")).date()
+    except ValueError:
+        return None
+
+
+async def _award_loyalty_bonus(tenant_id: str, guest_id: str, points: int, key: str) -> bool:
+    """Add bonus points once per qualifying stay; pressing the button again adds nothing."""
+    result = await db.guests.update_one(
+        {"id": guest_id, "tenant_id": tenant_id, "loyalty_ai_awards": {"$ne": key}},
+        [
+            {
+                "$set": {
+                    "loyalty_points": {"$add": [{"$ifNull": ["$loyalty_points", 0]}, points]},
+                    "loyalty_ai_awards": {"$concatArrays": [{"$ifNull": ["$loyalty_ai_awards", []]}, [key]]},
+                }
+            }
+        ],
+    )
+    return result.modified_count == 1
+
+
 # ── POST /ai/loyalty/auto-tier-upgrade ──
 @router.post("/ai/loyalty/auto-tier-upgrade")
 async def auto_loyalty_tier_upgrade(
@@ -506,19 +536,20 @@ async def auto_loyalty_tier_upgrade(
     async for guest in db.guests.find({"tenant_id": current_user.tenant_id}):
         guest_id = guest.get("id")
         guest_name = guest.get("name")
-        current_points = guest.get("loyalty_points", 0)
-        current_tier = guest.get("loyalty_tier", "bronze")
+        current_points = guest.get("loyalty_points") or 0
+        current_tier = guest.get("loyalty_tier") or "bronze"
 
         # Get booking history
         bookings = []
         async for booking in db.bookings.find({"guest_id": guest_id, "tenant_id": current_user.tenant_id}).sort("created_at", 1):
-            bookings.append(booking)
+            if booking.get("status") not in _NOT_A_STAY:
+                bookings.append(booking)
 
         if not bookings:
             continue
 
         # Behavior Analysis
-        ota_bookings = [b for b in bookings if b.get("channel") in ["booking_com", "expedia", "airbnb"]]
+        ota_bookings = [b for b in bookings if b.get("channel") in _OTA_CHANNELS]
         direct_bookings = [b for b in bookings if b.get("channel") == "direct"]
 
         # Rule 1: OTA → Direct Conversion Bonus
@@ -527,12 +558,10 @@ async def auto_loyalty_tier_upgrade(
             last_booking = bookings[-1]
             if last_booking.get("channel") == "direct":
                 # Previous was OTA?
-                if len(bookings) > 1 and bookings[-2].get("channel") in ["booking_com", "expedia", "airbnb"]:
+                if len(bookings) > 1 and bookings[-2].get("channel") in _OTA_CHANNELS and await _award_loyalty_bonus(current_user.tenant_id, guest_id, 500, f"ota_direct:{last_booking.get('id')}"):
                     # Conversion detected!
                     bonus_points = 500
                     new_points = current_points + bonus_points
-
-                    await db.guests.update_one({"id": guest_id}, {"$set": {"loyalty_points": new_points}})
 
                     upgrades.append(
                         {
@@ -561,7 +590,7 @@ async def auto_loyalty_tier_upgrade(
                 new_tier = current_tier
 
             if new_tier != current_tier:
-                await db.guests.update_one({"id": guest_id}, {"$set": {"loyalty_tier": new_tier}})
+                await db.guests.update_one({"id": guest_id, "tenant_id": current_user.tenant_id}, {"$set": {"loyalty_tier": new_tier}})
 
                 upgrades.append(
                     {
@@ -577,17 +606,16 @@ async def auto_loyalty_tier_upgrade(
 
         # Rule 3: Frequency Bonus (Bookings within 90 days)
         if len(bookings) >= 2:
-            last_two = bookings[-2:]
-            if len(last_two) == 2:
-                date1 = datetime.fromisoformat(last_two[0].get("check_out"))
-                date2 = datetime.fromisoformat(last_two[1].get("check_in"))
+            by_arrival = sorted(bookings, key=lambda b: str(b.get("check_in") or ""))
+            last_two = by_arrival[-2:]
+            date1 = _stay_day(last_two[0].get("check_out"))
+            date2 = _stay_day(last_two[1].get("check_in"))
+            if date1 and date2:
                 days_between = (date2 - date1).days
 
-                if days_between <= 90:
+                if 0 <= days_between <= 90 and await _award_loyalty_bonus(current_user.tenant_id, guest_id, 300, f"frequency:{last_two[1].get('id')}"):
                     frequency_bonus = 300
                     new_points = current_points + frequency_bonus
-
-                    await db.guests.update_one({"id": guest_id}, {"$set": {"loyalty_points": new_points}})
 
                     upgrades.append(
                         {

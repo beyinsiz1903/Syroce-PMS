@@ -660,7 +660,7 @@ const ChannelManagerModule = ({ user, tenant, onLogout }) => {
                         <div className="flex items-center space-x-4">
                           {getStatusBadge(conn.status)}
                           {!conn.is_read_only && (
-                            <Button variant="outline" size="sm">
+                            <Button variant="outline" size="sm" aria-label="Bağlantı ayarları" title="Bağlantı ayarları" onClick={() => navigate('/channels?tab=connections')}>
                               <Settings className="w-4 h-4" />
                             </Button>
                           )}
@@ -1023,9 +1023,9 @@ const ChannelManagerModule = ({ user, tenant, onLogout }) => {
                           </div>
                           <div className="space-y-2">
                             {exception.status === 'pending' && (
-                              <Button size="sm" variant="outline">
-                                <RefreshCw className="w-4 h-4 mr-2" />
-                                {interfaceLabel("interfaceCopy.Retry", "Retry")}
+                              <Button size="sm" variant="outline" onClick={() => navigate('/channels?tab=ops')}>
+                                <AlertTriangle className="w-4 h-4 mr-2" />
+                                Kanal operasyonlarında aç
                               </Button>
                             )}
                           </div>

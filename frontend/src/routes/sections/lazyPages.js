@@ -65,7 +65,7 @@ export const StaffRoomServiceOrders = lazy(() => import("@/pages/StaffRoomServic
 export const OTAMessagingHub = lazy(() => import("@/pages/OTAMessagingHub"));
 export const EFaturaModule = lazy(() => import("@/pages/EFaturaModule"));
 export const MessagingCenter = lazy(() => import("@/pages/MessagingCenter"));
-export const SalesModule = lazy(() => import("@/pages/SalesModule"));
+export const SalesModule = lazy(() => import("@/pages/CorporateSalesPage"));
 export const GroupReservations = lazy(() => import("@/pages/GroupReservations"));
 export const MultiPropertyDashboard = lazy(() => import("@/pages/MultiPropertyDashboard"));
 export const HousekeepingMobileApp = lazy(() => import("@/pages/HousekeepingMobileApp"));

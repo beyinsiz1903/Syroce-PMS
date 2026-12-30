@@ -408,8 +408,8 @@ function LoyaltyTab() {
       <Section title={t("cm.pages_POSExtensions.program_ayarlar\u0131")}><ResultTable data={settings} /></Section>
       <Section title={t("cm.pages_POSExtensions.misafir_bakiyesi")}>
         <Input label={t("cm.pages_POSExtensions.misafir_id")} value={guestId} onChange={setGuestId} />
-        <Btn variant="outline" onClick={async () => {
-        const r = await apiFetch(`/api/pos/ext/loyalty/balance?guest_id=${encodeURIComponent(guestId)}`);
+        <Btn variant="outline" disabled={!guestId.trim()} onClick={async () => {
+        const r = await apiFetch(`/api/pos/ext/loyalty/balance?guest_id=${encodeURIComponent(guestId.trim())}`);
         setBalance(r.body);
       }}>{t("cm.pages_POSExtensions.bakiye_sorgula")}</Btn>
         {balance && <ResultTable data={balance} />}
@@ -501,8 +501,8 @@ function BarcodeTab() {
           });
           await load();
         }}>{t("cm.pages_POSExtensions.kaydet")}</Btn>
-          <Btn variant="outline" onClick={async () => {
-          const r = await apiFetch(`/api/pos/ext/barcode/lookup/${encodeURIComponent(barcode)}`);
+          <Btn variant="outline" disabled={!barcode.trim()} onClick={async () => {
+          const r = await apiFetch(`/api/pos/ext/barcode/lookup/${encodeURIComponent(barcode.trim())}`);
           setLookupResult(r.body);
         }}>{t("cm.pages_POSExtensions.sorgula")}</Btn>
         </div>

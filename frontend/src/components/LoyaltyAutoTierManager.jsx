@@ -17,10 +17,11 @@ const LoyaltyAutoTierManager = () => {
       });
       setUpgrades(response.data.upgrades || []);
       alertDialog({
-        message: `${response.data.upgrades_applied} loyalty upgrades applied!`
+        message: response.data.upgrades_applied ? `${response.data.upgrades_applied} sadakat işlemi uygulandı.` : 'Yeni sadakat işlemi yok; hak edilen puanlar daha önce verilmiş.'
       });
     } catch (error) {
       console.error('Error running auto-tier upgrade:', error);
+      alertDialog({ message: 'Sadakat işlemi tamamlanamadı. Yeniden deneyin.' });
     } finally {
       setLoading(false);
     }

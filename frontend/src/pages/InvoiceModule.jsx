@@ -16,7 +16,6 @@ import {
 } from '@/lib/accountingLabels';
 import { ExpenseDialog, SupplierDialog, BankAccountDialog, InventoryDialog } from '@/components/invoice/AccountingDialogs';
 import { Dialog, DialogContent, DialogTrigger } from '@/components/ui/dialog';
-import InvoiceTemplate from '@/components/invoice/InvoiceTemplate';
 import InvoiceFormDialog from '@/components/invoice/InvoiceFormDialog';
 import IncomingInvoicesTab from '@/components/invoice/IncomingInvoicesTab';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';

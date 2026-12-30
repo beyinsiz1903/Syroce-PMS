@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
+import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import POSTableManagement from '../components/POSTableManagement';
@@ -54,6 +55,19 @@ function QuickLink({ icon: Icon, label, onClick }) {
 const FeaturesShowcase = () => {
   const { t }    = useTranslation();
   const navigate = useNavigate();
+  // Otelin gerçek satış noktası kullanılır; sabit bir ad her otelde bulunmaz.
+  const [outletId, setOutletId] = useState(null);
+  useEffect(() => {
+    let active = true;
+    axios.get('/pos/outlets').then(({ data }) => {
+      const rows = (Array.isArray(data) ? data : data?.outlets || []).filter((row) => !['inactive', 'deleted'].includes(row.status));
+      if (active) setOutletId(rows[0]?.id || '');
+    }).catch(() => { if (active) setOutletId(''); });
+    return () => { active = false; };
+  }, []);
+  const noOutlet = outletId === '' && (
+    <p className="rounded-xl border bg-white p-6 text-center text-sm text-gray-600">Tanımlı satış noktası bulunamadı. Önce POS ekranından bir satış noktası ekleyin.</p>
+  );
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -110,7 +124,7 @@ const FeaturesShowcase = () => {
               colorClass="text-blue-600"
               bgClass="bg-blue-50"
             />
-            <POSTableManagement outletId="main_restaurant" />
+            {noOutlet || (outletId && <POSTableManagement outletId={outletId} />)}
           </TabsContent>
 
           {/* Menu Items */}
@@ -122,7 +136,7 @@ const FeaturesShowcase = () => {
               colorClass="text-amber-600"
               bgClass="bg-amber-50"
             />
-            <POSMenuItems outletId="main_restaurant" />
+            {noOutlet || (outletId && <POSMenuItems outletId={outletId} />)}
           </TabsContent>
 
           {/* Staff */}
