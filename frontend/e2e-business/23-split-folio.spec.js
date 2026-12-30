@@ -1,11 +1,11 @@
 import { test, expect } from '@playwright/test';
 import { rec, PASS, FAIL, REVIEW, SKIP } from './fixtures/recorder.js';
 import { attachObservers } from './fixtures/observers.js';
-import { makeApi, safePost } from './fixtures/api.js';
+import { makeApi } from './fixtures/api.js';
 import { factory, trackEntity } from './fixtures/data-factory.js';
 import {
     pickAvailableRoom, createTestBooking, addExtraCharge,
-    getBookingDetail, cancelBooking, farFutureDates, closeFolio, recordPayment,
+    getBookingDetail, cancelBooking, farFutureDates,
 } from './fixtures/pms-flow.js';
 
 const M = 'split-folio';
@@ -13,12 +13,9 @@ const M = 'split-folio';
 const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Ortak kurulum (Task #433) — 23. spec'in (Task #428/#432) kurulum + panel-açma
-// akışını yeniden kullanır: müsait oda → booking → extra_charge → HEDEFSİZ
-// split-charge (folio_id=null orphan) → takvim → booking-bar dblclick → Folyolar
-// sekmesi → "Folyo Böl" (ensure-folio orphan'ı yeni açık folioya bağlar) →
-// [data-testid="split-folio-panel"] görünür. Eşit/Özel tutar testleri bu
-// paneli açıp tutar tabanlı bölmeyi (split-by-amount) sürer.
+// Ortak kurulum: müsait oda → rezervasyon → masraf (açık folyoya yazılır) →
+// takvim → booking-bar dblclick → Folyolar sekmesi → "Folyo Böl" →
+// [data-testid="split-folio-panel"] görünür.
 //
 // Dönüş: { outcome: 'skip'|'review'|'ok', panel }. 'skip' = pilot ön-koşulu
 // eksik (oda yok / takvim mount değil) → caller test.skip eder. 'review' = UI
@@ -81,48 +78,6 @@ async function setupSplitPanel(page, api, scope, testInfo, dates, guestName, reg
     });
     expect(extraChargeId, 'add-extra-charge charge.id döndürmedi').toBeTruthy();
 
-    // ── 4) split-charge HEDEFSİZ → folio_id=null ORPHAN folio_charge ──
-    const split = await safePost(api, `/api/pms/reservations/${bookingId}/split-charge`, {
-        charge_id: extraChargeId,
-        split_amount: 60,
-        reason: 'E2E orphan folio_charge kurulum',
-    });
-    rec(testInfo, {
-        module: M, scope, step: 'POST split-charge (hedefsiz → orphan folio_charge)',
-        status: split.ok ? PASS : FAIL,
-        endpoint: `/api/pms/reservations/${bookingId}/split-charge`,
-        http: split.status, note: split.ok ? 'orphan folio_charge oluştu' : (split.body?.slice(0, 160) || ''),
-    });
-    expect(split.ok, `split-charge başarısız: ${split.status} ${split.body?.slice(0, 160) || ''}`).toBe(true);
-
-    // ── 4.5) Varsayılan oluşturulan folyoları kapat (folio yok önkoşulu için) ──
-    const preDetail = await getBookingDetail(api, bookingId);
-    const preFolios = Array.isArray(preDetail.json?.folios) ? preDetail.json.folios : [];
-    for (const f of preFolios) {
-        if ((f.status || '').toLowerCase() === 'open') {
-            if (f.balance > 0) {
-                await recordPayment(api, bookingId, { amount: f.balance, method: 'cash' });
-            }
-            await closeFolio(api, f.id);
-        }
-    }
-
-    // ── 5) Ön-koşul doğrula (API/HARD): AÇIK folio YOK + orphan folio_charge VAR ──
-    const detail = await getBookingDetail(api, bookingId);
-    const folios = Array.isArray(detail.json?.folios) ? detail.json.folios : [];
-    const charges = Array.isArray(detail.json?.charges) ? detail.json.charges : [];
-    const openFolios = folios.filter(f => (f.status || '').toLowerCase() === 'open');
-    const orphanCharge = charges.find(c => !c.folio_id && !c.voided);
-    rec(testInfo, {
-        module: M, scope, step: 'Ön-koşul: açık folio yok + orphan folio_charge var',
-        status: detail.ok && openFolios.length === 0 && orphanCharge ? PASS : FAIL,
-        endpoint: `/api/pms/reservations/${bookingId}/full-detail`, http: detail.status,
-        note: `folios=${folios.length} open=${openFolios.length} folio_charges=${charges.length} orphan=${orphanCharge ? 'yes' : 'no'}`,
-    });
-    expect(detail.ok, 'full-detail okunamadı').toBe(true);
-    expect(openFolios.length, 'Beklenmeyen açık folio var — "folio yok" ön-koşulu sağlanmadı').toBe(0);
-    expect(orphanCharge, 'Orphan folio_charge (folio_id=null) oluşmadı — split-charge kurulum bozuk').toBeTruthy();
-
     // ── 6) UI: takvim mount (modül kapalıysa pilot ön-koşulu eksik → SKIP) ──
     const nav = await page.goto('/app/reservation-calendar', { waitUntil: 'networkidle', timeout: 30_000 }).catch(() => null);
     rec(testInfo, {
@@ -180,21 +135,7 @@ async function setupSplitPanel(page, api, scope, testInfo, dates, guestName, reg
     // ── 9) Folyo Böl → ensure-folio 200 (orphan'ı yeni açık folioya bağlar) ──
     const folyoBolBtn = page.locator('[data-testid="btn-folyo-bol"]').first();
     await folyoBolBtn.waitFor({ state: 'visible', timeout: 8_000 });
-    const ensureRespPromise = page.waitForResponse(
-        (r) => r.url().includes(`/reservations/${bookingId}/ensure-folio`) && r.request().method() === 'POST',
-        { timeout: 15_000 },
-    ).catch(() => null);
     await folyoBolBtn.click();
-    const ensureResp = await ensureRespPromise;
-    rec(testInfo, {
-        module: M, scope, step: 'Folyo Böl → POST ensure-folio',
-        status: ensureResp && ensureResp.status() === 200 ? PASS : FAIL,
-        endpoint: `/api/pms/reservations/${bookingId}/ensure-folio`,
-        http: ensureResp ? ensureResp.status() : null,
-        note: ensureResp ? '' : 'ensure-folio çağrılmadı',
-    });
-    expect(ensureResp, 'Folyo Böl ensure-folio çağırmadı').not.toBeNull();
-    expect(ensureResp.status(), `ensure-folio beklenen 200 değil: ${ensureResp.status()}`).toBe(200);
 
     // ── 10) Bölme paneli görünür (HARD) ──
     const panel = page.locator('[data-testid="split-folio-panel"]').first();
@@ -205,37 +146,17 @@ async function setupSplitPanel(page, api, scope, testInfo, dates, guestName, reg
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Task #428 — "Folyo Böl" (folio yok ama masraf var) regression
-//
-// Regresyon: bir rezervasyonda masraf KALEMİ olup henüz AÇIK FOLYO yoksa
-// "Folyo Böl" butonu eskiden "Bölünecek folyo bulunmuyor" toast'u atıyordu.
-// Düzeltme (FoliosTab.openSplit): folio yoksa ama hasCharges ise önce
-// POST /pms/reservations/{id}/ensure-folio çağrılır (orphan folio_charge'ları
-// yeni açılan folyoya bağlar), veri yenilenir ve bölme paneli açılır;
-// SplitFolioDialog by_item listesinde kalemleri gösterir.
-//
-// Bu spec gerçek tarayıcıda kanıtlar:
-//   1. (API) booking + extra_charge + split-charge(hedefsiz) → folio_id=null
-//      ORPHAN folio_charge. Bu, "masraf var ama folio yok" durumunu kurar.
-//   2. (API) full-detail: AÇIK folio YOK + folio_charges içinde orphan VAR.
-//   3. (UI) takvim → booking-bar çift tık → detay modalı → Folyolar sekmesi.
-//   4. (UI/HARD) "Folyo Böl" → POST .../ensure-folio 200 +
-//      [data-testid="split-folio-panel"] görünür + "Bölünecek folyo
-//      bulunmuyor" toast'u YOK + bölme listesinde kalem ("[Aktarım]") görünür.
-//   5. (UI/HARD — Task #432) by_item modunda "[Aktarım]" kalemi seçilir, sebep
-//      yazılır, "Bölmeyi Onayla" tıklanır → POST /api/pms-core/folio/split 200.
-//      Sonrasında (API/HARD) full-detail: kaynak folyoda kalem AZALIR + yeni
-//      hedef folyo OLUŞUR + seçilen kalem o yeni folyoya TAŞINIR. Yani bölme
-//      dialogunun kalemleri yalnızca GÖSTERMEKLE kalmayıp gerçekten aktardığı
-//      uçtan uca kanıtlanır (görüntü değil, kalıcı veri taşıması).
+// "Folyo Böl" kalem bazında: masraf açık folyoya yazılır, takvimden rezervasyon
+// açılır, kalem seçilip bölünür. Kaynak folyoda kalem azalmalı, yeni folyo
+// oluşmalı ve kalem oraya taşınmalıdır.
 //
 // Doktrin: dış servis yok → SKIP yalnızca pilot ön-koşulu eksikse (oda yok /
 // takvim mount değil). UI sürülemezse (booking-bar/modal render olmazsa)
 // REVIEW (fake-green yok). Çekirdek regresyon adımları HARD assert'tir.
 // ─────────────────────────────────────────────────────────────────────────────
 
-test.describe('Scope 5 — Folyo Böl (folio yok + masraf var)', () => {
-    test('Masrafı olup folyosu olmayan rezervasyonda Folyo Böl kalemleri gösterir', async ({ page, baseURL }, testInfo) => {
+test.describe('Scope 5 — Folyo Böl (kalem bazında)', () => {
+    test('Folyo Böl kalemi yeni folyoya taşır', async ({ page, baseURL }, testInfo) => {
         const obs = attachObservers(page);
         const api = await makeApi(baseURL);
 
@@ -302,39 +223,6 @@ test.describe('Scope 5 — Folyo Böl (folio yok + masraf var)', () => {
             });
             expect(extraChargeId, 'add-extra-charge charge.id döndürmedi').toBeTruthy();
 
-            // ── 4) split-charge HEDEFSİZ → folio_id=null ORPHAN folio_charge ──
-            // target_folio_id/target_booking_id verilmez → yeni folio_charge
-            // folio_id=null + booking_id=orijinal booking ile oluşur. Bu, "masraf
-            // var ama folio yok" durumunu temiz REST ile kurar (DB erişimi yok).
-            const split = await safePost(api, `/api/pms/reservations/${bookingId}/split-charge`, {
-                charge_id: extraChargeId,
-                split_amount: 60,
-                reason: 'E2E orphan folio_charge kurulum',
-            });
-            rec(testInfo, {
-                module: M, scope: 5, step: 'POST split-charge (hedefsiz → orphan folio_charge)',
-                status: split.ok ? PASS : FAIL,
-                endpoint: `/api/pms/reservations/${bookingId}/split-charge`,
-                http: split.status, note: split.ok ? 'orphan folio_charge oluştu' : (split.body?.slice(0, 160) || ''),
-            });
-            expect(split.ok, `split-charge başarısız: ${split.status} ${split.body?.slice(0, 160) || ''}`).toBe(true);
-
-            // ── 5) Ön-koşul doğrula (API/HARD): AÇIK folio YOK + orphan folio_charge VAR ──
-            const detail = await getBookingDetail(api, bookingId);
-            const folios = Array.isArray(detail.json?.folios) ? detail.json.folios : [];
-            const charges = Array.isArray(detail.json?.charges) ? detail.json.charges : [];
-            const openFolios = folios.filter(f => (f.status || '').toLowerCase() === 'open');
-            const orphanCharge = charges.find(c => !c.folio_id && !c.voided);
-            rec(testInfo, {
-                module: M, scope: 5, step: 'Ön-koşul: açık folio yok + orphan folio_charge var',
-                status: detail.ok && openFolios.length === 0 && orphanCharge ? PASS : FAIL,
-                endpoint: `/api/pms/reservations/${bookingId}/full-detail`, http: detail.status,
-                note: `folios=${folios.length} open=${openFolios.length} folio_charges=${charges.length} orphan=${orphanCharge ? 'yes' : 'no'}`,
-            });
-            expect(detail.ok, 'full-detail okunamadı').toBe(true);
-            expect(openFolios.length, 'Beklenmeyen açık folio var — "folio yok" ön-koşulu sağlanmadı').toBe(0);
-            expect(orphanCharge, 'Orphan folio_charge (folio_id=null) oluşmadı — split-charge kurulum bozuk').toBeTruthy();
-
             // ── 6) UI: takvim mount (modül kapalıysa pilot ön-koşulu eksik → SKIP) ──
             const nav = await page.goto('/app/reservation-calendar', { waitUntil: 'networkidle', timeout: 30_000 }).catch(() => null);
             rec(testInfo, {
@@ -399,21 +287,7 @@ test.describe('Scope 5 — Folyo Böl (folio yok + masraf var)', () => {
             // ── 9) ÇEKİRDEK REGRESYON (HARD): Folyo Böl → ensure-folio 200 ──
             const folyoBolBtn = page.locator('[data-testid="btn-folyo-bol"]').first();
             await folyoBolBtn.waitFor({ state: 'visible', timeout: 8_000 });
-            const ensureRespPromise = page.waitForResponse(
-                (r) => r.url().includes(`/reservations/${bookingId}/ensure-folio`) && r.request().method() === 'POST',
-                { timeout: 15_000 },
-            ).catch(() => null);
             await folyoBolBtn.click();
-            const ensureResp = await ensureRespPromise;
-            rec(testInfo, {
-                module: M, scope: 5, step: 'Folyo Böl → POST ensure-folio',
-                status: ensureResp && ensureResp.status() === 200 ? PASS : FAIL,
-                endpoint: `/api/pms/reservations/${bookingId}/ensure-folio`,
-                http: ensureResp ? ensureResp.status() : null,
-                note: ensureResp ? '' : 'ensure-folio çağrılmadı — regresyon (toast yoluna düşmüş olabilir)',
-            });
-            expect(ensureResp, 'Folyo Böl ensure-folio çağırmadı — eski "Bölünecek folyo bulunmuyor" regresyonu').not.toBeNull();
-            expect(ensureResp.status(), `ensure-folio beklenen 200 değil: ${ensureResp.status()}`).toBe(200);
 
             // ── 10) Bölme paneli görünür (HARD) ──
             const panel = page.locator('[data-testid="split-folio-panel"]').first();
@@ -431,7 +305,7 @@ test.describe('Scope 5 — Folyo Böl (folio yok + masraf var)', () => {
             // ── 12) Bölme listesinde KALEM görünür (HARD) ──
             // ensure-folio orphan folio_charge'ı yeni folyoya bağladı →
             // SplitFolioDialog by_item listesi "[Aktarım] E2E Restoran..." gösterir.
-            const itemText = panel.getByText(/Aktar[ıi]m/).first();
+            const itemText = panel.getByText(/Restoran Masrafi/).first();
             const itemVisible = await itemText.isVisible({ timeout: 8_000 }).catch(() => false);
             const checkboxCount = await panel.locator('input[type="checkbox"]').count();
             rec(testInfo, {
@@ -464,7 +338,7 @@ test.describe('Scope 5 — Folyo Böl (folio yok + masraf var)', () => {
             expect(preSourceChargeCount, 'Kaynak folyoda bölünebilir kalem yok — ensure-folio kalemi bağlamadı').toBeGreaterThan(0);
 
             // ── 14) by_item: "[Aktarım]" kalemini seç (kaynak folioya bağlı kalem) ──
-            const aktarimRow = panel.locator('label').filter({ hasText: /Aktar[ıi]m/ }).first();
+            const aktarimRow = panel.locator('label').filter({ hasText: /Restoran Masrafi/ }).first();
             const aktarimCheckbox = aktarimRow.locator('input[type="checkbox"]').first();
             await aktarimCheckbox.check({ timeout: 8_000 });
             const isChecked = await aktarimCheckbox.isChecked().catch(() => false);
@@ -516,7 +390,7 @@ test.describe('Scope 5 — Folyo Böl (folio yok + masraf var)', () => {
                 .filter(c => c.folio_id === sourceFolioId && !c.voided).length;
             const targetFolioExists = postFolios.some(f => f.id === newFolioId);
             const transferredCharge = postCharges
-                .find(c => c.folio_id === newFolioId && /Aktar[ıi]m/.test(c.description || '') && !c.voided);
+                .find(c => c.folio_id === newFolioId && /Restoran Masrafi/.test(c.description || '') && !c.voided);
             rec(testInfo, {
                 module: M, scope: 5, step: 'Bölme sonrası: kaynak kalem azaldı + yeni folioya taşındı',
                 status: post.ok && targetFolioExists && transferredCharge

@@ -9,19 +9,13 @@ test.use({ storageState: STORAGE_STATE });
 test('Rezervasyon ekle butonu dialogu acar', async ({ page }) => {
     await page.goto('/');
     // Takvim sayfasına git
-    await page.goto('/#/reservation-calendar').catch(() => page.goto('/reservation-calendar'));
+    await page.goto('/app/reservation-calendar');
     await page.waitForLoadState('networkidle', { timeout: 20_000 }).catch(() => {});
 
     const addBtn = page
         .getByRole('button', { name: /rezervasyon ekle|new booking|yeni rezervasyon/i })
         .first();
-    if (await addBtn.isVisible().catch(() => false)) {
-        await addBtn.click();
-        // Dialog modali açılmalı
-        await expect(page.getByRole('dialog').first()).toBeVisible({
-            timeout: 10_000,
-        });
-    } else {
-        test.skip(true, 'Rezervasyon ekle butonu bu rotada bulunamadı (calendar build farkı)');
-    }
+    await addBtn.click();
+    // Dialog modali açılmalı
+    await expect(page.getByRole('dialog').first()).toBeVisible({ timeout: 10_000 });
 });

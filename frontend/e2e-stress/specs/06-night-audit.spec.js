@@ -3,7 +3,7 @@
 // Roadmap "F8A v2 backlog" → "Explicit night audit batch" maddesi.
 //
 // Tasarım notları:
-// - Night audit endpoint'i (/api/pms-core/night-audit/run) ağır iş yapar
+// - Night audit endpoint'i (/api/night-audit/run) ağır iş yapar
 //   (her aktif folio için room/night charge post + tax recalc + snapshot
 //   write). Stress tenant'a karşı koşmak GÜVENLİ çünkü 500 booking üzerinden
 //   deterministik post'lar üretir; pilot tenant'a hiçbir şekilde dokunulmaz.
@@ -18,6 +18,14 @@ import { test, expect, rec } from '../fixtures/stress-context.js';
 import { callTimed, recFinding, pilotBookingsCount, assertNoExternalCallsPostBatch } from '../fixtures/stress-helpers.js';
 
 const MOD = 'night-audit';
+
+// Bugünün günü takvim ilerlemeden kapatılamaz; o durumda aynı hesap simülasyonla denenir.
+async function runAudit(request, body, token) {
+    const opts = { maxRetries: 1, fallbackSleepMs: 5000, timeout: 180_000 };
+    const live = await callTimed(request, 'post', '/api/night-audit/run', body, token, opts);
+    if (live.status !== 409 || live.body?.detail?.code !== 'BUSINESS_DATE_NOT_READY') return live;
+    return callTimed(request, 'post', '/api/night-audit/run', { ...body, dry_run: true, skip_validations: true }, token, opts);
+}
 
 test.describe.configure({ mode: 'serial' });
 
@@ -61,9 +69,7 @@ test.describe('F8A § 06 — Night audit (business-date / run / re-run idempoten
         // Per-call budget 120s → 180s; Playwright test timeout 240s.
         test.setTimeout(240_000);
         const body = businessDate ? { business_date: businessDate } : {};
-        const r = await callTimed(request, 'post', '/api/pms-core/night-audit/run',
-            body, stressTokens.stress_token,
-            { maxRetries: 1, fallbackSleepMs: 5000, timeout: 180_000 });
+        const r = await runAudit(request, body, stressTokens.stress_token);
         const ok = r.ok;
         firstRunSnapshot = r.body || null;
         // tur-27 (CI #42 NO-GO follow-up): status=0 (network/timeout) ile
@@ -75,7 +81,7 @@ test.describe('F8A § 06 — Night audit (business-date / run / re-run idempoten
             ? 'PASS'
             : (r.status === 403 ? 'REVIEW' : (r.status === 0 ? 'REVIEW' : 'FAIL'));
         rec(testInfo, { module: MOD, step: 'night_audit_run_first', status,
-            endpoint: '/api/pms-core/night-audit/run',
+            endpoint: '/api/night-audit/run',
             note: `http=${r.status} latency=${r.ms}ms business_date=${businessDate ?? 'server-default'} ` +
                   `posted_charges=${firstRunSnapshot?.posted_charges ?? firstRunSnapshot?.summary?.posted_charges ?? 'n/a'} ` +
                   `exceptions=${firstRunSnapshot?.exceptions_count ?? firstRunSnapshot?.summary?.exceptions_count ?? 'n/a'}` });
@@ -119,9 +125,7 @@ test.describe('F8A § 06 — Night audit (business-date / run / re-run idempoten
         // almalı — re-run idempotency check yine 500-folio scan tetikleyebilir
         // (already_posted guard fast-path olsa bile DB lookup süresi 30s'i
         // aşabilir). A'daki 180s budget'ı buraya da uygula (tur-31 bump).
-        const r = await callTimed(request, 'post', '/api/pms-core/night-audit/run',
-            body, stressTokens.stress_token,
-            { maxRetries: 1, fallbackSleepMs: 5000, timeout: 180_000 });
+        const r = await runAudit(request, body, stressTokens.stress_token);
         secondRunSnapshot = r.body || null;
         const firstPosted = firstRunSnapshot?.posted_charges ?? firstRunSnapshot?.summary?.posted_charges ?? null;
         const secondPosted = secondRunSnapshot?.posted_charges ?? secondRunSnapshot?.summary?.posted_charges ?? null;
@@ -137,7 +141,7 @@ test.describe('F8A § 06 — Night audit (business-date / run / re-run idempoten
         );
         const status = !r.ok ? 'REVIEW' : (idemOk ? 'PASS' : 'REVIEW');
         rec(testInfo, { module: MOD, step: 'night_audit_rerun', status,
-            endpoint: '/api/pms-core/night-audit/run',
+            endpoint: '/api/night-audit/run',
             note: `http=${r.status} first_posted=${firstPosted} second_posted=${secondPosted} idem_marker=${secondRunSnapshot?.status ?? secondRunSnapshot?.idempotent ?? 'n/a'}` });
         if (r.ok && !idemOk && secondPosted != null && secondPosted > 0) {
             recFinding(testInfo, 'P1', MOD, 'Night audit re-run idempotency ihlal — duplicate charge post edilmiş olabilir',

@@ -5,9 +5,18 @@ import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
 import IdPhotoViewerButton from '@/components/IdPhotoViewerButton';
 import { performCheckin } from '@/utils/offlineCheckin';
+import { useBusinessDate } from '@/hooks/useBusinessDate';
 import { cachedTenantCurrency, formatCurrency } from '@/lib/currency';
 const API_URL = import.meta.env.VITE_BACKEND_URL || '';
+// The bookings range excludes its end day, so one day needs the next day as end.
+const nextDay = date => {
+  const next = new Date(`${date}T00:00:00Z`);
+  next.setUTCDate(next.getUTCDate() + 1);
+  return next.toISOString().slice(0, 10);
+};
+const NOT_ARRIVING = ['cancelled', 'no_show'];
 const EnhancedFrontDesk = () => {
+  const businessDate = useBusinessDate();
   const {
     t
   } = useTranslation();
@@ -22,11 +31,10 @@ const EnhancedFrontDesk = () => {
   useEffect(() => {
     fetchTodayArrivals();
     fetchOverbookingSolutions();
-  }, []);
+  }, [businessDate]);
   const fetchOverbookingSolutions = async () => {
     try {
-      const today = new Date().toISOString().split('T')[0];
-      const response = await axios.post(`/ai/solve-overbooking?date=${today}`);
+      const response = await axios.post(`/ai/solve-overbooking?date=${businessDate}`);
       // API returns solutions already sorted by priority_score descending.
       setOverbookingSolutions(response.data.solutions || []);
     } catch (error) {
@@ -77,12 +85,11 @@ const EnhancedFrontDesk = () => {
   });
   const fetchTodayArrivals = async () => {
     try {
-      const today = new Date().toISOString().split('T')[0];
-      const response = await axios.get(`/pms/bookings?start_date=${today}&end_date=${today}`, {
+      const response = await axios.get(`/pms/bookings?start_date=${businessDate}&end_date=${nextDay(businessDate)}`, {
         headers: {}
       });
       const bookings = Array.isArray(response.data) ? response.data : response.data?.bookings || [];
-      setArrivals(bookings.filter((booking) => String(booking.check_in || '').slice(0, 10) === today));
+      setArrivals(bookings.filter(booking => String(booking.check_in || '').slice(0, 10) === businessDate && !NOT_ARRIVING.includes(booking.status)));
     } catch (error) {
       console.error('Error fetching arrivals:', error);
     }

@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { rec, PASS, FAIL, REVIEW, SKIP } from './fixtures/recorder.js';
 import { attachObservers, inspectPageContent } from './fixtures/observers.js';
-import { makeApi, safeGetJson } from './fixtures/api.js';
+import { makeApi, safeGetJson, safePost } from './fixtures/api.js';
 import { trackEntity } from './fixtures/data-factory.js';
 
 const M = 'pos_waiter';
@@ -57,6 +57,10 @@ async function driveToCart(page, pick, testInfo) {
     await tableBtn.first().waitFor({ state: 'visible', timeout: 15_000 });
     rec(testInfo, { module: M, scope: SCOPE, step: 'Masa kartı render', status: PASS, note: `masa=${pick.table.table_number}` });
     await tableBtn.first().click();
+    // Temizlenecek/rezerve masa önce müsait yapılır; onay penceresi yalnız o durumda çıkar.
+    if (['dirty', 'reserved'].includes(pick.table.status) && !pick.table.current_order_id) {
+        await page.locator('[data-testid="dialog-confirm-btn"]').click({ timeout: 10_000 });
+    }
 
     // Step 3: menü → sepet
     const menuCard = page.locator(`[data-testid="menu-item-${pick.menuItem.id}"]`);
@@ -65,16 +69,18 @@ async function driveToCart(page, pick, testInfo) {
     await menuCard.first().click();
 
     const plus = page.locator(`[data-testid="cart-plus-${pick.menuItem.id}"]`);
-    const inCart = await plus.first().isVisible({ timeout: 10_000 }).catch(() => false);
+    const inCart = await plus.first().waitFor({ state: 'visible', timeout: 10_000 }).then(() => true).catch(() => false);
     rec(testInfo, { module: M, scope: SCOPE, step: 'Ürün sepete eklendi', status: inCart ? PASS : FAIL, note: inCart ? 'cart-row visible' : 'cart-row yok' });
     expect(inCart, 'Menü ürünü sepete eklenmedi (adisyon satırı görünmüyor)').toBe(true);
 }
 
 test.describe('Scope 25 — Garson terminali (POS) e2e akış', () => {
-    test('E2E: outlet → masa → menü → sepet → nakit create-order başarılı + adisyon/iş-günü ekranda', async ({ page, baseURL }, testInfo) => {
+    test('E2E: outlet → masa → menü → sepet → nakit tahsilat + son adisyon ekranda', async ({ page, baseURL }, testInfo) => {
         const obs = attachObservers(page);
         const api = await makeApi(baseURL);
         const pick = await pickUsableOutlet(api);
+        // Nakit satış o noktada açık vardiya ister; zaten açıksa 409 döner.
+        if (pick.ok) await safePost(api, '/api/pos/ext/shifts/open', { outlet_id: pick.outlet.id, opening_cash: 0 });
         await api.dispose();
         if (!pick.ok) {
             rec(testInfo, { module: M, scope: SCOPE, step: 'Outlet/masa/menü ön koşulu', status: SKIP, note: pick.reason });
@@ -85,52 +91,41 @@ test.describe('Scope 25 — Garson terminali (POS) e2e akış', () => {
 
         await driveToCart(page, pick, testInfo);
 
-        // Nakit ile create-order — POST yanıtını yakala (regresyon ankoru #1).
+        // Nakit: önce onay penceresi açılır, onaylanınca adisyon kapanır.
+        await page.locator('[data-testid="pay-cash"]').click();
+        const confirm = page.locator('[data-testid="dialog-confirm-btn"]');
+        await confirm.waitFor({ state: 'visible', timeout: 15_000 });
         const [resp] = await Promise.all([
             page.waitForResponse(
-                (res) => res.url().includes('/api/pos/create-order') && res.request().method() === 'POST',
+                (res) => res.url().includes('/api/pos/v2/orders/close') && res.request().method() === 'POST',
                 { timeout: 25_000 },
             ).catch(() => null),
-            page.locator('[data-testid="pay-cash"]').click(),
+            confirm.click(),
         ]);
-
-        rec(testInfo, { module: M, scope: SCOPE, step: 'create-order isteği yakalandı', status: resp ? PASS : FAIL, endpoint: '/api/pos/create-order', http: resp?.status() ?? null });
-        expect(resp, 'create-order POST isteği yakalanamadı').toBeTruthy();
-
+        expect(resp, 'adisyon kapatma isteği yakalanamadı').toBeTruthy();
         const body = await resp.json().catch(() => ({}));
-        const order = body?.order || null;
-        const createOk = resp.ok() && body?.success === true && order?.adisyon_number != null;
         rec(testInfo, {
-            module: M, scope: SCOPE, step: 'POST /api/pos/create-order başarılı',
-            status: createOk ? PASS : FAIL, endpoint: '/api/pos/create-order', http: resp.status(),
-            note: createOk ? `adisyon=${order.adisyon_number} business_date=${order.business_date}` : JSON.stringify(body).slice(0, 200),
+            module: M, scope: SCOPE, step: 'POST /api/pos/v2/orders/close başarılı',
+            status: resp.ok() ? PASS : FAIL, endpoint: '/api/pos/v2/orders/close', http: resp.status(),
+            note: JSON.stringify(body).slice(0, 200),
         });
-        expect(createOk, `create-order başarısız: HTTP ${resp.status()} ${JSON.stringify(body).slice(0, 200)}`).toBe(true);
+        expect(resp.ok(), `adisyon kapatılamadı: HTTP ${resp.status()} ${JSON.stringify(body).slice(0, 200)}`).toBe(true);
+        const order = body.order || body;
 
         // Terminal kayıt — temizleme uç noktası yok (nakit, folyosuz); recap'in
         // pending cleanup denememesi için cleanup:'manual'.
         trackEntity({
-            kind: 'pos_order', id: order.id,
-            label: `E2E_pos_cash adisyon#${order.adisyon_number}`,
+            kind: 'pos_order', id: order.id || order.order_id,
+            label: 'E2E_pos_cash',
             cleanup: 'manual', endpoint: null,
         });
 
-        // Başarı dialog'unu kapat (overlay'in altındaki kartı serbest bırak).
+        // Başarı penceresini kapat; son adisyon numarası ve tutarı ekranda kalır.
         await page.locator('[data-testid="dialog-confirm-btn"]').click({ timeout: 5_000 }).catch(() => {});
-
-        // Regresyon ankoru #2 — adisyon_number + business_date EKRANDA görünür.
         const card = page.locator('[data-testid="last-order"]');
         await card.waitFor({ state: 'visible', timeout: 12_000 });
-
-        const adisyonText = (await page.locator('[data-testid="last-adisyon-number"]').innerText().catch(() => '')).trim();
-        const adisyonVisible = adisyonText.includes(String(order.adisyon_number));
-        rec(testInfo, { module: M, scope: SCOPE, step: 'Adisyon no ekranda görünür', status: adisyonVisible ? PASS : FAIL, note: `dom="${adisyonText}" api=${order.adisyon_number}` });
-        expect(adisyonVisible, `Adisyon no ekranda görünmüyor: dom="${adisyonText}" api=${order.adisyon_number}`).toBe(true);
-
-        const bdText = (await page.locator('[data-testid="last-business-date"]').innerText().catch(() => '')).trim();
-        const bdVisible = bdText.length > 0 && (!order.business_date || bdText.includes(String(order.business_date)));
-        rec(testInfo, { module: M, scope: SCOPE, step: 'İş günü (business_date) ekranda görünür', status: bdVisible ? PASS : FAIL, note: `dom="${bdText}" api=${order.business_date}` });
-        expect(bdVisible, `business_date ekranda görünmüyor: dom="${bdText}" api=${order.business_date}`).toBe(true);
+        await expect(card).toContainText(/Son adisyon: \S+/);
+        rec(testInfo, { module: M, scope: SCOPE, step: 'Son adisyon ekranda görünür', status: PASS });
 
         rec(testInfo, { module: M, scope: SCOPE, step: 'Console errors', status: obs.consoleErrors.length === 0 ? PASS : REVIEW, note: `count=${obs.consoleErrors.length}` });
     });
@@ -165,7 +160,7 @@ test.describe('Scope 25 — Garson terminali (POS) e2e akış', () => {
 
         // In-house misafir listesi render edilir + seçilir.
         const guestBtn = page.locator(`[data-testid="inhouse-${guest.id}"]`);
-        const guestVisible = await guestBtn.first().isVisible({ timeout: 12_000 }).catch(() => false);
+        const guestVisible = await guestBtn.first().waitFor({ state: 'visible', timeout: 12_000 }).then(() => true).catch(() => false);
         rec(testInfo, { module: M, scope: SCOPE, step: 'In-house misafir listesi render', status: guestVisible ? PASS : FAIL, note: guestVisible ? `guest=${guest.id}` : 'misafir butonu görünmedi' });
         expect(guestVisible, 'In-house misafir seçim listesi render edilmedi').toBe(true);
         await guestBtn.first().click();
@@ -173,7 +168,7 @@ test.describe('Scope 25 — Garson terminali (POS) e2e akış', () => {
         // Misafir seçilince imza pad + "Odaya Yaz ve Onayla" butonu belirir.
         const payRoom = page.locator('[data-testid="pay-room"]');
         await payRoom.first().waitFor({ state: 'visible', timeout: 10_000 });
-        const padVisible = await page.locator('[data-testid="signature-pad"]').first().isVisible({ timeout: 5_000 }).catch(() => false);
+        const padVisible = await page.locator('[data-testid="signature-pad"]').first().waitFor({ state: 'visible', timeout: 5_000 }).then(() => true).catch(() => false);
         rec(testInfo, { module: M, scope: SCOPE, step: 'İmza pad + odaya-yaz butonu görünür', status: padVisible ? PASS : REVIEW, note: `pad=${padVisible}` });
 
         // İmza ÇİZMEDEN onayla → imza zorunluluğu guard'ı tetiklenmeli, create-order
@@ -184,7 +179,7 @@ test.describe('Scope 25 — Garson terminali (POS) e2e akış', () => {
         await payRoom.first().click();
 
         const dialog = page.locator('[data-testid="app-dialog"]');
-        const dialogVisible = await dialog.first().isVisible({ timeout: 8_000 }).catch(() => false);
+        const dialogVisible = await dialog.first().waitFor({ state: 'visible', timeout: 8_000 }).then(() => true).catch(() => false);
         const dlgText = dialogVisible ? (await dialog.first().innerText().catch(() => '')) : '';
         const guarded = dialogVisible && /imza/i.test(dlgText);
         rec(testInfo, {

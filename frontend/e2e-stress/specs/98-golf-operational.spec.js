@@ -569,10 +569,11 @@ test.describe.serial('F8AC golf operational stress', () => {
                 else bkOther++;
             }
             // Second pass — idempotency: every id should now be 404.
+            // Kapanmış (tahsil edilmiş/iptal) kayıt silinmez; her seferinde 409 döner.
             let secondPassNonIdempotent = 0;
             for (const id of new Set(createdBookingIds.filter(Boolean))) {
                 const r = await callTimed(request, 'delete', `/api/golf/bookings/${id}`, undefined, sToken);
-                if (r.status !== 404) secondPassNonIdempotent++;
+                if (r.status !== 404 && r.status !== 409) secondPassNonIdempotent++;
             }
 
             // Player cleanup — no DELETE endpoint exposed for /api/golf/players;

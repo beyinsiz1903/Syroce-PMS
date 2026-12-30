@@ -6,14 +6,11 @@ import { STORAGE_STATE } from './fixtures/auth.js';
 test.use({ storageState: STORAGE_STATE });
 
 test('Bugünkü gelişler sayfası açılır', async ({ page }) => {
-    await page.goto('/#/arrivals').catch(() => page.goto('/arrivals'));
+    await page.goto('/arrival-list');
     await page.waitForLoadState('networkidle', { timeout: 20_000 }).catch(() => {});
 
     // PageHeader ya da herhangi bir "Gelişler/Arrivals" başlığı görünmeli
-    const heading = page.getByRole('heading', { name: /geliş|arrival|check.?in/i }).first();
-    if (!(await heading.isVisible().catch(() => false))) {
-        test.skip(true, 'Arrivals rotasi bu buildde farkli; manuel dogrulama gerekir');
-    }
+    const heading = page.getByRole('heading', { name: /varış|geliş|arrival/i }).first();
     await expect(heading).toBeVisible({ timeout: 15_000 });
 });
 

@@ -225,7 +225,22 @@ const POSWaiterTerminal = ({ user }) => {
     loadMenu(o.id);
     setStep(STEPS.TABLE);
   };
+  // The server takes a new check only for an available table, so a table left
+  // to be cleaned or reserved is released first instead of failing at the end.
+  const releaseTable = async t => {
+    const question = t.status === 'reserved' ? 'rezerve. Misafir geldi mi, masa açılsın mı?' : 'temizlenecek durumda. Masa hazır mı, müsait yapılsın mı?';
+    if (!await confirmDialog({ message: `Masa ${t.table_number} ${question}` })) return false;
+    try {
+      await axios.put(`/pos/tables/${t.id}/status`, null, { params: { new_status: 'available' } });
+      setTables(prev => prev.map(item => item.id === t.id ? { ...item, status: 'available' } : item));
+      return true;
+    } catch (error) {
+      toast.error(posErrorMessage(error, 'Masa durumu güncellenemedi'));
+      return false;
+    }
+  };
   const pickTable = async t => {
+    if (['dirty', 'reserved'].includes(t.status) && !t.current_order_id && !await releaseTable(t)) return;
     setItemSplitOpen(false); setItemSplitQuantities({}); setItemSplitTarget(''); itemSplitRequest.current = null;
     setTable(t);
     setCart([]);

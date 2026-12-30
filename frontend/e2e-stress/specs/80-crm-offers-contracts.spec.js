@@ -65,6 +65,28 @@ const N_CONTACTS_PER_ACCT = 2;
 const N_OPPORTUNITIES = 5;
 const N_CONTRACTS = 3;
 
+// Fırsatı satış aşamalarından geçirir ve ona bağlı etkinliği kesinleştirir.
+async function prepareWin(request, token, oid, errs) {
+    const base = `/api/mice/sales/opportunities/${oid}`;
+    const step = async (path, body) => {
+        const r = await callTimed(request, 'post', path, body, token);
+        if (!r.ok && errs.length < 5) errs.push({ phase: 'prepare_win', path: path.slice(-30), status: r.status, body: JSON.stringify(r.body).slice(0, 120) });
+        return r;
+    };
+    for (const to_stage of ['qualified', 'proposal', 'contract']) {
+        await step(`${base}/transition`, { to_stage, reason: 'satış aşaması ilerledi' });
+    }
+    const opp = (await callTimed(request, 'get', base, undefined, token)).body || {};
+    const day = new Date(Date.now() + 200 * 86400000).toISOString().slice(0, 10);
+    const event = await step('/api/mice/events', {
+        name: `${opp.title}_Event`, event_type: 'conference', client_name: opp.title, client_account_id: opp.account_id,
+        start_date: day, end_date: day, expected_pax: 50, sales_opportunity_id: oid, currency: 'TRY',
+    });
+    for (const status of ['tentative', 'definite']) {
+        await step(`/api/mice/events/${event.body?.id}/status`, { status });
+    }
+}
+
 test.describe.configure({ mode: 'serial' });
 
 test.describe('F8G § 80 — CRM Accounts + Contacts + Offers + Contracts', () => {
@@ -398,6 +420,8 @@ test.describe('F8G § 80 — CRM Accounts + Contacts + Offers + Contracts', () =
             const reason = isWon
                 ? `${prefix} F8G 80-C closed_won — contract signed`
                 : `${prefix} F8G 80-C closed_lost — price competitive`;
+            // Aşama atlanamaz; kazanıldı için fırsattan dönüştürülmüş kesin etkinlik gerekir.
+            if (isWon) await prepareWin(request, stressTokens.stress_token, oid, errs);
             const r = await callTimed(request, 'post',
                 `/api/mice/sales/opportunities/${oid}/transition`,
                 { to_stage: toStage, reason },

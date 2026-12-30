@@ -71,7 +71,7 @@ export async function roomMove(api, bookingId, newRoomId, reason = 'E2E assign-r
 export async function fetchCalendarBookings(api, { start_date, end_date }) {
     const r = await safeGetJson(api, `/api/pms/bookings?start_date=${start_date}&end_date=${end_date}&limit=500`);
     if (!r.ok || !r.json) return { ok: false, status: r.status, bookings: [] };
-    const items = r.json.bookings || r.json.items || r.json.data || [];
+    const items = Array.isArray(r.json) ? r.json : r.json.bookings || r.json.items || r.json.data || [];
     return { ok: true, status: r.status, bookings: items };
 }
 
@@ -109,7 +109,8 @@ export async function checkInBooking(api, bookingId, overrideReason = 'E2E pilot
 }
 
 export async function checkoutBooking(api, bookingId, force = true) {
-    return safePost(api, '/api/pms-core/checkout', { booking_id: bookingId, force });
+    // Testler aynı gün çıkış yapar; planlanan günden önce çıkış açıkça onay ister.
+    return safePost(api, `/api/frontdesk/checkout/${bookingId}?force=${force}&early_checkout=true`, {});
 }
 
 export async function addExtraCharge(api, bookingId, { description, amount, category = 'other', quantity = 1 }) {

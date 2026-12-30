@@ -129,8 +129,6 @@ test.describe('Scope 3 — Booking conflict dialog (end-to-end wiring)', () => {
             const guestInput = page.locator('[data-testid="quick-res-guest-search"]').first();
             await guestInput.waitFor({ state: 'visible', timeout: 5_000 });
             await guestInput.fill(factory.guestName());
-            // Açılır listeyi kapat (dropdown submit'i engelleyebilir).
-            await page.keyboard.press('Escape').catch(() => {});
 
             await page.locator('[data-testid="quick-res-check-in"]').first().fill(dates.check_in);
             await page.locator('[data-testid="quick-res-check-out"]').first().fill(dates.check_out);

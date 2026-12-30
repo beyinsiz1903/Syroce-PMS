@@ -42,6 +42,8 @@ export default defineConfig({
     outputDir: 'test-results-stress',
     use: {
         baseURL: BASE_URL,
+        // Oturum açma ucu tarayıcı gibi Origin ister (CSRF koruması).
+        extraHTTPHeaders: { Origin: new URL(BASE_URL).origin },
         ignoreHTTPSErrors: true,
         screenshot: 'only-on-failure',
         trace: 'retain-on-failure',

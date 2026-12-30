@@ -50,7 +50,7 @@ import { test, expect, rec } from '../fixtures/stress-context.js';
 import {
     callTimed, recFinding,
     assertNoExternalCallsPostBatch, assertPilotDriftZero,
-    pilotBookingsCount, withModuleProbe,
+    pilotBookingsCount, withModuleProbe, createMenuItem, createOutlet,
 } from '../fixtures/stress-helpers.js';
 import { randomUUID } from 'node:crypto';
 
@@ -59,14 +59,15 @@ const MOD = 'pos_deep_lifecycle';
 test.describe.serial('F8Z v2 pos deep lifecycle', () => {
     let prefix = null;
     let outletId = null;
+    let menu = null;
     let createdOrderIds = [];
     let closedTransactions = []; // [{ orderId, txnId, total }]
     let moduleBlocked = false;
 
     function makeItems(prefixTag) {
         return [
-            { item_id: `${prefix}MI_${prefixTag}_a`, name: `${prefixTag} Espresso`,   quantity: 2, price: 80, station: 'bar' },
-            { item_id: `${prefix}MI_${prefixTag}_b`, name: `${prefixTag} Croissant`,  quantity: 1, price: 60, station: 'main' },
+            { item_id: menu.a, name: `${prefixTag} Espresso`,   quantity: 2, price: 80, station: 'bar' },
+            { item_id: menu.b, name: `${prefixTag} Croissant`,  quantity: 1, price: 60, station: 'main' },
         ];
     }
     function expectedTotal(items) {
@@ -109,6 +110,11 @@ test.describe.serial('F8Z v2 pos deep lifecycle', () => {
                     note: `module_blocked http=${probe.status} reason=${probe.reason}` });
                 return;
             }
+            outletId = await createOutlet(request, sToken, `${prefix}Outlet`);
+            menu = {
+                a: await createMenuItem(request, sToken, outletId, 'Espresso', 80),
+                b: await createMenuItem(request, sToken, outletId, 'Croissant', 60),
+            };
             // Cash checkouts need the cashier's own open drawer at the outlet.
             const shift = await callTimed(request, 'post', '/api/pos/ext/shifts/open',
                 { outlet_id: outletId, opening_cash: 0 }, sToken);

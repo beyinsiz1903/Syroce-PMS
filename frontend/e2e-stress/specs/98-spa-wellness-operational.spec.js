@@ -123,10 +123,13 @@ test.describe.serial('F8AB spa wellness operational stress', () => {
                 }, sToken);
                 if (r.ok && r.body?.id) rooms = [r.body];
             }
-            // Services should auto-seed when an admin-ish role calls GET — retry once.
+            // Yeni otelde hizmet listesi boş başlar; hizmetleri otel ekler.
             if (services.length === 0) {
-                const r = await callTimed(request, 'get', '/api/spa/services', undefined, sToken);
-                services = r.body?.services || [];
+                const r = await callTimed(request, 'post', '/api/spa/services', {
+                    name: `${prefix}Service`, category: 'massage', duration_minutes: 60,
+                    price: 1200, currency: 'TRY', tax_rate: 0.1, active: true,
+                }, sToken);
+                if (r.ok && r.body?.id) services = [r.body];
             }
 
             // Task #166: with the `spa` add-on provisioned and the ADMIN principal
@@ -590,7 +593,8 @@ test.describe.serial('F8AB spa wellness operational stress', () => {
             let secondPassNonIdempotent = 0;
             for (const id of new Set(createdAppointmentIds.filter(Boolean))) {
                 const r = await callTimed(request, 'delete', `/api/spa/appointments/${id}`, undefined, sToken);
-                if (r.status !== 404) secondPassNonIdempotent++;
+                // Tahsil edilmiş randevu silinmez; her seferinde 409 döner.
+                if (r.status !== 404 && r.status !== 409) secondPassNonIdempotent++;
             }
             let wlDeleted = 0, wlMissing = 0, wlOther = 0;
             for (const id of new Set(createdWaitlistIds.filter(Boolean))) {

@@ -35,6 +35,7 @@
 // Demo creds: 01-login.spec.js → fixtures/auth.js
 // ─────────────────────────────────────────────────────────────────────────
 
+import { randomUUID } from 'node:crypto';
 import { test, expect } from '@playwright/test';
 import { PASSWORD } from './fixtures/auth.js';
 
@@ -51,11 +52,7 @@ const isoDay = (offsetDays) => {
     return d.toISOString().slice(0, 10);
 };
 
-// Çakışmayı azaltmak için her run'da rastgele uzak tarih (30–365 gün arası).
-// Önceki run'ların artıkları (cleanup başarısız olduğunda) aynı tarihte oda
-// kilitlemesin diye geniş bir aralık.
-const RANDOM_DAY_OFFSET = 30 + Math.floor(Math.random() * 335);
-
+// Giriş yalnız varış gününde yapılabilir; konaklama bugün başlar.
 test.describe.serial('Core PMS happy-path: booking → check-in → folio → checkout', () => {
     /** @type {import('@playwright/test').APIRequestContext} */
     let api;
@@ -65,8 +62,8 @@ test.describe.serial('Core PMS happy-path: booking → check-in → folio → ch
     let folioId = '';
 
     const guestName = `E2E_CORE_${Date.now()}`;
-    const checkIn = isoDay(RANDOM_DAY_OFFSET);
-    const checkOut = isoDay(RANDOM_DAY_OFFSET + 1);
+    const checkIn = isoDay(0);
+    const checkOut = isoDay(1);
     /** @type {string[]} test 1'de alternatifler için biriktirilen oda id'leri */
     let candidateRoomIds = [];
 
@@ -76,8 +73,8 @@ test.describe.serial('Core PMS happy-path: booking → check-in → folio → ch
             baseURL: API_BASE_URL,
             ignoreHTTPSErrors: true,
             extraHTTPHeaders: {
-                Origin: 'http://localhost:3000',
-                Referer: 'http://localhost:3000/'
+                Origin: process.env.E2E_BASE_URL || 'http://localhost:3000',
+                Referer: `${process.env.E2E_BASE_URL || 'http://localhost:3000'}/`
             }
         });
         const loginRes = await loginCtx.post('/api/auth/login', {
@@ -275,15 +272,20 @@ test.describe.serial('Core PMS happy-path: booking → check-in → folio → ch
     });
 
     test('7) Checkout yapılır → success=true', async () => {
-        const res = await api.post('/api/pms-core/checkout', {
-            data: { booking_id: bookingId, force: true },
+        // Planlanan günden önce çıkış: düzenleme kilidi ve açık onay ister.
+        const lockId = randomUUID();
+        const lock = `/api/pms/reservations/${bookingId}/edit-lock`;
+        await api.post(`${lock}/acquire`, { data: { lock_id: lockId } });
+        const res = await api.post(`/api/frontdesk/checkout/${bookingId}?force=true&early_checkout=true`, {
+            headers: { 'X-Reservation-Lock-ID': lockId }, data: {},
         });
+        await api.post(`${lock}/release`, { data: { lock_id: lockId } });
         expect(
             res.ok(),
             `checkout başarısız (${res.status()}): ${await res.text()}`
         ).toBeTruthy();
         const body = await res.json();
-        expect(body.success, 'checkout success=true beklenir').toBeTruthy();
+        expect(body.message || body.success, 'checkout onayı beklenir').toBeTruthy();
     });
 
     test('8) Booking statüsü checked_out (cross-check)', async () => {
@@ -360,22 +362,14 @@ test.describe.serial('Core PMS happy-path: booking → check-in → folio → ch
         );
 
         // Hash-route → pathname fallback (mevcut spec konvansiyonu)
-        await page.goto('/#/arrivals').catch(() => page.goto('/arrivals'));
+        await page.goto('/arrival-list');
         await page
             .waitForLoadState('networkidle', { timeout: 20_000 })
             .catch(() => {});
 
         const heading = page
-            .getByRole('heading', { name: /geliş|arrival|check.?in/i })
+            .getByRole('heading', { name: /varış|geliş|arrival/i })
             .first();
-        if (!(await heading.isVisible().catch(() => false))) {
-            // 05-checkin'de aynı patern: route bu build'de farklıysa skip.
-            test.skip(
-                true,
-                'Arrivals rotası bu buildde farklı; manuel doğrulama gerekir'
-            );
-            return;
-        }
         await expect(heading).toBeVisible({ timeout: 10_000 });
     });
 });

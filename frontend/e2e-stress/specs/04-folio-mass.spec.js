@@ -506,10 +506,11 @@ test.describe('F8A § 04 — Folio mass (charge / payment / split / audit / clos
             }
             const liveRows = payments.filter((p) => !p.voided);
             nonVoidedRowsSeen += liveRows.length;
-            const target = liveRows.find((p) => _pid(p));
+            // Depozito, kendi iade akışından iade edilir; bu uç bilerek reddeder.
+            const target = liveRows.find((p) => _pid(p) && !p.deposit_id && p.payment_type !== 'deposit');
             if (!target) {
                 // Rows exist but none expose an id under any known key → drift.
-                if (liveRows.length > 0) rowsButNoId += liveRows.length;
+                rowsButNoId += liveRows.filter((p) => !_pid(p)).length;
                 continue;   // no usable payment here → not a void target
             }
             foundWithPay++;
