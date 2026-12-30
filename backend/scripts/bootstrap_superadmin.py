@@ -30,6 +30,10 @@ Commands
                    its old sessions. Repairs the e-mail search index if the
                    account was only found by decrypting. --clear-2fa also
                    turns off two-factor sign-in.
+  development-hotel  Mark an artificial hotel as the platform's development
+                   hotel: every module and add-on is always open there,
+                   whatever its plan. --off removes the marker. NEVER use it
+                   for a real hotel.
 
 Exit codes: 0 ok, 2 usage/env error, 3 database unreachable, 4 not found,
 5 already exists, 6 key mismatch that this tool cannot repair.
@@ -271,6 +275,7 @@ async def _resolve_tenant(db, args):
             "plan": "enterprise",
             "modules": {**dict.fromkeys(_TENANT_MODULES, True), **addons},
             "features": {},
+            **({"is_development": True} if getattr(args, "development", False) else {}),
             "created_at": _now(),
             "created_by": "bootstrap_superadmin",
         }
@@ -333,12 +338,41 @@ async def cmd_create(args) -> int:
                 await db.tenants.delete_one({"id": tenant_id})
                 print("Süperadmin yazılamadı; az önce açılan otel kaydı geri alındı.", file=sys.stderr)
             raise
+        if tenant_created_here and tenant.get("is_development"):
+            await _prepare_accounting(db, tenant_id)
+            print("       Geliştirme oteli: bütün modüller her zaman açık.")
         print(f"TAMAM: süperadmin oluşturuldu: {_mask_email(email)}, otel hotel_id={tenant.get('hotel_id')}")
         if username:
             print(f"       Otel ID {tenant.get('hotel_id')} + kullanıcı adı '{username}' ile de giriş yapılabilir.")
         return 0
     finally:
         client.close()
+
+
+async def cmd_development_hotel(args) -> int:
+    client, db = await _connect()
+    try:
+        tenant = await db.tenants.find_one({"hotel_id": str(args.hotel_id)}, {"id": 1, "name": 1, "property_name": 1})
+        if not tenant:
+            print(f"HATA: hotel_id {args.hotel_id} bulunamadı.", file=sys.stderr)
+            return 4
+        name = tenant.get("property_name") or tenant.get("name") or "?"
+        if args.off:
+            await db.tenants.update_one({"_id": tenant["_id"]}, {"$set": {"is_development": False}})
+            print(f"TAMAM: {name} artık geliştirme oteli değil; modülleri yeniden paketine ve ek modüllerine göre açılır.")
+            return 0
+        await db.tenants.update_one({"_id": tenant["_id"]}, {"$set": {"is_development": True}})
+        await _prepare_accounting(db, tenant["id"])
+        print(f"TAMAM: {name} geliştirme oteli oldu; bütün modüller her zaman açık.")
+        return 0
+    finally:
+        client.close()
+
+
+async def _prepare_accounting(db, tenant_id: str) -> None:
+    from core.development_tenant import prepare_development_accounting
+
+    await prepare_development_accounting(db, tenant_id, actor="bootstrap_superadmin")
 
 
 async def cmd_reset(args) -> int:
@@ -407,13 +441,25 @@ def main(argv: list[str] | None = None) -> int:
         help="Yeni otelde açılacak ek modüller, virgülle: " + ",".join(ADDON_MODULES) + " (boşsa hepsi kapalı)",
     )
 
+    p_create.add_argument(
+        "--development",
+        action="store_true",
+        help="Yeni otel yapay geliştirme oteli olsun: bütün modüller her zaman açık. Gerçek otelde KULLANMAYIN",
+    )
+
+    p_dev = sub.add_parser("development-hotel", help="Yapay oteli geliştirme oteli olarak işaretle (gerçek otelde KULLANMAYIN)")
+    p_dev.add_argument("--hotel-id", required=True)
+    p_dev.add_argument("--off", action="store_true", help="İşareti kaldır")
+
     p_reset = sub.add_parser("reset-password", help="Var olan hesabın şifresini yenile")
     p_reset.add_argument("--email", required=True)
     p_reset.add_argument("--clear-2fa", action="store_true")
     p_reset.add_argument("--make-super-admin", action="store_true")
 
     args = parser.parse_args(argv)
-    handler = {"check": cmd_check, "create": cmd_create, "reset-password": cmd_reset}[args.cmd]
+    if getattr(args, "development", False) and not args.create_tenant:
+        parser.error("--development yalnız --create-tenant ile kullanılır")
+    handler = {"check": cmd_check, "create": cmd_create, "reset-password": cmd_reset, "development-hotel": cmd_development_hotel}[args.cmd]
     return asyncio.run(handler(args))
 
 

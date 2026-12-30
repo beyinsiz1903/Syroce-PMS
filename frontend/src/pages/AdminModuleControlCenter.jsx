@@ -181,7 +181,7 @@ export default function AdminModuleControlCenter() {
   const menuOptions = useMemo(() => {
     const stateOf = (key) => {
       const row = PRODUCT_MODULES.find((item) => item.key === key);
-      return row ? resolveModuleState(row, previewTenant || {}) : { enabled: previewTenant?.modules?.[key] === true, explicit: key in (previewTenant?.modules || {}) };
+      return row ? resolveModuleState(row, previewTenant || {}) : { enabled: previewTenant?.is_development === true || previewTenant?.modules?.[key] === true, explicit: key in (previewTenant?.modules || {}) };
     };
     return {
       user: HOTEL_ADMIN_VIEW,
@@ -320,7 +320,7 @@ export default function AdminModuleControlCenter() {
               return (
                 <button key={id} type="button" onClick={() => setSelectedId(id)} className={`w-full rounded-lg border p-3 text-left transition ${active ? 'border-slate-900 bg-slate-900 text-white' : 'border-transparent hover:bg-slate-50'}`}>
                   <span className="flex items-center justify-between gap-2"><span className="truncate text-sm font-semibold">{tenant.property_name || tenant.name || id}</span><ChevronRight className="h-4 w-4 opacity-60" /></span>
-                  <span className={`mt-1 block text-xs ${active ? 'text-slate-300' : 'text-slate-500'}`}>{summary.enabled} modül · {tenant.subscription_tier || tenant.tier || 'basic'}</span>
+                  <span className={`mt-1 block text-xs ${active ? 'text-slate-300' : 'text-slate-500'}`}>{summary.enabled} modül · {tenant.is_development ? 'geliştirme oteli' : tenant.subscription_tier || tenant.tier || 'basic'}</span>
                 </button>
               );
             })}
@@ -336,6 +336,12 @@ export default function AdminModuleControlCenter() {
               </div>
             </div>
           </div>
+
+          {selected?.is_development && (
+            <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900" data-testid="development-hotel-note">
+              Bu bir geliştirme oteli: bütün modüller ve ek modüller her zaman açıktır, tek tek kapatılamaz.
+            </p>
+          )}
 
           {changes.length > 0 && (
             <div className="flex items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
@@ -399,7 +405,7 @@ export default function AdminModuleControlCenter() {
                     <div className="min-w-0 flex-1">
                       <div className="flex items-start justify-between gap-3">
                         <div><h2 className="text-sm font-semibold text-slate-950">{item.label}</h2><p className="mt-0.5 text-xs text-slate-500">{item.groupTitle}</p></div>
-                        <Switch checked={state.enabled} onCheckedChange={(checked) => setDraft((current) => ({ ...current, [item.key]: checked }))} aria-label={`${item.label} modülünü ${state.enabled ? 'kapat' : 'aç'}`} />
+                        <Switch checked={state.enabled} disabled={selected?.is_development === true} onCheckedChange={(checked) => setDraft((current) => ({ ...current, [item.key]: checked }))} aria-label={`${item.label} modülünü ${state.enabled ? 'kapat' : 'aç'}`} />
                       </div>
                       <p className="mt-3 min-h-8 text-xs leading-5 text-slate-600">{item.hint || 'Modül açıklaması bulunmuyor.'}</p>
                       <div className="mt-3 flex flex-wrap gap-2 text-[11px]">

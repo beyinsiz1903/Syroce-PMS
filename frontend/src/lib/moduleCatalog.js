@@ -116,6 +116,18 @@ const DERIVED_FROM = { agency_extranet: 'channel_manager' };
 export function resolveModuleState(item, tenant = {}) {
   const modules = tenant.modules || {};
   const explicit = Object.prototype.hasOwnProperty.call(modules, item.key);
+  // The development hotel has every module, also one added later
+  // (server: core/development_tenant.py).
+  if (tenant.is_development === true) {
+    return {
+      enabled: true,
+      explicit,
+      included: true,
+      licensed: true,
+      path: item.path || null,
+      launchable: Boolean(item.path),
+    };
+  }
   if (!explicit && DERIVED_FROM[item.key]) {
     const source = PRODUCT_MODULES.find(row => row.key === DERIVED_FROM[item.key]);
     if (source) {

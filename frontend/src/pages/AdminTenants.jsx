@@ -361,6 +361,11 @@ const AdminTenants = ({ user, tenant, onLogout }) => {
                       <div className="flex items-center gap-2 flex-wrap">
                         <h3 className="font-semibold text-slate-900 truncate">{t.property_name || t.name || 'Otel'}</h3>
                         <PlanBadge tier={tier} />
+                        {t.is_development && (
+                          <span className="text-[11px] px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200">
+                            Geliştirme oteli
+                          </span>
+                        )}
                         {t.hotel_id && (
                           <span className="inline-flex items-center gap-1 text-[11px] font-mono px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200">
                             ID: {t.hotel_id}
@@ -411,6 +416,12 @@ const AdminTenants = ({ user, tenant, onLogout }) => {
                   <CardContent className="pt-0 pb-4 px-4 border-t bg-slate-50/30">
                     <TenantStatsPanel tenantId={id} />
 
+                    {t.is_development && (
+                      <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+                        Bu bir geliştirme oteli: bütün modüller ve ek modüller her zaman açıktır, tek tek kapatılamaz.
+                      </p>
+                    )}
+
                     <div className="grid gap-3 md:grid-cols-2 mt-3">
                       {MODULE_GROUPS.map((group) => {
                         const GroupIcon = group.icon;
@@ -424,7 +435,7 @@ const AdminTenants = ({ user, tenant, onLogout }) => {
                               {group.items.map((item) => {
                                 const { key, label, hint, tier: modTier } = item;
                                 const included = isModuleIncludedInPlan(item, tier);
-                                const on = t.modules && t.modules[key] !== undefined ? !!t.modules[key] : included;
+                                const on = t.is_development || (t.modules && t.modules[key] !== undefined ? !!t.modules[key] : included);
                                 return (
                                   <div key={key} className={`flex items-center justify-between py-1 px-2 rounded ${!included ? 'bg-slate-50/80' : ''}`}>
                                     <TooltipProvider>
@@ -442,7 +453,7 @@ const AdminTenants = ({ user, tenant, onLogout }) => {
                                         <TooltipContent><p className="max-w-xs text-xs">{hint}</p></TooltipContent>
                                       </Tooltip>
                                     </TooltipProvider>
-                                    <Switch checked={on} disabled={saving} onCheckedChange={(val) => handleToggle(id, key, val)} aria-label={label} />
+                                    <Switch checked={on} disabled={saving || t.is_development} onCheckedChange={(val) => handleToggle(id, key, val)} aria-label={label} />
                                   </div>
                                 );
                               })}

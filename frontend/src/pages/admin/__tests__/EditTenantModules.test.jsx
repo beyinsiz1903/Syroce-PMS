@@ -41,4 +41,15 @@ describe('hotel module editing', () => {
       modules: expect.objectContaining({ hr: false, pos_fnb: true, parking: true }),
     })));
   });
+
+  it('locks every module on for the development hotel', async () => {
+    render(<EditTenantModal open tenant={{ id: 'dev-hotel', modules: { hr: false }, is_development: true }} onOpenChange={vi.fn()} />);
+    const tab = screen.getByRole('tab', { name: /moduller/ });
+    fireEvent.mouseDown(tab, { button: 0, ctrlKey: false });
+    fireEvent.click(tab);
+    const hr = await screen.findByRole('checkbox', { name: /İnsan Kaynakları/ });
+    expect(hr).toBeChecked();
+    expect(hr).toBeDisabled();
+    expect(screen.getByText(/Bu bir geliştirme oteli/)).toBeInTheDocument();
+  });
 });

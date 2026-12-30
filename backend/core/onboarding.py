@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from core.database import db
+from core.development_tenant import DEVELOPMENT_FIELD
 
 logger = logging.getLogger(__name__)
 
@@ -218,7 +219,7 @@ async def get_onboarding_progress(tenant_id: str) -> dict[str, Any]:
         completed_steps = progress.get("completed_steps", {})
 
     # Get tenant modules for filtering
-    tenant = await db.tenants.find_one({"id": tenant_id}, {"_id": 0, "id": 1, "modules": 1, "subscription_tier": 1, "subscription_plan": 1, "plan": 1})
+    tenant = await db.tenants.find_one({"id": tenant_id}, {"_id": 0, "id": 1, "modules": 1, "subscription_tier": 1, "subscription_plan": 1, "plan": 1, DEVELOPMENT_FIELD: 1})
     from core.entitlement import effective_tenant_modules
 
     modules = await effective_tenant_modules(tenant) if tenant else {}

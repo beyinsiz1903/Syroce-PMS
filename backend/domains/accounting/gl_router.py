@@ -52,6 +52,11 @@ from core.integrations.operational_gl_valuation import (
 from core.security import get_current_user
 from core.tenant_db import get_system_db
 from core.utils import create_excel_workbook, excel_response
+from domains.accounting.default_chart import (
+    DEFAULT_CHART_OF_ACCOUNTS,
+    DEFAULT_MONETARY_ACCOUNTS,
+    DEFAULT_PAYROLL_MAPPING,
+)
 from models.schemas import User
 from modules.pms_core.chain_access import resolve_chain_properties, tenant_id_from_document
 from modules.pms_core.report_money import resolve_ledger_currencies
@@ -88,37 +93,6 @@ _system_db = get_system_db()
 _GL_ROLES = {"super_admin", "admin", "finance"}
 _READ_ROLES = {"super_admin", "admin", "finance", "supervisor"}
 _REOPEN_ROLES = {"super_admin", "admin"}
-
-_DEFAULT_CHART_OF_ACCOUNTS = (
-    ("100", "Kasa", "asset"),
-    ("102", "Bankalar", "asset"),
-    ("108", "Diğer Hazır Değerler (Kredi Kartı)", "asset"),
-    ("120", "Alıcılar", "asset"),
-    ("150", "İlk Madde ve Malzeme", "asset"),
-    ("153", "Ticari Mallar", "asset"),
-    ("191", "İndirilecek KDV", "asset"),
-    ("196", "Personel Avansları", "asset"),
-    ("257", "Birikmiş Amortismanlar", "asset", "credit"),
-    ("320", "Satıcılar", "liability"),
-    ("335", "Personele Borçlar", "liability"),
-    ("336", "Diğer Çeşitli Borçlar", "liability"),
-    ("360", "Ödenecek Vergi ve Fonlar", "liability"),
-    ("361", "Ödenecek Sosyal Güvenlik Kesintileri", "liability"),
-    ("391", "Hesaplanan KDV", "liability"),
-    ("570", "Geçmiş Yıllar Kârları", "equity"),
-    ("580", "Geçmiş Yıllar Zararları", "equity", "debit"),
-    ("590", "Dönem Net Kârı", "equity"),
-    ("591", "Dönem Net Zararı", "equity", "debit"),
-    ("600", "Yurtiçi Satışlar (Oda/F&B Geliri)", "revenue"),
-    ("611", "Satış İskontoları", "revenue", "debit"),
-    ("646", "Kambiyo Kârları", "revenue"),
-    ("656", "Kambiyo Zararları", "expense"),
-    ("690", "Dönem Kârı veya Zararı", "equity"),
-    ("740", "Hizmet Üretim Maliyeti", "expense"),
-    ("770", "Genel Yönetim Giderleri", "expense"),
-)
-
-_DEFAULT_MONETARY_ACCOUNTS = {"102", "108", "120", "320", "335", "336"}
 
 
 def _now_iso() -> str:
@@ -691,7 +665,7 @@ async def initialize_chart_of_accounts(current_user: User = Depends(get_current_
         name="ux_gl_accounts_tenant_code",
     )
     created = 0
-    for account_definition in _DEFAULT_CHART_OF_ACCOUNTS:
+    for account_definition in DEFAULT_CHART_OF_ACCOUNTS:
         code, name, account_type, *balance_override = account_definition
         now = _now_iso()
         existing_account = await db.gl_accounts.find_one(
@@ -710,7 +684,7 @@ async def initialize_chart_of_accounts(current_user: User = Depends(get_current_
                     "normal_balance": balance_override[0] if balance_override else normal_balance(account_type),
                     "parent_code": None,
                     "active": True,
-                    "monetary": code in _DEFAULT_MONETARY_ACCOUNTS,
+                    "monetary": code in DEFAULT_MONETARY_ACCOUNTS,
                     "created_at": now,
                     "updated_at": now,
                     "created_by": _actor_id(current_user),
@@ -723,7 +697,7 @@ async def initialize_chart_of_accounts(current_user: User = Depends(get_current_
         elif existing_account is not None and "monetary" not in existing_account:
             await db.gl_accounts.update_one(
                 {"tenant_id": tenant_id, "code": code},
-                {"$set": {"monetary": code in _DEFAULT_MONETARY_ACCOUNTS, "updated_at": now}},
+                {"$set": {"monetary": code in DEFAULT_MONETARY_ACCOUNTS, "updated_at": now}},
             )
     mapping_created = False
     existing_mapping = await db.payroll_gl_mapping.find_one(
@@ -737,13 +711,7 @@ async def initialize_chart_of_accounts(current_user: User = Depends(get_current_
             {
                 "$setOnInsert": {
                     "tenant_id": tenant_id,
-                    "wage_expense_code": "770",
-                    "withholding_payable_code": "360",
-                    "net_payable_code": "335",
-                    "employer_expense_code": "770",
-                    "sgk_payable_code": "361",
-                    "advance_receivable_code": "196",
-                    "other_deductions_code": "336",
+                    **DEFAULT_PAYROLL_MAPPING,
                     "updated_at": now,
                     "updated_by": _actor_id(current_user),
                 }
@@ -766,7 +734,7 @@ async def initialize_chart_of_accounts(current_user: User = Depends(get_current_
                 raise
     response = {
         "created": created,
-        "total": len(_DEFAULT_CHART_OF_ACCOUNTS),
+        "total": len(DEFAULT_CHART_OF_ACCOUNTS),
         "payroll_mapping_created": mapping_created,
         "operational_bridge_enabled": bridge_enabled,
     }
@@ -3058,7 +3026,7 @@ async def _accounting_setup_state(tenant_id: str) -> dict:
         {
             "code": "chart_of_accounts",
             "label": "Tek Düzen Hesap Planı",
-            "ready": account_count >= len(_DEFAULT_CHART_OF_ACCOUNTS),
+            "ready": account_count >= len(DEFAULT_CHART_OF_ACCOUNTS),
             "required": True,
         },
         {

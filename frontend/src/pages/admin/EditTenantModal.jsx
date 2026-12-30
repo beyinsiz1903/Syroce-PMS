@@ -59,6 +59,8 @@ const EditTenantModal = ({ open, onOpenChange, tenant, onSuccess }) => {
   };
 
   const enabledCount = useMemo(() => Object.values(modulesMap).filter(Boolean).length, [modulesMap]);
+  // Every module stays on in the development hotel (server: core/development_tenant.py).
+  const isDevelopment = tenant?.is_development === true;
 
   const handleSubmitInfo = async () => {
     if (!tenant) return;
@@ -157,9 +159,15 @@ const EditTenantModal = ({ open, onOpenChange, tenant, onSuccess }) => {
           </TabsContent>
 
           <TabsContent value="modules" className="space-y-4 mt-4">
-            <div className="bg-sky-50 border border-sky-200 rounded-lg p-3 text-xs text-sky-800">
-              <span className="font-semibold">{enabledCount}</span> {t('cm.pages_admin_EditTenantModal.modul_acik_kapattiginiz_moduller_sekmele')}
-            </div>
+            {isDevelopment ? (
+              <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-xs text-amber-800">
+                Bu bir geliştirme oteli: bütün modüller ve ek modüller her zaman açıktır, tek tek kapatılamaz.
+              </div>
+            ) : (
+              <div className="bg-sky-50 border border-sky-200 rounded-lg p-3 text-xs text-sky-800">
+                <span className="font-semibold">{enabledCount}</span> {t('cm.pages_admin_EditTenantModal.modul_acik_kapattiginiz_moduller_sekmele')}
+              </div>
+            )}
 
             <div className="space-y-4">
               {MODULE_GROUPS.map((group) => {
@@ -176,7 +184,7 @@ const EditTenantModal = ({ open, onOpenChange, tenant, onSuccess }) => {
                         <button
                           type="button"
                           onClick={() => setGroupAll(group, true)}
-                          disabled={allOn}
+                          disabled={allOn || isDevelopment}
                           className="text-[11px] px-2 py-1 rounded border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed"
                         >
                           Hepsi
@@ -184,7 +192,7 @@ const EditTenantModal = ({ open, onOpenChange, tenant, onSuccess }) => {
                         <button
                           type="button"
                           onClick={() => setGroupAll(group, false)}
-                          disabled={allOff}
+                          disabled={allOff || isDevelopment}
                           className="text-[11px] px-2 py-1 rounded border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed"
                         >
                           {t('cm.pages_admin_EditTenantModal.hicbiri')}
@@ -193,7 +201,7 @@ const EditTenantModal = ({ open, onOpenChange, tenant, onSuccess }) => {
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                       {group.items.map((item) => {
-                        const checked = !!modulesMap[item.key];
+                        const checked = isDevelopment || !!modulesMap[item.key];
                         return (
                           <label
                             key={item.key}
@@ -206,6 +214,7 @@ const EditTenantModal = ({ open, onOpenChange, tenant, onSuccess }) => {
                             <input
                               type="checkbox"
                               checked={checked}
+                              disabled={isDevelopment}
                               onChange={() => toggleModule(item.key)}
                               className="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
                             />
@@ -222,7 +231,7 @@ const EditTenantModal = ({ open, onOpenChange, tenant, onSuccess }) => {
               })}
             </div>
 
-            {(modulesMap.channel_manager || modulesMap.channel_manager_lite) && (
+            {(isDevelopment || modulesMap.channel_manager || modulesMap.channel_manager_lite) && (
               <div className="border border-slate-200 rounded-lg p-3">
                 <h4 className="text-sm font-semibold text-slate-800">Kanal yöneticisi altyapısı</h4>
                 <p className="text-[11px] text-slate-500 mt-0.5 mb-2">

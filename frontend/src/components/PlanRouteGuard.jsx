@@ -83,6 +83,9 @@ export default function PlanRouteGuard({ tenant, user, children }) {
     return children;
   }
 
+  // The development hotel has every module (server: core/development_tenant.py)
+  if (tenant.is_development === true) return children;
+
   const plan =
     tenant.subscription_plan ||
     tenant.plan ||

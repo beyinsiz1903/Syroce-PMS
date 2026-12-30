@@ -23,6 +23,7 @@ export const EntitlementProvider = ({ children, currentTenantId, isSuperAdmin })
     tenantId: null,
     modules: null,
     entitlements: null,
+    isDevelopment: false,
     loading: true,
     loaded: false,
     error: null,
@@ -33,6 +34,7 @@ export const EntitlementProvider = ({ children, currentTenantId, isSuperAdmin })
       tenantId: null,
       modules: null,
       entitlements: null,
+      isDevelopment: false,
       loading: false,
       loaded: false,
       error: null,
@@ -51,11 +53,13 @@ export const EntitlementProvider = ({ children, currentTenantId, isSuperAdmin })
       const res = await axios.get("/subscription/current");
       const tenantModules = res.data?.modules || {};
       const tenantEntitlements = res.data?.entitlements || {};
+      const isDevelopment = res.data?.tenant?.is_development === true;
       
       const newState = {
         tenantId: tenantIdToFetch,
         modules: tenantModules,
         entitlements: tenantEntitlements,
+        isDevelopment,
         loading: false,
         loaded: true,
         error: null,
@@ -65,7 +69,8 @@ export const EntitlementProvider = ({ children, currentTenantId, isSuperAdmin })
       localStorage.setItem("entitlements", JSON.stringify({
         tenantId: tenantIdToFetch,
         modules: tenantModules,
-        entitlements: tenantEntitlements
+        entitlements: tenantEntitlements,
+        isDevelopment
       }));
     } catch (err) {
       setState(prev => ({
@@ -93,6 +98,7 @@ export const EntitlementProvider = ({ children, currentTenantId, isSuperAdmin })
             ...prev,
             modules: stored.modules || {},
             entitlements: stored.entitlements || {},
+            isDevelopment: stored.isDevelopment === true,
             loading: true, // Keep loading true until server confirms for strict modules
             loaded: false,
             tenantId: currentTenantId,
@@ -117,8 +123,10 @@ export const EntitlementProvider = ({ children, currentTenantId, isSuperAdmin })
     if (!moduleKey) return true;
     if (state.loading) return false;
     if (!isStateValid) return false;
+    // The development hotel has every module, also one added later.
+    if (state.isDevelopment) return true;
     return state.modules?.[moduleKey] === true || Boolean(state.entitlements?.[moduleKey]);
-  }, [state.loading, isStateValid, state.modules, state.entitlements]);
+  }, [state.loading, isStateValid, state.isDevelopment, state.modules, state.entitlements]);
 
   const hasModule = useCallback((moduleKey) => {
     if (!moduleKey || isSuperAdmin) return true;
@@ -130,13 +138,14 @@ export const EntitlementProvider = ({ children, currentTenantId, isSuperAdmin })
     if (isSuperAdmin) return true;
     if (state.loading) return false;
     if (!isStateValid) return false;
+    if (state.isDevelopment) return true;
     
     const moduleEntitlements = state.entitlements?.[moduleKey];
     if (!moduleEntitlements) return false;
     
     const features = moduleEntitlements.features;
     return Array.isArray(features) ? features.includes(featureKey) : false;
-  }, [isSuperAdmin, state.loading, isStateValid, state.entitlements]);
+  }, [isSuperAdmin, state.loading, isStateValid, state.isDevelopment, state.entitlements]);
 
   const getLimit = useCallback((moduleKey, limitKey) => {
     if (!moduleKey || !limitKey) return 0;
@@ -151,6 +160,7 @@ export const EntitlementProvider = ({ children, currentTenantId, isSuperAdmin })
   const value = useMemo(() => ({
     modules: state.modules,
     entitlements: state.entitlements,
+    isDevelopment: isStateValid && state.isDevelopment,
     isSuperAdmin,
     loading: state.loading,
     loaded: state.loaded,
@@ -162,7 +172,7 @@ export const EntitlementProvider = ({ children, currentTenantId, isSuperAdmin })
     hasFeature,
     getLimit
   }), [
-    state.modules, state.entitlements, isSuperAdmin, state.loading,
+    state.modules, state.entitlements, isStateValid, state.isDevelopment, isSuperAdmin, state.loading,
     state.loaded, state.error, state.tenantId, currentTenantId, fetchEntitlements,
     clearEntitlements, hasModule, hasTenantModule, hasFeature, getLimit
   ]);

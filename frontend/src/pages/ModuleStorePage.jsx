@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useOptionalEntitlements } from "@/context/EntitlementContext";
 
 const ICONS = { Building2, CalendarRange, ChartNoAxesCombined, Globe2, GraduationCap, Handshake, Headset, HeartPulse, Landmark, Mail, Package, QrCode, ScanLine, Sparkles, Users, Utensils, Wrench };
 const CATEGORY_COPY = {
@@ -28,12 +29,13 @@ const CATEGORY_STYLE = {
 };
 const copy = (english, tr, en) => (english ? en : tr);
 
-function ProductCard({ product, subscription, paymentReady, buying, english, onPurchase, onTrial, onQuote, onLaunch }) {
+function ProductCard({ product, subscription, development, paymentReady, buying, english, onPurchase, onTrial, onQuote, onLaunch }) {
   const Icon = ICONS[product.icon] || Package;
   const name = english && product.name_en ? product.name_en : (product.name || "").replace(/mail\b/gi, "e-posta").replace("Omni Inbox", "Birleşik gelen kutusu");
   const description = english && product.description_en ? product.description_en : product.description;
   const features = english ? (product.features_en || []) : (product.features || []);
-  const owned = Boolean(subscription);
+  // The development hotel already has every module; credit packs stay for sale.
+  const owned = Boolean(subscription) || (development && product.pricing_model !== "pack" && product.category !== "credit_pack");
   const recurring = product.billing_type === "subscription";
   const busy = buying === product.key;
   const [quantity, setQuantity] = useState(Math.max(1, Number(product.included_units || 1)));
@@ -93,6 +95,7 @@ export default function ModuleStorePage() {
   const { i18n } = useTranslation();
   const english = (i18n.resolvedLanguage || i18n.language || "tr").startsWith("en");
   const navigate = useNavigate();
+  const development = useOptionalEntitlements()?.isDevelopment === true;
   const [products, setProducts] = useState([]);
   const [subscriptions, setSubscriptions] = useState([]);
   const [paymentReady, setPaymentReady] = useState(false);
@@ -186,7 +189,8 @@ export default function ModuleStorePage() {
         {quoteReceipt.delivery?.email === 'failed' && <p className="mt-1">{copy(english, "Ek e-posta bildirimi gönderilemedi; talebiniz kuyrukta kayıtlıdır.", "The additional email could not be sent; your request remains in the queue.")}</p>}
         {quoteReceipt.delivery?.email === 'not_configured' && <p className="mt-1">{copy(english, "Ek e-posta kanalı yapılandırılmamış; talebiniz platform üzerinden takip edilir.", "Additional email delivery is not configured; your request is tracked in the platform.")}</p>}
       </div>}
-      {!paymentReady && <div className="flex items-start gap-3 rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-950 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-100"><ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-blue-600 dark:text-blue-300" /><div><strong>{copy(english, "Güvenli teklif akışı aktif. ", "Secure quote flow is active. ")}</strong>{copy(english, "Online ödeme bağlantısı devreye alınana kadar “Teklif iste” ile talebiniz kayıt altına alınır.", "Until online payment is enabled, Request quote records your request for the sales team.")}</div></div>}
+      {development && <p className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900" data-testid="development-hotel-note">{copy(english, "Bu bir geliştirme oteli: bütün modüller satın alınmadan açıktır.", "This is a development hotel: every module is on without a purchase.")}</p>}
+      {!paymentReady && !development && <div className="flex items-start gap-3 rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-950 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-100"><ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-blue-600 dark:text-blue-300" /><div><strong>{copy(english, "Güvenli teklif akışı aktif. ", "Secure quote flow is active. ")}</strong>{copy(english, "Online ödeme bağlantısı devreye alınana kadar “Teklif iste” ile talebiniz kayıt altına alınır.", "Until online payment is enabled, Request quote records your request for the sales team.")}</div></div>}
       <Tabs value={tab} onValueChange={setTab}>
         <div className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm lg:flex-row lg:items-center lg:justify-between">
           <TabsList className="w-full lg:w-auto"><TabsTrigger value="store" className="flex-1 lg:flex-none">{copy(english, "Modül Pazarı", "Marketplace")}</TabsTrigger><TabsTrigger value="subs" className="flex-1 lg:flex-none">{copy(english, "Aboneliklerim", "My subscriptions")} {subscriptions.length > 0 && <Badge className="ml-2">{subscriptions.length}</Badge>}</TabsTrigger><TabsTrigger value="billing" onClick={() => void loadBilling()} className="flex-1 lg:flex-none">{copy(english, "Faturalama", "Billing")}</TabsTrigger></TabsList>
@@ -194,7 +198,7 @@ export default function ModuleStorePage() {
         </div>
         <TabsContent value="store" className="mt-6 space-y-5">
           <div className="flex gap-2 overflow-x-auto pb-1">{Object.entries(CATEGORY_COPY).map(([key, labels]) => <Button key={key} size="sm" variant={category === key ? "default" : "outline"} onClick={() => setCategory(key)} className="shrink-0">{labels[english ? "en" : "tr"]}</Button>)}</div>
-          {loading ? <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">{Array.from({ length: 9 }).map((_, index) => <StoreSkeleton key={index} />)}</div> : filteredProducts.length === 0 ? <Card><CardContent className="py-14 text-center text-slate-500">{copy(english, "Aramanızla eşleşen modül bulunamadı.", "No modules match your search.")}</CardContent></Card> : <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">{filteredProducts.map(product => <ProductCard key={product.key} product={product} subscription={subscriptionByProduct[product.key]} paymentReady={paymentReady} buying={buying} english={english} onPurchase={handlePurchase} onTrial={handleTrial} onQuote={handleQuote} onLaunch={handleLaunch} />)}</div>}
+          {loading ? <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">{Array.from({ length: 9 }).map((_, index) => <StoreSkeleton key={index} />)}</div> : filteredProducts.length === 0 ? <Card><CardContent className="py-14 text-center text-slate-500">{copy(english, "Aramanızla eşleşen modül bulunamadı.", "No modules match your search.")}</CardContent></Card> : <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">{filteredProducts.map(product => <ProductCard key={product.key} product={product} subscription={subscriptionByProduct[product.key]} development={development} paymentReady={paymentReady} buying={buying} english={english} onPurchase={handlePurchase} onTrial={handleTrial} onQuote={handleQuote} onLaunch={handleLaunch} />)}</div>}
         </TabsContent>
         <TabsContent value="subs" className="mt-6">
           {subscriptions.length === 0 ? <Card><CardContent className="py-14 text-center"><Package className="mx-auto h-10 w-10 text-slate-300" /><h2 className="mt-4 font-semibold text-slate-900">{copy(english, "Henüz aktif aboneliğiniz yok", "No active subscriptions yet")}</h2><p className="mt-1 text-sm text-slate-500">{copy(english, "İhtiyacınız olan modülü pazardan seçerek başlayın.", "Choose a module from the marketplace to get started.")}</p></CardContent></Card> : <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">{subscriptions.map(subscription => {

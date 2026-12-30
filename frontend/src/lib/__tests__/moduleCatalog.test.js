@@ -16,6 +16,18 @@ describe('module catalog', () => {
     expect(resolveModuleState(pms, { subscription_tier: 'mini', modules: { pms: true } }).enabled).toBe(true);
   });
 
+  it('keeps every module on in the development hotel, whatever is stored', () => {
+    const tenant = { subscription_tier: 'mini', modules: { pms: false, hr: false }, is_development: true };
+    for (const item of PRODUCT_MODULES) {
+      expect(resolveModuleState(item, tenant)).toMatchObject({ enabled: true, licensed: true });
+    }
+    expect(resolveModuleState({ key: 'module_added_later' }, tenant).enabled).toBe(true);
+    expect(moduleCounts(tenant).enabled).toBe(PRODUCT_MODULES.length);
+    // Only the explicit marker counts.
+    const hr = PRODUCT_MODULES.find((item) => item.key === 'hr');
+    expect(resolveModuleState(hr, { ...tenant, is_development: 'true' }).enabled).toBe(false);
+  });
+
   it('exposes the resolved workspace path with the module state', () => {
     const pms = PRODUCT_MODULES.find((item) => item.key === 'pms');
     const state = resolveModuleState(pms, { subscription_tier: 'mini', modules: { pms: true } });

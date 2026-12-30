@@ -6,6 +6,8 @@ Each profile defines which modules are relevant, recommended settings, and UI be
 
 from enum import Enum
 
+from core.development_tenant import is_development_tenant
+
 
 class PropertyType(str, Enum):
     SAPANCA_KARTEPE_BASIC = "sapanca_kartepe_basic"
@@ -1262,6 +1264,9 @@ def resolve_tenant_nav(tenant_doc: dict) -> dict:
     profile is now (``nav_profile``), not from a copy taken at creation: a
     page added to a profile reaches every hotel on it. Records without
     ``nav_profile`` (created before it) keep their stored lists."""
+    if is_development_tenant(tenant_doc):
+        # Nothing is hidden in the platform's development hotel.
+        return {field: {} if field.endswith("labels") else [] for field in NAV_CONFIG_FIELDS}
     profile_key = tenant_doc.get("nav_profile")
     if profile_key and get_property_profile(profile_key):
         return get_hidden_nav_config(profile_key)

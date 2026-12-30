@@ -8,6 +8,7 @@ from typing import Any
 from fastapi import Depends, HTTPException, status
 
 from core.database import db
+from core.development_tenant import development_modules, is_development_tenant
 from core.security import _is_super_admin, get_current_user
 from models.enums import UserRole
 from models.schemas import AuditLog, User
@@ -198,6 +199,8 @@ def resolve_tenant_features(tenant_doc: dict[str, Any]) -> dict[str, bool]:
     all_keys |= OPT_IN_EXTRA_FEATURES
     resolved: dict[str, bool] = dict.fromkeys(all_keys, False)
     plan_feats = FEATURES_BY_PLAN.get(plan) or FEATURES_BY_PLAN.get("core_small_hotel") or {}
+    if is_development_tenant(tenant_doc):
+        return dict.fromkeys(resolved, True)
     for k, v in plan_feats.items():
         resolved[k] = bool(v)
     tenant_overrides = tenant_doc.get("features") or {}
@@ -326,6 +329,9 @@ AGENCY_EXTRANET_MODULE = "agency_extranet"
 def get_tenant_modules(tenant_doc: dict[str, Any]) -> dict[str, bool]:
     """Merge stored tenant modules with tier-based defaults."""
     from domains.admin.subscription_models import get_plan_default_modules
+
+    if is_development_tenant(tenant_doc):
+        return development_modules(tenant_doc)
 
     # `pms_lite` predates the commercial tier names. It is a real, narrower
     # plan, so its explicit plan must win over a legacy/default tier value.
