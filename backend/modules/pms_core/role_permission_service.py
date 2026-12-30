@@ -150,6 +150,8 @@ MODULE_ROLES = {
         UserRole.SUPER_ADMIN,
     },
     "frontdesk": {UserRole.FRONT_DESK, UserRole.SUPERVISOR, UserRole.ADMIN, UserRole.SUPER_ADMIN},
+    # Reservation waitlist: same roles as its menu entry.
+    "pms": {UserRole.FRONT_DESK, UserRole.SUPERVISOR, UserRole.ADMIN, UserRole.SUPER_ADMIN},
     # Sales CRM is a distinct workspace.  Its read models must be available to
     # the people who can manage sales records (sales and finance), rather than
     # being accidentally tied to a front-desk role.

@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from modules.pms_core.role_permission_service import OPERATION_PERMISSIONS, RolePermissionService
+from modules.pms_core.role_permission_service import MODULE_ROLES, OPERATION_PERMISSIONS, RolePermissionService
 
 BACKEND = Path(__file__).resolve().parents[1]
 SOURCES = [path for folder in ("routers", "domains", "modules", "core") for path in (BACKEND / folder).rglob("*.py")]
@@ -18,6 +18,11 @@ def test_every_required_operation_is_defined():
             if name not in OPERATION_PERMISSIONS:
                 missing.setdefault(name, set()).add(str(path.relative_to(BACKEND)))
     assert missing == {}
+
+
+def test_every_required_role_group_is_defined():
+    used = {name for path in SOURCES for name in re.findall(r'require_module_role\(\s*"([a-z_]+)"', path.read_text(encoding="utf-8"))}
+    assert used - set(MODULE_ROLES) == set()
 
 
 @pytest.mark.parametrize("operation", ["view_room_status", "update_booking"])
