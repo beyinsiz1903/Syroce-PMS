@@ -20,6 +20,9 @@ Lena Hartwig|Jonas Brandl|Emily Rowntree|Oliver Pennick|Clara Vestergren|Anton L
 Hannah Ellerby|Felix Umlauf|Marta Zielonka|Piotr Gawlak|Nora Feldt|Hugo Laurentin|Camille Dorval|Ingrid Solheim|Tomas Verhoeven|Elise Brouwers
 Gökçe Elmas|Kaan Sezgin|Derya Işıkol|Umut Baransel|Ceren Atlıhan|Berk Tanyeli|Naz Özgüner|Alp Demirkol|Leyla Sarıca|Koray Pekin
 Maya Greenhalgh|Ethan Whitcroft|Isabel Quintero|Mateo Salvat|Freya Nørholm|Lars Ekholm|Greta Ahlers|Moritz Keilbach|Julia Wrobel|Adam Nowicki""".replace("\n", "|").split("|")
+_f, _l = [n.split(" ", 1)[0] for n in GUESTS], [n.split(" ", 1)[1] for n in GUESTS]
+GUESTS += [f"{_f[(i // 10) * 10 + (i + 3) % 10]} {_l[(i // 10) * 10 + (i + 7) % 10]}" for i in range(60)]
+GUESTS += [f"{_f[(i // 10) * 10 + (i + 6) % 10]} {_l[(i // 10) * 10 + (i + 1) % 10]}" for i in range(60)]
 
 ROOMS = {
     "resort": [("Standart Oda", 101, 7, 1, 5200, 2), ("Deniz Manzaralı", 201, 8, 2, 7400, 3), ("Aile Odası", 301, 6, 3, 9100, 5), ("Suit", 401, 5, 4, 14500, 4), ("Golf Villası", 501, 4, 5, 21000, 6)],
@@ -93,7 +96,7 @@ async def main():
                 b["checked_in_at"] = at(day, 14, 20)
             day = out
     free = [r for r in rooms if r["status"] == "available"]
-    for r, s in zip(free, ["dirty", "cleaning", "inspected", "available", "dirty", "inspected"]):
+    for r, s in zip(free, ["dirty", "inspected", "cleaning", "available", "dirty", "inspected"]):
         r["status"] = s
     await db.rooms.insert_many([dict(r) for r in rooms])
     await db.bookings.insert_many([_encrypt_doc(dict(b), "bookings") for b in bookings])
@@ -113,7 +116,7 @@ async def main():
     outs = [("Ana Restoran", "restaurant", "Zemin kat"), ("Sahil Bar", "bar", "Plaj"), ("Lobi Kafe", "cafe", "Lobi")]
     menu = {"appetizer": [("Mevsim Salata", 240), ("Humus", 190), ("Mercimek Çorbası", 160), ("Atom", 180)], "main": [("Izgara Levrek", 690), ("Kuzu Tandır", 780), ("Tavuk Şiş", 460), ("Mantar Risotto", 430), ("Adana Kebap", 520)],
             "dessert": [("Künefe", 280), ("Sütlaç", 190), ("Dondurma", 170)], "beverage": [("Ayran", 70), ("Limonata", 120), ("Türk Kahvesi", 95), ("Maden Suyu", 60)]}
-    now = datetime.now(UTC)
+    now = datetime.combine(TODAY, time(11, 25), TZ).astimezone(UTC)
     for oi, (n, t, loc) in enumerate(outs):
         oid = uid()
         await db.pos_outlets.insert_one({"id": oid, "tenant_id": tid, "outlet_name": n, "name": n, "outlet_type": t, "location": loc, "capacity": 80, "opening_hours": "07:00-23:00", "status": "active", "created_at": now.isoformat()})
@@ -121,7 +124,7 @@ async def main():
         for cat, rows in menu.items():
             for name, price in rows:
                 items.append({"id": uid(), "tenant_id": tid, "outlet_id": oid, "item_name": name, "name": name, "category": {"appetizer": "food", "main": "food"}.get(cat, cat), "price": price, "unit_price": price,
-                              "cost": price * .3, "tax_rate": 0.10, "status": "active", "available": True, "station": "bar" if cat == "beverage" else "main", "created_at": now.isoformat()})
+                              "cost": price * .3, "tax_rate": 0.10, "status": "active", "available": True, "station": "bar" if cat == "beverage" else "tatlı" if cat == "dessert" else "mutfak", "created_at": now.isoformat()})
         await db.pos_menu_items.insert_many(items)
         for k in range(12):
             occupied = k in (1, 2, 4, 7, 8, 10)
@@ -143,7 +146,7 @@ async def main():
                 if oi == 0:
                     for it in oitems:
                         await db.kitchen_orders.insert_one({"id": uid(), "tenant_id": tid, "order_id": order_id, "order_number": num, "outlet_id": oid, "table_number": str(k + 1), "item_name": it["item_name"], "line_id": it["line_id"],
-                            "quantity": it["quantity"], "special_instructions": None, "station": it["station"], "status": R.choice(["pending", "preparing", "ready"]), "ordered_at": (now - timedelta(minutes=3 + k)).isoformat()})
+                            "quantity": it["quantity"], "special_instructions": None, "station": it["station"], "status": R.choice(["pending", "preparing", "ready"]), "ordered_at": (now - timedelta(minutes=2 + k)).isoformat()})
             await db.table_layouts.insert_one(tdoc)
         for k in range(26):
             amt = R.choice([420, 780, 1240, 960, 1830, 2210, 640])
