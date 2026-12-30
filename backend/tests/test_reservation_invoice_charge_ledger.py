@@ -282,3 +282,17 @@ async def test_invoice_pdf_excludes_voided_payments(monkeypatch):
     assert result["total_payments"] == 20.0
     assert result["balance"] == 100.0
     assert "500.00" not in result["invoice_html"]
+
+
+@pytest.mark.parametrize(
+    ("charge", "expected"),
+    [
+        ({"service_date": "2026-12-27", "business_date": "2026-12-28", "created_at": "2026-12-30T08:00:00Z"}, "2026-12-27"),
+        ({"business_date": "2026-12-28", "posted_at": "2026-12-30T08:00:00Z"}, "2026-12-28"),
+        ({"posted_at": "2026-12-30T08:00:00Z", "created_at": "2026-12-31T08:00:00Z"}, "2026-12-30"),
+        ({"created_at": "2026-08-15T10:00:00Z"}, "2026-08-15"),
+        ({}, ""),
+    ],
+)
+def test_invoice_line_carries_the_service_day_not_the_entry_time(charge, expected):
+    assert invoices._invoice_charge_item({"id": "c", "amount": 1.0, **charge})["date"] == expected

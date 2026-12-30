@@ -115,7 +115,49 @@ def stay_day_match(day: date, *, include_stayovers=True) -> dict:
             {"$or": [{"check_in": {"$lte": day.isoformat()}}, {"check_in": {"$lt": end}}]},
             {"$or": [{"check_out": {"$gt": day.isoformat()}}, {"check_out": {"$gt": start}}]},
         ]})
+    # A guest who arrived late, left early or overstayed moved on a day that the
+    # planned dates do not show.
+    clauses.extend([{"checked_in_business_date": day.isoformat()}, {"checked_out_business_date": day.isoformat()}])
     return {"$or": clauses}
+
+
+def booking_movement_days(booking: dict) -> tuple[date | None, date | None]:
+    """Return the business days on which one stay arrives and departs.
+
+    The recorded business day wins once the movement has happened; until then
+    the plan stands. Wall-clock timestamps are not used, because they run ahead
+    of the open business day while a night audit is pending.
+    """
+    status = str(booking.get("status") or "").strip().lower()
+    arrival, departure = as_date(booking.get("check_in")), as_date(booking.get("check_out"))
+    if status in ACTUAL_OCCUPANCY_STATUSES:
+        arrival = as_date(booking.get("checked_in_business_date")) or arrival
+    if status == "checked_out":
+        departure = as_date(booking.get("checked_out_business_date")) or departure
+    return arrival, departure
+
+
+def count_day_movements(bookings: list[dict], day: date) -> dict[str, int]:
+    """Count one business day's arrivals and departures, completed ones included."""
+    arrivals = departures = staying_arrivals = 0
+    for booking in bookings:
+        if str(booking.get("status") or "").strip().lower() in NON_COMMERCIAL_STATUSES:
+            continue
+        arrival, departure = booking_movement_days(booking)
+        if arrival == day:
+            arrivals += 1
+            staying_arrivals += booking_occupies_night(booking, day, actual_only=True)
+        departures += departure == day
+    return {"arrivals": arrivals, "departures": departures, "staying_arrivals": staying_arrivals}
+
+
+async def load_day_movements(database, tenant_id: str, day: date) -> dict[str, int]:
+    """Load and count one business day's arrivals and departures."""
+    bookings = await database.bookings.find(
+        {"tenant_id": tenant_id, **stay_day_match(day, include_stayovers=False)},
+        {"_id": 0, "status": 1, "check_in": 1, "check_out": 1, "checked_in_at": 1, "checked_in_business_date": 1, "checked_out_at": 1, "checked_out_business_date": 1},
+    ).to_list(None)
+    return count_day_movements(bookings, day)
 
 
 def room_block_overlap_match(first: date, last: date) -> dict:
@@ -231,6 +273,7 @@ def calculate_stay_night_metrics(
     end_date: date,
     *,
     actual_only: bool = False,
+    on_the_books: bool = False,
     room_blocks: list[dict] | None = None,
     fallback_currency: str = "TRY",
     daily_rates: dict | None = None,
@@ -239,6 +282,8 @@ def calculate_stay_night_metrics(
 
     Occupancy is the number of unique assigned rooms. Explicit daily plans take
     precedence over stay-total allocation. Inactive rooms are excluded.
+    ``on_the_books`` frees the remaining planned nights of a guest who has
+    already left, so a forecast does not sell a room to someone who checked out.
     """
     active_rooms = [room for room in rooms if is_physical_room(room)]
     active_room_keys = {
@@ -302,6 +347,8 @@ def calculate_stay_night_metrics(
         revenue_by_currency = {}
         for check_in, check_out, actual_in, actual_out, room_key, booking, currency in parsed:
             actual_window_ok = not actual_only or ((not actual_in or not check_in <= actual_in < check_out or actual_in <= day) and (not actual_out or day < actual_out))
+            if on_the_books and actual_out and day >= actual_out and str(booking.get("status")).strip().lower() == "checked_out":
+                continue
             if check_in <= day < check_out and actual_window_ok:
                 occupied_rooms.add(room_key)
                 nightly_revenue = allocated_revenue_for_night({**booking, "currency": currency}, day, daily_rates)
@@ -341,7 +388,7 @@ def calculate_stay_night_metrics(
     return result
 
 
-async def load_stay_night_metrics(db, tenant_id: str, start_date: date, end_date: date, *, actual_only: bool = False, include_performance: bool = False) -> list[dict]:
+async def load_stay_night_metrics(db, tenant_id: str, start_date: date, end_date: date, *, actual_only: bool = False, on_the_books: bool = False, include_performance: bool = False) -> list[dict]:
     """Load the minimum shared dataset and calculate canonical metrics."""
     rooms = await db.rooms.find(
         {"tenant_id": tenant_id, "is_active": {"$ne": False}, "is_virtual": {"$ne": True}},
@@ -388,7 +435,7 @@ async def load_stay_night_metrics(db, tenant_id: str, start_date: date, end_date
 
         fallback_currency = (await get_tenant_currency(tenant_id))[0]
     daily_rates = await load_daily_rate_index(db, tenant_id, bookings, start_date, end_date)
-    metrics = calculate_stay_night_metrics(bookings, rooms, start_date, end_date, actual_only=actual_only, room_blocks=room_blocks, fallback_currency=fallback_currency, daily_rates=daily_rates)
+    metrics = calculate_stay_night_metrics(bookings, rooms, start_date, end_date, actual_only=actual_only, on_the_books=on_the_books, room_blocks=room_blocks, fallback_currency=fallback_currency, daily_rates=daily_rates)
     if include_performance:
         from modules.pms_core.daily_stay_performance import daily_stay_performance
 

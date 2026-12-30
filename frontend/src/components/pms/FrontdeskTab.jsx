@@ -821,7 +821,7 @@ const FrontdeskTab = ({
                     </div>
                   )}
                 </div>
-                <div className="text-xs text-gray-500 mt-2">{t('ai.poweredBy')}</div>
+                <div className="text-xs text-gray-500 mt-2">Kayıtlı rezervasyonlara göre hesaplanır.</div>
               </CardContent>
             </Card>
           )}

@@ -35,6 +35,19 @@ describe('ReportsTab reporting contracts', () => {
     expect(screen.getByTestId('reports-revenue')).not.toHaveClass('text-2xl');
   });
 
+  it('does not claim the daily summary failed while it is still loading', async () => {
+    mockApi();
+    const get = axios.get.getMockImplementation();
+    let release;
+    const flash = new Promise(resolve => { release = resolve; });
+    axios.get.mockImplementation(url => url.startsWith('/reports/daily-flash') ? flash : get(url));
+    render(<ReportsTab />);
+    expect(screen.getByText('Yükleniyor…')).toBeInTheDocument();
+    release({ data: { movements: { arrivals: 1, departures: 0, stayovers: 0 }, occupancy: {}, revenue: null } });
+    expect(await screen.findByText('Dünden devam eden')).toBeInTheDocument();
+    expect(screen.queryByText('Yükleniyor…')).not.toBeInTheDocument();
+  });
+
   it('explains the property currency and incomplete posted-room KPIs', async () => {
     mockApi();
     const get = axios.get.getMockImplementation();

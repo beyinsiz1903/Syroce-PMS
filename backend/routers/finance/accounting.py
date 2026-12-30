@@ -185,6 +185,17 @@ async def _report_business_day(tenant_id) -> date:
     return day
 
 
+def _document_period_end(day: date) -> date:
+    """Last day a document of the open month can carry.
+
+    Invoices are issued on the real calendar date. When night audit is late the
+    open PMS day trails the calendar, and stopping at it would drop documents
+    issued today from the month while still listing them as receivables.
+    """
+    month_last = (day.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
+    return min(max(day, datetime.now(UTC).date()), month_last)
+
+
 def _charge_vat_rate(charge: dict[str, Any], accommodation_vat_rate: float = ACCOMMODATION_VAT_RATE) -> float:
     """Resolve VAT without treating accommodation tax as VAT.
 
@@ -2202,7 +2213,8 @@ async def get_accounting_dashboard(
     _nocache: bool = Query(False, alias="nocache"),
 ):
     day = await _report_business_day(current_user.tenant_id)
-    month_start, month_end = day.replace(day=1).isoformat(), day.isoformat()
+    month_start = day.replace(day=1).isoformat()
+    month_end = _document_period_end(day).isoformat()
     sales_query = {
         "tenant_id": current_user.tenant_id,
         **_live_documents(),

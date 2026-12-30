@@ -22,7 +22,7 @@ const ReportsTab = () => {
   const {
     t
   } = useTranslation();
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [subTab, setSubTab] = useState('overview');
   const [occupancy, setOccupancy] = useState(null);
   const [revenue, setRevenue] = useState(null);
@@ -60,7 +60,7 @@ const ReportsTab = () => {
       setHkEfficiency(hkRes.data);
       setDailySummary(dsRes.data);
     } catch {
-      toast.error('Rapor verileri yuklenirken hata olustu');
+      toast.error('Rapor verileri yüklenirken hata oluştu');
     }
     if (request === requestId.current) setLoading(false);
   }, [businessDate]);
@@ -126,7 +126,7 @@ const ReportsTab = () => {
   }));
   const marketSegments = marketSegment?.market_segments || {};
   const mktData = Object.entries(marketSegments).map(([key, val]) => ({
-    name: key === 'other' ? 'Diger' : key === 'corporate' ? 'Kurumsal' : key === 'ota' ? 'OTA' : key === 'direct' ? 'Direkt' : key,
+    name: key === 'other' ? 'Diğer' : key === 'corporate' ? 'Kurumsal' : key === 'ota' ? 'OTA' : key === 'direct' ? 'Direkt' : key,
     rez: val.bookings,
     gece: val.nights,
     gelir: val.revenue,
@@ -205,7 +205,7 @@ const ReportsTab = () => {
       <Tabs value={subTab} onValueChange={setSubTab}>
         <TabsList>
           <TabsTrigger value="overview">{t('cm.components_pms_ReportsTab.gunluk_ozet')}</TabsTrigger>
-          <TabsTrigger value="forecast">Tahmin ({forecast.length + forecast30.length > 0 ? '7/30 Gun' : '-'})</TabsTrigger>
+          <TabsTrigger value="forecast">Tahmin ({forecast.length + forecast30.length > 0 ? '7/30 Gün' : '-'})</TabsTrigger>
           <TabsTrigger value="market">Pazar Segmenti</TabsTrigger>
           <TabsTrigger value="reservations">Rezervasyon Analizi</TabsTrigger>
           <TabsTrigger value="housekeeping">Kat Hizmetleri</TabsTrigger>
@@ -231,7 +231,7 @@ const ReportsTab = () => {
                 <CardContent className="pt-4 pb-3 text-center">
                   <Home className="w-6 h-6 mx-auto mb-1 text-indigo-500" />
                   <p className="text-2xl font-bold text-indigo-600">{movements.stayovers ?? 0}</p>
-                  <p className="text-xs text-gray-500">Konaklayan</p>
+                  <p className="text-xs text-gray-500">Dünden devam eden</p>
                 </CardContent>
               </Card>
               <Card>
@@ -241,11 +241,11 @@ const ReportsTab = () => {
                   <p className="text-xs text-gray-500">{flashOcc.occupied_rooms ?? 0}/{flashOcc.total_rooms ?? totalRooms} {t('cm.components_pms_ReportsTab.oda')}</p>
                 </CardContent>
               </Card>
-            </div> : <Card><CardContent className="py-8 text-center text-gray-400">{t('cm.components_pms_ReportsTab.gunluk_ozet_yuklenemedi')}</CardContent></Card>}
+            </div> : <Card><CardContent className="py-8 text-center text-gray-400">{loading ? 'Yükleniyor…' : t('cm.components_pms_ReportsTab.gunluk_ozet_yuklenemedi')}</CardContent></Card>}
 
           {dailyFlash?.revenue && <Card>
               <CardHeader className="pb-3">
-                <CardTitle className="text-base">Gunun Gelir Detayi</CardTitle>
+                <CardTitle className="text-base">Günün Gelir Detayı</CardTitle>
               </CardHeader>
               <CardContent>
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
@@ -259,7 +259,7 @@ const ReportsTab = () => {
                   </div>
                   <div className="border rounded-lg p-3 text-center">
                     <p className="text-lg font-bold">{formatCurrencyBreakdown(flashRev.other_revenue_by_currency, flashRev.other_revenue)}</p>
-                    <p className="text-xs text-gray-500">Diger Gelir</p>
+                    <p className="text-xs text-gray-500">Diğer Gelir</p>
                   </div>
                   <div className="border rounded-lg p-3 text-center bg-gray-50">
                     <p className="text-lg font-bold">{formatCurrencyBreakdown(flashRev.total_revenue_by_currency, flashRev.total_revenue)}</p>
@@ -334,9 +334,7 @@ const ReportsTab = () => {
                       {rows.map((_, i) => <Cell key={_.id || i} fill={COLORS[i % COLORS.length]} />)}
                     </Pie>
                     <Tooltip formatter={(v, name) => [fmtCurrency(v, currency), name]} separator=": " />
-                    <Legend verticalAlign="bottom" height={48} iconType="circle" formatter={value => <span className="text-xs text-gray-700 dark:text-gray-300">
-                          {value}
-                        </span>} />
+                    <Legend verticalAlign="bottom" height={48} iconType="circle" wrapperStyle={{ fontSize: 12 }} />
                     </PieChart>
                   </ResponsiveContainer>
                 </div>)}
@@ -379,7 +377,7 @@ const ReportsTab = () => {
                   </ComposedChart>
                 </ResponsiveContainer>
               </CardContent>
-            </Card> : <Card><CardContent className="py-8 text-center text-gray-400">{t('cm.components_pms_ReportsTab.tahmin_verisi_bulunamadi')}</CardContent></Card>}
+            </Card> : <Card><CardContent className="py-8 text-center text-gray-400">{loading ? 'Yükleniyor…' : t('cm.components_pms_ReportsTab.tahmin_verisi_bulunamadi')}</CardContent></Card>}
 
           {forecast30.length > 0 && <Card>
               <CardHeader className="pb-3">
@@ -410,7 +408,7 @@ const ReportsTab = () => {
           {mktData.length > 0 ? <>
               <Card>
                 <CardHeader className="pb-3">
-                  <CardTitle className="text-base">Pazar Segmenti Dagilimi</CardTitle>
+                  <CardTitle className="text-base">Pazar Segmenti Dağılımı</CardTitle>
                   <CardDescription>{t('cm.components_pms_ReportsTab.rezervasyon_kaynaklarina_gore_dagilim')} {marketSegment?.total_bookings ?? 0} toplam rezervasyon</CardDescription>
                 </CardHeader>
                 <CardContent>
@@ -464,7 +462,7 @@ const ReportsTab = () => {
 
               {marketSegment?.rate_types && <Card>
                   <CardHeader className="pb-3">
-                    <CardTitle className="text-base">Fiyat Tipi Dagilimi</CardTitle>
+                    <CardTitle className="text-base">Fiyat Tipi Dağılımı</CardTitle>
                   </CardHeader>
                   <CardContent>
                     <div className="overflow-x-auto">
@@ -491,7 +489,7 @@ const ReportsTab = () => {
                     </div>
                   </CardContent>
                 </Card>}
-            </> : <Card><CardContent className="py-8 text-center text-gray-400">{t('cm.components_pms_ReportsTab.pazar_segmenti_verisi_bulunamadi')}</CardContent></Card>}
+            </> : <Card><CardContent className="py-8 text-center text-gray-400">{loading ? 'Yükleniyor…' : t('cm.components_pms_ReportsTab.pazar_segmenti_verisi_bulunamadi')}</CardContent></Card>}
         </TabsContent>
 
         <TabsContent value="reservations" className="space-y-4 mt-4">
@@ -579,7 +577,7 @@ const ReportsTab = () => {
                     </div>
                   </CardContent>
                 </Card>}
-            </> : <Card><CardContent className="py-8 text-center text-gray-400">{t('cm.components_pms_ReportsTab.kat_hizmetleri_verisi_bulunamadi')}</CardContent></Card>}
+            </> : <Card><CardContent className="py-8 text-center text-gray-400">{loading ? 'Yükleniyor…' : t('cm.components_pms_ReportsTab.kat_hizmetleri_verisi_bulunamadi')}</CardContent></Card>}
         </TabsContent>
       </Tabs>
     </div>;

@@ -339,7 +339,7 @@ const InvoiceModule = ({ user, tenant, onLogout }) => {
         </div>
 
         {dashboard && (
-          <p className="text-sm text-gray-500">İş günü: {dashboard.business_date || '—'} · Satış/gider dönemi: {dashboard.period?.start || '—'} – {dashboard.period?.end || '—'}. Açık borçlar tüm dönemleri kapsar. Ödenmiş belge toplamı, ödeme tarihine göre nakit tahsilat değildir.</p>
+          <p className="text-sm text-gray-500">İş günü: {dashboard.business_date || '—'} · Satış/gider dönemi: {dashboard.period?.start || '—'} – {dashboard.period?.end || '—'}. Belgeler düzenlendikleri takvim gününe göre sayılır. Açık borçlar tüm dönemleri kapsar. Ödenmiş belge toplamı, ödeme tarihine göre nakit tahsilat değildir.</p>
         )}
         {dashboard?.unknown_bank_balance_count > 0 && <p role="alert" className="text-sm text-amber-700">{dashboard.unknown_bank_balance_count} banka hesabının bakiyesi bilinmiyor; banka toplamı yalnızca bilinen bakiyeleri içerir.</p>}
         {dashboard && (

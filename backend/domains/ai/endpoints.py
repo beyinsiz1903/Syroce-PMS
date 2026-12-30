@@ -4,18 +4,21 @@ AI Intelligence API Endpoints
 
 import asyncio as _asyncio
 import logging
-from datetime import datetime
+from datetime import UTC, date, datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from cache_manager import cached
+from core.business_date_service import ensure_business_date_initialized
 from core.database import db
 from core.security import get_current_user
 from core.tenant_currency import get_tenant_currency
+from domains.ai.occupancy_outlook import occupancy_outlook
 from domains.ai.service import get_ai_service
 from models.schemas import User
 from modules.pms_core.operational_snapshot_service import build_operational_snapshot
 from modules.pms_core.role_permission_service import require_op
+from modules.pms_core.stay_night_metrics import load_stay_night_metrics
 
 logger = logging.getLogger(__name__)
 
@@ -202,31 +205,20 @@ async def get_daily_briefing(
 
 @api_router.get("/ai/pms/occupancy-prediction")
 async def predict_occupancy(
+    days: int = Query(30, ge=8, le=90),
     current_user: User = Depends(get_current_user),
     _perm=Depends(require_op("view_reports")),  # v103 DX alias drift fix
 ):
-    """
-    Get AI-powered occupancy predictions
-    """
-    try:
-        pass  # db imported at module level
-
-        # Use count queries instead of fetching full documents
-        total_rooms = await db.rooms.count_documents({"tenant_id": current_user.tenant_id})
-        occupied_rooms = await db.bookings.count_documents({"tenant_id": current_user.tenant_id, "status": "checked_in"})
-        upcoming_bookings = await db.bookings.count_documents({"tenant_id": current_user.tenant_id, "status": "confirmed"})
-        current_occupancy = (occupied_rooms / total_rooms * 100) if total_rooms > 0 else 0
-
-        # Get historical data (simplified)
-        historical_data = []
-
-        prediction = await get_ai_service().predict_occupancy(
-            historical_data=historical_data, current_occupancy=current_occupancy, upcoming_bookings=upcoming_bookings, season="normal", room_capacity=total_rooms
-        )
-
-        return {"prediction": prediction, "current_occupancy": current_occupancy, "upcoming_bookings": upcoming_bookings}
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to predict occupancy: {str(e)}")
+    """Expected occupancy from the reservations on the books, by PMS business day."""
+    state = await ensure_business_date_initialized(db, current_user.tenant_id)
+    today = date.fromisoformat(state["business_date"][:10])
+    metrics = await load_stay_night_metrics(db, current_user.tenant_id, today, today + timedelta(days=days - 1), on_the_books=True)
+    upcoming_bookings = await db.bookings.count_documents({
+        "tenant_id": current_user.tenant_id,
+        "status": {"$in": ["confirmed", "guaranteed"]},
+        "$or": [{"check_in": {"$gte": today.isoformat()}}, {"check_in": {"$gte": datetime.combine(today, datetime.min.time(), UTC)}}],
+    })
+    return occupancy_outlook(metrics, upcoming_bookings)
 
 
 @api_router.get("/ai/pms/guest-patterns")
