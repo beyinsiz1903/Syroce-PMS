@@ -66,7 +66,33 @@ async def test_year_crossing_leave_balance_counts_only_days_in_year(isolated):
     await leave(isolated, status="approved", start_date="2026-12-31", end_date="2027-01-02", total_days=3)
     old = await hr.get_leave_balance("staff", 2026, USER)
     new = await hr.get_leave_balance("staff", 2027, USER)
-    assert (old["annual"]["used"], new["annual"]["used"]) == (1, 2)
+    # 31.12.2026 Perşembe → 1 gün. 2027: 1 Ocak resmi tatil, 2 Ocak Cumartesi → 1 gün
+    # (İş K. m.56: resmi tatiller yıllık izinden sayılmaz).
+    assert (old["annual"]["used"], new["annual"]["used"]) == (1, 1)
+
+
+@pytest.mark.asyncio
+async def test_annual_leave_entitlement_follows_seniority(isolated):
+    # 2026'da 7. hizmet yılı: kanuni hak 20 gün; eski 14 gün kaydı bunu düşüremez.
+    await isolated.staff_members.insert_one({"id": "staff", "tenant_id": "qa", "name": "QA", "hire_date": "2019-04-01"})
+    await isolated.leave_balances.insert_one({"tenant_id": "qa", "staff_id": "staff", "year": 2026, "annual_entitlement": 14})
+    balance = await hr.get_leave_balance("staff", 2026, USER)
+    assert balance["annual"]["entitlement"] == 20
+    assert balance["annual"]["statutory_entitlement"] == 20
+    assert balance["annual"]["counted_in"] == "working_days"
+
+
+@pytest.mark.asyncio
+async def test_annual_leave_over_public_holidays_counts_only_working_days(isolated):
+    # 25–31 Mayıs 2026: Pazartesi + arefe yarım gün; Kurban Bayramı ve Pazar sayılmaz.
+    await isolated.staff_members.insert_one({"id": "staff", "tenant_id": "qa", "name": "QA"})
+    await leave(isolated, start_date="2026-05-25", end_date="2026-05-31", total_days=7)
+    # Hak 2 gün: takvim günüyle (7) aşardı, iş günüyle (1,5) sığar.
+    await isolated.leave_balances.insert_one({"tenant_id": "qa", "staff_id": "staff", "year": 2026, "annual_entitlement": 2})
+    result = await approve()
+    assert result["success"] is True
+    balance = await hr.get_leave_balance("staff", 2026, USER)
+    assert balance["annual"]["used"] == 1.5
 
 
 @pytest.mark.asyncio

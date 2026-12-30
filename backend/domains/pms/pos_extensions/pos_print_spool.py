@@ -4,11 +4,12 @@ Mevcut akış bozulmaz. close_order tetiklendiğinde frontend bu router'a
 `POST /jobs` ile bir print job push edebilir; backend ESC/POS metin
 şablonu render eder ve adapter'a iletir.
 
-Adapter seçimi `POS_PRINT_DRIVER` env değişkeniyle:
-  - "simulator" (default) → job 'sent' işaretlenir, bytes preview döndürülür
-  - "escpos_tcp"          → ileride gerçek TCP yazıcıya socket.send (stub)
-Gerçek donanım entegrasyonu sertifikasyon gerektirir; adapter pattern
-ile pluggable.
+Adapter seçimi: yazıcı kaydındaki `driver`, yoksa `POS_PRINT_DRIVER` env değişkeni:
+  - "escpos_tcp" → kayıtlı yazıcının host:port adresine ESC/POS baskı (TCP 9100)
+  - "simulator"  → yalnız test/geliştirme ortamında 'sent' sayılır. Canlıda
+    (APP_ENV=production, otel kurulumu dahil) simülatör hiçbir şey basmadığı
+    için iş 'failed' olur; açıkça `ALLOW_POS_PRINT_SIMULATOR=true` verilmedikçe
+    "gönderildi" denmez.
 """
 
 from __future__ import annotations
@@ -287,6 +288,33 @@ async def _read_status(reader, writer, timeout: float = 1.5) -> dict | None:
     return _interpret_status(offline, paper)
 
 
+# ── Simulator guard ──────────────────────────────────────────────────
+# Same rule as the fiscal module: the simulator only counts as a successful
+# print where it is explicitly safe. The on-prem hotel bundle sets only
+# APP_ENV=production and no printer driver, so before this guard every KOT
+# and receipt there was marked "sent" without anything printing.
+_SIMULATOR_ENVIRONMENTS = {"development", "dev", "test", "testing", "local", "ci"}
+SIMULATOR_BLOCKED_REASON = (
+    "Yazıcı sürücüsü seçilmemiş (simülasyon): gerçek baskı yapılmadı. "
+    "POS > Yazıcı ayarlarından yazıcıyı 'ESC/POS (ağ)' sürücüsü ve IP adresiyle kaydedin."
+)
+
+
+def _runtime_environments() -> set[str]:
+    return {
+        (os.environ.get(key) or "").strip().lower()
+        for key in ("APP_ENV", "ENVIRONMENT", "SENTRY_ENVIRONMENT")
+        if (os.environ.get(key) or "").strip()
+    }
+
+
+def simulator_allowed() -> bool:
+    if (os.environ.get("ALLOW_POS_PRINT_SIMULATOR") or "").strip().lower() in ("1", "true", "yes"):
+        return True
+    envs = _runtime_environments()
+    return bool(envs) and envs <= _SIMULATOR_ENVIRONMENTS
+
+
 async def _dispatch(job: dict) -> dict:
     """Send rendered bytes to the printer the job targets.
 
@@ -313,6 +341,10 @@ async def _dispatch(job: dict) -> dict:
     driver = ((printer.get("driver") if printer else None) or os.environ.get("POS_PRINT_DRIVER") or "simulator").lower()
 
     if driver == "simulator":
+        if not simulator_allowed():
+            # Fail closed: the simulator prints nothing, so outside test/dev it
+            # must never mark a kitchen ticket or receipt as sent.
+            return {"driver": "simulator", "ok": False, "bytes_len": len(bytes_blob), "reason": SIMULATOR_BLOCKED_REASON}
         return {"driver": "simulator", "ok": True, "bytes_len": len(bytes_blob)}
     if driver == "escpos_tcp":
         if not printer or not printer.get("host"):

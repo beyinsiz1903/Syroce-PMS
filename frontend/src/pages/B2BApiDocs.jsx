@@ -1619,7 +1619,7 @@ export default function B2BApiDocs() {
               <Desc>{isEn ? 'Browse spa services and create spa bookings for guests.' : 'Spa hizmetlerini görüntüleyin ve misafirler için spa randevusu oluşturun.'}</Desc>
               <div className="mt-6 space-y-6">
                 <EndpointBlock method="GET" path="/api/b2b/spa/services" desc={isEn ? 'List spa services with prices' : 'Spa hizmetleri ve fiyat listesi'}>
-                  <CodeBlock lang="json" code={`{\n  "services": [\n    { "id": "massage_60", "name": "Swedish Massage 60min",\n      "name_tr": "Isvec Masaji 60dk", "category": "massage",\n      "duration": 60, "price": 120 },\n    { "id": "hammam", "name": "Turkish Hammam",\n      "name_tr": "Turk Hamami", "category": "bath",\n      "duration": 75, "price": 100 }\n  ]\n}`} />
+                  <CodeBlock lang="json" code={`{\n  "services": [\n    { "id": "6f1c…", "name": "Isvec Masaji 60dk",\n      "category": "massage", "duration_minutes": 60,\n      "duration": 60, "price": 1500, "currency": "TRY" }\n  ]\n}`} />
                 </EndpointBlock>
                 <EndpointBlock method="POST" path="/api/b2b/spa/booking" desc={isEn ? 'Create spa booking' : 'Spa randevusu oluştur'}>
                   <ParamTable lang={lang} params={[{
