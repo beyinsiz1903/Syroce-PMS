@@ -39,14 +39,15 @@ jobs:
         env: { VITE_BACKEND_URL: /api }
         run: cd frontend && yarn install --ignore-engines --frozen-lockfile && yarn build
       - name: Run
-        env: { DISABLE_AUTH_THROTTLE: "true" }
+        env: { DISABLE_AUTH_THROTTLE: "true", NILVERA_ENABLED: "false", NILVERA_ENV: "test", MOCK_WHATSAPP_SUCCESS: "1" }
         run: |
           mkdir -p out
           set +e
           (cd backend && python create_demo_users.py) > out/seed.log 2>&1
           python tools/marketing-shots/seed.py resort >> out/seed.log 2>&1
           (cd backend && uvicorn server:app --host 0.0.0.0 --port 8000 > ../out/backend.log 2>&1 &)
-          for i in $(seq 1 45); do curl -s http://localhost:8000/api/docs >/dev/null 2>&1 && break; sleep 2; done
+          for i in $(seq 1 90); do curl -s http://localhost:8000/api/docs >/dev/null 2>&1 && break; sleep 2; done
+          curl -s -o /dev/null http://localhost:8000/api/docs || { echo "backend kalkmadi"; tail -40 out/backend.log; exit 1; }
           (cd frontend && yarn preview --port 3000 > ../out/preview.log 2>&1 &)
           for i in $(seq 1 20); do curl -s http://localhost:3000 >/dev/null 2>&1 && break; sleep 2; done
           v=$(node -p "require('./frontend/node_modules/@playwright/test/package.json').version")
@@ -57,7 +58,7 @@ jobs:
             python tools/marketing-shots/seed.py $x >> out/seed.log 2>&1
             shoot $x
           done
-          shoot links
+          [ -n "$LINKS" ] && shoot links
           tail -c 200000 out/backend.log > out/b && mv out/b out/backend.log
       - name: Publish result branch
         if: always()
