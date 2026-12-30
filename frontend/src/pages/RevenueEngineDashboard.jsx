@@ -429,7 +429,7 @@ export default function RevenueEngineDashboard({
                 </CardContent>
               </Card>
               <Card>
-                <CardHeader><CardTitle className="text-base">Kanal Gelir Dagilimi</CardTitle></CardHeader>
+                <CardHeader><CardTitle className="text-base">Kanal Gelir Dağılımı</CardTitle></CardHeader>
                 <CardContent>
                   <ResponsiveContainer width="100%" height={280}>
                     <BarChart data={channelPerf?.channels || []} layout="vertical">
@@ -459,7 +459,7 @@ export default function RevenueEngineDashboard({
                         <th className="text-left py-2 px-3 text-slate-500 font-medium">Kanal</th>
                         <th className="text-right py-2 px-3 text-slate-500 font-medium">Rez.</th>
                         <th className="text-right py-2 px-3 text-slate-500 font-medium">Gelir</th>
-                        <th className="text-right py-2 px-3 text-slate-500 font-medium">Ort. Deger</th>
+                        <th className="text-right py-2 px-3 text-slate-500 font-medium">Ort. Değer</th>
                         <th className="text-right py-2 px-3 text-slate-500 font-medium">Rez. Pay %</th>
                         <th className="text-right py-2 px-3 text-slate-500 font-medium">Gelir Pay %</th>
                       </tr>
@@ -477,7 +477,7 @@ export default function RevenueEngineDashboard({
                   </table>
                 </div>
                 {channelPerf?.direct_booking_incentive && <div className="mt-4 p-3 bg-amber-50 border border-amber-200 rounded-lg text-sm text-amber-800" data-testid="direct-booking-alert">
-                    Direkt rezervasyon payi %30'un altinda. Direkt kanal tesvik onerilir.
+                    Direkt rezervasyon payı %30'un altında. Direkt kanal teşvik önerilir.
                   </div>}
               </CardContent>
             </Card>

@@ -117,7 +117,7 @@ const reasonText = (row) => ({
 
 const readTenantKbsSetting = (name, tenantId) => {
   const scoped = localStorage.getItem(`${name}:${tenantId || 'default'}`);
-  // Eski surumlerde ayar otel baglamindan bagimsiz tutuluyordu. Ilk okumada
+  // Eski surumlerde ayar otel baglamindan bagimsiz tutuluyordu. İlk okumada
   // geriye donuk uyumluluk sagla; bundan sonraki yazmalar tenant'a ozeldir.
   return scoped ?? localStorage.getItem(name);
 };
@@ -333,7 +333,7 @@ const KBSNotification = ({ tenantId = '' }) => {
       return {
         status: 'fail',
         reference: '',
-        error: cleanKbsError(extensionError, 'KBS eklentisi bildirimi tamamlayamadi'),
+        error: cleanKbsError(extensionError, 'KBS eklentisi bildirimi tamamlayamadı'),
       };
     }
 
@@ -555,21 +555,21 @@ const KBSNotification = ({ tenantId = '' }) => {
         <div className="flex items-center justify-between flex-wrap gap-2">
           <div className="text-xs font-semibold text-gray-700 flex items-center gap-2">
             <Shield className="w-4 h-4 text-gray-500" />
-            KBS Tarayici Eklentisi
+            KBS Tarayıcı Eklentisi
             {extInfo.present ? (
               <Badge className={
                 authorityState === 'configured' ? 'bg-green-100 text-green-800'
                   : authorityState === 'test' ? 'bg-blue-100 text-blue-800'
                     : 'bg-amber-100 text-amber-800'
               }>
-                {authorityState === 'configured' ? `Bagli v${extInfo.version}`
+                {authorityState === 'configured' ? `Bağlı v${extInfo.version}`
                   : authorityState === 'test' ? `Test modu v${extInfo.version}`
-                    : authorityState === 'password_required' ? 'Web servis sifresi gerekli'
-                      : authorityState === 'confirmation_required' ? 'Canli gonderim onayi gerekli'
-                        : 'Yapilandirilmamis'}
+                    : authorityState === 'password_required' ? 'Web servis şifresi gerekli'
+                      : authorityState === 'confirmation_required' ? 'Canlı gönderim onayı gerekli'
+                        : 'Yapılandırılmamış'}
               </Badge>
             ) : (
-              <Badge variant="outline" className="text-gray-500">Kurulu degil</Badge>
+              <Badge variant="outline" className="text-gray-500">Kurulu değil</Badge>
             )}
           </div>
           <div className="flex items-center gap-2 flex-wrap">
@@ -593,19 +593,19 @@ const KBSNotification = ({ tenantId = '' }) => {
             {authority === 'polis' && (
               <Button variant="outline" size="sm" className="h-7 px-2 text-xs"
                 onClick={() => window.open('https://kbs.egm.gov.tr/', '_blank', 'noopener,noreferrer')}>
-                EGM KBS girisini ac
+                EGM KBS girişini aç
               </Button>
             )}
             {extReady && (
               <>
                 {authority === 'jandarma' && <Button variant={autoSend ? 'default' : 'outline'} size="sm"
                   className="h-7 px-2 text-xs" onClick={toggleAutoSend}>
-                  {autoSend ? 'Otomatik gonderim: Acik' : 'Otomatik gonderim: Kapali'}
+                  {autoSend ? 'Otomatik gönderim: Açık' : 'Otomatik gönderim: Kapalı'}
                 </Button>}
                 <Button variant="outline" size="sm" className="h-7 px-2 text-xs"
                   onClick={drainViaExtension} disabled={draining || ((authority === 'polis' || extInfo.backgroundSupported) && backgroundOwned)}>
                   <Send className={`w-3 h-3 mr-1 ${draining ? 'animate-pulse' : ''}`} />
-                  Simdi gönder
+                  Şimdi gönder
                 </Button>
               </>
             )}
@@ -615,10 +615,10 @@ const KBSNotification = ({ tenantId = '' }) => {
         <p className="text-[11px] text-gray-500 mt-1">
           {extInfo.present
             ? authority === 'polis'
-              ? 'Polis bildirimleri bu tarayicidaki EGM KBS oturumuyla iletilir. KBS sekmesinin acik kalmasi gerekmez; oturum sona ererse EGMSEC ile yeniden giris yapin. E-Devlet ve EGMSEC bilgileri Syroce tarafindan saklanmaz.'
-              : 'Bildirimler resepsiyon bilgisayarinin tarayicisindan Jandarma KBS sistemine iletilir. Web servis sifresi tarayici kapaninca silinir ve yeniden girilmelidir.'
-            : 'Eklenti kurulu degil. "Eklentiyi indir" ile paketi alip Chrome/Edge > Eklentiler > Gelistirici modu > Paketlenmemis yukle ile kurun. Kuyruktaki bildirimler eklenti kurulup acilana kadar bekler.'}
-          {lastDrain && ` Son gonderim: ${new Date(lastDrain.at).toLocaleTimeString()} - basarili ${lastDrain.ok}, hata ${lastDrain.fail}.`}
+              ? 'Polis bildirimleri bu tarayıcıdaki EGM KBS oturumuyla iletilir. KBS sekmesinin açık kalması gerekmez; oturum sona ererse EGMSEC ile yeniden giriş yapın. E-Devlet ve EGMSEC bilgileri Syroce tarafından saklanmaz.'
+              : 'Bildirimler resepsiyon bilgisayarının tarayıcısından Jandarma KBS sistemine iletilir. Web servis şifresi tarayıcı kapanınca silinir ve yeniden girilmelidir.'
+            : 'Eklenti kurulu değil. "Eklentiyi indir" ile paketi alıp Chrome/Edge > Eklentiler > Geliştirici modu > Paketlenmemiş yükle ile kurun. Kuyruktaki bildirimler eklenti kurulup açılana kadar bekler.'}
+          {lastDrain && ` Son gönderim: ${new Date(lastDrain.at).toLocaleTimeString('tr-TR')} - başarılı ${lastDrain.ok}, hata ${lastDrain.fail}.`}
         </p>
       </div>}
 

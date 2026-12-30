@@ -274,7 +274,7 @@ const HousekeepingMobileApp = ({ user }) => {
 
               {room.last_cleaned_at && (
                 <div className="text-xs text-gray-500 mt-2">
-                  Last cleaned: {new Date(room.last_cleaned_at).toLocaleString()}
+                  Last cleaned: {new Date(room.last_cleaned_at).toLocaleString('tr-TR')}
                 </div>
               )}
             </CardContent>

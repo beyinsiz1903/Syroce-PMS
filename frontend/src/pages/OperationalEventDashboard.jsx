@@ -237,7 +237,7 @@ export default function OperationalEventDashboard({
           </Card>
           <Card className="border-l-4 border-l-amber-500">
             <CardContent className="p-4">
-              <p className="text-xs text-slate-500 uppercase">Onaysiz Kritik</p>
+              <p className="text-xs text-slate-500 uppercase">Onaysız Kritik</p>
               <p className="text-2xl font-bold" data-testid="stat-unack">{stats?.unacknowledged_critical || 0}</p>
             </CardContent>
           </Card>
@@ -283,14 +283,14 @@ export default function OperationalEventDashboard({
                     {(deadlines.active || []).map(task => (
                       <div key={task.id} className="rounded border border-amber-400 p-3">
                         <strong>Görev gecikti</strong> · {task.title}
-                        <p>Oda {task.room_number || task.room_id} · Son tarih {new Date(task.due_at).toLocaleString()}</p>
+                        <p>Oda {task.room_number || task.room_id} · Son tarih {new Date(task.due_at).toLocaleString('tr-TR')}</p>
                       </div>
                     ))}
                     {deadlines.more_active && <p>En eski 50 açık gecikme gösteriliyor.</p>}
                     {(deadlines.closed || []).map(task => (
                       <div key={task.id} className="rounded border p-3">
                         <strong>Gecikme kapandı</strong> · {task.title}
-                        <p>Oda {task.room_number || task.room_id} · {task.status === 'cancelled' ? 'Görev iptal edildi' : 'Görev tamamlandı'} · {new Date(task.deadline_closed_at).toLocaleString()}</p>
+                        <p>Oda {task.room_number || task.room_id} · {task.status === 'cancelled' ? 'Görev iptal edildi' : 'Görev tamamlandı'} · {new Date(task.deadline_closed_at).toLocaleString('tr-TR')}</p>
                       </div>
                     ))}
                     {deadlines.more_closed && <p>Son 24 saatte kapanan en son 50 gecikme gösteriliyor.</p>}
@@ -333,10 +333,10 @@ export default function OperationalEventDashboard({
         {activeTab === 'frontdesk' && <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <Card>
               <CardHeader>
-                <CardTitle className="text-base">Bekleyen Varislar ({fdQueue?.pending_arrivals || 0})</CardTitle>
+                <CardTitle className="text-base">Bekleyen Varışlar ({fdQueue?.pending_arrivals || 0})</CardTitle>
               </CardHeader>
               <CardContent>
-                {(fdQueue?.arrivals || []).length === 0 ? <p className="text-slate-400 text-sm text-center py-8">Bekleyen varis yok</p> : <div className="space-y-2" data-testid="arrivals-list">
+                {(fdQueue?.arrivals || []).length === 0 ? <p className="text-slate-400 text-sm text-center py-8">Bekleyen varış yok</p> : <div className="space-y-2" data-testid="arrivals-list">
                     {(fdQueue?.arrivals || []).map((a, i) => <div key={a.id || i} className="flex items-center justify-between p-3 bg-slate-50 rounded-lg">
                         <div>
                           <p className="font-medium text-sm">{a.guest_name || 'Misafir'}</p>
@@ -422,7 +422,7 @@ export default function OperationalEventDashboard({
               </CardContent>
             </Card>
             <Card>
-              <CardHeader><CardTitle className="text-base">Oncelik Dagilimi</CardTitle></CardHeader>
+              <CardHeader><CardTitle className="text-base">Öncelik Dağılımı</CardTitle></CardHeader>
               <CardContent>
                 <div className="space-y-3" data-testid="priority-stats">
                   {['critical', 'high', 'medium', 'low'].map(p => <div key={p} className="flex items-center gap-3">

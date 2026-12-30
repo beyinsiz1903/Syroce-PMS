@@ -12,6 +12,14 @@ describe('calendar presentation normalization', () => {
     expect(formatRoomTypeLabel('STANDARD')).toBe('Standard');
   });
 
+  it('keeps a mixed-case room type name exactly as the hotel typed it', () => {
+    expect(formatRoomTypeLabel('TEST Deluxe')).toBe('TEST Deluxe');
+    expect(formatRoomTypeLabel(' Aile Odası ')).toBe('Aile Odası');
+    expect(formatRoomTypeLabel('SUITE')).toBe('Suite');
+    expect(normalizeRoomTypeKey('SUITE')).toBe(normalizeRoomTypeKey('Suite'));
+    expect(formatRoomTypeLabel('aile odası')).toBe('Aile odası');
+  });
+
   it('shows both months when the visible range crosses a month boundary', () => {
     expect(formatCalendarMonthRange([
       new Date('2026-09-24T00:00:00'),

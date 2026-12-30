@@ -23,19 +23,19 @@ const AUTHOR_ROLES = new Set(["admin", "super_admin", "gm", "manager", "owner"])
 // Assignable course roles MUST mirror backend ACADEMY_COURSE_ROLES exactly.
 const ROLE_OPTIONS = [{
   value: "front_desk",
-  label: "On Buro"
+  label: "Ön Büro"
 }, {
   value: "housekeeping",
   label: "Kat Hizmetleri"
 }, {
   value: "sales",
-  label: "Satis"
+  label: "Satış"
 }, {
   value: "finance",
   label: "Finans"
 }, {
   value: "procurement",
-  label: "Satin Alma"
+  label: "Satın Alma"
 }, {
   value: "staff",
   label: "Personel"
@@ -44,25 +44,25 @@ const ROLE_OPTIONS = [{
   label: "Gece Denetimi"
 }, {
   value: "revenue",
-  label: "Gelir Yonetimi"
+  label: "Gelir Yönetimi"
 }, {
   value: "supervisor",
-  label: "Supervizor"
+  label: "Süpervizör"
 }, {
   value: "manager",
-  label: "Mudur"
+  label: "Müdür"
 }, {
   value: "gm",
-  label: "Genel Mudur"
+  label: "Genel Müdür"
 }, {
   value: "owner",
   label: "Sahip"
 }, {
   value: "admin",
-  label: "Yonetici"
+  label: "Yönetici"
 }, {
   value: "super_admin",
-  label: "Super Yonetici"
+  label: "Süper Yönetici"
 }];
 let _localSeq = 0;
 const localId = prefix => `${prefix}-local-${Date.now()}-${_localSeq++}`;
@@ -111,7 +111,7 @@ export default function AcademyManage({
       setCourses(c.data?.items || []);
       setSystemCourses(s.data?.items || []);
     } catch (e) {
-      toast.error("Akademi yonetimi yuklenemedi");
+      toast.error("Akademi yönetimi yüklenemedi");
     } finally {
       setLoading(false);
     }
@@ -155,7 +155,7 @@ export default function AcademyManage({
       setEditKind("custom");
       setEditorOpen(true);
     } catch (e) {
-      toast.error("Kurs yuklenemedi");
+      toast.error("Kurs yüklenemedi");
     } finally {
       setLoading(false);
     }
@@ -190,7 +190,7 @@ export default function AcademyManage({
       setEditKind("system");
       setEditorOpen(true);
     } catch (e) {
-      toast.error("Hazir egitim yuklenemedi");
+      toast.error("Hazır eğitim yüklenemedi");
     } finally {
       setLoading(false);
     }
@@ -264,10 +264,10 @@ export default function AcademyManage({
     } : q)
   }));
   const validate = () => {
-    if (!form.title.trim()) return "Kurs basligi gerekli";
-    if (!form.roles.length) return "En az bir rol secin";
+    if (!form.title.trim()) return "Kurs başlığı gerekli";
+    if (!form.roles.length) return "En az bir rol seçin";
     const pt = Number(form.pass_threshold);
-    if (!Number.isFinite(pt) || pt < 1 || pt > 100) return "Gecme notu 1-100 arasinda olmali";
+    if (!Number.isFinite(pt) || pt < 1 || pt > 100) return "Geçme notu 1-100 arasında olmalı";
     // Built-in content overrides always need >=1 lesson and >=1 question
     // (no draft escape hatch); custom courses only when publishing.
     if (isSystemEdit || !form.draft) {
@@ -275,15 +275,15 @@ export default function AcademyManage({
       if (!form.questions.length) return "En az 1 soru gerekli";
     }
     for (const l of form.lessons) {
-      if (!l.title.trim()) return "Tum derslerin basligi olmali";
+      if (!l.title.trim()) return "Tüm derslerin başlığı olmalı";
     }
     for (const q of form.questions) {
-      if (!q.prompt.trim()) return "Tum sorularin metni olmali";
+      if (!q.prompt.trim()) return "Tüm soruların metni olmalı";
       const opts = q.options.map(o => o.trim());
-      if (opts.length < 2) return "Her soruda en az 2 secenek olmali";
-      if (opts.some(o => !o)) return "Secenekler bos olamaz";
+      if (opts.length < 2) return "Her soruda en az 2 seçenek olmalı";
+      if (opts.some(o => !o)) return "Seçenekler boş olamaz";
       if (q.answer_index < 0 || q.answer_index >= opts.length) {
-        return "Her soruda gecerli bir dogru cevap secin";
+        return "Her soruda geçerli bir doğru cevap seçin";
       }
     }
     return null;
@@ -329,7 +329,7 @@ export default function AcademyManage({
       const payload = buildPayload();
       if (isSystemEdit) {
         await axios.put(`/academy/admin/system-courses/${editing}/content`, payload);
-        toast.success("Hazir egitim güncellendi");
+        toast.success("Hazır eğitim güncellendi");
       } else if (editing) {
         await axios.put(`/academy/admin/courses/${editing}`, payload);
         toast.success("Kurs güncellendi");
@@ -349,9 +349,9 @@ export default function AcademyManage({
   const removeCourse = async course => {
     const ok = await confirmDialog({
       title: "Kursu sil",
-      description: `"${course.title}" kalici olarak silinecek. Bu islem geri alinamaz.`,
+      description: `"${course.title}" kalıcı olarak silinecek. Bu işlem geri alınamaz.`,
       confirmText: "Sil",
-      cancelText: "Vazgec",
+      cancelText: "Vazgeç",
       destructive: true
     });
     if (!ok) return;
@@ -379,21 +379,21 @@ export default function AcademyManage({
         ...c,
         hidden: !nextHidden
       } : c));
-      toast.error("Gorunurluk değiştirilemedi");
+      toast.error("Görünürlük değiştirilemedi");
     }
   };
   const resetSystemCourse = async course => {
     const ok = await confirmDialog({
-      title: "Varsayilana sifirla",
-      description: `"${course.title}" egitiminin otelinize ozel icerigi silinip varsayilan (hazir) icerik geri yuklenecek. Gizleme ayari korunur. Bu islem geri alinamaz.`,
-      confirmText: "Sifirla",
-      cancelText: "Vazgec",
+      title: "Varsayılana sıfırla",
+      description: `"${course.title}" eğitiminin otelinize özel içeriği silinip varsayılan (hazır) içerik geri yüklenecek. Gizleme ayarı korunur. Bu işlem geri alınamaz.`,
+      confirmText: "Sıfırla",
+      cancelText: "Vazgeç",
       destructive: true
     });
     if (!ok) return;
     try {
       await axios.delete(`/academy/admin/system-courses/${course.id}/content`);
-      toast.success("Hazir egitim varsayilana sifirlandi");
+      toast.success("Hazır eğitim varsayılana sıfırlandı");
       await loadAll();
     } catch (e) {
       toast.error("Sıfırlama başarısız");
@@ -411,7 +411,7 @@ export default function AcademyManage({
         <Loader2 className="w-6 h-6 animate-spin mr-2" />{t("cm.pages_AcademyManage.yukleniyor")}</div>;
   }
   return <div className="p-4 md:p-6 max-w-5xl mx-auto">
-      <PageHeader title={t("cm.pages_AcademyManage.akademi_yonetimi")} subtitle="Otelinize ozel egitimler olusturun, duzenleyin ve hazir egitimleri gizleyin/gosterin." actions={<div className="flex items-center gap-2">
+      <PageHeader title={t("cm.pages_AcademyManage.akademi_yonetimi")} subtitle="Otelinize özel eğitimler oluşturun, düzenleyin ve hazır eğitimleri gizleyin/gosterin." actions={<div className="flex items-center gap-2">
             <Button variant="outline" onClick={() => navigate("/app/academy")}>
               <ArrowLeft className="w-4 h-4 mr-2" />{t("cm.pages_AcademyManage.akademiye_don")}</Button>
             <Button onClick={openCreate}>
@@ -478,7 +478,7 @@ export default function AcademyManage({
         <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>
-              {isSystemEdit ? "Hazir Egitimi Duzenle" : editing ? "Kursu Duzenle" : "Yeni Kurs"}
+              {isSystemEdit ? "Hazır Eğitimi Düzenle" : editing ? "Kursu Düzenle" : "Yeni Kurs"}
             </DialogTitle>
           </DialogHeader>
 
@@ -619,7 +619,7 @@ export default function AcademyManage({
                     <div className="space-y-2 pl-8">
                       {q.options.map((opt, oi) => <div key={oi} className="flex items-center gap-2">
                           <input type="radio" name={`answer-${q.id}`} checked={q.answer_index === oi} onChange={() => updateQuestion(q.id, "answer_index", oi)} title={t("cm.pages_AcademyManage.dogru_cevap")} />
-                          <Input value={opt} onChange={e => updateOption(q.id, oi, e.target.value)} placeholder={`Secenek ${oi + 1}`} />
+                          <Input value={opt} onChange={e => updateOption(q.id, oi, e.target.value)} placeholder={`Seçenek ${oi + 1}`} />
                           <Button size="sm" variant="outline" onClick={() => removeOption(q.id, oi)} disabled={q.options.length <= 2}>
                             <X className="w-4 h-4" />
                           </Button>

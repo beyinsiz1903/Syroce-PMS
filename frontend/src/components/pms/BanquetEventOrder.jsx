@@ -223,7 +223,7 @@ const BanquetEventOrder = () => {
                   <div><Label className="text-xs text-muted-foreground">Firma</Label><p className="font-medium">{selectedEvent.company || '-'}</p></div>
                   <div><Label className="text-xs text-muted-foreground">{t('cm.components_pms_BanquetEventOrder.iletisim')}</Label><p className="font-medium">{selectedEvent.contact_name} - {selectedEvent.contact_phone}</p></div>
                   <div><Label className="text-xs text-muted-foreground">Salon</Label><p className="font-medium">{selectedEvent.room_name}</p></div>
-                  <div><Label className="text-xs text-muted-foreground">Duzen</Label><p className="font-medium">{SETUP_TYPES.find(s=>s.value===selectedEvent.setup_type)?.label || selectedEvent.setup_type}</p></div>
+                  <div><Label className="text-xs text-muted-foreground">Düzen</Label><p className="font-medium">{SETUP_TYPES.find(s=>s.value===selectedEvent.setup_type)?.label || selectedEvent.setup_type}</p></div>
                   <div><Label className="text-xs text-muted-foreground">{t('cm.components_pms_BanquetEventOrder.tarih_saat')}</Label><p className="font-medium">{selectedEvent.date} / {selectedEvent.start_time} - {selectedEvent.end_time}</p></div>
                   <div><Label className="text-xs text-muted-foreground">Katilimci/Garanti</Label><p className="font-medium">{selectedEvent.attendees} / {selectedEvent.guaranteed_pax}</p></div>
                 </div>
@@ -257,7 +257,7 @@ const BanquetEventOrder = () => {
               <div><Label>{t('cm.components_pms_BanquetEventOrder.etkinlik_adi')}</Label><Input value={newEvent.event_name} onChange={e => setNewEvent(p => ({ ...p, event_name: e.target.value }))} placeholder={t('cm.components_pms_BanquetEventOrder.yillik_toplanti_dugun')} /></div>
               <div className="grid grid-cols-2 gap-3">
                 <div><Label>Firma/Kurum</Label><Input value={newEvent.company} onChange={e => setNewEvent(p => ({ ...p, company: e.target.value }))} /></div>
-                <div><Label>Salon</Label><Select value={newEvent.room_name} onValueChange={v => setNewEvent(p => ({ ...p, room_name: v }))}><SelectTrigger><SelectValue placeholder={t('cm.components_pms_BanquetEventOrder.salon_secin')} /></SelectTrigger><SelectContent><SelectItem value="Balo Salonu">Balo Salonu</SelectItem><SelectItem value="Toplanti Salonu A">Toplanti Salonu A</SelectItem><SelectItem value="Toplanti Salonu B">Toplanti Salonu B</SelectItem><SelectItem value="VIP Toplanti Odasi">VIP Toplanti Odasi</SelectItem></SelectContent></Select></div>
+                <div><Label>Salon</Label><Select value={newEvent.room_name} onValueChange={v => setNewEvent(p => ({ ...p, room_name: v }))}><SelectTrigger><SelectValue placeholder={t('cm.components_pms_BanquetEventOrder.salon_secin')} /></SelectTrigger><SelectContent><SelectItem value="Balo Salonu">Balo Salonu</SelectItem><SelectItem value="Toplantı Salonu A">Toplantı Salonu A</SelectItem><SelectItem value="Toplantı Salonu B">Toplantı Salonu B</SelectItem><SelectItem value="VIP Toplantı Odası">VIP Toplantı Odası</SelectItem></SelectContent></Select></div>
               </div>
               <div className="grid grid-cols-3 gap-3">
                 <div><Label>{t('cm.components_pms_BanquetEventOrder.tarih')}</Label><Input type="date" value={newEvent.date} onChange={e => setNewEvent(p => ({ ...p, date: e.target.value }))} /></div>
@@ -270,19 +270,19 @@ const BanquetEventOrder = () => {
                 <div><Label>E-posta</Label><Input value={newEvent.contact_email} onChange={e => setNewEvent(p => ({ ...p, contact_email: e.target.value }))} /></div>
               </div>
               <div className="grid grid-cols-3 gap-3">
-                <div><Label>Duzen</Label><Select value={newEvent.setup_type} onValueChange={v => setNewEvent(p => ({ ...p, setup_type: v }))}><SelectTrigger><SelectValue placeholder="Duzen..." /></SelectTrigger><SelectContent>{SETUP_TYPES.map(s => <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>)}</SelectContent></Select></div>
+                <div><Label>Düzen</Label><Select value={newEvent.setup_type} onValueChange={v => setNewEvent(p => ({ ...p, setup_type: v }))}><SelectTrigger><SelectValue placeholder="Düzen..." /></SelectTrigger><SelectContent>{SETUP_TYPES.map(s => <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>)}</SelectContent></Select></div>
                 <div><Label>Katılımcı</Label><Input type="number" value={newEvent.attendees} onChange={e => setNewEvent(p => ({ ...p, attendees: e.target.value }))} /></div>
                 <div><Label>{t('cm.components_pms_BanquetEventOrder.garanti_kisi')}</Label><Input type="number" value={newEvent.guaranteed_pax} onChange={e => setNewEvent(p => ({ ...p, guaranteed_pax: e.target.value }))} /></div>
               </div>
             </TabsContent>
             <TabsContent value="menu" className="space-y-3">
               <div><Label>Menu Tipi</Label><Select value={newEvent.menu_type} onValueChange={v => setNewEvent(p => ({ ...p, menu_type: v }))}><SelectTrigger><SelectValue placeholder="Menu tipi..." /></SelectTrigger><SelectContent>{MENU_TYPES.map(m => <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>)}</SelectContent></Select></div>
-              <div><Label>Menu Detaylari</Label><Textarea value={newEvent.menu_details} onChange={e => setNewEvent(p => ({ ...p, menu_details: e.target.value }))} placeholder="Meze cesitleri, ana yemek, tatli..." rows={3} /></div>
-              <div><Label>Dekorasyon</Label><Textarea value={newEvent.decorations} onChange={e => setNewEvent(p => ({ ...p, decorations: e.target.value }))} placeholder="Tema, cicek, masa duzeni..." rows={2} /></div>
+              <div><Label>Menü Detayları</Label><Textarea value={newEvent.menu_details} onChange={e => setNewEvent(p => ({ ...p, menu_details: e.target.value }))} placeholder="Meze çeşitleri, ana yemek, tatlı..." rows={3} /></div>
+              <div><Label>Dekorasyon</Label><Textarea value={newEvent.decorations} onChange={e => setNewEvent(p => ({ ...p, decorations: e.target.value }))} placeholder="Tema, çiçek, masa düzeni..." rows={2} /></div>
               <div><Label>{t('cm.components_pms_BanquetEventOrder.ozel_istekler_582cd')}</Label><Textarea value={newEvent.special_requests} onChange={e => setNewEvent(p => ({ ...p, special_requests: e.target.value }))} placeholder="Ek istekler..." rows={2} /></div>
             </TabsContent>
             <TabsContent value="technical" className="space-y-3">
-              <Label>AV Ekipman (secili: {newEvent.av_equipment.length})</Label>
+              <Label>AV Ekipman (seçili: {newEvent.av_equipment.length})</Label>
               <div className="grid grid-cols-2 gap-2">
                 {AV_EQUIPMENT.map(eq => (
                   <Button key={eq} size="sm" variant={newEvent.av_equipment.includes(eq) ? 'default' : 'outline'} className="justify-start" onClick={() => toggleEquipment(eq)}>
@@ -298,7 +298,7 @@ const BanquetEventOrder = () => {
                 <div><Label>Kapora (TL)</Label><Input type="number" value={newEvent.deposit_amount} onChange={e => setNewEvent(p => ({ ...p, deposit_amount: e.target.value }))} /></div>
               </div>
               <div><Label>{t('cm.components_pms_BanquetEventOrder.durum')}</Label><Select value={newEvent.status} onValueChange={v => setNewEvent(p => ({ ...p, status: v }))}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="tentative">Opsiyonel</SelectItem><SelectItem value="confirmed">Kesin</SelectItem></SelectContent></Select></div>
-              <div><Label>Faturalama Talimatlari</Label><Textarea value={newEvent.billing_instructions} onChange={e => setNewEvent(p => ({ ...p, billing_instructions: e.target.value }))} placeholder={t('cm.components_pms_BanquetEventOrder.fatura_kime_kesilecek_ozel_notlar')} /></div>
+              <div><Label>Faturalama Talimatları</Label><Textarea value={newEvent.billing_instructions} onChange={e => setNewEvent(p => ({ ...p, billing_instructions: e.target.value }))} placeholder={t('cm.components_pms_BanquetEventOrder.fatura_kime_kesilecek_ozel_notlar')} /></div>
               <div><Label>Notlar</Label><Input value={newEvent.notes} onChange={e => setNewEvent(p => ({ ...p, notes: e.target.value }))} /></div>
             </TabsContent>
           </Tabs>

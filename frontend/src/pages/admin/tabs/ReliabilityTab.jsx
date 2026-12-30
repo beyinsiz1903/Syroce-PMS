@@ -79,7 +79,7 @@ const ReliabilityTab = () => {
                   <p className={`text-lg font-semibold ${c.sync_success_rate >= 90 ? 'text-emerald-400' : 'text-amber-400'}`}>{c.sync_success_rate}%</p>
                 </div>
                 <div className="bg-slate-900/50 rounded p-2 text-center">
-                  <p className="text-[10px] text-slate-500">ACK Basari</p>
+                  <p className="text-[10px] text-slate-500">ACK Başarı</p>
                   <p className={`text-lg font-semibold ${c.ack_success_rate >= 90 ? 'text-emerald-400' : 'text-amber-400'}`}>{c.ack_success_rate}%</p>
                 </div>
               </div>

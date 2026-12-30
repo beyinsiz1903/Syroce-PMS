@@ -201,7 +201,7 @@ const GuestProfileComplete = ({
                             </Badge>
                           </div>
                           <div className="text-sm text-gray-600">
-                            {new Date(stay.check_in).toLocaleDateString()} - {new Date(stay.check_out).toLocaleDateString()}
+                            {new Date(stay.check_in).toLocaleDateString('tr-TR')} - {new Date(stay.check_out).toLocaleDateString('tr-TR')}
                           </div>
                           <div className="text-sm text-gray-600">
                             {stay.nights} {interfaceLabel("displacement.night", "night")}{stay.nights !== 1 ? 's' : ''}

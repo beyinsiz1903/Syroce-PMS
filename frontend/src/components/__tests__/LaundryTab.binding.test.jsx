@@ -93,7 +93,7 @@ it('lets an operator price a catalogue item in USD explicitly', async () => {
   render(<LaundryTab />); await waitFor(() => expect(get).toHaveBeenCalledWith('/laundry/items'));
   fireEvent.mouseDown(screen.getByRole('tab', { name: /Ayarlar/ }), { button: 0, ctrlKey: false });
   fireEvent.click(screen.getByRole('tab', { name: /Ayarlar/ }));
-  fireEvent.change(await screen.findByPlaceholderText('Kod (orn: shirt)'), { target: { value: 'shirt-usd' } });
+  fireEvent.change(await screen.findByPlaceholderText('Kod (örn: shirt)'), { target: { value: 'shirt-usd' } });
   fireEvent.change(screen.getByPlaceholderText('Ad (örn. Gömlek)'), { target: { value: 'Gömlek USD' } });
   fireEvent.change(screen.getByLabelText('Yeni ürün para birimi'), { target: { value: 'USD' } });
   fireEvent.change(screen.getByPlaceholderText('Fiyat (USD)'), { target: { value: '5' } });

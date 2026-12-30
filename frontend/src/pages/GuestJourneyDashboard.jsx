@@ -91,11 +91,11 @@ export default function GuestJourneyDashboard({
     icon: MessageSquare
   }, {
     id: 'messaging',
-    label: 'Mesajlasma',
+    label: 'Mesajlaşma',
     icon: Send
   }, {
     id: 'reviews',
-    label: 'Degerlendirmeler',
+    label: 'Değerlendirmeler',
     icon: Star
   }];
   if (loading) {
@@ -136,7 +136,7 @@ export default function GuestJourneyDashboard({
           </Card>
           <Card className="border-l-4 border-l-amber-500">
             <CardContent className="p-4">
-              <p className="text-xs text-slate-500 uppercase">Bugün Varislar</p>
+              <p className="text-xs text-slate-500 uppercase">Bugün Varışlar</p>
               <p className="text-2xl font-bold" data-testid="kpi-arrivals">{dashboard?.today_arrivals || 0}</p>
             </CardContent>
           </Card>
@@ -168,7 +168,7 @@ export default function GuestJourneyDashboard({
         {activeTab === 'dashboard' && <div className="space-y-6">
             {/* Resolution by Type */}
             <Card>
-              <CardHeader><CardTitle className="text-base">Talep Tipi Bazli Çözüm Suresi</CardTitle></CardHeader>
+              <CardHeader><CardTitle className="text-base">Talep Tipi Bazlı Çözüm Süresi</CardTitle></CardHeader>
               <CardContent>
                 <div className="grid grid-cols-2 lg:grid-cols-3 gap-4" data-testid="resolution-by-type">
                   {Object.entries(dashboard?.avg_resolution_by_type || {}).map(([type, mins]) => <div key={type} className="flex items-center gap-3 p-3 bg-slate-50 rounded-lg">
@@ -185,11 +185,11 @@ export default function GuestJourneyDashboard({
 
             {/* Request Queue */}
             <Card>
-              <CardHeader><CardTitle className="text-base">Aktif Talep Kuyrugu</CardTitle></CardHeader>
+              <CardHeader><CardTitle className="text-base">Aktif Talep Kuyruğu</CardTitle></CardHeader>
               <CardContent>
                 {(dashboard?.request_queue || []).length === 0 ? <div className="text-center py-8 text-slate-400" data-testid="empty-queue">
                     <CheckCircle className="w-12 h-12 mx-auto mb-3 opacity-30" />
-                    <p>Tüm talepler cozulmus</p>
+                    <p>Tüm talepler çözülmüş</p>
                   </div> : <div className="space-y-2" data-testid="request-queue">
                     {(dashboard?.request_queue || []).map((r, i) => <div key={r.id || i} className="flex items-center justify-between p-3 bg-slate-50 rounded-lg">
                         <div className="flex items-center gap-3">
@@ -215,7 +215,7 @@ export default function GuestJourneyDashboard({
             <div className="flex flex-wrap gap-2" data-testid="request-filters">
               <div className="flex gap-1">
                 {[null, 'open', 'assigned', 'in_progress', 'resolved'].map(s => <Button key={s || 'all'} variant={statusFilter === s ? 'default' : 'outline'} size="sm" data-testid={`filter-status-${s || 'all'}`} onClick={() => setStatusFilter(s)}>
-                    {s ? s.replace(/_/g, ' ') : 'Tumu'}
+                    {s ? s.replace(/_/g, ' ') : 'Tümü'}
                   </Button>)}
               </div>
               <div className="flex gap-1">
@@ -274,7 +274,7 @@ export default function GuestJourneyDashboard({
         {activeTab === 'messaging' && <div className="space-y-6">
             <Card>
               <CardHeader>
-                <CardTitle className="text-base">Otomatik Mesaj Sablonlari</CardTitle>
+                <CardTitle className="text-base">Otomatik Mesaj Şablonları</CardTitle>
               </CardHeader>
               <CardContent>
                 <div className="space-y-3" data-testid="message-templates">
@@ -305,12 +305,12 @@ export default function GuestJourneyDashboard({
                 <CardContent className="p-6 text-center">
                   <Star className="w-10 h-10 text-amber-400 mx-auto mb-2" />
                   <p className="text-4xl font-bold text-slate-900" data-testid="review-avg-rating">{rep.average_rating || '-'}</p>
-                  <p className="text-sm text-slate-500 mt-1">{rep.total_reviews || 0} degerlendirme</p>
+                  <p className="text-sm text-slate-500 mt-1">{rep.total_reviews || 0} değerlendirme</p>
                 </CardContent>
               </Card>
               {/* Distribution */}
               <Card className="lg:col-span-2">
-                <CardHeader><CardTitle className="text-base">Puan Dagilimi</CardTitle></CardHeader>
+                <CardHeader><CardTitle className="text-base">Puan Dağılımı</CardTitle></CardHeader>
                 <CardContent>
                   <div className="space-y-2" data-testid="rating-distribution">
                     {[5, 4, 3, 2, 1].map(r => {

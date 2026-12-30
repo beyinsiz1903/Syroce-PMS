@@ -98,7 +98,7 @@ export default function CentralOfficeDashboard({
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           {comparison && <Card>
-              <CardHeader><CardTitle>Doluluk Karsilastirmasi</CardTitle></CardHeader>
+              <CardHeader><CardTitle>Doluluk Karşılaştırması</CardTitle></CardHeader>
               <CardContent>
                 <ResponsiveContainer width="100%" height={300}>
                   <BarChart data={comparison.comparison || []}>
@@ -140,7 +140,7 @@ export default function CentralOfficeDashboard({
 
         {/* Property Breakdown */}
         {dashboard?.property_breakdown && <Card>
-            <CardHeader><CardTitle>Otel Bazli Detay</CardTitle></CardHeader>
+            <CardHeader><CardTitle>Otel Bazlı Detay</CardTitle></CardHeader>
             <CardContent>
               <div className="overflow-x-auto">
                 <table className="w-full">

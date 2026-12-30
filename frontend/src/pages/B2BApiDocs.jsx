@@ -359,7 +359,7 @@ export default function B2BApiDocs() {
             }}>{apiProduct === 'hotel' ? 'Syroce Hotel Integration API' : 'Syroce Agency Marketplace API'}</span>
             </div>
             <span className="hidden md:block text-slate-400 text-sm border-l border-slate-600 pl-4 ml-2">
-              {isEn ? 'Complete PMS Integration Documentation' : 'Kapsamli PMS Entegrasyon Dokumantasyonu'}
+              {isEn ? 'Complete PMS Integration Documentation' : 'Kapsamlı PMS Entegrasyon Dokümantasyonu'}
             </span>
           </div>
           <div className="flex items-center gap-3">
@@ -373,7 +373,7 @@ export default function B2BApiDocs() {
             setTimeout(() => setUrlCopied(false), 2000);
           }} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition-all border border-slate-600" title={isEn ? 'Copy documentation URL' : 'Dokümantasyon linkini kopyala'}>
               {urlCopied ? <Check size={13} className="text-green-400" /> : <Copy size={13} />}
-              <span className="hidden sm:inline">{urlCopied ? isEn ? 'Copied!' : 'Kopyalandi!' : isEn ? 'Copy Link' : 'Link Kopyala'}</span>
+              <span className="hidden sm:inline">{urlCopied ? isEn ? 'Copied!' : 'Kopyalandı!' : isEn ? 'Copy Link' : 'Link Kopyala'}</span>
             </button>
             <div className="flex items-center bg-slate-800 rounded-lg p-0.5">
               <button onClick={() => setLang('en')} className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all ${lang === 'en' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-400 hover:text-white'}`}>{t("cm.pages_B2BApiDocs.en")}</button>
@@ -444,13 +444,13 @@ export default function B2BApiDocs() {
                   <div className="flex items-start gap-4">
                     <div className="w-8 h-8 rounded-full bg-[#C09D63] flex items-center justify-center text-white font-bold text-sm shrink-0">1</div>
                     <div className="flex-1">
-                      <h4 className="font-semibold text-slate-900">{isEn ? 'Get Your API Key' : 'API Key Alin'}</h4>
+                      <h4 className="font-semibold text-slate-900">{isEn ? 'Get Your API Key' : 'API Key Alın'}</h4>
                       <p className="text-sm text-slate-600 mt-1">{isEn ? 'Your hotel partner creates an API key for your agency through the Syroce PMS admin panel:' : 'Otel ortağınız Syroce PMS yönetim panelinden acente API key\'inizi oluşturur:'}</p>
                       <div className="mt-3 space-y-2 text-sm text-slate-600">
-                        <div className="flex items-start gap-2"><span className="text-[#C09D63] font-bold">{t("cm.pages_B2BApiDocs.a")}</span> {isEn ? 'Hotel admin navigates to Travel Agent Management (Acente Yönetimi)' : 'Otel yöneticisi Acente Yönetimi sayfasina gider'}</div>
-                        <div className="flex items-start gap-2"><span className="text-[#C09D63] font-bold">{t("cm.pages_B2BApiDocs.b")}</span> {isEn ? 'Selects your agency and clicks "Generate API Key"' : 'Acentenizi secer ve "API Key Olustur" butonuna tiklar'}</div>
-                        <div className="flex items-start gap-2"><span className="text-[#C09D63] font-bold">{t("cm.pages_B2BApiDocs.c")}</span> {isEn ? 'The key (starting with syroce_b2b_) is shown ONCE — copy it immediately' : 'Key (syroce_b2b_ ile baslar) sadece BIR KEZ gosterilir — hemen kopyalayin'}</div>
-                        <div className="flex items-start gap-2"><span className="text-[#C09D63] font-bold">{t("cm.pages_B2BApiDocs.d")}</span> {isEn ? 'Store the key securely (environment variable, secrets manager)' : 'Key\'i guvenli saklayin (ortam degiskeni, secrets manager)'}</div>
+                        <div className="flex items-start gap-2"><span className="text-[#C09D63] font-bold">{t("cm.pages_B2BApiDocs.a")}</span> {isEn ? 'Hotel admin navigates to Travel Agent Management (Acente Yönetimi)' : 'Otel yöneticisi Acente Yönetimi sayfasına gider'}</div>
+                        <div className="flex items-start gap-2"><span className="text-[#C09D63] font-bold">{t("cm.pages_B2BApiDocs.b")}</span> {isEn ? 'Selects your agency and clicks "Generate API Key"' : 'Acentenizi seçer ve "API Key Oluştur" butonuna tiklar'}</div>
+                        <div className="flex items-start gap-2"><span className="text-[#C09D63] font-bold">{t("cm.pages_B2BApiDocs.c")}</span> {isEn ? 'The key (starting with syroce_b2b_) is shown ONCE — copy it immediately' : 'Key (syroce_b2b_ ile başlar) sadece BIR KEZ gösterilir — hemen kopyalayın'}</div>
+                        <div className="flex items-start gap-2"><span className="text-[#C09D63] font-bold">{t("cm.pages_B2BApiDocs.d")}</span> {isEn ? 'Store the key securely (environment variable, secrets manager)' : 'Key\'i güvenli saklayın (ortam değişkeni, secrets manager)'}</div>
                       </div>
                       <div className="mt-3 bg-amber-50 border border-amber-200 rounded-lg p-3">
                         <p className="text-xs text-amber-800 flex items-center gap-1.5">
@@ -466,7 +466,7 @@ export default function B2BApiDocs() {
                   <div className="flex items-start gap-4">
                     <div className="w-8 h-8 rounded-full bg-[#C09D63] flex items-center justify-center text-white font-bold text-sm shrink-0">2</div>
                     <div className="flex-1">
-                      <h4 className="font-semibold text-slate-900">{isEn ? 'Test Your Connection' : 'Baglantinizi Test Edin'}</h4>
+                      <h4 className="font-semibold text-slate-900">{isEn ? 'Test Your Connection' : 'Bağlantınızı Test Edin'}</h4>
                       <p className="text-sm text-slate-600 mt-1">{isEn ? 'Call hotel-info first; unlike content, it does not depend on the hotel publishing content to the agency.' : 'İlk olarak hotel-info çağrısını yapın; content endpointinden farklı olarak otelin acenteye içerik yayımlamasına bağlı değildir.'}</p>
                       <div className="mt-3">
                         <CodeBlock lang="bash" code={`curl -X GET "${API_BASE}/hotel-info" \\\n  -H "X-API-Key: syroce_b2b_YOUR_KEY_HERE"\n\n# Expected: 200 OK with the key's hotel and agency identity\n# If 401: Check your key is correct and active\n# If 403: The agency is inactive or booking_engine scope is missing`} />
@@ -491,7 +491,7 @@ export default function B2BApiDocs() {
                   <div className="flex items-start gap-4">
                     <div className="w-8 h-8 rounded-full bg-[#C09D63] flex items-center justify-center text-white font-bold text-sm shrink-0">4</div>
                     <div className="flex-1">
-                      <h4 className="font-semibold text-slate-900">{isEn ? 'Create Your First Reservation' : 'Ilk Rezervasyonunuzu Olusturun'}</h4>
+                      <h4 className="font-semibold text-slate-900">{isEn ? 'Create Your First Reservation' : 'İlk Rezervasyonunuzu Oluşturun'}</h4>
                       <div className="mt-3">
                         <CodeBlock lang="bash" code={`curl -X POST "${API_BASE}/reservations" \\\n  -H "X-API-Key: syroce_b2b_YOUR_KEY_HERE" \\\n  -H "Content-Type: application/json" \\\n  -d '{\n    "room_type": "Deluxe Double",\n    "check_in": "2026-07-01",\n    "check_out": "2026-07-03",\n    "guest_name": "John Doe",\n    "guest_email": "john@example.com",\n    "guest_phone": "+905551234567",\n    "adults": 2,\n    "children": 0\n  }'\n\n# Response includes confirmation_code, room_number, total_amount`} />
                       </div>
@@ -504,7 +504,7 @@ export default function B2BApiDocs() {
                     <div className="w-8 h-8 rounded-full bg-[#C09D63] flex items-center justify-center text-white font-bold text-sm shrink-0">5</div>
                     <div className="flex-1">
                       <h4 className="font-semibold text-slate-900">{isEn ? 'Set Up Webhooks (Optional)' : 'Webhook Kurun (Opsiyonel)'}</h4>
-                      <p className="text-sm text-slate-600 mt-1">{isEn ? 'Receive real-time notifications when reservations change:' : 'Rezervasyonlar degistiginde gerçek zamanlı bildirim alin:'}</p>
+                      <p className="text-sm text-slate-600 mt-1">{isEn ? 'Receive real-time notifications when reservations change:' : 'Rezervasyonlar değiştiğinde gerçek zamanlı bildirim alın:'}</p>
                       <div className="mt-3">
                         <CodeBlock lang="bash" code={`curl -X POST "${API_BASE}/webhooks" \\\n  -H "X-API-Key: syroce_b2b_YOUR_KEY_HERE" \\\n  -H "Content-Type: application/json" \\\n  -d '{\n    "url": "https://your-system.com/webhook/syroce",\n    "events": ["reservation.created", "reservation.cancelled", "reservation.updated"],\n    "secret": "your_webhook_signing_secret"\n  }'`} />
                       </div>
@@ -513,12 +513,12 @@ export default function B2BApiDocs() {
                 </div>
 
                 <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-6">
-                  <h4 className="font-semibold text-emerald-900 mb-3">{isEn ? 'Complete Integration Example (Python)' : 'Tam Entegrasyon Ornegi (Python)'}</h4>
+                  <h4 className="font-semibold text-emerald-900 mb-3">{isEn ? 'Complete Integration Example (Python)' : 'Tam Entegrasyon Örneği (Python)'}</h4>
                   <CodeBlock lang="python" code={`import requests\n\nAPI_KEY = "syroce_b2b_YOUR_KEY_HERE"  # Store in env variable!\nBASE_URL = "${API_BASE}"\nHEADERS = {"X-API-Key": API_KEY, "Content-Type": "application/json"}\n\nclass SyroceClient:\n    def __init__(self):\n        self.session = requests.Session()\n        self.session.headers.update(HEADERS)\n\n    def check_availability(self, check_in, check_out, room_type=None):\n        params = {"check_in": check_in, "check_out": check_out}\n        if room_type:\n            params["room_type"] = room_type\n        resp = self.session.get(f"{BASE_URL}/availability", params=params)\n        resp.raise_for_status()\n        return resp.json()\n\n    def create_reservation(self, room_type, check_in, check_out,\n                           guest_name, guest_email="", guest_phone=""):\n        body = {\n            "room_type": room_type,\n            "check_in": check_in,\n            "check_out": check_out,\n            "guest_name": guest_name,\n            "guest_email": guest_email,\n            "guest_phone": guest_phone,\n        }\n        resp = self.session.post(f"{BASE_URL}/reservations", json=body)\n        resp.raise_for_status()\n        return resp.json()\n\n    def get_reservations(self, status=None, limit=50):\n        params = {"limit": limit}\n        if status:\n            params["status"] = status\n        resp = self.session.get(f"{BASE_URL}/reservations", params=params)\n        resp.raise_for_status()\n        return resp.json()\n\n    def cancel_reservation(self, reservation_id):\n        resp = self.session.put(f"{BASE_URL}/reservations/{reservation_id}/cancel")\n        resp.raise_for_status()\n        return resp.json()\n\n    def search_guests(self, query):\n        resp = self.session.get(f"{BASE_URL}/guests/search", params={"q": query})\n        resp.raise_for_status()\n        return resp.json()\n\n# Usage\nclient = SyroceClient()\navail = client.check_availability("2026-07-01", "2026-07-03")\nprint(f"Available rooms: {len(avail['room_types'])}")\n\nbooking = client.create_reservation(\n    "Deluxe Double", "2026-07-01", "2026-07-03",\n    "John Doe", "john@example.com"\n)\nprint(f"Booked! Code: {booking['reservation']['confirmation_code']}")`} />
                 </div>
 
                 <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-6">
-                  <h4 className="font-semibold text-emerald-900 mb-3">{isEn ? 'Complete Integration Example (JavaScript/Node.js)' : 'Tam Entegrasyon Ornegi (JavaScript/Node.js)'}</h4>
+                  <h4 className="font-semibold text-emerald-900 mb-3">{isEn ? 'Complete Integration Example (JavaScript/Node.js)' : 'Tam Entegrasyon Örneği (JavaScript/Node.js)'}</h4>
                   <CodeBlock lang="javascript" code={`const API_KEY = process.env.SYROCE_API_KEY; // Store in env variable!\nconst BASE_URL = "${API_BASE}";\n\nclass SyroceClient {\n  constructor() {\n    this.headers = {\n      "X-API-Key": API_KEY,\n      "Content-Type": "application/json"\n    };\n  }\n\n  async request(method, path, options = {}) {\n    const url = new URL(BASE_URL + path);\n    if (options.params) {\n      Object.entries(options.params).forEach(([k, v]) =>\n        url.searchParams.set(k, v)\n      );\n    }\n    const res = await fetch(url, {\n      method,\n      headers: this.headers,\n      body: options.body ? JSON.stringify(options.body) : undefined\n    });\n    if (!res.ok) {\n      const err = await res.json().catch(() => ({}));\n      throw new Error(err.detail || \`HTTP \${res.status}\`);\n    }\n    return res.json();\n  }\n\n  checkAvailability(checkIn, checkOut, roomType) {\n    const params = { check_in: checkIn, check_out: checkOut };\n    if (roomType) params.room_type = roomType;\n    return this.request("GET", "/availability", { params });\n  }\n\n  createReservation(data) {\n    return this.request("POST", "/reservations", { body: data });\n  }\n\n  getReservations(status, limit = 50) {\n    const params = { limit };\n    if (status) params.status = status;\n    return this.request("GET", "/reservations", { params });\n  }\n\n  cancelReservation(id) {\n    return this.request("PUT", \`/reservations/\${id}/cancel\`);\n  }\n\n  searchGuests(query) {\n    return this.request("GET", "/guests/search", { params: { q: query } });\n  }\n}\n\n// Usage\nconst client = new SyroceClient();\nconst avail = await client.checkAvailability("2026-07-01", "2026-07-03");\nconsole.log(\`Available: \${avail.room_types.length} types\`);\n\nconst booking = await client.createReservation({\n  room_type: "Deluxe Double",\n  check_in: "2026-07-01",\n  check_out: "2026-07-03",\n  guest_name: "John Doe",\n  guest_email: "john@example.com"\n});\nconsole.log(\`Booked! Code: \${booking.reservation.confirmation_code}\`);`} />
                 </div>
               </div>
@@ -526,22 +526,22 @@ export default function B2BApiDocs() {
 
             {/* ── AUTH ── */}
             <section id="auth">
-              <SectionHeader icon={Key} title={isEn ? 'Authentication' : 'Kimlik Dogrulama'} id="auth-h" />
+              <SectionHeader icon={Key} title={isEn ? 'Authentication' : 'Kimlik Doğrulama'} id="auth-h" />
               <Desc>{isEn ? 'All API endpoints require an API key in the X-API-Key header. Keys are issued by the hotel administrator through the PMS admin panel.' : 'Tüm API endpoint\'leri X-API-Key başlığında bir API key gerektirir. Key\'ler otel yöneticisi tarafından PMS yönetim panelinden verilir.'}</Desc>
 
               <div className="mt-6">
-                <SubTitle>{isEn ? 'Header Format' : 'Baslik Formati'}</SubTitle>
+                <SubTitle>{isEn ? 'Header Format' : 'Başlık Formatı'}</SubTitle>
                 <CodeBlock lang="http" code="X-API-Key: syroce_b2b_your_api_key_here" />
               </div>
 
               <div className="mt-6">
-                <SubTitle>{isEn ? 'API Key Format' : 'API Key Formati'}</SubTitle>
+                <SubTitle>{isEn ? 'API Key Format' : 'API Key Formatı'}</SubTitle>
                 <p className="text-sm text-slate-600 mb-3">{isEn ? 'All API keys start with the prefix syroce_b2b_ followed by a random string. Example:' : 'Tüm API anahtarları syroce_b2b_ ön eki ile başlar, ardından rastgele bir dizi gelir. Örnek:'}</p>
                 <CodeBlock lang="text" code="syroce_b2b_zMskjN7H0K4xPq2B1wR9fY3eT6uI8oL" />
               </div>
 
               <div className="mt-6">
-                <SubTitle>{isEn ? 'API Key Lifecycle' : 'API Key Yasam Dongusu'}</SubTitle>
+                <SubTitle>{isEn ? 'API Key Lifecycle' : 'API Key Yaşam Döngüsü'}</SubTitle>
                 <div className="overflow-x-auto rounded-lg border border-slate-200 mt-3">
                   <table className="w-full text-sm">
                     <thead>
@@ -559,7 +559,7 @@ export default function B2BApiDocs() {
                       ep: 'POST /api/b2b/api-keys?agency_id=...&scopes=booking_engine',
                       auth: 'JWT'
                     }, {
-                      action: isEn ? 'View key info' : 'Key bilgisi gor',
+                      action: isEn ? 'View key info' : 'Key bilgisi gör',
                       who: isEn ? 'Hotel Admin' : 'Otel Yöneticisi',
                       ep: 'GET /api/b2b/api-keys/{agency_id}',
                       auth: 'JWT'
@@ -582,7 +582,7 @@ export default function B2BApiDocs() {
                     </tbody>
                   </table>
                 </div>
-                <p className="text-xs text-slate-500 mt-2">{isEn ? 'Note: Key management endpoints require JWT authentication (hotel admin login), not API key auth. Only the hotel admin can create, view, regenerate, or revoke API keys.' : 'Not: Key yönetim endpoint\'leri JWT kimlik doğrulama (otel admin girisi) gerektirir, API key değil. Sadece otel yöneticisi API key oluşturabilir, görüntüleyebilir, yenileyebilir veya iptal edebilir.'}</p>
+                <p className="text-xs text-slate-500 mt-2">{isEn ? 'Note: Key management endpoints require JWT authentication (hotel admin login), not API key auth. Only the hotel admin can create, view, regenerate, or revoke API keys.' : 'Not: Key yönetim endpoint\'leri JWT kimlik doğrulama (otel admin girişi) gerektirir, API key değil. Sadece otel yöneticisi API key oluşturabilir, görüntüleyebilir, yenileyebilir veya iptal edebilir.'}</p>
               </div>
 
               <div className="mt-6">
@@ -598,20 +598,20 @@ export default function B2BApiDocs() {
                 <h4 className="font-semibold text-blue-900 flex items-center gap-2 text-sm"><Shield size={15} /> {isEn ? 'Security Best Practices' : 'Güvenlik En İyi Uygulamaları'}</h4>
                 <ul className="text-sm text-blue-800 mt-2 space-y-1.5 list-disc pl-5">
                   <li>{isEn ? 'Keys are SHA-256 hashed on the server — never stored in plaintext' : 'Key\'ler sunucuda SHA-256 ile hashlenir — asla duz metin saklanmaz'}</li>
-                  <li>{isEn ? 'Each key is scoped to a single agency and hotel tenant' : 'Her key tek bir acenteye ve otel tenant\'ina baglidir'}</li>
-                  <li>{isEn ? 'Store your key in environment variables — never hardcode in source code' : 'Key\'inizi ortam degiskenlerinde saklayin — kaynak koduna asla yazmayIn'}</li>
-                  <li>{isEn ? 'Keys can be revoked or rotated by the hotel at any time' : 'Key\'ler otel tarafından her zaman iptal edilebilir veya dondurulebilir'}</li>
+                  <li>{isEn ? 'Each key is scoped to a single agency and hotel tenant' : 'Her key tek bir acenteye ve otel tenant\'ina bağlıdır'}</li>
+                  <li>{isEn ? 'Store your key in environment variables — never hardcode in source code' : 'Key\'inizi ortam değişkenlerinde saklayın — kaynak koduna asla yazmayın'}</li>
+                  <li>{isEn ? 'Keys can be revoked or rotated by the hotel at any time' : 'Key\'ler otel tarafından her zaman iptal edilebilir veya döndürülebilir'}</li>
                   <li>{isEn ? 'Usage is tracked: request count, last used time, and IP address' : 'Kullanım takip edilir: istek sayısı, son kullanım zamanı ve IP adresi'}</li>
-                  <li>{isEn ? 'Use HTTPS in production — never send API keys over unencrypted connections' : 'Uretimde HTTPS kullanin — API key\'leri sifrelenmemis baglantilarda gondermeyin'}</li>
-                  <li>{isEn ? 'Rotate keys periodically using the regenerate endpoint' : 'Key\'leri periyodik olarak yenileme endpoint\'i ile dondurun'}</li>
+                  <li>{isEn ? 'Use HTTPS in production — never send API keys over unencrypted connections' : 'Üretimde HTTPS kullanın — API key\'leri şifrelenmemiş baglantilarda göndermeyin'}</li>
+                  <li>{isEn ? 'Rotate keys periodically using the regenerate endpoint' : 'Key\'leri periyodik olarak yenileme endpoint\'i ile döndürün'}</li>
                 </ul>
               </div>
             </section>
 
             {/* ── ERROR CODES ── */}
             <section id="errors">
-              <SectionHeader icon={AlertTriangle} title={isEn ? 'Error Codes Reference' : 'Hata Kodlari Referansi'} id="err-h" />
-              <Desc>{isEn ? 'The API uses standard HTTP status codes. Error responses include a detail field with a human-readable message.' : 'API standart HTTP durum kodlarini kullanir. Hata yanitlari okunabilir bir mesaj iceren detail alani icerir.'}</Desc>
+              <SectionHeader icon={AlertTriangle} title={isEn ? 'Error Codes Reference' : 'Hata Kodları Referansı'} id="err-h" />
+              <Desc>{isEn ? 'The API uses standard HTTP status codes. Error responses include a detail field with a human-readable message.' : 'API standart HTTP durum kodlarını kullanır. Hata yanıtları okunabilir bir mesaj içeren detail alanı içerir.'}</Desc>
 
               <div className="mt-6">
                 <SubTitle>{isEn ? 'Error Response Format' : 'Hata Yanıt Formatı'}</SubTitle>
@@ -619,7 +619,7 @@ export default function B2BApiDocs() {
               </div>
 
               <div className="mt-6">
-                <SubTitle>{isEn ? 'HTTP Status Codes' : 'HTTP Durum Kodlari'}</SubTitle>
+                <SubTitle>{isEn ? 'HTTP Status Codes' : 'HTTP Durum Kodları'}</SubTitle>
                 <div className="overflow-x-auto rounded-lg border border-slate-200 mt-3">
                   <table className="w-full text-sm">
                     <thead>
@@ -684,7 +684,7 @@ export default function B2BApiDocs() {
                       status: 'Server Error',
                       color: 'red',
                       desc: isEn ? 'Internal server error' : 'Sunucu hatası',
-                      example: isEn ? 'Contact support if persistent' : 'Devam ederse destek ile iletisime gecin'
+                      example: isEn ? 'Contact support if persistent' : 'Devam ederse destek ile iletişime geçin'
                     }].map((r, i) => <tr key={r.id || i} className={i % 2 === 0 ? 'bg-white' : 'bg-slate-50/50'}>
                           <td className="px-4 py-2.5"><span className={`font-mono font-bold text-${r.color}-700`}>{r.code}</span></td>
                           <td className="px-4 py-2.5 font-medium text-slate-700">{r.status}</td>
@@ -755,7 +755,7 @@ export default function B2BApiDocs() {
                       window: '—',
                       ex: 'cancel wake-up, delete webhook'
                     }, {
-                      type: isEn ? 'Bulk Operations' : 'Toplu Islemler',
+                      type: isEn ? 'Bulk Operations' : 'Toplu İşlemler',
                       limit: isEn ? 'Not guaranteed' : 'Garanti edilmez',
                       window: '—',
                       ex: 'rooming-list upload, KBS report'
@@ -776,7 +776,7 @@ export default function B2BApiDocs() {
               </div>
 
               <div className="mt-6">
-                <SubTitle>{isEn ? 'Handling 429 Too Many Requests' : '429 Cok Fazla İstek Yönetimi'}</SubTitle>
+                <SubTitle>{isEn ? 'Handling 429 Too Many Requests' : '429 Çok Fazla İstek Yönetimi'}</SubTitle>
                 <CodeBlock lang="python" code={`import time\nimport requests\n\ndef api_call_with_retry(url, headers, max_retries=3):\n    for attempt in range(max_retries):\n        resp = requests.get(url, headers=headers)\n        if resp.status_code == 429:\n            retry_after = int(resp.headers.get("Retry-After", 60))\n            print(f"Rate limited. Retrying in {retry_after}s...")\n            time.sleep(retry_after)\n            continue\n        return resp\n    raise Exception("Max retries exceeded")`} />
               </div>
             </section>
@@ -794,7 +794,7 @@ export default function B2BApiDocs() {
                       <tr className="bg-slate-50 border-b border-slate-200">
                         <th className="text-left px-4 py-2.5 font-semibold text-slate-700">{t("cm.pages_B2BApiDocs.parameter")}</th>
                         <th className="text-left px-4 py-2.5 font-semibold text-slate-700">{t("cm.pages_B2BApiDocs.type")}</th>
-                        <th className="text-left px-4 py-2.5 font-semibold text-slate-700">{isEn ? 'Default' : 'Varsayilan'}</th>
+                        <th className="text-left px-4 py-2.5 font-semibold text-slate-700">{isEn ? 'Default' : 'Varsayılan'}</th>
                         <th className="text-left px-4 py-2.5 font-semibold text-slate-700">{isEn ? 'Description' : 'Açıklama'}</th>
                       </tr>
                     </thead>
@@ -838,7 +838,7 @@ export default function B2BApiDocs() {
                     <thead>
                       <tr className="bg-slate-50 border-b border-slate-200">
                         <th className="text-left px-4 py-2.5 font-semibold text-slate-700">{t("cm.pages_B2BApiDocs.endpoint")}</th>
-                        <th className="text-left px-4 py-2.5 font-semibold text-slate-700">{isEn ? 'Default Limit' : 'Varsayilan Limit'}</th>
+                        <th className="text-left px-4 py-2.5 font-semibold text-slate-700">{isEn ? 'Default Limit' : 'Varsayılan Limit'}</th>
                         <th className="text-left px-4 py-2.5 font-semibold text-slate-700">{isEn ? 'Max Limit' : 'Maks Limit'}</th>
                         <th className="text-left px-4 py-2.5 font-semibold text-slate-700">{isEn ? 'Available Filters' : 'Mevcut Filtreler'}</th>
                       </tr>
@@ -899,7 +899,7 @@ export default function B2BApiDocs() {
                         <th className="text-left px-4 py-2.5 font-semibold text-slate-700">{isEn ? 'Type' : 'Tip'}</th>
                         <th className="text-left px-4 py-2.5 font-semibold text-slate-700">{isEn ? 'Format' : 'Format'}</th>
                         <th className="text-left px-4 py-2.5 font-semibold text-slate-700">{isEn ? 'Example' : 'Örnek'}</th>
-                        <th className="text-left px-4 py-2.5 font-semibold text-slate-700">{isEn ? 'Used In' : 'Kullanildigi Yer'}</th>
+                        <th className="text-left px-4 py-2.5 font-semibold text-slate-700">{isEn ? 'Used In' : 'Kullanıldığı Yer'}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -914,7 +914,7 @@ export default function B2BApiDocs() {
                       example: '07:30',
                       used: 'wake_time, preferred_time, arrival_time'
                     }, {
-                      type: isEn ? 'Timestamp' : 'Zaman Damgasi',
+                      type: isEn ? 'Timestamp' : 'Zaman Damgası',
                       format: 'ISO 8601',
                       example: '2026-07-15T14:30:00+00:00',
                       used: 'created_at, updated_at (response only)'
@@ -933,7 +933,7 @@ export default function B2BApiDocs() {
             {/* ── CONTENT ── */}
             <section id="content">
               <SectionHeader icon={Hotel} title={isEn ? 'Content API' : 'İçerik API'} id="content-h" />
-              <Desc>{isEn ? 'Retrieve hotel content including room types, services, and property information.' : 'Oda tipleri, hizmetler ve tesis bilgileri dahil otel icerigini getirin.'}</Desc>
+              <Desc>{isEn ? 'Retrieve hotel content including room types, services, and property information.' : 'Oda tipleri, hizmetler ve tesis bilgileri dahil otel içeriğini getirin.'}</Desc>
               <div className="mt-6 space-y-3">
                 <EndpointBlock method="GET" path="/api/b2b/hotel-info" desc={isEn ? 'Get the integration hotel identity and basic profile.' : 'Entegrasyon anahtarının bağlı olduğu otelin kimliğini ve temel profilini getirir.'}>
                   <CodeBlock lang="json" code={`{\n  "tenant_id": "hotel-tenant-id",\n  "hotel": {\n    "name": "Grand Palace Hotel",\n    "currency": "TRY",\n    "country": "TR",\n    "city": "Istanbul",\n    "address": "...",\n    "phone": "+90212...",\n    "email": "hotel@example.com",\n    "website": "https://hotel.example.com",\n    "timezone": "Europe/Istanbul",\n    "property_type": "hotel",\n    "star_rating": 5\n  },\n  "agency": {\n    "id": "agency-id",\n    "name": "Example Travel",\n    "commission_rate": 12\n  },\n  "room_types": [\n    { "room_type": "Deluxe Double", "capacity": 3, "base_price": 250,\n      "bed_type": "double", "total_rooms": 10 }\n  ],\n  "content_published": true\n}`} />
@@ -974,7 +974,7 @@ export default function B2BApiDocs() {
             {/* ── RATES ── */}
             <section id="rates">
               <SectionHeader icon={DollarSign} title={isEn ? 'Rates API' : 'Fiyat API'} id="rates-h" />
-              <Desc>{isEn ? 'Fetch agency-specific or base hotel rates for a date range.' : 'Acenteye özel veya temel otel fiyatlarini cekin.'}</Desc>
+              <Desc>{isEn ? 'Fetch agency-specific or base hotel rates for a date range.' : 'Acenteye özel veya temel otel fiyatlarını çekin.'}</Desc>
               <div className="mt-6">
                 <EndpointBlock method="GET" path="/api/b2b/rates">
                   <ParamTable lang={lang} params={[{
@@ -986,7 +986,7 @@ export default function B2BApiDocs() {
                   name: 'end_date',
                   type: 'string',
                   required: true,
-                  desc: isEn ? 'End date (YYYY-MM-DD)' : 'Bitis tarihi (YYYY-MM-DD)'
+                  desc: isEn ? 'End date (YYYY-MM-DD)' : 'Bitiş tarihi (YYYY-MM-DD)'
                 }, {
                   name: 'room_type',
                   type: 'string',
@@ -1003,14 +1003,14 @@ export default function B2BApiDocs() {
               <SectionHeader icon={FileText} title={isEn ? 'Reservations API' : 'Rezervasyon API'} id="res-h" />
               <Desc>{isEn ? 'Create, list, view, and cancel reservations. All bookings automatically sync with PMS.' : 'Rezervasyon oluşturun, listeleyin, görüntüleyin ve iptal edin. Otomatik PMS senkronizasyonu.'}</Desc>
               <div className="mt-6 space-y-6">
-                <EndpointBlock method="POST" path="/api/b2b/reservations" desc={isEn ? 'Create a reservation with auto room assignment' : 'Otomatik oda atamali rezervasyon oluştur'}>
+                <EndpointBlock method="POST" path="/api/b2b/reservations" desc={isEn ? 'Create a reservation with auto room assignment' : 'Otomatik oda atamalı rezervasyon oluştur'}>
                   <p className="text-sm text-slate-600">{isEn ? 'For safe retries, send a stable Idempotency-Key header. Reusing the key with a different body returns 409; a concurrent in-flight retry returns 429 with Retry-After: 2.' : 'Güvenli tekrar denemeleri için sabit bir Idempotency-Key başlığı gönderin. Aynı anahtarın farklı gövdeyle kullanılması 409; eşzamanlı devam eden tekrar ise Retry-After: 2 ile 429 döndürür.'}</p>
                   <CodeBlock lang="http" code="Idempotency-Key: reservation-attempt-7f95d3a2" />
                   <ParamTable lang={lang} params={[{
                   name: 'room_type',
                   type: 'string',
                   required: true,
-                  desc: isEn ? 'Room type name' : 'Oda tipi adi'
+                  desc: isEn ? 'Room type name' : 'Oda tipi adı'
                 }, {
                   name: 'check_in',
                   type: 'string',
@@ -1025,7 +1025,7 @@ export default function B2BApiDocs() {
                   name: 'guest_name',
                   type: 'string',
                   required: true,
-                  desc: isEn ? 'Full guest name' : 'Misafir tam adi'
+                  desc: isEn ? 'Full guest name' : 'Misafir tam adı'
                 }, {
                   name: 'guest_email',
                   type: 'string',
@@ -1040,12 +1040,12 @@ export default function B2BApiDocs() {
                   name: 'adults',
                   type: 'int',
                   required: false,
-                  desc: isEn ? 'Adults (default: 2)' : 'Yetiskin (varsayilan: 2)'
+                  desc: isEn ? 'Adults (default: 2)' : 'Yetişkin (varsayılan: 2)'
                 }, {
                   name: 'children',
                   type: 'int',
                   required: false,
-                  desc: isEn ? 'Children (default: 0)' : 'Cocuk (varsayilan: 0)'
+                  desc: isEn ? 'Children (default: 0)' : 'Çocuk (varsayılan: 0)'
                 }, {
                   name: 'special_requests',
                   type: 'string',
@@ -1057,7 +1057,7 @@ export default function B2BApiDocs() {
                   required: false,
                   desc: isEn ? 'Total price (0 = auto)' : 'Toplam fiyat (0 = otomatik)'
                 }]} />
-                  <CodeBlock lang="json" code={`{\n  "ok": true,\n  "reservation": {\n    "id": "a1b2c3d4-...",\n    "confirmation_code": "B2B-A1B2C3D4",\n    "status": "confirmed",\n    "room_type": "Deluxe Double",\n    "room_number": "204",\n    "check_in": "2026-06-01",\n    "check_out": "2026-06-03",\n    "guest_name": "John Doe",\n    "total_amount": 750.00,\n    "commission_rate": 12,\n    "commission_amount": 90.00,\n    "created_at": "2026-05-20T12:00:00+00:00"\n  },\n  "message": "Rezervasyon olusturuldu: B2B-A1B2C3D4"\n}`} />
+                  <CodeBlock lang="json" code={`{\n  "ok": true,\n  "reservation": {\n    "id": "a1b2c3d4-...",\n    "confirmation_code": "B2B-A1B2C3D4",\n    "status": "confirmed",\n    "room_type": "Deluxe Double",\n    "room_number": "204",\n    "check_in": "2026-06-01",\n    "check_out": "2026-06-03",\n    "guest_name": "John Doe",\n    "total_amount": 750.00,\n    "commission_rate": 12,\n    "commission_amount": 90.00,\n    "created_at": "2026-05-20T12:00:00+00:00"\n  },\n  "message": "Rezervasyon oluşturuldu: B2B-A1B2C3D4"\n}`} />
                 </EndpointBlock>
                 <EndpointBlock method="GET" path="/api/b2b/reservations" desc={isEn ? 'List reservations with filters' : 'Filtreyle rezervasyon listele'}>
                   <ParamTable lang={lang} params={[{
@@ -1079,10 +1079,10 @@ export default function B2BApiDocs() {
                   name: 'limit',
                   type: 'int',
                   required: false,
-                  desc: isEn ? 'Max results (default 100, max 500)' : 'Maks sonuc (varsayilan 100, maks 500)'
+                  desc: isEn ? 'Max results (default 100, max 500)' : 'Maks sonuç (varsayılan 100, maks 500)'
                 }]} />
                 </EndpointBlock>
-                <EndpointBlock method="GET" path="/api/b2b/reservations/{reservation_id}" desc={isEn ? 'Get reservation by ID or confirmation code' : 'ID veya onay kodu ile rezervasyon detayi'} />
+                <EndpointBlock method="GET" path="/api/b2b/reservations/{reservation_id}" desc={isEn ? 'Get reservation by ID or confirmation code' : 'ID veya onay kodu ile rezervasyon detayı'} />
                 <EndpointBlock method="PUT" path="/api/b2b/reservations/{reservation_id}/cancel" desc={isEn ? 'Cancel a reservation' : 'Rezervasyon iptal et'} />
               </div>
             </section>
@@ -1090,7 +1090,7 @@ export default function B2BApiDocs() {
             {/* ── GUESTS ── */}
             <section id="guests">
               <SectionHeader icon={Users} title={isEn ? 'Guest Management' : 'Misafir Yönetimi'} id="guests-h" />
-              <Desc>{isEn ? 'Search guests, view profiles, and access stay history.' : 'Misafir arayin, profilleri görüntüleyin ve konaklama gecmisine erişin.'}</Desc>
+              <Desc>{isEn ? 'Search guests, view profiles, and access stay history.' : 'Misafir arayın, profilleri görüntüleyin ve konaklama geçmişine erişin.'}</Desc>
               <div className="mt-6 space-y-6">
                 <EndpointBlock method="GET" path="/api/b2b/guests/search" desc={isEn ? 'Search by name, email, or phone using the q query parameter (min 2 chars).' : 'q sorgu parametresiyle isim, e-posta veya telefon arayın (en az 2 karakter).'}>
                   <ParamTable lang={lang} params={[{
@@ -1102,17 +1102,17 @@ export default function B2BApiDocs() {
                   name: 'limit',
                   type: 'int',
                   required: false,
-                  desc: isEn ? 'Max results (default 20)' : 'Maks sonuc (varsayilan 20)'
+                  desc: isEn ? 'Max results (default 20)' : 'Maks sonuç (varsayılan 20)'
                 }]} />
                   <CodeBlock lang="json" code={`{\n  "guests": [\n    { "id": "g1...", "name": "John Doe", "email": "john@example.com",\n      "phone": "+90555...", "vip_status": true, "loyalty_points": 5200 }\n  ],\n  "count": 1\n}`} />
                 </EndpointBlock>
                 <EndpointBlock method="GET" path="/api/b2b/guests/{guest_id}" desc={isEn ? 'Get full guest profile' : 'Tam misafir profili'} />
-                <EndpointBlock method="GET" path="/api/b2b/guests/{guest_id}/stays" desc={isEn ? 'Get guest stay history' : 'Misafir konaklama gecmisi'}>
+                <EndpointBlock method="GET" path="/api/b2b/guests/{guest_id}/stays" desc={isEn ? 'Get guest stay history' : 'Misafir konaklama geçmişi'}>
                   <ParamTable lang={lang} params={[{
                   name: 'limit',
                   type: 'int',
                   required: false,
-                  desc: isEn ? 'Max results (default 50)' : 'Maks sonuc (varsayilan 50)'
+                  desc: isEn ? 'Max results (default 50)' : 'Maks sonuç (varsayılan 50)'
                 }]} />
                 </EndpointBlock>
               </div>
@@ -1120,28 +1120,28 @@ export default function B2BApiDocs() {
 
             {/* ── LOYALTY ── */}
             <section id="loyalty">
-              <SectionHeader icon={Sparkles} title={isEn ? 'Loyalty Program' : 'Sadakat Programi'} id="loyalty-h" />
+              <SectionHeader icon={Sparkles} title={isEn ? 'Loyalty Program' : 'Sadakat Programı'} id="loyalty-h" />
               <Desc>{isEn ? 'Manage guest loyalty points, tiers, and VIP status. Tiers: Bronze (0+), Silver (2000+), Gold (5000+), Platinum (10000+).' : 'Misafir sadakat puanlarini, seviyeleri ve VIP durumunu yönetin. Seviyeler: Bronze (0+), Silver (2000+), Gold (5000+), Platinum (10000+).'}</Desc>
               <div className="mt-6 space-y-6">
                 <EndpointBlock method="GET" path="/api/b2b/guests/{guest_id}/loyalty" desc={isEn ? 'Get loyalty status and points' : 'Sadakat durumu ve puan bilgisi'}>
                   <CodeBlock lang="json" code={`{\n  "guest_id": "g1...",\n  "guest_name": "John Doe",\n  "loyalty_points": 5200,\n  "loyalty_tier": "gold",\n  "vip_status": true,\n  "total_stays": 12,\n  "total_spend": 45000.00\n}`} />
                 </EndpointBlock>
-                <EndpointBlock method="POST" path="/api/b2b/guests/{guest_id}/loyalty/points" desc={isEn ? 'Add or subtract loyalty points' : 'Sadakat puani ekle veya cikar'}>
+                <EndpointBlock method="POST" path="/api/b2b/guests/{guest_id}/loyalty/points" desc={isEn ? 'Add or subtract loyalty points' : 'Sadakat puanı ekle veya çıkar'}>
                   <ParamTable lang={lang} params={[{
                   name: 'points',
                   type: 'int',
                   required: true,
-                  desc: isEn ? 'Points amount' : 'Puan miktari'
+                  desc: isEn ? 'Points amount' : 'Puan miktarı'
                 }, {
                   name: 'reason',
                   type: 'string',
                   required: true,
-                  desc: isEn ? 'Reason for the change' : 'Degisiklik nedeni'
+                  desc: isEn ? 'Reason for the change' : 'Değişiklik nedeni'
                 }, {
                   name: 'operation',
                   type: 'string',
                   required: false,
-                  desc: isEn ? '"add" (default) or "subtract"' : '"add" (varsayilan) veya "subtract"'
+                  desc: isEn ? '"add" (default) or "subtract"' : '"add" (varsayılan) veya "subtract"'
                 }]} />
                   <CodeBlock lang="json" code={`{\n  "ok": true,\n  "previous_points": 5200,\n  "new_points": 5700,\n  "new_tier": "gold"\n}`} />
                 </EndpointBlock>
@@ -1151,9 +1151,9 @@ export default function B2BApiDocs() {
             {/* ── HOUSEKEEPING ── */}
             <section id="housekeeping">
               <SectionHeader icon={ClipboardList} title={isEn ? 'Housekeeping' : 'Kat Hizmetleri'} id="hk-h" />
-              <Desc>{isEn ? 'Query and update room cleaning status. Integrate with housekeeping management systems.' : 'Oda temizlik durumlarini sorgulama ve güncelleme. Kat hizmeti sistemleriyle entegrasyon.'}</Desc>
+              <Desc>{isEn ? 'Query and update room cleaning status. Integrate with housekeeping management systems.' : 'Oda temizlik durumlarını sorgulama ve güncelleme. Kat hizmeti sistemleriyle entegrasyon.'}</Desc>
               <div className="mt-6 space-y-6">
-                <EndpointBlock method="GET" path="/api/b2b/housekeeping/rooms" desc={isEn ? 'List rooms with cleaning status' : 'Odalar ve temizlik durumlarini listele'}>
+                <EndpointBlock method="GET" path="/api/b2b/housekeeping/rooms" desc={isEn ? 'List rooms with cleaning status' : 'Odalar ve temizlik durumlarını listele'}>
                   <ParamTable lang={lang} params={[{
                   name: 'status',
                   type: 'string',
@@ -1166,7 +1166,7 @@ export default function B2BApiDocs() {
                   desc: isEn ? 'Filter by floor' : 'Kata göre filtre'
                 }]} />
                 </EndpointBlock>
-                <EndpointBlock method="PUT" path="/api/b2b/housekeeping/rooms/{room_id}" desc={isEn ? 'Update room cleaning status' : 'Oda temizlik durumu guncelle'}>
+                <EndpointBlock method="PUT" path="/api/b2b/housekeeping/rooms/{room_id}" desc={isEn ? 'Update room cleaning status' : 'Oda temizlik durumu güncelle'}>
                   <ParamTable lang={lang} params={[{
                   name: 'status',
                   type: 'string',
@@ -1192,7 +1192,7 @@ export default function B2BApiDocs() {
                   name: 'date',
                   type: 'string',
                   required: false,
-                  desc: isEn ? 'Date (YYYY-MM-DD, default: today)' : 'Tarih (YYYY-MM-DD, varsayilan: bugün)'
+                  desc: isEn ? 'Date (YYYY-MM-DD, default: today)' : 'Tarih (YYYY-MM-DD, varsayılan: bugün)'
                 }, {
                   name: 'status',
                   type: 'string',
@@ -1204,7 +1204,7 @@ export default function B2BApiDocs() {
                   required: false,
                   desc: isEn ? 'Max results (default 100, max 500)' : 'Maksimum sonuç (varsayılan 100, en fazla 500)'
                 }]} />
-                  <CodeBlock lang="json" code={`{\n  "date": "2026-06-01",\n  "guests": [\n    { "id": "b1...", "guest_name": "Ali Yilmaz", "room_number": "302",\n      "check_in": "2026-06-01T14:00:00", "nationality": "TR",\n      "id_number": "12345678901", "passport_number": "",\n      "birth_date": "1985-03-15", "gender": "M" }\n  ],\n  "guest_count": 1,\n  "reports": [],\n  "report_count": 0\n}`} />
+                  <CodeBlock lang="json" code={`{\n  "date": "2026-06-01",\n  "guests": [\n    { "id": "b1...", "guest_name": "Ali Yılmaz", "room_number": "302",\n      "check_in": "2026-06-01T14:00:00", "nationality": "TR",\n      "id_number": "12345678901", "passport_number": "",\n      "birth_date": "1985-03-15", "gender": "M" }\n  ],\n  "guest_count": 1,\n  "reports": [],\n  "report_count": 0\n}`} />
                 </EndpointBlock>
                 <EndpointBlock method="POST" path="/api/b2b/kbs/report" desc={isEn ? 'Submit a KBS report' : 'KBS bildirimi oluştur'}>
                   <ParamTable lang={lang} params={[{
@@ -1221,10 +1221,10 @@ export default function B2BApiDocs() {
                   name: 'notes',
                   type: 'string',
                   required: false,
-                  desc: isEn ? 'Report notes' : 'Rapor notlari'
+                  desc: isEn ? 'Report notes' : 'Rapor notları'
                 }]} />
                 </EndpointBlock>
-                <EndpointBlock method="GET" path="/api/b2b/kbs/report/{report_id}" desc={isEn ? 'Get KBS report detail' : 'KBS rapor detayi'} />
+                <EndpointBlock method="GET" path="/api/b2b/kbs/report/{report_id}" desc={isEn ? 'Get KBS report detail' : 'KBS rapor detayı'} />
               </div>
             </section>
 
@@ -1248,7 +1248,7 @@ export default function B2BApiDocs() {
                   name: 'document_number',
                   type: 'string',
                   required: true,
-                  desc: isEn ? 'Document number' : 'Belge numarasi'
+                  desc: isEn ? 'Document number' : 'Belge numarası'
                 }, {
                   name: 'first_name',
                   type: 'string',
@@ -1283,7 +1283,7 @@ export default function B2BApiDocs() {
                   name: 'issuing_country',
                   type: 'string',
                   required: false,
-                  desc: isEn ? 'Issuing country' : 'Veren ulke'
+                  desc: isEn ? 'Issuing country' : 'Veren ülke'
                 }, {
                   name: 'mrz_line1',
                   type: 'string',
@@ -1307,16 +1307,16 @@ export default function B2BApiDocs() {
                 }]} />
                   <CodeBlock lang="json" code={`{\n  "ok": true,\n  "scan": {\n    "id": "s1...",\n    "scan_type": "passport",\n    "document_number": "U12345678",\n    "verified": true,\n    "scan_quality": 92.5\n  }\n}`} />
                 </EndpointBlock>
-                <EndpointBlock method="GET" path="/api/b2b/identity/guest/{guest_id}" desc={isEn ? 'Get guest identity data and scan history' : 'Misafir kimlik bilgisi ve tarama gecmisi'} />
+                <EndpointBlock method="GET" path="/api/b2b/identity/guest/{guest_id}" desc={isEn ? 'Get guest identity data and scan history' : 'Misafir kimlik bilgisi ve tarama geçmişi'} />
               </div>
             </section>
 
             {/* ── LOST & FOUND ── */}
             <section id="lostfound">
-              <SectionHeader icon={Package} title={isEn ? 'Lost & Found' : 'Kayip Esya'} id="lf-h" />
-              <Desc>{isEn ? 'Manage lost and found items — register, update status, link to guests.' : 'Kayip ve bulunan esyalari yönetin — kaydedIn, durum guncelleyin, misafirlere baglayin.'}</Desc>
+              <SectionHeader icon={Package} title={isEn ? 'Lost & Found' : 'Kayıp Eşya'} id="lf-h" />
+              <Desc>{isEn ? 'Manage lost and found items — register, update status, link to guests.' : 'Kayıp ve bulunan eşyaları yönetin — kaydedin, durum güncelleyin, misafirlere bağlayın.'}</Desc>
               <div className="mt-6 space-y-6">
-                <EndpointBlock method="GET" path="/api/b2b/lost-found" desc={isEn ? 'List items with filters' : 'Filtreli esya listesi'}>
+                <EndpointBlock method="GET" path="/api/b2b/lost-found" desc={isEn ? 'List items with filters' : 'Filtreli eşya listesi'}>
                   <ParamTable lang={lang} params={[{
                   name: 'status',
                   type: 'string',
@@ -1326,7 +1326,7 @@ export default function B2BApiDocs() {
                   name: 'category',
                   type: 'string',
                   required: false,
-                  desc: isEn ? 'Item category' : 'Esya kategorisi'
+                  desc: isEn ? 'Item category' : 'Eşya kategorisi'
                 }, {
                   name: 'limit',
                   type: 'int',
@@ -1334,12 +1334,12 @@ export default function B2BApiDocs() {
                   desc: isEn ? 'Max results (default 50, max 200)' : 'Maksimum sonuç (varsayılan 50, en fazla 200)'
                 }]} />
                 </EndpointBlock>
-                <EndpointBlock method="POST" path="/api/b2b/lost-found" desc={isEn ? 'Register a found item' : 'Bulunan esya kaydet'}>
+                <EndpointBlock method="POST" path="/api/b2b/lost-found" desc={isEn ? 'Register a found item' : 'Bulunan eşya kaydet'}>
                   <ParamTable lang={lang} params={[{
                   name: 'item_name',
                   type: 'string',
                   required: true,
-                  desc: isEn ? 'Item name' : 'Esya adi'
+                  desc: isEn ? 'Item name' : 'Eşya adı'
                 }, {
                   name: 'description',
                   type: 'string',
@@ -1354,7 +1354,7 @@ export default function B2BApiDocs() {
                   name: 'location_found',
                   type: 'string',
                   required: false,
-                  desc: isEn ? 'Where found' : 'Bulundugu yer'
+                  desc: isEn ? 'Where found' : 'Bulunduğu yer'
                 }, {
                   name: 'found_by',
                   type: 'string',
@@ -1369,10 +1369,10 @@ export default function B2BApiDocs() {
                   name: 'room_number',
                   type: 'string',
                   required: false,
-                  desc: isEn ? 'Room number' : 'Oda numarasi'
+                  desc: isEn ? 'Room number' : 'Oda numarası'
                 }]} />
                 </EndpointBlock>
-                <EndpointBlock method="PUT" path="/api/b2b/lost-found/{item_id}" desc={isEn ? 'Update item status' : 'Esya durumu guncelle'}>
+                <EndpointBlock method="PUT" path="/api/b2b/lost-found/{item_id}" desc={isEn ? 'Update item status' : 'Eşya durumu güncelle'}>
                   <ParamTable lang={lang} params={[{
                   name: 'status',
                   type: 'string',
@@ -1387,7 +1387,7 @@ export default function B2BApiDocs() {
                   name: 'claimed_by',
                   type: 'string',
                   required: false,
-                  desc: isEn ? 'Claimed by (guest name)' : 'Teslim alan (misafir adi)'
+                  desc: isEn ? 'Claimed by (guest name)' : 'Teslim alan (misafir adı)'
                 }, {
                   name: 'notes',
                   type: 'string',
@@ -1421,12 +1421,12 @@ export default function B2BApiDocs() {
                   name: 'room_number',
                   type: 'string',
                   required: true,
-                  desc: isEn ? 'Room number' : 'Oda numarasi'
+                  desc: isEn ? 'Room number' : 'Oda numarası'
                 }, {
                   name: 'guest_name',
                   type: 'string',
                   required: true,
-                  desc: isEn ? 'Guest name' : 'Misafir adi'
+                  desc: isEn ? 'Guest name' : 'Misafir adı'
                 }, {
                   name: 'wake_date',
                   type: 'string',
@@ -1454,7 +1454,7 @@ export default function B2BApiDocs() {
                   desc: isEn ? 'Operational notes' : 'Operasyon notları'
                 }]} />
                 </EndpointBlock>
-                <EndpointBlock method="PUT" path="/api/b2b/wake-up-calls/{call_id}" desc={isEn ? 'Update wake-up call' : 'Uyandırma guncelle'}>
+                <EndpointBlock method="PUT" path="/api/b2b/wake-up-calls/{call_id}" desc={isEn ? 'Update wake-up call' : 'Uyandırma güncelle'}>
                   <ParamTable lang={lang} params={[{
                   name: 'wake_time',
                   type: 'string',
@@ -1478,10 +1478,10 @@ export default function B2BApiDocs() {
 
             {/* ── GUEST JOURNEY ── */}
             <section id="journey">
-              <SectionHeader icon={Globe} title={isEn ? 'Guest Journey' : 'Misafir Yolculugu'} id="gj-h" />
+              <SectionHeader icon={Globe} title={isEn ? 'Guest Journey' : 'Misafir Yolculuğu'} id="gj-h" />
               <Desc>{isEn ? 'Online check-in, pre-arrival management, and guest service requests.' : 'Online check-in, pre-arrival yönetimi ve misafir servis talepleri.'}</Desc>
               <div className="mt-6 space-y-6">
-                <EndpointBlock method="POST" path="/api/b2b/guest-journey/online-checkin" desc={isEn ? 'Submit online check-in data' : 'Online check-in bilgilerini gonder'}>
+                <EndpointBlock method="POST" path="/api/b2b/guest-journey/online-checkin" desc={isEn ? 'Submit online check-in data' : 'Online check-in bilgilerini gönder'}>
                   <ParamTable lang={lang} params={[{
                   name: 'booking_id',
                   type: 'string',
@@ -1491,12 +1491,12 @@ export default function B2BApiDocs() {
                   name: 'arrival_time',
                   type: 'string',
                   required: false,
-                  desc: isEn ? 'Expected arrival time' : 'Beklenen varis zamani'
+                  desc: isEn ? 'Expected arrival time' : 'Beklenen varış zamanı'
                 }, {
                   name: 'flight_number',
                   type: 'string',
                   required: false,
-                  desc: isEn ? 'Flight number' : 'Ucus numarasi'
+                  desc: isEn ? 'Flight number' : 'Uçuş numarası'
                 }, {
                   name: 'room_preference',
                   type: 'string',
@@ -1511,7 +1511,7 @@ export default function B2BApiDocs() {
                   name: 'passport_number',
                   type: 'string',
                   required: false,
-                  desc: isEn ? 'Passport number (auto-updates guest)' : 'Pasaport no (otomatik profil gunceller)'
+                  desc: isEn ? 'Passport number (auto-updates guest)' : 'Pasaport no (otomatik profil günceller)'
                 }, {
                   name: 'nationality',
                   type: 'string',
@@ -1535,7 +1535,7 @@ export default function B2BApiDocs() {
                   name: 'description',
                   type: 'string',
                   required: true,
-                  desc: isEn ? 'Request description' : 'Talep aciklamasi'
+                  desc: isEn ? 'Request description' : 'Talep açıklaması'
                 }, {
                   name: 'priority',
                   type: 'string',
@@ -1646,7 +1646,7 @@ export default function B2BApiDocs() {
                   name: 'guest_count',
                   type: 'int',
                   required: false,
-                  desc: isEn ? 'Number of guests (default: 1)' : 'Misafir sayısı (varsayilan: 1)'
+                  desc: isEn ? 'Number of guests (default: 1)' : 'Misafir sayısı (varsayılan: 1)'
                 }, {
                   name: 'notes',
                   type: 'string',
@@ -1660,9 +1660,9 @@ export default function B2BApiDocs() {
             {/* ── MICE & GROUPS ── */}
             <section id="groups">
               <SectionHeader icon={Building} title={isEn ? 'MICE & Groups' : 'MICE & Grup Yönetimi'} id="grp-h" />
-              <Desc>{isEn ? 'Manage group blocks, rooming lists, and MICE events (conferences, weddings, corporate events).' : 'Grup bloklari, rooming listleri ve MICE etkinliklerini (konferans, dugun, kurumsal) yönetin.'}</Desc>
+              <Desc>{isEn ? 'Manage group blocks, rooming lists, and MICE events (conferences, weddings, corporate events).' : 'Grup blokları, rooming listleri ve MICE etkinliklerini (konferans, düğün, kurumsal) yönetin.'}</Desc>
               <div className="mt-6 space-y-6">
-                <EndpointBlock method="GET" path="/api/b2b/groups" desc={isEn ? 'List group blocks' : 'Grup bloklari listele'}>
+                <EndpointBlock method="GET" path="/api/b2b/groups" desc={isEn ? 'List group blocks' : 'Grup blokları listele'}>
                   <ParamTable lang={lang} params={[{
                   name: 'status',
                   type: 'string',
@@ -1680,12 +1680,12 @@ export default function B2BApiDocs() {
                   name: 'group_name',
                   type: 'string',
                   required: true,
-                  desc: isEn ? 'Group/event name' : 'Grup/etkinlik adi'
+                  desc: isEn ? 'Group/event name' : 'Grup/etkinlik adı'
                 }, {
                   name: 'contact_name',
                   type: 'string',
                   required: true,
-                  desc: isEn ? 'Contact person' : 'Irtibat kisisi'
+                  desc: isEn ? 'Contact person' : 'İrtibat kişisi'
                 }, {
                   name: 'contact_email',
                   type: 'string',
@@ -1734,18 +1734,18 @@ export default function B2BApiDocs() {
                 }]} />
                   <CodeBlock lang="json" code={`{\n  "ok": true,\n  "block": {\n    "id": "blk1...",\n    "group_name": "Tech Conference 2026",\n    "rooms_requested": 50,\n    "rooms_picked_up": 0,\n    "status": "tentative"\n  }\n}`} />
                 </EndpointBlock>
-                <EndpointBlock method="GET" path="/api/b2b/groups/{block_id}" desc={isEn ? 'Get block details with rooming list' : 'Blok detayi ve rooming list'} />
-                <EndpointBlock method="POST" path="/api/b2b/groups/{block_id}/rooming-list" desc={isEn ? 'Upload bulk guest list — creates reservations automatically' : 'Toplu misafir listesi yukle — otomatik rezervasyon oluşturur'}>
+                <EndpointBlock method="GET" path="/api/b2b/groups/{block_id}" desc={isEn ? 'Get block details with rooming list' : 'Blok detayı ve rooming list'} />
+                <EndpointBlock method="POST" path="/api/b2b/groups/{block_id}/rooming-list" desc={isEn ? 'Upload bulk guest list — creates reservations automatically' : 'Toplu misafir listesi yükle — otomatik rezervasyon oluşturur'}>
                   <ParamTable lang={lang} params={[{
                   name: 'guests',
                   type: 'array',
                   required: true,
-                  desc: isEn ? 'Array of guest entries' : 'Misafir kayitlari dizisi'
+                  desc: isEn ? 'Array of guest entries' : 'Misafir kayıtları dizisi'
                 }, {
                   name: 'guests[].guest_name',
                   type: 'string',
                   required: true,
-                  desc: isEn ? 'Guest full name' : 'Misafir tam adi'
+                  desc: isEn ? 'Guest full name' : 'Misafir tam adı'
                 }, {
                   name: 'guests[].room_type',
                   type: 'string',
@@ -1755,7 +1755,7 @@ export default function B2BApiDocs() {
                   name: 'guests[].check_in',
                   type: 'string',
                   required: false,
-                  desc: isEn ? 'Override check-in (default: block dates)' : 'Giriş tarihi (varsayilan: blok tarihi)'
+                  desc: isEn ? 'Override check-in (default: block dates)' : 'Giriş tarihi (varsayılan: blok tarihi)'
                 }, {
                   name: 'guests[].check_out',
                   type: 'string',
@@ -1790,7 +1790,7 @@ export default function B2BApiDocs() {
                   name: 'description',
                   type: 'string',
                   required: true,
-                  desc: isEn ? 'Charge description' : 'Masraf aciklamasi'
+                  desc: isEn ? 'Charge description' : 'Masraf açıklaması'
                 }, {
                   name: 'amount',
                   type: 'number',
@@ -1800,7 +1800,7 @@ export default function B2BApiDocs() {
                   name: 'quantity',
                   type: 'int',
                   required: false,
-                  desc: isEn ? 'Quantity (default: 1)' : 'Adet (varsayilan: 1)'
+                  desc: isEn ? 'Quantity (default: 1)' : 'Adet (varsayılan: 1)'
                 }]} />
                 </EndpointBlock>
                 <EndpointBlock method="GET" path="/api/b2b/folio/{booking_id}/invoice" desc={isEn ? 'Generate invoice (JSON format)' : 'Fatura oluştur (JSON formatında)'}>
@@ -1812,7 +1812,7 @@ export default function B2BApiDocs() {
             {/* ── WEBHOOKS ── */}
             <section id="webhooks">
               <SectionHeader icon={Bell} title={t("cm.pages_B2BApiDocs.webhooks")} id="wh-h" />
-              <Desc>{isEn ? 'Receive real-time notifications when events occur. Register webhook URLs and Syroce will POST event data with retry and dead-letter queue support.' : 'Olaylar gerceklestiginde gerçek zamanlı bildirimler alin. Webhook URL\'si kaydedin, Syroce olay verisini retry ve dead-letter queue destegi ile POST edecektir.'}</Desc>
+              <Desc>{isEn ? 'Receive real-time notifications when events occur. Register webhook URLs and Syroce will POST event data with retry and dead-letter queue support.' : 'Olaylar gerçekleştiğinde gerçek zamanlı bildirimler alın. Webhook URL\'si kaydedin, Syroce olay verisini retry ve dead-letter queue desteği ile POST edecektir.'}</Desc>
 
               <div className="mt-6">
                 <h3 className="text-sm font-semibold text-slate-700 uppercase tracking-wider mb-3">{isEn ? 'Supported Events' : 'Desteklenen Olaylar'}</h3>
@@ -1825,7 +1825,7 @@ export default function B2BApiDocs() {
                   desc: isEn ? 'Reservation cancelled' : 'Rezervasyon iptal edildi'
                 }, {
                   name: 'reservation.updated',
-                  desc: isEn ? 'Reservation status changed' : 'Rezervasyon durumu degisti'
+                  desc: isEn ? 'Reservation status changed' : 'Rezervasyon durumu değişti'
                 }, {
                   name: 'rates.updated',
                   desc: isEn ? 'Room rates changed' : 'Oda fiyatları güncellendi'
@@ -1855,7 +1855,7 @@ export default function B2BApiDocs() {
                   name: 'secret',
                   type: 'string',
                   required: false,
-                  desc: isEn ? 'Signing secret for HMAC verification' : 'HMAC dogrulamasi için imzalama anahtari'
+                  desc: isEn ? 'Signing secret for HMAC verification' : 'HMAC doğrulaması için imzalama anahtarı'
                 }]} />
                   <CodeBlock lang="bash" code={`curl -X POST "${API_BASE}/webhooks" \\\n  -H "X-API-Key: syroce_b2b_your_key" \\\n  -H "Content-Type: application/json" \\\n  -d '{\n    "url": "https://your-app.com/webhook",\n    "events": ["reservation.created", "reservation.cancelled"],\n    "secret": "your_signing_secret"\n  }'`} />
                   <p className="mt-3 text-sm leading-6 text-slate-600">{isEn ? 'The URL must use public HTTPS and pass SSRF/DNS validation. An agency may have at most 5 active webhooks. If secret is omitted, Syroce generates one and returns it only in this registration response; store it immediately because list responses never expose it.' : 'URL herkese açık HTTPS kullanmalı ve SSRF/DNS doğrulamasından geçmelidir. Bir acentenin en fazla 5 aktif webhook\'u olabilir. secret gönderilmezse Syroce bir secret üretir ve yalnızca bu kayıt yanıtında bir kez döndürür; liste yanıtlarında gösterilmediği için hemen güvenli biçimde saklayın.'}</p>
@@ -1868,7 +1868,7 @@ export default function B2BApiDocs() {
   "delivery_id": "d1e2f3a4-...",
   "status_code": 204,
   "error": null,
-  "message": "Test olayi gonderildi"
+  "message": "Test olayı gönderildi"
 }`} />
                   <p className="mt-3 text-sm leading-6 text-slate-600">{isEn ? 'The test endpoint performs one synchronous delivery and returns the receiver status. It includes X-Webhook-Event, X-Webhook-Delivery and, when configured, X-Webhook-Signature. Unlike production delivery, it does not retry, enter the dead-letter queue or send X-Idempotency-Key.' : 'Test endpoint’i tek bir eşzamanlı teslimat yapar ve alıcının durum kodunu döndürür. X-Webhook-Event, X-Webhook-Delivery ve yapılandırılmışsa X-Webhook-Signature başlıklarını gönderir. Üretim teslimatından farklı olarak tekrar denemez, başarısız teslimat kuyruğuna girmez ve X-Idempotency-Key göndermez.'}</p>
                 </EndpointBlock>
@@ -1880,7 +1880,7 @@ export default function B2BApiDocs() {
 
                 <div className="bg-amber-50 border border-amber-200 rounded-lg p-5 mt-4">
                   <h4 className="font-semibold text-amber-900 flex items-center gap-2 text-sm">
-                    <Shield size={15} /> {isEn ? 'Signature Verification' : 'Imza Dogrulama'}
+                    <Shield size={15} /> {isEn ? 'Signature Verification' : 'Imza Doğrulama'}
                   </h4>
                   <p className="text-sm text-amber-800 mt-2">{isEn ? 'Each delivery includes X-Webhook-Signature. Verify HMAC-SHA256 over the exact raw request body before JSON parsing:' : 'Her teslimat X-Webhook-Signature başlığını içerir. JSON ayrıştırmadan önce isteğin ham gövdesi üzerinden HMAC-SHA256 doğrulaması yapın:'}</p>
                   <p className="text-sm text-amber-800 mt-2">{isEn ? 'Use X-Webhook-Delivery and X-Idempotency-Key to deduplicate deliveries. Production deliveries are retried up to 5 times; return a 2xx response only after the event is durably accepted.' : 'Tekrarlanan teslimatları ayıklamak için X-Webhook-Delivery ve X-Idempotency-Key başlıklarını kullanın. Üretim teslimatları en fazla 5 kez denenir; yalnızca olayı kalıcı olarak kabul ettikten sonra 2xx döndürün.'}</p>

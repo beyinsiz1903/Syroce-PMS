@@ -115,7 +115,7 @@ export default function AuditTab(props) {
     <>
             <Card className="bg-white shadow-sm border-slate-200">
               <CardHeader className="pb-2">
-                <CardTitle className="text-base text-slate-900">Integration Audit Log</CardTitle>
+                <CardTitle className="text-base text-slate-900">Entegrasyon Denetim Kaydı</CardTitle>
               </CardHeader>
               <CardContent>
                 {auditLogs.length > 0 ? (

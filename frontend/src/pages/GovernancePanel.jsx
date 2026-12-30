@@ -272,9 +272,9 @@ const MeteringTab = ({ refreshKey }) => {
         <>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             <KpiCard icon={Activity} label={_t('cm.pages_GovernancePanel.aktif_tenant_7g')} value={overview.active_tenants_7d ?? 0} intent="success" />
-            <KpiCard icon={Gauge} label={_t('cm.pages_GovernancePanel.bugun_toplam_olay')} value={todayTotal.toLocaleString()} intent="info" />
-            <KpiCard icon={BarChart3} label={_t('cm.pages_GovernancePanel.bu_ay_toplam_olay')} value={monthTotal.toLocaleString()} intent="default" />
-            <KpiCard icon={Building2} label={_t('cm.pages_GovernancePanel.en_aktif_tenant')} value={overview.top_tenants?.[0]?.total_events?.toLocaleString() || '—'} sub={overview.top_tenants?.[0]?.property_name || ''} intent="neutral" />
+            <KpiCard icon={Gauge} label={_t('cm.pages_GovernancePanel.bugun_toplam_olay')} value={todayTotal.toLocaleString('tr-TR')} intent="info" />
+            <KpiCard icon={BarChart3} label={_t('cm.pages_GovernancePanel.bu_ay_toplam_olay')} value={monthTotal.toLocaleString('tr-TR')} intent="default" />
+            <KpiCard icon={Building2} label={_t('cm.pages_GovernancePanel.en_aktif_tenant')} value={overview.top_tenants?.[0]?.total_events?.toLocaleString('tr-TR') || '—'} sub={overview.top_tenants?.[0]?.property_name || ''} intent="neutral" />
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -288,7 +288,7 @@ const MeteringTab = ({ refreshKey }) => {
                     {Object.entries(overview.today).map(([event, count]) => (
                       <div key={event} className="flex justify-between items-center">
                         <span className="text-sm text-slate-700">{EVENT_LABELS[event] || event}</span>
-                        <span className="text-sm font-mono font-semibold text-slate-800">{count.toLocaleString()}</span>
+                        <span className="text-sm font-mono font-semibold text-slate-800">{count.toLocaleString('tr-TR')}</span>
                       </div>
                     ))}
                   </div>
@@ -305,7 +305,7 @@ const MeteringTab = ({ refreshKey }) => {
                     {Object.entries(overview.this_month).map(([event, count]) => (
                       <div key={event} className="flex justify-between items-center">
                         <span className="text-sm text-slate-700">{EVENT_LABELS[event] || event}</span>
-                        <span className="text-sm font-mono font-semibold text-slate-800">{count.toLocaleString()}</span>
+                        <span className="text-sm font-mono font-semibold text-slate-800">{count.toLocaleString('tr-TR')}</span>
                       </div>
                     ))}
                   </div>
@@ -338,7 +338,7 @@ const MeteringTab = ({ refreshKey }) => {
                           <p className="text-xs text-slate-400 capitalize">{t.tier}</p>
                         </div>
                       </div>
-                      <span className="text-sm font-mono font-semibold text-slate-800">{t.total_events.toLocaleString()}</span>
+                      <span className="text-sm font-mono font-semibold text-slate-800">{t.total_events.toLocaleString('tr-TR')}</span>
                     </div>
                   ))}
                 </div>
@@ -370,7 +370,7 @@ const MeteringTab = ({ refreshKey }) => {
                     {Object.entries(tenantUsage.events).map(([event, count]) => (
                       <div key={event} className="flex justify-between items-center border-b pb-1">
                         <span className="text-sm">{EVENT_LABELS[event] || event}</span>
-                        <span className="text-sm font-mono font-semibold">{count.toLocaleString()}</span>
+                        <span className="text-sm font-mono font-semibold">{count.toLocaleString('tr-TR')}</span>
                       </div>
                     ))}
                   </div>

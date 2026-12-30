@@ -123,7 +123,7 @@ export default function RuntimeInfrastructureDashboard() {
       const res = await axios.get(`/runtime/alerts/evaluate`, {
         headers
       });
-      toast.success(`Alert taramasi tamamlandi: ${res.data.count} alert`);
+      toast.success(`Alert taraması tamamlandı: ${res.data.count} alert`);
       fetchData();
     } catch {
       toast.error("Alert taraması başarısız");
@@ -136,7 +136,7 @@ export default function RuntimeInfrastructureDashboard() {
       await axios.post(`/runtime/alerts/${alertId}/acknowledge`, {}, {
         headers
       });
-      toast.success("Alert onaylandi");
+      toast.success("Alert onaylandı");
       fetchData();
     } catch {
       toast.error("Alert onaylama başarısız");
@@ -162,7 +162,7 @@ export default function RuntimeInfrastructureDashboard() {
             <RefreshCw className="w-4 h-4 mr-1" /> Yenile
           </Button>
           <Button size="sm" onClick={evaluateAlerts} disabled={evaluating} data-testid="evaluate-alerts-btn">
-            <AlertTriangle className="w-4 h-4 mr-1" /> {evaluating ? "Taraniyor..." : "Alert Tara"}
+            <AlertTriangle className="w-4 h-4 mr-1" /> {evaluating ? "Taranıyor..." : "Alert Tara"}
           </Button>
         </div>
       </div>
@@ -171,7 +171,7 @@ export default function RuntimeInfrastructureDashboard() {
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4" data-testid="status-overview">
         <MetricCard title={interfaceLabel("navKeys.event_bus", "Event Bus")} value={eb.mode === "redis" ? "Redis" : "In-Memory"} subtitle={<StatusIndicator status={eb.status || "healthy"} />} icon={Radio} variant={eb.status === "healthy" ? "success" : "warning"} />
         <MetricCard title={interfaceLabel("adminPanel.database", "Database")} value={db_status === "healthy" ? "Connected" : "Disconnected"} subtitle={<StatusIndicator status={db_status} />} icon={Database} variant={db_status === "healthy" ? "success" : "danger"} />
-        <MetricCard title="Events (1h)" value={eventMetrics.events_last_hour || 0} subtitle={`${eventMetrics.published || 0} toplam, ${eventMetrics.dropped || 0} kayip`} icon={Activity} />
+        <MetricCard title="Events (1h)" value={eventMetrics.events_last_hour || 0} subtitle={`${eventMetrics.published || 0} toplam, ${eventMetrics.dropped || 0} kayıp`} icon={Activity} />
         <MetricCard title="Aktif Alertler" value={alerts.length} subtitle={alerts.length > 0 ? "Onay bekliyor" : "Temiz"} icon={AlertTriangle} variant={alerts.length > 0 ? "danger" : "success"} />
       </div>
 
@@ -216,15 +216,15 @@ export default function RuntimeInfrastructureDashboard() {
                 <div className="text-sm font-bold text-zinc-100">{eb.mode || "in_memory"}</div>
               </div>
               <div className="p-3 bg-zinc-800/60 rounded-lg">
-                <div className="text-xs text-zinc-400">Redis Konfigurasyonu</div>
+                <div className="text-xs text-zinc-400">Redis Konfigürasyonu</div>
                 <div className="text-sm font-bold text-zinc-100">{eb.redis_configured ? "Aktif" : "Pasif"}</div>
               </div>
               <div className="p-3 bg-zinc-800/60 rounded-lg">
-                <div className="text-xs text-zinc-400">Yayinlanan</div>
+                <div className="text-xs text-zinc-400">Yayınlanan</div>
                 <div className="text-sm font-bold text-zinc-100">{eventMetrics.published || 0}</div>
               </div>
               <div className="p-3 bg-zinc-800/60 rounded-lg">
-                <div className="text-xs text-zinc-400">Iletilen</div>
+                <div className="text-xs text-zinc-400">İletilen</div>
                 <div className="text-sm font-bold text-zinc-100">{eventMetrics.delivered || 0}</div>
               </div>
             </div>
@@ -247,7 +247,7 @@ export default function RuntimeInfrastructureDashboard() {
                   <StatusIndicator status={p.status || "unknown"} />
                 </div>) : <p className="text-xs text-zinc-500">Provider konfigürasyonu bulunamadı</p>}
             {messaging?.retry_queue_size > 0 && <div className="mt-2 p-2 bg-amber-950/30 rounded-lg border border-amber-900/30">
-                <div className="text-xs text-amber-400">Retry kuyrugunda: {messaging.retry_queue_size} mesaj</div>
+                <div className="text-xs text-amber-400">Retry kuyruğunda: {messaging.retry_queue_size} mesaj</div>
               </div>}
           </CardContent>
         </Card>
@@ -266,7 +266,7 @@ export default function RuntimeInfrastructureDashboard() {
             {persistence?.collections && Object.entries(persistence.collections).map(([name, info]) => <div key={name} className="p-2 bg-zinc-800/60 rounded-lg">
                 <div className="text-xs text-zinc-400 truncate">{name.replace(/_/g, " ")}</div>
                 <div className="flex items-center justify-between mt-1">
-                  <span className="text-xs font-bold text-zinc-200">{info.document_count?.toLocaleString()}</span>
+                  <span className="text-xs font-bold text-zinc-200">{info.document_count?.toLocaleString('tr-TR')}</span>
                   {info.status === "healthy" ? <CheckCircle className="w-3 h-3 text-emerald-500" /> : <XCircle className="w-3 h-3 text-red-500" />}
                 </div>
               </div>)}
@@ -278,7 +278,7 @@ export default function RuntimeInfrastructureDashboard() {
       {observability && <Card className="bg-zinc-900/60 border-zinc-800" data-testid="observability-summary">
           <CardHeader className="pb-3">
             <CardTitle className="text-base flex items-center gap-2 text-zinc-200">
-              <Activity className="w-4 h-4" /> Observability Ozeti
+              <Activity className="w-4 h-4" /> Observability Özeti
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -296,14 +296,14 @@ export default function RuntimeInfrastructureDashboard() {
                 <div className="text-lg font-bold text-zinc-100">{observability.metrics?.event_throughput || 0}</div>
               </div>
               <div className="p-3 bg-zinc-800/60 rounded-lg">
-                <div className="text-xs text-zinc-400">Genel Saglik</div>
+                <div className="text-xs text-zinc-400">Genel Sağlık</div>
                 <StatusIndicator status={observability.health?.overall_status || "unknown"} />
               </div>
             </div>
 
             {/* Slow Endpoints */}
             {observability.traces?.endpoints?.filter(e => e.slow > 0).length > 0 && <div className="mt-4">
-                <h4 className="text-xs text-zinc-400 uppercase tracking-wider mb-2">Yavas Endpoint'ler</h4>
+                <h4 className="text-xs text-zinc-400 uppercase tracking-wider mb-2">Yavaş Endpoint'ler</h4>
                 <div className="space-y-1">
                   {observability.traces.endpoints.filter(e => e.slow > 0).slice(0, 5).map((ep, i) => <div key={ep.id || i} className="flex items-center justify-between p-2 bg-amber-950/20 rounded border border-amber-900/20">
                       <span className="text-xs font-mono text-zinc-300">{ep.path}</span>

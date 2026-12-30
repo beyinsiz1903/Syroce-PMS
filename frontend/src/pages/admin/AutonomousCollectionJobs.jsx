@@ -11,7 +11,7 @@ import { Loader2, RefreshCw, Wallet, AlertTriangle } from "lucide-react";
 const fmt = (iso) => {
   if (!iso) return "—";
   try {
-    return new Date(iso).toLocaleString();
+    return new Date(iso).toLocaleString('tr-TR');
   } catch {
     return iso;
   }
@@ -19,7 +19,7 @@ const fmt = (iso) => {
 
 const money = (minor, currency) => {
   if (minor == null) return "—";
-  const v = (Number(minor) / 100).toLocaleString(undefined, {
+  const v = (Number(minor) / 100).toLocaleString('tr-TR', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });

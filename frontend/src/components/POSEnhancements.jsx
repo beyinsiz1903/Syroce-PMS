@@ -330,7 +330,7 @@ const POSEnhancements = () => {
                               {order.folio_id && <Check className="w-3.5 h-3.5 text-green-600" />}
                             </div>
                             <div className="text-sm text-gray-600">
-                              {new Date(order.created_at).toLocaleString()}
+                              {new Date(order.created_at).toLocaleString('tr-TR')}
                             </div>
                           </div>
                           <Badge className={order.status === 'completed' ? 'bg-green-500' : 'bg-yellow-500'}>

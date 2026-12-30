@@ -154,7 +154,7 @@ function TrendChart({
           fill: "#71717a"
         }} />
           <Tooltip content={<SandboxTooltip />} />
-          <Line type="monotone" dataKey="rate" name="Basari" stroke="#10b981" strokeWidth={2} dot={{
+          <Line type="monotone" dataKey="rate" name="Başarı" stroke="#10b981" strokeWidth={2} dot={{
           r: 3,
           fill: "#10b981"
         }} activeDot={{
@@ -195,13 +195,13 @@ export function SandboxDashboard() {
       const res = await axios.post("/channel-manager/v2/sandbox/simulate");
       const data = res.data;
       if (data.summary?.all_passed) {
-        toast.success(`Sandbox simulasyonu tamamlandi: ${data.summary.pass_rate} basari`);
+        toast.success(`Sandbox simülasyonu tamamlandı: ${data.summary.pass_rate} başarı`);
       } else {
-        toast.warning(`Sandbox simulasyonu: ${data.summary?.passed}/${data.summary?.total_scenarios} basarili`);
+        toast.warning(`Sandbox simülasyonu: ${data.summary?.passed}/${data.summary?.total_scenarios} başarılı`);
       }
       await fetchAll();
     } catch {
-      toast.error("Sandbox simulasyonu başarısız");
+      toast.error("Sandbox simülasyonu başarısız");
     } finally {
       setRunning(false);
     }
@@ -235,7 +235,7 @@ export function SandboxDashboard() {
             Sandbox Resilience Dashboard
           </h3>
           <p className="text-[10px] text-gray-500 mt-0.5">
-            Provider dayaniklilik testi sonuclari — sandbox_pass / sandbox_regression / prod_health
+            Provider dayanıklılık testi sonuçları — sandbox_pass / sandbox_regression / prod_health
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -245,7 +245,7 @@ export function SandboxDashboard() {
           </Button>
           <Button variant="outline" size="sm" className="h-7 text-xs text-cyan-600 border-cyan-500/30 bg-cyan-500/5 hover:bg-cyan-500/10" onClick={runSimulation} disabled={running} data-testid="sandbox-run-btn">
             {running ? <RefreshCw className="h-3 w-3 mr-1 animate-spin" /> : <Play className="h-3 w-3 mr-1" />}
-            Simulasyon Calistir
+            Simülasyon Çalıştır
           </Button>
         </div>
       </div>
@@ -255,7 +255,7 @@ export function SandboxDashboard() {
             <Shield className="h-8 w-8 text-gray-500 mx-auto mb-3" />
             <p className="text-sm text-gray-600">{t('cm.components_SandboxDashboard.henuz_sandbox_simulasyonu_calistirilmadi')}</p>
             <p className="text-xs text-gray-500 mt-1">
-              Yukaridaki butonu kullanarak ilk simulasyonu baslatabilirsiniz
+              Yukarıdaki butonu kullanarak ilk simülasyonu başlatabilirsiniz
             </p>
           </CardContent>
         </Card> : <>
@@ -266,7 +266,7 @@ export function SandboxDashboard() {
           {lastRun && <div className="flex items-center gap-4 text-xs text-gray-500">
               <div className="flex items-center gap-1">
                 <Clock className="h-3 w-3" />
-                <span>Son calistirma: </span>
+                <span>Son çalıştırma: </span>
                 <span className="text-gray-700 font-mono">
                   {new Date(lastRun.started_at).toLocaleString("tr-TR")}
                 </span>
@@ -286,7 +286,7 @@ export function SandboxDashboard() {
           <Card className="bg-white border-gray-200" data-testid="sandbox-trend-card">
             <CardHeader className="pb-2 pt-4 px-4">
               <CardTitle className="text-xs font-medium text-gray-600 uppercase tracking-wider flex items-center gap-2">
-                <TrendingUp className="h-3.5 w-3.5" /> Basari Orani Trendi
+                <TrendingUp className="h-3.5 w-3.5" /> Başarı Oranı Trendi
               </CardTitle>
             </CardHeader>
             <CardContent className="px-4 pb-4">
@@ -306,7 +306,7 @@ export function SandboxDashboard() {
               <CardContent className="px-4 pb-4">
                 {mostFailing.length === 0 ? <div className="text-xs text-emerald-600 flex items-center gap-2 py-2">
                     <CheckCircle className="h-3.5 w-3.5" />
-                    Hic kirilma tespit edilmedi
+                    Hiç kırılma tespit edilmedi
                   </div> : <div className="space-y-1.5">
                     {mostFailing.map((f, i) => {
                 const [prov, scenario] = (f.key || "").split(":");
@@ -335,7 +335,7 @@ export function SandboxDashboard() {
                 <p className="text-xs text-gray-700">{corrInsight || "Veri bekleniyor..."}</p>
                 {correlation?.drift_alerts_active > 0 && <div className="flex items-center gap-2 text-xs text-amber-600">
                     <AlertTriangle className="h-3 w-3" />
-                    <span>{correlation.drift_alerts_active} aktif drift alarmi</span>
+                    <span>{correlation.drift_alerts_active} aktif drift alarmı</span>
                   </div>}
                 {correlation?.correlations?.length > 0 && <div className="text-[10px] text-gray-500 font-mono">
                     {correlation.correlations.length} run analiz edildi

@@ -38,7 +38,7 @@ const ReconciliationTab = () => {
     setActionLoading(`${issueId}-${action}`);
     try {
       await axios.post(`${API}/admin/reconciliation/issues/${issueId}/${action}`);
-      toast.success(`İşlem basarili: ${action}`);
+      toast.success(`İşlem başarılı: ${action}`);
       fetchIssues();
     } catch (e) { toast.error(displayErrorMessage(e.response?.data?.detail || 'Hata')); }
     setActionLoading(null);
@@ -49,7 +49,7 @@ const ReconciliationTab = () => {
     if (!ids.length) return;
     try {
       await axios.post(`${API}/admin/reconciliation/issues/bulk-dismiss`, { issue_ids: ids, reason: 'Bulk admin dismiss' });
-      toast.success(`${ids.length} sorun kapatildi`);
+      toast.success(`${ids.length} sorun kapatıldı`);
       fetchIssues();
     } catch { toast.error('Toplu kapatma hatası'); }
   };

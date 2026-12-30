@@ -52,7 +52,7 @@ function CategoryCard({
       <div className="px-5 pb-3">
         <div className="flex items-center justify-between text-[10px] text-gray-500 mb-1">
           <span>{t('cm.components_TechDebtDashboard.haftalik_hedef')} {cat.weekly_target} test/hafta</span>
-          <span>{cat.weeks_to_clear} hafta kaldi</span>
+          <span>{cat.weeks_to_clear} hafta kaldı</span>
         </div>
         <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden">
           <div className="h-full bg-gradient-to-r from-emerald-500 to-emerald-400 rounded-full transition-all duration-700" style={{
@@ -84,9 +84,9 @@ export function TechDebtDashboard() {
     try {
       const res = await axios.get("/ops/dashboard/tech-debt");
       setData(res.data);
-      if (showToast) toast.success("Teknik borc güncellendi");
+      if (showToast) toast.success("Teknik borç güncellendi");
     } catch (err) {
-      toast.error("Teknik borc yüklenemedi", {
+      toast.error("Teknik borç yüklenemedi", {
         description: err.message
       });
     } finally {
@@ -162,7 +162,7 @@ export function TechDebtDashboard() {
           <CardContent className="pt-4 pb-4">
             <div className="flex items-center gap-2 mb-2">
               <Clock className="h-4 w-4 text-amber-600" />
-              <span className="text-xs text-gray-500">Sifira Kalan</span>
+              <span className="text-xs text-gray-500">Sıfıra Kalan</span>
             </div>
             <div className="text-2xl font-bold font-mono text-gray-900" data-testid="debt-weeks-remaining">
               {data.estimated_weeks_to_zero}
@@ -175,7 +175,7 @@ export function TechDebtDashboard() {
           <CardContent className="pt-4 pb-4">
             <div className="flex items-center gap-2 mb-2">
               <CheckCircle className="h-4 w-4 text-emerald-600" />
-              <span className="text-xs text-gray-500">Saglik Notu</span>
+              <span className="text-xs text-gray-500">Sağlık Notu</span>
             </div>
             <div className="flex items-center gap-2">
               <Badge variant="outline" className={`text-lg font-bold border px-3 py-1 ${gradeStyle}`} data-testid="debt-health-grade">
@@ -205,7 +205,7 @@ export function TechDebtDashboard() {
           }} data-testid="debt-progress-bar" />
           </div>
           <div className="text-[10px] text-gray-500 mt-2 font-mono">
-            {t('cm.components_TechDebtDashboard.hedef_haftalik')} {data.total_weekly_target} test cozumu ile {data.estimated_weeks_to_zero} hafta icinde sifir
+            {t('cm.components_TechDebtDashboard.hedef_haftalik')} {data.total_weekly_target} test çözümü ile {data.estimated_weeks_to_zero} hafta içinde sıfır
           </div>
         </CardContent>
       </Card>

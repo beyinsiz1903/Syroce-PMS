@@ -139,7 +139,7 @@ const HRAdvancesTab = ({ user, tenant }) => {
                   {advances.map(req => (
                     <tr key={req.id} className="hover:bg-gray-50/50">
                       <td className="px-4 py-3 whitespace-nowrap">
-                        {new Date(req.created_at).toLocaleDateString()}
+                        {new Date(req.created_at).toLocaleDateString('tr-TR')}
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap font-medium text-blue-600">
                         {req.request_month}

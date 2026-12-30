@@ -12,7 +12,7 @@ import { Loader2, RefreshCw, History, AlertTriangle, CheckCircle2, ExternalLink 
 const fmt = (iso) => {
   if (!iso) return "—";
   try {
-    return new Date(iso).toLocaleString();
+    return new Date(iso).toLocaleString('tr-TR');
   } catch {
     return iso;
   }

@@ -132,7 +132,7 @@ export default function MappingsTab(props) {
                   <CardContent className="p-4">
                     <div className="flex items-center justify-between mb-3">
                       <div className="flex items-center gap-3">
-                        <span className="text-sm font-medium text-slate-600">Sync Readiness</span>
+                        <span className="text-sm font-medium text-slate-600">Eşitlemeye Hazırlık</span>
                         <span data-testid="readiness-score" className={`text-lg font-bold ${(mappingReadiness.readiness_score || 0) >= 80 ? 'text-emerald-700' : (mappingReadiness.readiness_score || 0) >= 50 ? 'text-amber-600' : 'text-red-600'}`}>
                           %{mappingReadiness.readiness_score || 0}
                         </span>
@@ -172,7 +172,7 @@ export default function MappingsTab(props) {
               {selectedConnector && mappings.length > 0 && <div className="flex items-center gap-2" data-testid="mapping-filters">
                   {[{
           key: 'all',
-          label: 'Tumu',
+          label: 'Tümü',
           count: mappings.length
         }, {
           key: 'valid',
@@ -184,7 +184,7 @@ export default function MappingsTab(props) {
           count: mappings.filter(m => m.validation_status === 'invalid').length
         }, {
           key: 'not_validated',
-          label: 'Dogrulanmamis',
+          label: 'Doğrulanmamış',
           count: mappings.filter(m => !m.validation_status || m.validation_status === 'not_validated').length
         }, {
           key: 'inactive',
@@ -201,11 +201,11 @@ export default function MappingsTab(props) {
                     <thead className="bg-slate-50 text-slate-500">
                       <tr>
                         <th className="text-left px-4 py-2">Tip</th>
-                        <th className="text-left px-4 py-2">PMS Entity</th>
+                        <th className="text-left px-4 py-2">PMS Kaydı</th>
                         <th className="text-center px-4 py-2"><ArrowUpDown className="w-3 h-3 inline" /></th>
-                        <th className="text-left px-4 py-2">External Entity</th>
+                        <th className="text-left px-4 py-2">Karşı Taraf Kaydı</th>
                         <th className="text-left px-4 py-2">{t('cm.components_integrationhub_tabs_MappingsTab.durum')}</th>
-                        <th className="text-left px-4 py-2">Dogrulama</th>
+                        <th className="text-left px-4 py-2">Doğrulama</th>
                         <th className="text-right px-4 py-2">İşlemler</th>
                       </tr>
                     </thead>

@@ -49,9 +49,9 @@ export default function WorkInbox({ items, scope, onOpenSource }) {
     {loading ? <ProductState state="loading" compact /> : rows.length ? <ul className="space-y-2">{rows.map(row => <li key={row.key} className="rounded-xl border bg-card p-4">
       <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-xs font-medium text-muted-foreground">{t(`experience.sources.${row.source}`, row.source)} · {t(`experience.workStatus.${row.status}`, { defaultValue: t('experience.workStatus.open', 'Açık') })}</span>{['high', 'urgent'].includes(row.priority) && <span className="rounded-full bg-amber-100 px-2 py-1 text-xs text-amber-950">{t('experience.priority', 'Öncelikli')}</span>}</div>
       <h3 className="mt-2 whitespace-pre-wrap break-words text-sm font-semibold">{row.title}</h3><p className="mt-1 text-xs text-muted-foreground">{t('experience.owner', 'Sorumlu')}: {row.owner || t('experience.unassigned', 'Atanmadı')}</p>
-      {row.due && <p className="text-xs">{t('experience.due', 'Son tarih')}: {new Date(row.due).toLocaleDateString()}</p>}
+      {row.due && <p className="text-xs">{t('experience.due', 'Son tarih')}: {new Date(row.due).toLocaleDateString('tr-TR')}</p>}
       <Button variant="outline" size="sm" className="mt-3" onClick={() => { onOpenSource?.(); navigate(row.path); }}>{t('experience.openSource', 'Kaynak ekranını aç')}</Button>
     </li>)}</ul> : <ProductState state="empty" compact description={t('experience.inboxEmpty', 'Erişebildiğiniz ve yüklenen kaynaklarda bu filtrelere uygun açık iş yok.')} />}
-    {updatedAt && <p className="text-xs text-muted-foreground">{t('experience.updated', 'Son yenileme')}: {updatedAt.toLocaleTimeString()}</p>}
+    {updatedAt && <p className="text-xs text-muted-foreground">{t('experience.updated', 'Son yenileme')}: {updatedAt.toLocaleTimeString('tr-TR')}</p>}
   </section>;
 }

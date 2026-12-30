@@ -146,7 +146,7 @@ function CutoverMetricsCard({
         <div className="flex items-center justify-between text-[10px] text-gray-500">
           <span>SYR1: <span className="text-emerald-600 font-mono">{data.totals?.syr1 || 0}</span></span>
           <span>AES-GCM: <span className="text-amber-600 font-mono">{data.totals?.aes_gcm_legacy || 0}</span></span>
-          <span>Diger: <span className="text-gray-600 font-mono">{data.totals?.other_legacy || 0}</span></span>
+          <span>Diğer: <span className="text-gray-600 font-mono">{data.totals?.other_legacy || 0}</span></span>
           <span>{t('cm.components_SecurityOpsDashboard.toplam')} <span className="text-gray-700 font-mono">{cutover.total_credential_fields || 0}</span></span>
         </div>
 
@@ -168,7 +168,7 @@ function RotationPlanCard({
       <CardHeader className="pb-2 pt-4 px-4">
         <div className="flex items-center justify-between">
           <CardTitle className="text-xs font-medium text-gray-600 uppercase tracking-wider flex items-center gap-2">
-            <RotateCcw className="h-3.5 w-3.5" /> Rotasyon Plani
+            <RotateCcw className="h-3.5 w-3.5" /> Rotasyon Planı
           </CardTitle>
           {items.length > 0 && <button onClick={() => setExpanded(!expanded)} className="text-gray-500 hover:text-gray-700 transition-colors" data-testid="rotation-plan-expand">
               {expanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}

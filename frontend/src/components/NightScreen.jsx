@@ -74,7 +74,7 @@ const NightScreen = () => {
     <div
       role="button"
       tabIndex={0}
-      aria-label="Gece ekranindan cik"
+      aria-label="Gece ekranından çık"
       onClick={exit}
       onKeyDown={(event) => {
         if (event.key === 'Enter' || event.key === ' ') {

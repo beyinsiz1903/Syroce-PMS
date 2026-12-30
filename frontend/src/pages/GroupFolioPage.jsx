@@ -349,7 +349,7 @@ const GroupFolioPage = ({
             <StatCard icon={Users} label={t('cm.pages_GroupFolioPage.toplam_grup')} value={summary.total_groups} sub={`${summary.active_groups} aktif`} color="bg-violet-100 text-violet-600" />
             <StatCard icon={FileText} label={t('cm.pages_GroupFolioPage.toplam_rez')} value={summary.total_bookings} color="bg-blue-100 text-blue-600" />
             <StatCard icon={DollarSign} label={t('cm.pages_GroupFolioPage.toplam_bakiye')} value={fmtBreakdown(summary.totals_by_currency, summary.total_balance, summary.currency)} color={summary.total_balance > 0 ? 'bg-red-100 text-red-600' : 'bg-emerald-100 text-emerald-600'} />
-            <StatCard icon={Merge} label="Birlestirmeler" value={summary.merge_operations} sub={`${summary.merged_folios} folio`} color="bg-amber-100 text-amber-600" />
+            <StatCard icon={Merge} label="Birleştirmeler" value={summary.merge_operations} sub={`${summary.merged_folios} folio`} color="bg-amber-100 text-amber-600" />
           </div>}
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
@@ -482,7 +482,7 @@ const GroupFolioPage = ({
                                 </div>
                                 <div className="shrink-0">
                                   {isMerged ? <Badge className="bg-indigo-100 text-indigo-700 border-indigo-200 text-[10px]">
-                                      <Lock className="w-3 h-3 mr-1" /> Birlestirildi
+                                      <Lock className="w-3 h-3 mr-1" /> Birleştirildi
                                     </Badge> : <Badge className="bg-blue-100 text-blue-700 border-blue-200 text-[10px]">{t('cm.pages_GroupFolioPage.aktif')}</Badge>}
                                 </div>
                               </div>

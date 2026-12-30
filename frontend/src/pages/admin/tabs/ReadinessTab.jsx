@@ -35,7 +35,7 @@ const ReadinessTab = () => {
         data
       } = await axios.post(`${API}/admin/production-readiness/${connectorId}`);
       setReports(prev => prev.map(r => r.connector_id === connectorId ? data : r));
-      toast.success('Kontrol tamamlandi');
+      toast.success('Kontrol tamamlandı');
     } catch {
       toast.error('Hata');
     }

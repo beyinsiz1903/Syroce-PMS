@@ -20,14 +20,14 @@ const CATEGORY_STYLE = {
     color: 'text-red-600',
     bg: 'bg-red-50',
     border: 'border-red-200',
-    label: 'Turk Tatili'
+    label: 'Türk Tatili'
   },
   international: {
     icon: Globe,
     color: 'text-blue-600',
     bg: 'bg-blue-50',
     border: 'border-blue-200',
-    label: 'Uluslararasi'
+    label: 'Uluslararası'
   },
   season: {
     icon: Sun,
@@ -140,7 +140,7 @@ export const StopSalePanel = ({
       });
       setSchedules(data.schedules || []);
     } catch {
-      console.error('Zamanlayicilar yüklenemedi');
+      console.error('Zamanlayıcılar yüklenemedi');
     }
     setLoadingSchedules(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- mevcut davranış korunuyor; toplu temizlik turunda eklendi, niyet inceleme bekliyor
@@ -179,11 +179,11 @@ export const StopSalePanel = ({
   };
   const applyStopSale = async stopSell => {
     if (selectedRoomTypes.size === 0) {
-      toast.error('Lutfen en az bir oda tipi seçin');
+      toast.error('Lütfen en az bir oda tipi seçin');
       return;
     }
     if (!dateFrom || !dateTo) {
-      toast.error('Lutfen tarih araligi seçin');
+      toast.error('Lütfen tarih aralığı seçin');
       return;
     }
     setSaving(true);
@@ -207,22 +207,22 @@ export const StopSalePanel = ({
       if (stopSell) {
         toast.success(`${data.saved} kayıt için satış durduruldu`);
       } else {
-        toast.success(`${data.saved} kayıt için satış acildi`);
+        toast.success(`${data.saved} kayıt için satış açıldı`);
       }
       if (data.all_pushed) {
-        toast.success("Kanal yoneticisi push başarılı");
+        toast.success("Kanal yöneticisi push başarılı");
       } else if (data.background_push) {
         const failed = data.push_results?.filter(r => !r.success) || [];
         const succeeded = data.push_results?.filter(r => r.success) || [];
         if (succeeded.length > 0) {
-          toast.success(`${succeeded.length} oda tipi kanal yoneticisine başarıyla gönderildi`);
+          toast.success(`${succeeded.length} oda tipi kanal yöneticisine başarıyla gönderildi`);
         }
         if (data.queued_count > 0) {
-          toast.info(`${data.queued_count} push kuyruga eklendi — "Simdi Dene" ile gonderebilirsiniz`, {
+          toast.info(`${data.queued_count} push kuyruğa eklendi — "Şimdi Dene" ile gönderebilirsiniz`, {
             duration: 10000
           });
         } else if (data.rate_limit_hit) {
-          toast.warning('Kanal yoneticisi hiz siniri: Veriler yerel olarak kaydedildi.', {
+          toast.warning('Kanal yöneticisi hız sınırı: Veriler yerel olarak kaydedildi.', {
             duration: 12000
           });
         } else if (failed.length > 0) {
@@ -241,7 +241,7 @@ export const StopSalePanel = ({
       loadActiveStopSales();
       if (fetchGrid) setTimeout(() => fetchGrid(), 500);
     } catch (e) {
-      toast.error(displayErrorMessage(e.response?.data?.detail || 'Stop sale işleminde hata olustu'));
+      toast.error(displayErrorMessage(e.response?.data?.detail || 'Stop sale işleminde hata oluştu'));
     }
     setSaving(false);
   };
@@ -266,7 +266,7 @@ export const StopSalePanel = ({
       if (newStatus) {
         toast.success(`${operatorName} için stop-sale aktif edildi`);
       } else {
-        toast.success(`${operatorName} için stop-sale kaldirildi`);
+        toast.success(`${operatorName} için stop-sale kaldırıldı`);
       }
     } catch {
       toast.error('Stop-sale durumu değiştirilemedi');
@@ -278,11 +278,11 @@ export const StopSalePanel = ({
   };
   const saveSchedule = async () => {
     if (selectedRoomTypes.size === 0) {
-      toast.error('Lutfen en az bir oda tipi seçin');
+      toast.error('Lütfen en az bir oda tipi seçin');
       return;
     }
     if (!dateFrom || !dateTo) {
-      toast.error('Lutfen tarih araligi seçin');
+      toast.error('Lütfen tarih aralığı seçin');
       return;
     }
     const name = scheduleName.trim() || `Stop Sale ${dateFrom} - ${dateTo}`;
@@ -298,13 +298,13 @@ export const StopSalePanel = ({
       }, {
         headers
       });
-      toast.success('Zamanlayici oluşturuldu ve stop sale uygulandi');
+      toast.success('Zamanlayıcı oluşturuldu ve stop sale uygulandı');
       loadSchedules();
       loadActiveStopSales();
       setScheduleName('');
       if (fetchGrid) setTimeout(() => fetchGrid(), 500);
     } catch (e) {
-      toast.error(displayErrorMessage(e.response?.data?.detail || 'Zamanlayici oluşturulamadı'));
+      toast.error(displayErrorMessage(e.response?.data?.detail || 'Zamanlayıcı oluşturulamadı'));
     }
     setSavingSchedule(false);
   };
@@ -313,14 +313,14 @@ export const StopSalePanel = ({
       await axios.delete(`${API}${apiPrefix}/stop-sale-schedules/${scheduleId}?remove_stop_sale=${removeStopSale}`, {
         headers
       });
-      toast.success(removeStopSale ? 'Zamanlayici silindi ve stop sale kaldirildi' : 'Zamanlayici silindi');
+      toast.success(removeStopSale ? 'Zamanlayıcı silindi ve stop sale kaldırıldı' : 'Zamanlayıcı silindi');
       loadSchedules();
       if (removeStopSale) {
         loadActiveStopSales();
         if (fetchGrid) setTimeout(() => fetchGrid(), 500);
       }
     } catch {
-      toast.error('Zamanlayici silinemedi');
+      toast.error('Zamanlayıcı silinemedi');
     }
   };
 
@@ -444,7 +444,7 @@ export const StopSalePanel = ({
           </CardHeader>
           <CardContent className="space-y-2">
             <button onClick={selectAllRoomTypes} className="text-xs text-blue-600 hover:underline mb-2" data-testid="stop-sale-select-all">
-              {selectedRoomTypes.size === roomTypes.length ? 'Tumunu kaldir' : 'Tumunu sec'}
+              {selectedRoomTypes.size === roomTypes.length ? 'Tümünü kaldır' : 'Tümünü seç'}
             </button>
             <div className="space-y-1.5 max-h-[280px] overflow-y-auto">
               {roomTypes.map(rt => <label key={rt.code} className="flex items-center gap-2 cursor-pointer text-sm py-1" data-testid={`stop-sale-room-${rt.code}`}>
@@ -466,13 +466,13 @@ export const StopSalePanel = ({
               {t('cm.pages_ratemanager_StopSalePanel.islem_zamanlayici')}
             </CardTitle>
             <CardDescription className="text-xs">
-              Satisi durdur/ac veya zamanlayici olarak kaydet
+              Satışı durdur/aç veya zamanlayıcı olarak kaydet
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             {/* Summary */}
             <div className="bg-gray-50 rounded-lg p-3 text-sm text-gray-600">
-              <span className="font-medium">{selectedRoomTypes.size}</span> oda tipi secili
+              <span className="font-medium">{selectedRoomTypes.size}</span> oda tipi seçili
               {dateFrom && dateTo && <span className="text-gray-400 ml-1">
                   | {formatDateRange(dateFrom, dateTo)}
                 </span>}
@@ -482,7 +482,7 @@ export const StopSalePanel = ({
             <div className="flex gap-3">
               <Button className="flex-1 bg-red-600 hover:bg-red-700 text-white" onClick={() => applyStopSale(true)} disabled={saving || selectedRoomTypes.size === 0} data-testid="apply-stop-sale-btn">
                 {saving ? <Loader2 className="w-4 h-4 animate-spin mr-1.5" /> : <Lock className="w-4 h-4 mr-1.5" />}
-                Satisi Durdur
+                Satışı Durdur
               </Button>
               <Button className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white" onClick={() => applyStopSale(false)} disabled={saving || selectedRoomTypes.size === 0} data-testid="remove-stop-sale-btn">
                 {saving ? <Loader2 className="w-4 h-4 animate-spin mr-1.5" /> : <Unlock className="w-4 h-4 mr-1.5" />}
@@ -496,17 +496,17 @@ export const StopSalePanel = ({
                 <Clock className="w-3.5 h-3.5 text-indigo-500" />
                 <span className="text-xs font-semibold text-gray-700">{t('cm.pages_ratemanager_StopSalePanel.zamanlayici_olarak_kaydet')}</span>
               </div>
-              <Input placeholder="Zamanlayici adi (opsiyonel)" value={scheduleName} onChange={e => setScheduleName(e.target.value)} className="h-8 text-sm" data-testid="schedule-name-input" />
+              <Input placeholder="Zamanlayıcı adı (opsiyonel)" value={scheduleName} onChange={e => setScheduleName(e.target.value)} className="h-8 text-sm" data-testid="schedule-name-input" />
               <Button className="w-full bg-indigo-600 hover:bg-indigo-700 text-white" size="sm" onClick={saveSchedule} disabled={savingSchedule || selectedRoomTypes.size === 0} data-testid="save-schedule-btn">
                 {savingSchedule ? <Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" /> : <Clock className="w-3.5 h-3.5 mr-1.5" />}
-                Zamanlayici Oluştur & Uygula
+                Zamanlayıcı Oluştur & Uygula
               </Button>
             </div>
 
             {/* Warning */}
             <div className="flex items-start gap-2 p-2.5 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-700">
               <AlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5" />
-              <span>Stop sale işlemleri kanal yoneticisi üzerinden tum kanallara anlik yansitilir.</span>
+              <span>Stop sale işlemleri kanal yöneticisi üzerinden tüm kanallara anlık yansıtılır.</span>
             </div>
           </CardContent>
         </Card>
@@ -516,7 +516,7 @@ export const StopSalePanel = ({
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-semibold flex items-center gap-2">
               <Globe className="w-4 h-4 text-amber-600" />
-              Kanal Bazli Stop Sale
+              Kanal Bazlı Stop Sale
             </CardTitle>
             <CardDescription className="text-xs">
               {t('cm.pages_ratemanager_StopSalePanel.belirli_kanallar_icin_satisi_tek_tikla_d')}
@@ -529,7 +529,7 @@ export const StopSalePanel = ({
                   <span className="text-sm font-medium text-gray-800">{op.name}</span>
                 </div>
                 <Button size="sm" variant={operatorStatus[op.id] ? 'default' : 'destructive'} className={operatorStatus[op.id] ? 'bg-emerald-600 hover:bg-emerald-700 h-7 text-xs' : 'h-7 text-xs'} onClick={() => toggleOperatorStopSale(op.id, op.name)} disabled={operatorLoading[op.id]} data-testid={`operator-toggle-${op.id}`}>
-                  {operatorLoading[op.id] ? <Loader2 className="w-3 h-3 animate-spin" /> : operatorStatus[op.id] ? 'Satisi Ac' : 'Durdur'}
+                  {operatorLoading[op.id] ? <Loader2 className="w-3 h-3 animate-spin" /> : operatorStatus[op.id] ? 'Satışı Aç' : 'Durdur'}
                 </Button>
               </div>)}
           </CardContent>
@@ -546,7 +546,7 @@ export const StopSalePanel = ({
                 {t('cm.pages_ratemanager_StopSalePanel.kayitli_zamanlayicilar')}
               </CardTitle>
               <CardDescription className="text-xs">
-                Olusturulmus stop sale zamanlayicilari
+                Oluşturulmuş stop sale zamanlayıcıları
               </CardDescription>
             </div>
             <Button variant="outline" size="sm" onClick={loadSchedules} disabled={loadingSchedules} data-testid="refresh-schedules">
@@ -569,7 +569,7 @@ export const StopSalePanel = ({
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2">
                         <span className="text-sm font-medium text-gray-800 truncate">{s.name}</span>
-                        {s.applied && <Badge className="bg-green-100 text-green-700 border-0 text-[10px]">Uygulandi</Badge>}
+                        {s.applied && <Badge className="bg-green-100 text-green-700 border-0 text-[10px]">Uygulandı</Badge>}
                         {isPast && <Badge variant="outline" className="text-[10px]">{t('cm.pages_ratemanager_StopSalePanel.gecmis')}</Badge>}
                       </div>
                       <div className="flex items-center gap-3 mt-1 text-xs text-gray-500">
@@ -639,7 +639,7 @@ export const StopSalePanel = ({
                     })}
                           </Badge>)}
                         {dateList.length > 14 && <Badge variant="outline" className="text-[10px] bg-white border-gray-200">
-                            +{dateList.length - 14} gun daha
+                            +{dateList.length - 14} gün daha
                           </Badge>}
                       </div>
                     </div>

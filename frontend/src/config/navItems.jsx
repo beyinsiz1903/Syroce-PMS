@@ -1380,7 +1380,7 @@ export const NAV_ITEMS = [
   },
   {
     key: "admin_vendors",
-    label: "Tedarikci Yönetimi",
+    label: "Tedarikçi Yönetimi",
     path: "/admin/vendors",
     requireSuperAdmin: true,
     group: "admin",
@@ -1389,7 +1389,7 @@ export const NAV_ITEMS = [
   },
   {
     key: "admin_module_report",
-    label: "Modul Raporu",
+    label: "Modül Raporu",
     path: "/admin/module-report",
     requireSuperAdmin: true,
     group: "admin",
@@ -1466,7 +1466,7 @@ export const NAV_ITEMS = [
   },
   {
     key: "api_docs",
-    label: "API Dokumantasyon",
+    label: "API Dokümantasyon",
     path: "/b2b/docs",
     requireSuperAdmin: true,
     group: "admin",

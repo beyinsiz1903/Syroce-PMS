@@ -429,14 +429,14 @@ export default function ChannelConnections({
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
 
           {/* HotelRunner Card */}
-          <ProviderCard provider="hotelrunner" displayName="HotelRunner" description="Booking.com, Expedia, EtsTur, JollyTur ve diger OTA baglantilari" data={hr} loading={loading} testing={testing === 'hotelrunner'} disconnecting={disconnecting === 'hotelrunner'} onConnect={() => setConnectDialog('hotelrunner')} onTest={() => testConnection('hotelrunner')} onDisconnect={() => disconnect('hotelrunner')} detailsPath="/hotelrunner" credentialFields={[{
+          <ProviderCard provider="hotelrunner" displayName="HotelRunner" description="Booking.com, Expedia, EtsTur, JollyTur ve diğer OTA bağlantıları" data={hr} loading={loading} testing={testing === 'hotelrunner'} disconnecting={disconnecting === 'hotelrunner'} onConnect={() => setConnectDialog('hotelrunner')} onTest={() => testConnection('hotelrunner')} onDisconnect={() => disconnect('hotelrunner')} detailsPath="/hotelrunner" credentialFields={[{
           label: 'HR ID',
           value: hr?.hr_id
         }, {
           label: 'Ortam',
           value: hr?.environment === "live" || hr?.environment === "production" ? t("experience.live", "Canlı ortam") : ["test", "sandbox", "staging"].includes(hr?.environment) ? t("experience.test", "Test ortamı") : t("common.notSpecified", "Belirtilmedi")
         }]} extraInfo={hr?.channels?.length > 0 ? <div className="mt-3">
-                <span className="text-xs font-medium text-slate-500">Bagli Acenteler:</span>
+                <span className="text-xs font-medium text-slate-500">Bağlı Acenteler:</span>
                 <div className="flex flex-wrap gap-1 mt-1">
                   {hr.channels.map((ch, i) => <Badge key={ch.id || i} variant="outline" className="text-xs">
                       {ch.name || ch.code || ch}
@@ -471,7 +471,7 @@ export default function ChannelConnections({
                 HotelRunner bağlantısı kur
               </DialogTitle>
               <DialogDescription>
-                HotelRunner panelinizden aldiginiz API token ve HR ID bilgilerini girin.
+                HotelRunner panelinizden aldığınız API token ve HR ID bilgilerini girin.
               </DialogDescription>
             </DialogHeader>
             <div className="space-y-4 py-2">
@@ -496,7 +496,7 @@ export default function ChannelConnections({
                 <Input id="hr-id" value={hrForm.hr_id} onChange={e => setHrForm(f => ({
                 ...f,
                 hr_id: e.target.value
-              }))} placeholder="ornek: 12345" data-testid="hr-id-input" />
+              }))} placeholder="örnek: 12345" data-testid="hr-id-input" />
                 <p className="text-xs text-slate-400 mt-1">{t('cm.pages_ChannelConnections.hotelrunner_panelindeki_otel_kimlik_numa')}</p>
               </div>
               <div>
@@ -533,7 +533,7 @@ export default function ChannelConnections({
                 Exely bağlantısı kur
               </DialogTitle>
               <DialogDescription>
-                Exely'den aldiginiz SOAP API kimlik bilgilerini girin.
+                Exely'den aldığınız SOAP API kimlik bilgilerini girin.
               </DialogDescription>
             </DialogHeader>
             <div className="space-y-4 py-2">
@@ -737,7 +737,7 @@ function ProviderCard({
             <div className="text-center py-4">
               <WifiOff className="w-10 h-10 text-slate-300 mx-auto mb-2" />
               <p className="text-sm text-slate-500 mb-1">
-                {displayName} bağlantısı kurulmamis
+                {displayName} bağlantısı kurulmamış
               </p>
               <p className="text-xs text-slate-400 mb-4">
                 {t('cm.pages_ChannelConnections.baglanmak_icin')} {displayName} API kimlik bilgilerinizi girin

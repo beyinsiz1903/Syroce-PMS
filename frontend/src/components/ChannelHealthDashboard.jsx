@@ -189,7 +189,7 @@ function SyncDriftChart({
         <Legend wrapperStyle={{
         fontSize: 10
       }} />
-        <Area yAxisId="left" type="monotone" dataKey="sync.success_rate" name="Sync Basari %" stroke={CHART_COLORS.sync} fill={CHART_COLORS.sync} fillOpacity={0.1} strokeWidth={2} dot={false} unit="%" />
+        <Area yAxisId="left" type="monotone" dataKey="sync.success_rate" name="Sync Başarı %" stroke={CHART_COLORS.sync} fill={CHART_COLORS.sync} fillOpacity={0.1} strokeWidth={2} dot={false} unit="%" />
         <Area yAxisId="right" type="monotone" dataKey="drift_created" name="Yeni Drift" stroke={CHART_COLORS.drift} fill={CHART_COLORS.drift} fillOpacity={0.1} strokeWidth={2} dot={false} />
       </AreaChart>
     </ResponsiveContainer>;
@@ -268,12 +268,12 @@ function ProviderSLACard({
     target: `<${sla.push_latency_target_ms}ms`,
     ok: sla.push_latency_ok
   }, {
-    label: "Sync Basari",
+    label: "Sync Başarı",
     value: `${sla.sync_success_rate}%`,
     target: `>${sla.sync_target}%`,
     ok: sla.sync_ok
   }, {
-    label: "Retry Basari",
+    label: "Retry Başarı",
     value: `${sla.retry_success_rate}%`,
     target: `>${sla.retry_target}%`,
     ok: sla.retry_ok
@@ -451,10 +451,10 @@ export function ChannelHealth() {
           <Target className="h-3.5 w-3.5" /> Saha Performans KPI
         </h2>
         <div className="grid grid-cols-2 lg:grid-cols-5 gap-3" data-testid="field-kpis-grid">
-          <FieldKPICard icon={<TrendingUp className="h-4 w-4" />} label="Sync Basari Orani" kpi={fk.sync_success} testId="fkpi-sync-success" />
+          <FieldKPICard icon={<TrendingUp className="h-4 w-4" />} label="Sync Başarı Oranı" kpi={fk.sync_success} testId="fkpi-sync-success" />
           <FieldKPICard icon={<AlertTriangle className="h-4 w-4" />} label={t('cm.components_ChannelHealthDashboard.drift_sayisi')} kpi={fk.drift_reduction} invertTrend testId="fkpi-drift" />
           <FieldKPICard icon={<Timer className="h-4 w-4" />} label="MTTR" kpi={fk.mttr_hours} invertTrend testId="fkpi-mttr" />
-          <FieldKPICard icon={<Wrench className="h-4 w-4" />} label="Operator Mudahale" kpi={fk.operator_interventions} invertTrend testId="fkpi-operator" />
+          <FieldKPICard icon={<Wrench className="h-4 w-4" />} label="Operator Müdahale" kpi={fk.operator_interventions} invertTrend testId="fkpi-operator" />
           <FieldKPICard icon={<Shield className="h-4 w-4" />} label="Push SLA Uyum" kpi={fk.push_sla_compliance} testId="fkpi-push-sla" />
         </div>
       </div>
@@ -462,9 +462,9 @@ export function ChannelHealth() {
       {/* ── KPI Summary Strip ────────────────────────────── */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <KPISummaryCard icon={<Gauge className="h-4 w-4" />} label="Push Latency p95" value={`${overallLatency.p95 || 0}ms`} sub={`p50: ${overallLatency.p50 || 0}ms · p99: ${overallLatency.p99 || 0}ms`} ok={(overallLatency.p95 || 0) <= 5000} testId="kpi-push-latency" />
-        <KPISummaryCard icon={<TrendingUp className="h-4 w-4" />} label="Sync Basari" value={`${overallSync.success_rate ?? 100}%`} sub={`${overallSync.completed || 0}/${overallSync.total || 0} basarili`} ok={(overallSync.success_rate ?? 100) >= 95} testId="kpi-sync-success" />
+        <KPISummaryCard icon={<TrendingUp className="h-4 w-4" />} label="Sync Başarı" value={`${overallSync.success_rate ?? 100}%`} sub={`${overallSync.completed || 0}/${overallSync.total || 0} başarılı`} ok={(overallSync.success_rate ?? 100) >= 95} testId="kpi-sync-success" />
         <KPISummaryCard icon={<AlertTriangle className="h-4 w-4" />} label={t('cm.components_ChannelHealthDashboard.drift_sayisi_46d42')} value={drift.total_open || 0} sub={`${allProviders.length} provider`} ok={(drift.total_open || 0) < 10} testId="kpi-drift-count" />
-        <KPISummaryCard icon={<Zap className="h-4 w-4" />} label="Retry Basari" value={`${overallRetry.retry_success_rate ?? 0}%`} sub={`${overallRetry.retried_success || 0}/${overallRetry.total_retried || 0}`} ok={(overallRetry.retry_success_rate ?? 100) >= 80} testId="kpi-retry-success" />
+        <KPISummaryCard icon={<Zap className="h-4 w-4" />} label="Retry Başarı" value={`${overallRetry.retry_success_rate ?? 0}%`} sub={`${overallRetry.retried_success || 0}/${overallRetry.total_retried || 0}`} ok={(overallRetry.retry_success_rate ?? 100) >= 80} testId="kpi-retry-success" />
       </div>
 
       {/* ── Historical Trends ────────────────────────────── */}
@@ -487,7 +487,7 @@ export function ChannelHealth() {
           <Card className="bg-white dark:bg-card border-gray-200 dark:border-slate-700">
             <CardHeader className="pb-2">
               <CardTitle className="text-sm font-medium text-gray-700 dark:text-slate-200 flex items-center gap-2">
-                <Activity className="h-4 w-4 text-gray-500 dark:text-slate-400" /> Sync Basari & Drift Trendi
+                <Activity className="h-4 w-4 text-gray-500 dark:text-slate-400" /> Sync Başarı & Drift Trendi
               </CardTitle>
             </CardHeader>
             <CardContent data-testid="chart-sync-drift-trend">
@@ -512,7 +512,7 @@ export function ChannelHealth() {
       {/* ── Current Period Detail ─────────────────────────── */}
       <div>
         <h2 className="text-xs text-gray-500 dark:text-slate-400 uppercase tracking-widest font-medium mb-3 flex items-center gap-2">
-          <Gauge className="h-3.5 w-3.5" /> Mevcut Donem Detay
+          <Gauge className="h-3.5 w-3.5" /> Mevcut Dönem Detay
         </h2>
 
         {/* Failure Breakdown */}

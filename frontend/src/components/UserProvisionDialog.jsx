@@ -46,7 +46,7 @@ export default function UserProvisionDialog({ departments = [], onCreated, disab
       setGuestDataVisibility(accessData.guest_data_visibility?.default_policy || {});
     } catch (e) {
       const msg = e?.response?.data?.detail;
-      toast.error(typeof msg === 'string' ? msg : 'Roller yuklenemedi');
+      toast.error(typeof msg === 'string' ? msg : 'Roller yüklenemedi');
     } finally {
       setLoadingRoles(false);
     }
@@ -114,7 +114,7 @@ export default function UserProvisionDialog({ departments = [], onCreated, disab
   return (
     <>
       <Button size="sm" onClick={openDialog} disabled={disabled} data-testid="btn-provision-user">
-        <UserPlus className="w-4 h-4 mr-1.5" />{interfaceLabel("cm.pages_AgencyManagement.kullanici_ekle", "Kullanici Ekle")}
+        <UserPlus className="w-4 h-4 mr-1.5" />{interfaceLabel("cm.pages_AgencyManagement.kullanici_ekle", "Kullanıcı Ekle")}
       </Button>
 
       <Dialog open={open} onOpenChange={(o) => { if (!o) { setOpen(false); setResult(null); } }}>
@@ -212,7 +212,7 @@ export default function UserProvisionDialog({ departments = [], onCreated, disab
                 />
               </div>
               <DialogFooter className="md:col-span-2">
-                <Button type="button" variant="outline" onClick={() => setOpen(false)}>{interfaceLabel("cm.pages_AcademyManage.vazgec", "Vazgec")}</Button>
+                <Button type="button" variant="outline" onClick={() => setOpen(false)}>{interfaceLabel("cm.pages_AcademyManage.vazgec", "Vazgeç")}</Button>
                 <Button type="submit" disabled={saving} data-testid="btn-submit-provision">
                   {saving ? 'Oluşturuluyor…' : 'Oluştur'}
                 </Button>

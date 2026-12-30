@@ -11,7 +11,7 @@ const PERIOD_OPTIONS = [
   { value: "1h", label: "1 Saat" },
   { value: "6h", label: "6 Saat" },
   { value: "24h", label: "24 Saat" },
-  { value: "7d", label: "7 Gun" },
+  { value: "7d", label: "7 Gün" },
 ];
 
 export function AuditTimelineSummaryCard({ className = "" }) {
@@ -72,7 +72,7 @@ export function AuditTimelineSummaryCard({ className = "" }) {
       </div>
 
       <div className="text-2xl font-bold text-zinc-100 mb-3" data-testid="audit-total-events">
-        {data?.total_events?.toLocaleString() || 0}
+        {data?.total_events?.toLocaleString('tr-TR') || 0}
         <span className="text-xs font-normal text-zinc-500 ml-2">total events</span>
       </div>
 

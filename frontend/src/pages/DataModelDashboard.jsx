@@ -664,7 +664,7 @@ const DataModelDashboard = ({
                     <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
                       {Object.entries(ingestStatus.workers).map(([name, w]) => <div key={name} className="p-2 rounded bg-white/50 border border-slate-200">
                           <p className="text-xs font-mono text-slate-500">{name.replace('_', ' ')}</p>
-                          <p className="text-xs text-slate-400 mt-1">{t("cm.pages_DataModelDashboard.last")}{w.last_run ? new Date(w.last_run).toLocaleTimeString() : 'never'}
+                          <p className="text-xs text-slate-400 mt-1">{t("cm.pages_DataModelDashboard.last")}{w.last_run ? new Date(w.last_run).toLocaleTimeString('tr-TR') : 'never'}
                           </p>
                           <p className="text-xs text-slate-400">{t("cm.pages_DataModelDashboard.interval")}{w.interval_seconds}s</p>
                         </div>)}
@@ -705,7 +705,7 @@ const DataModelDashboard = ({
                               <td className="py-2 px-3 text-slate-700 text-xs">{e.event_type}</td>
                               <td className="py-2 px-3"><Badge className="bg-slate-100 text-slate-700 text-xs">{e.received_via}</Badge></td>
                               <td className="py-2 px-3"><ProcessingBadge status={e.processing_status} /></td>
-                              <td className="py-2 px-3 text-slate-400 text-xs">{new Date(e.received_at).toLocaleString()}</td>
+                              <td className="py-2 px-3 text-slate-400 text-xs">{new Date(e.received_at).toLocaleString('tr-TR')}</td>
                             </tr>)}
                         </tbody>
                       </table>

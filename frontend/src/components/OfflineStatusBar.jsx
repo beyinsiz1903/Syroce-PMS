@@ -282,7 +282,7 @@ function OfflineQueueSection({ result, online, noun, itemLabel, conflictMessage,
                     data-testid={`${testidPrefix}-conflict-dismiss`}
                   >
                     <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
-                    Anladim
+                    Anladım
                   </button>
                 </span>
               </li>
@@ -300,20 +300,20 @@ function checkinConflictMessage(item) {
   const code = (typeof detail === 'object' && detail?.code) || null;
   switch (code) {
     case 'ROOM_OCCUPIED':
-      return 'Oda baskasi tarafindan dolduruldu.';
+      return 'Oda başkası tarafından dolduruldu.';
     case 'ROOM_NOT_READY':
-      return 'Oda henuz hazir degil.';
+      return 'Oda henüz hazır değil.';
     case 'INVALID_STATUS':
-      return 'Rezervasyon durumu check-in icin uygun degil.';
+      return 'Rezervasyon durumu check-in için uygun değil.';
     case 'NO_ROOM':
-      return 'Rezervasyona oda atanmamis.';
+      return 'Rezervasyona oda atanmamış.';
     case 'MAX_RETRIES_EXCEEDED':
       return 'Tekrar tekrar denendi ama eşitlenemedi — yeniden deneyin veya iptal edin.';
     default:
-      if (item.httpStatus === 404) return 'Rezervasyon bulunamadi (silinmis olabilir).';
+      if (item.httpStatus === 404) return 'Rezervasyon bulunamadı (silinmiş olabilir).';
       if (typeof detail === 'string') return detail;
       if (typeof detail === 'object' && detail?.message) return detail.message;
-      return 'Bilinmeyen cakisma — manuel kontrol edin.';
+      return 'Bilinmeyen çakışma — manuel kontrol edin.';
   }
 }
 

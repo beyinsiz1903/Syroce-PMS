@@ -274,7 +274,7 @@ describe('reservation detail action feedback', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: /ekle/i }));
-    fireEvent.change(screen.getByPlaceholderText('Ornek: Minibar'), { target: { value: 'Kola' } });
+    fireEvent.change(screen.getByPlaceholderText('Örnek: Minibar'), { target: { value: 'Kola' } });
     fireEvent.change(screen.getByLabelText('KDV oranı (%)'), { target: { value: '20' } });
     const inputs = screen.getAllByRole('textbox');
     fireEvent.change(inputs[1], { target: { value: '0' } });
@@ -297,7 +297,7 @@ describe('reservation detail action feedback', () => {
     axiosPost.mockResolvedValue({ data: { success: true } });
     render(<ExtraChargesTab extra_charges={[]} charges={[]} booking={{ id: 'spa-booking', currency: 'USD' }} allBookings={[]} />);
     fireEvent.click(screen.getByRole('button', { name: /ekle/i }));
-    fireEvent.change(screen.getByPlaceholderText('Ornek: Minibar'), { target: { value: 'Masaj' } });
+    fireEvent.change(screen.getByPlaceholderText('Örnek: Minibar'), { target: { value: 'Masaj' } });
     fireEvent.change(screen.getByLabelText('KDV oranı (%)'), { target: { value: '20' } });
     fireEvent.change(screen.getByLabelText('Kategori'), { target: { value: 'spa' } });
     fireEvent.change(screen.getByLabelText('Birim tutar (USD)'), { target: { value: '30' } });
@@ -322,7 +322,7 @@ describe('reservation detail action feedback', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: /ekle/i }));
-    fireEvent.change(screen.getByPlaceholderText('Ornek: Minibar'), { target: { value: 'Kahve' } });
+    fireEvent.change(screen.getByPlaceholderText('Örnek: Minibar'), { target: { value: 'Kahve' } });
     fireEvent.change(screen.getByLabelText('KDV oranı (%)'), { target: { value: '20' } });
     const inputs = screen.getAllByRole('textbox');
     fireEvent.change(inputs[1], { target: { value: '15' } });
@@ -376,7 +376,7 @@ describe('reservation detail action feedback', () => {
     const selects = screen.getAllByRole('combobox');
     fireEvent.change(selects[1], { target: { value: 'TRY' } });
     await waitFor(() => expect(axiosGet).toHaveBeenCalledWith('/exchange-rates', { timeout: 10000 }));
-    fireEvent.change(screen.getByPlaceholderText('Ornek: Minibar'), { target: { value: 'Türk kahvesi' } });
+    fireEvent.change(screen.getByPlaceholderText('Örnek: Minibar'), { target: { value: 'Türk kahvesi' } });
     fireEvent.change(screen.getByLabelText('KDV oranı (%)'), { target: { value: '20' } });
     fireEvent.change(screen.getAllByRole('textbox')[1], { target: { value: '390' } });
     expect(await screen.findByText(/7,8 EUR olarak folyoya yansır/)).toBeInTheDocument();
@@ -404,7 +404,7 @@ describe('reservation detail action feedback', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: /ekle/i }));
-    fireEvent.change(screen.getByPlaceholderText('Ornek: Minibar'), { target: { value: 'Hatalı kalem' } });
+    fireEvent.change(screen.getByPlaceholderText('Örnek: Minibar'), { target: { value: 'Hatalı kalem' } });
     fireEvent.change(screen.getAllByRole('textbox')[1], { target: { value: '-1' } });
     fireEvent.click(screen.getByRole('button', { name: /TL Ekle/ }));
 
@@ -637,7 +637,7 @@ it('keeps a manually entered VAT-included extra at150 while passing the explicit
   axiosPost.mockResolvedValue({ data: { success: true } });
   render(<ExtraChargesTab extra_charges={[]} charges={[]} booking={{ id: 'vat-stay', currency: 'TRY' }} allBookings={[]} />);
   fireEvent.click(screen.getByRole('button', { name: /ekle/i }));
-  fireEvent.change(screen.getByPlaceholderText('Ornek: Minibar'), { target: { value: 'Minibar' } });
+  fireEvent.change(screen.getByPlaceholderText('Örnek: Minibar'), { target: { value: 'Minibar' } });
   fireEvent.change(screen.getAllByRole('textbox')[1], { target: { value: '150' } });
   fireEvent.change(screen.getByLabelText('KDV oranı (%)'), { target: { value: '20' } });
   fireEvent.change(screen.getByLabelText('Hizmet tarihi'), { target: { value: '2026-11-12' } });
@@ -649,7 +649,7 @@ it('keeps a manually entered VAT-included extra at150 while passing the explicit
 it('does not submit an invalid manual VAT percentage', async () => {
   render(<ExtraChargesTab extra_charges={[]} charges={[]} booking={{ id: 'vat-stay', currency: 'TRY' }} allBookings={[]} />);
   fireEvent.click(screen.getByRole('button', { name: /ekle/i }));
-  fireEvent.change(screen.getByPlaceholderText('Ornek: Minibar'), { target: { value: 'Minibar' } });
+  fireEvent.change(screen.getByPlaceholderText('Örnek: Minibar'), { target: { value: 'Minibar' } });
   fireEvent.change(screen.getAllByRole('textbox')[1], { target: { value: '150' } });
   fireEvent.change(screen.getByLabelText('KDV oranı (%)'), { target: { value: '101' } });
   fireEvent.click(screen.getByRole('button', { name: '150 TL Ekle' }));
@@ -661,7 +661,7 @@ it('does not submit an invalid manual VAT percentage', async () => {
 it('blocks an amount-only manual extra before posting when VAT evidence is blank', async () => {
   render(<ExtraChargesTab extra_charges={[]} charges={[]} booking={{ id: 'tax', currency: 'TRY' }} allBookings={[]} />);
   fireEvent.click(screen.getByRole('button', { name: /ekle/i }));
-  fireEvent.change(screen.getByPlaceholderText('Ornek: Minibar'), { target: { value: 'Ürünsüz hizmet' } });
+  fireEvent.change(screen.getByPlaceholderText('Örnek: Minibar'), { target: { value: 'Ürünsüz hizmet' } });
   fireEvent.change(screen.getByLabelText('Birim tutar (TL)'), { target: { value: '120' } });
   fireEvent.change(screen.getByLabelText('Hizmet tarihi'), { target: { value: '2026-11-12' } });
   fireEvent.click(screen.getByRole('button', { name: '120 TL Ekle' }));

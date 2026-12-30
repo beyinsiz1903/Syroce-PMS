@@ -141,7 +141,7 @@ const EnhancedFrontDesk = () => {
         })
       });
       if (result.offlineQueued) {
-        toast.info(t('frontDeskEnhanced.toasts.checkinQueued', 'Cevrimdisi: check-in kuyruga alindi, baglanti gelince gonderilecek.'));
+        toast.info(t('frontDeskEnhanced.toasts.checkinQueued', 'Çevrimdışı: check-in kuyruğa alındı, bağlantı gelince gönderilecek.'));
       } else {
         toast.success(t('frontDeskEnhanced.toasts.checkedIn'));
         warnKbsAfterCheckin(result.data || result);

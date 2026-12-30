@@ -94,7 +94,7 @@ export const CalendarGridView = ({
             <SelectValue placeholder="Fiyat Planı" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">Tüm Fiyat Planlari</SelectItem>
+            <SelectItem value="all">Tüm Fiyat Planları</SelectItem>
             {ratePlans.map(rp => (
               <SelectItem key={rp.code} value={rp.code}>{rp.name}</SelectItem>
             ))}

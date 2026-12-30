@@ -239,7 +239,7 @@ function TrendChart({
           fill: "#71717a"
         }} />
           <Tooltip content={<PipelineTooltip />} />
-          <Line type="monotone" dataKey="rate" name="Basari" stroke="#22d3ee" strokeWidth={2} dot={props => {
+          <Line type="monotone" dataKey="rate" name="Başarı" stroke="#22d3ee" strokeWidth={2} dot={props => {
           const {
             cx,
             cy,
@@ -284,7 +284,7 @@ export function CICDPipelineDashboard() {
       });
       const gate = res.data?.deploy_gate || {};
       if (gate.verdict === "PASS") {
-        toast.success(`${TIER_LABELS[tier]?.name || tier}: Tüm kriterler karsilandi — PASS`);
+        toast.success(`${TIER_LABELS[tier]?.name || tier}: Tüm kriterler karşılandı — PASS`);
       } else if (gate.verdict === "BLOCK") {
         toast.error(`${TIER_LABELS[tier]?.name || tier}: Deploy ENGELLENDI — ${gate.message}`);
       } else {
@@ -363,14 +363,14 @@ export function CICDPipelineDashboard() {
       {/* Recent Runs */}
       <div className="space-y-2" data-testid="cicd-recent-runs">
         <div className="text-xs font-medium text-gray-600 uppercase tracking-wider flex items-center gap-2">
-          <Clock className="h-3.5 w-3.5" /> Son Pipeline Calistirmalari
+          <Clock className="h-3.5 w-3.5" /> Son Pipeline Çalıştırmaları
         </div>
         {runs.length === 0 ? <Card className="bg-white border-gray-200">
             <CardContent className="p-6 text-center">
               <GitBranch className="h-8 w-8 text-gray-500 mx-auto mb-3" />
               <p className="text-sm text-gray-600">{t('cm.components_CICDPipelineDashboard.henuz_ci_cd_pipeline_calistirilmadi')}</p>
               <p className="text-xs text-gray-500 mt-1">
-                Yukaridaki butonlardan bir tier secip calistirabilirsiniz
+                Yukarıdaki butonlardan bir tier seçip çalıştırabilirsiniz
               </p>
             </CardContent>
           </Card> : <div className="space-y-2">

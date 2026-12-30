@@ -100,7 +100,7 @@ const AuthPage = ({ onLogin }) => {
       }
       onLogin(response.data.access_token, response.data.user, response.data.tenant, response.data.refresh_token);
       if (response.data?.user?.requires_password_change) {
-        toast.info('Devam etmek icin sifrenizi degistirmelisiniz.');
+        toast.info('Devam etmek için şifrenizi değiştirmelisiniz.');
         navigate('/profile', { replace: true });
         return;
       }
@@ -125,7 +125,7 @@ const AuthPage = ({ onLogin }) => {
       });
       onLogin(r.data.access_token, r.data.user, r.data.tenant, r.data.refresh_token);
       if (r.data?.user?.requires_password_change) {
-        toast.info('Devam etmek icin sifrenizi degistirmelisiniz.');
+        toast.info('Devam etmek için şifrenizi değiştirmelisiniz.');
         navigate('/profile', { replace: true });
         return;
       }

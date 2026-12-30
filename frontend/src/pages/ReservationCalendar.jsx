@@ -717,7 +717,7 @@ const ReservationCalendar = ({ user, tenant, onLogout }) => {
     const minDate = hotelBusinessDate && hotelBusinessDate < today ? hotelBusinessDate : today;
     const clickedDateStr = new Date(date).toISOString().split('T')[0];
     if (clickedDateStr < minDate) {
-      toast.error(`Geçmiş tarihe rezervasyon yapilamaz (minimum: ${minDate})`);
+      toast.error(`Geçmiş tarihe rezervasyon yapılamaz (minimum: ${minDate})`);
       return;
     }
 
@@ -764,7 +764,7 @@ const ReservationCalendar = ({ user, tenant, onLogout }) => {
     const localToday = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
     const minDate = hotelBusinessDate && hotelBusinessDate < localToday ? hotelBusinessDate : localToday;
     if (lo < minDate) {
-      toast.error(`Geçmiş tarihe rezervasyon yapilamaz (minimum: ${minDate})`);
+      toast.error(`Geçmiş tarihe rezervasyon yapılamaz (minimum: ${minDate})`);
       return;
     }
     if (!isRoomNightAvailable(sel.roomId, lo)) {
@@ -908,7 +908,7 @@ const ReservationCalendar = ({ user, tenant, onLogout }) => {
     const localToday = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
     const minDate = hotelBusinessDate && hotelBusinessDate < localToday ? hotelBusinessDate : localToday;
     if (newBooking.check_in < minDate) {
-      toast.error(`Geçmiş tarihe rezervasyon yapilamaz (minimum: ${minDate})`);
+      toast.error(`Geçmiş tarihe rezervasyon yapılamaz (minimum: ${minDate})`);
       return;
     }
 
@@ -960,7 +960,7 @@ const ReservationCalendar = ({ user, tenant, onLogout }) => {
         return;
       }
     }
-    if (!guestId) { toast.error('Lutfen bir misafir seçin veya yeni misafir ekleyin'); return; }
+    if (!guestId) { toast.error('Lütfen bir misafir seçin veya yeni misafir ekleyin'); return; }
     try {
       const idempotencyKey = globalThis.crypto?.randomUUID?.() || `booking-create-${Date.now()}-${Math.random()}`;
       const {
@@ -1237,7 +1237,7 @@ const ReservationCalendar = ({ user, tenant, onLogout }) => {
         headers: { 'Idempotency-Key': idempotencyKey },
       });
       const newRoom = rooms.find(r => r.id === newRoomId);
-      toast.success(`Rezervasyon ${newRoom?.room_number || ''} numarali odaya atandi`);
+      toast.success(`Rezervasyon ${newRoom?.room_number || ''} numaralı odaya atandı`);
       loadCalendarData();
     } catch (error) {
       toast.error('Oda ataması başarısız');
@@ -1536,13 +1536,13 @@ const ReservationCalendar = ({ user, tenant, onLogout }) => {
   const handleSendConfirmation = async (booking) => {
     try {
       await axios.post(`/whatsapp/send-confirmation?booking_id=${booking.id}`);
-      toast.success("Onay mesaji gönderildi!");
+      toast.success("Onay mesajı gönderildi!");
     } catch (error) {
       const detail = error.response?.data?.detail;
       if (detail && detail.includes('telefon')) {
         toast.error('Misafir telefon numarası bulunamadı');
       } else {
-        toast.info('Onay mesaji gondermek için WhatsApp entegrasyonu gereklidir');
+        toast.info('Onay mesajı göndermek için WhatsApp entegrasyonu gereklidir');
       }
     }
   };
@@ -1565,7 +1565,7 @@ const ReservationCalendar = ({ user, tenant, onLogout }) => {
         charge_first_night: false,
         no_show_reason: noShowReason,
       });
-      toast.success('No-show işlemi tamamlandi, sanal odaya atandi');
+      toast.success('No-show işlemi tamamlandı, sanal odaya atandı');
       setShowNoShowDialog(false);
       setNoShowBookingId(null);
       setNoShowReason('misafir_gelmedi');
@@ -2012,7 +2012,7 @@ const ReservationCalendar = ({ user, tenant, onLogout }) => {
           ></div>
           <div className="fixed top-0 right-0 h-full w-[700px] max-w-[90vw] bg-white z-50 shadow-2xl overflow-y-auto animate-in slide-in-from-right" data-testid="folio-inline-panel">
             <div className="sticky top-0 z-10 bg-white border-b px-4 py-3 flex items-center justify-between">
-              <h3 className="font-semibold text-gray-800 text-sm">Folyo Detayi</h3>
+              <h3 className="font-semibold text-gray-800 text-sm">Folyo Detayı</h3>
               <Button variant="ghost" size="sm" onClick={() => setShowFolioPanel(false)} className="h-8 w-8 p-0" data-testid="close-folio-panel-btn">
                 <X className="w-4 h-4" />
               </Button>

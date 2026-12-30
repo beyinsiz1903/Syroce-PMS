@@ -280,11 +280,11 @@
     "academy": "学院",
     "room_map": "房间地图",
     "early_late_pricing": "早/晚定价",
-    "module_store": "Error 500 (Server Error)!!1500.That’s an error.There was an error. Please try again later.That’s all we know.",
+    "module_store": "模块商店",
     "procurement": "采购",
     "revenue_hub": "税收中心",
     "eod_report": "排爆报告",
-    "pci_compliance": "Error 500 (Server Error)!!1500.That’s an error.There was an error. Please try again later.That’s all we know.",
+    "pci_compliance": "PCI-DSS 合规",
     "report_scheduler": "报告调度程序",
     "help_center": "帮助中心",
     "no_show_today": "待定/未出现的候选人",
@@ -293,18 +293,18 @@
     "hr_hub": "人力资源",
     "afsadakat": "忠诚度和收件箱",
     "xchange": "交换 (SXI)",
-    "walkin": "Error 500 (Server Error)!!1500.That’s an error.There was an error. Please try again later.That’s all we know.",
-    "incoming_agency_contracts": "Error 500 (Server Error)!!1500.That’s an error.There was an error. Please try again later.That’s all we know.",
-    "group_reservations": "Error 500 (Server Error)!!1500.That’s an error.There was an error. Please try again later.That’s all we know.",
+    "walkin": "无预订入住",
+    "incoming_agency_contracts": "旅行社来访申请",
+    "group_reservations": "团队预订",
     "cm_dashboard": "CM仪表板",
     "mevzuat_raporlari": "监管报告",
     "b2b_analytics": "B2B 分析",
     "stock_rehber": "库存指南",
     "go_live_readiness": "上线准备情况",
-    "konaklama_vergisi": "Error 500 (Server Error)!!1500.That’s an error.There was an error. Please try again later.That’s all we know.",
+    "konaklama_vergisi": "住宿税",
     "departure_list": "今日出发航班",
-    "travel_agent_arap": "Error 500 (Server Error)!!1500.That’s an error.There was an error. Please try again later.That’s all we know.",
-    "supplies_market": "Error 500 (Server Error)!!1500.That’s an error.There was an error. Please try again later.That’s all we know.",
+    "travel_agent_arap": "旅行社应收/应付",
+    "supplies_market": "采购市场",
     "channels_hub": "渠道中心"
   },
   "auth": {
@@ -1130,23 +1130,23 @@
       "totalDialogues": "总对话",
       "connecting": "正在连接...",
       "goBack": "回去",
-      "dialogueHistory": "Error 500 (Server Error)!!1500.That’s an error.There was an error. Please try again later.That’s all we know.",
+      "dialogueHistory": "对话记录",
       "recommended": "（受到推崇的）",
       "autoAction": "自动操作",
-      "settingsTitle": "Error 500 (Server Error)!!1500.That’s an error.There was an error. Please try again later.That’s all we know.",
-      "recentConversations": "Error 500 (Server Error)!!1500.That’s an error.There was an error. Please try again later.That’s all we know.",
-      "saveManual": "Error 500 (Server Error)!!1500.That’s an error.There was an error. Please try again later.That’s all we know.",
-      "systemLogged": "Error 500 (Server Error)!!1500.That’s an error.There was an error. Please try again later.That’s all we know.",
+      "settingsTitle": "WhatsApp 集成设置",
+      "recentConversations": "最近对话",
+      "saveManual": "保存手动设置",
+      "systemLogged": "消息已保存（无自动回复）",
       "verifyTokenDesc": "您在 Webhook 验证中使用的自定义密码。",
       "examples": {
         "towel": "送2条毛巾到我的房间",
         "spa": "我想预订明天的水疗预约",
         "checkout": "将退房时间延长至 16:00",
-        "restaurant": "Error 500 (Server Error)!!1500.That’s an error.There was an error. Please try again later.That’s all we know."
+        "restaurant": "预订 20:00 的餐厅座位"
       },
-      "cancel": "Error 500 (Server Error)!!1500.That’s an error.There was an error. Please try again later.That’s all we know.",
-      "testNumber": "Error 500 (Server Error)!!1500.That’s an error.There was an error. Please try again later.That’s all we know.",
-      "phoneNumberId": "Error 500 (Server Error)!!1500.That’s an error.There was an error. Please try again later.That’s all we know.",
+      "cancel": "取消",
+      "testNumber": "测试号码",
+      "phoneNumberId": "电话号码 ID",
       "reflectedInPMS": "反映在经前综合症",
       "guestMessage": "宾客留言",
       "zeroWaitTime": "零等待时间",
@@ -1155,19 +1155,19 @@
       "verifyToken": "验证令牌",
       "recordedInSystem": "已记录在系统中",
       "fastSetupDesc": "登录您现有的 Facebook 或 Instagram 企业帐户，一键连接 WhatsApp Business API。",
-      "records": "Error 500 (Server Error)!!1500.That’s an error.There was an error. Please try again later.That’s all we know.",
+      "records": "记录",
       "noDialogueDesc": "系统中没有AI对话记录。您可以使用左侧的模拟器发送测试消息。",
       "accountsFound": "找到账户",
       "orManuel": "或手动配置",
       "testArea": "测试及模拟区",
       "continuousService": "持续服务",
-      "selectNumberPlaceholder": "Error 500 (Server Error)!!1500.That’s an error.There was an error. Please try again later.That’s all we know.",
-      "simulate": "Error 500 (Server Error)!!1500.That’s an error.There was an error. Please try again later.That’s all we know.",
-      "connectNumber": "Error 500 (Server Error)!!1500.That’s an error.There was an error. Please try again later.That’s all we know.",
+      "selectNumberPlaceholder": "选择一个号码",
+      "simulate": "模拟",
+      "connectNumber": "连接号码",
       "sendToAI": "发送至人工智能",
       "subtitle": "24/7 无缝且自动化的宾客沟通",
       "saveSettings": "保存设置",
-      "completeSelection": "Error 500 (Server Error)!!1500.That’s an error.There was an error. Please try again later.That’s all we know.",
+      "completeSelection": "完成选择",
       "simulator": "模拟器",
       "processing": "加工...",
       "saving": "保存...",
@@ -1184,30 +1184,30 @@
       "source": "来源",
       "bookings": "预订",
       "calculateElasticity": "计算弹性",
-      "autoPublish": "Error 500 (Server Error)!!1500.That’s an error.There was an error. Please try again later.That’s all we know.",
+      "autoPublish": "自动发布房价",
       "scrapeCompetitorRates": "抓取竞争对手的价格",
-      "fitR2": "Error 500 (Server Error)!!1500.That’s an error.There was an error. Please try again later.That’s all we know.",
-      "elasticityCoefficient": "Error 500 (Server Error)!!1500.That’s an error.There was an error. Please try again later.That’s all we know.",
-      "optimalPrice": "Error 500 (Server Error)!!1500.That’s an error.There was an error. Please try again later.That’s all we know.",
+      "fitR2": "拟合度 (R²)",
+      "elasticityCoefficient": "弹性系数",
+      "optimalPrice": "最优价格点",
       "competitor": "竞争者",
       "compressionScore": "压缩分数",
       "roomType": "房型",
-      "cityEvents": "Error 500 (Server Error)!!1500.That’s an error.There was an error. Please try again later.That’s all we know.",
+      "cityEvents": "城市活动",
       "pricingOpportunity": "定价机会",
-      "cityOccupancy": "Error 500 (Server Error)!!1500.That’s an error.There was an error. Please try again later.That’s all we know.",
+      "cityOccupancy": "城市入住率",
       "dryRunPublish": "计算出 {{count}} 个比率（试运行，未发布）",
-      "publishErrorNoData": "Error 500 (Server Error)!!1500.That’s an error.There was an error. Please try again later.That’s all we know.",
-      "publishError": "Error 500 (Server Error)!!1500.That’s an error.There was an error. Please try again later.That’s all we know.",
+      "publishErrorNoData": "无法发布房价：真实数据不足",
+      "publishError": "无法发布房价",
       "notEnoughDataForElasticity": "价格弹性数据不足",
       "priceElasticity": "价格弹性分析",
-      "revenueLift": "Error 500 (Server Error)!!1500.That’s an error.There was an error. Please try again later.That’s all we know.",
+      "revenueLift": "收入增长",
       "publishSuccess": "已发布 {{count}} 个费率 • 平均。费率：${{avg}}",
       "competitorSourceNotConfigured": "未配置竞争对手价格数据源",
       "competitorRateIntelligence": "竞争对手评分情报",
       "rate": "速度",
       "publishing": "出版...",
-      "marketDataNotConfigured": "Error 500 (Server Error)!!1500.That’s an error.There was an error. Please try again later.That’s all we know.",
-      "refreshCompression": "Error 500 (Server Error)!!1500.That’s an error.There was an error. Please try again later.That’s all we know.",
+      "marketDataNotConfigured": "市场数据未配置",
+      "refreshCompression": "刷新需求压缩数据",
       "title": "AI RMS 中心"
     },
     "radar": {
@@ -1216,27 +1216,27 @@
       "wifiPassword": "无线网络密码",
       "breakfastHours": "早餐时间",
       "alertWifiAction": "通知技术团队",
-      "title": "Error 500 (Server Error)!!1500.That’s an error.There was an error. Please try again later.That’s all we know.",
+      "title": "社交媒体雷达",
       "replyWifi": "尊敬的客人，我们当前的 Wi-Fi 网络是“Syroce Guest”，密码是“Misafir-WiFi-2027”。",
       "evaluation": "评估",
       "chatReopened": "该消息已重新打开。",
       "replyBreakfast": "早餐每天早晨的供应时间为07:00至10:30。",
-      "connectionsTab": "Error 500 (Server Error)!!1500.That’s an error.There was an error. Please try again later.That’s all we know.",
+      "connectionsTab": "连接",
       "alertWifi": "跨多个平台的 Wi-Fi 投诉",
-      "chatResolved": "Error 500 (Server Error)!!1500.That’s an error.There was an error. Please try again later.That’s all we know.",
+      "chatResolved": "消息已归档并标记为已解决。",
       "positive": "积极的",
       "checkinCheckout": "入住/退房",
-      "neutral": "Error 500 (Server Error)!!1500.That’s an error.There was an error. Please try again later.That’s all we know.",
-      "totalMentions": "Error 500 (Server Error)!!1500.That’s an error.There was an error. Please try again later.That’s all we know.",
+      "neutral": "中性",
+      "totalMentions": "提及总数",
       "inboxTab": "统一收件箱",
-      "replyCheckin": "Error 500 (Server Error)!!1500.That’s an error.There was an error. Please try again later.That’s all we know.",
+      "replyCheckin": "我们的入住时间为 14:00，退房时间为 12:00。",
       "sentimentAnalysis": "情感分析（人工智能）",
       "subtitle": "从单个屏幕管理所有渠道的访客互动。",
       "radarTab": "雷达",
       "replySent": "您的回复已通过相应平台发送给客人！",
       "recommendedAction": "建议采取的行动",
       "negative": "消极的",
-      "automationTab": "Error 500 (Server Error)!!1500.That’s an error.There was an error. Please try again later.That’s all we know."
+      "automationTab": "自动化规则"
     }
   },
   "messages": {
@@ -2540,8 +2540,8 @@
       "titleRequired": "标题至少需要3个字符",
       "deleteConfirmDescription": "{{title}} 将被永久删除。此操作无法撤消。",
       "cleanupConfirmAction": "删除空任务",
-      "untitledTask": "Error 500 (Server Error)!!1500.That’s an error.There was an error. Please try again later.That’s all we know.",
-      "cancel": "Error 500 (Server Error)!!1500.That’s an error.There was an error. Please try again later.That’s all we know.",
+      "untitledTask": "未命名任务",
+      "cancel": "取消",
       "cleanupConfirmDescription": "每个没有可用内容的未完成任务都将被永久删除。此操作无法撤消。",
       "deleteConfirmAction": "删除",
       "deleteConfirmTitle": "删除这个任务吗？",
@@ -4755,7 +4755,7 @@
       "guven": "Güven:",
       "onerilen_aksiyon": "Önerilen Aksiyon:",
       "etki_alani": "Etki Alanı:",
-      "güven": "Error 500 (Server Error)!!1500.That’s an error.There was an error. Please try again later.That’s all we know."
+      "güven": "置信度："
     },
     "components_ops_IncidentDrilldownDrawer": {
       "yukleniyor": "Yükleniyor...",
@@ -6454,7 +6454,7 @@
       "bitis": "Bitiş",
       "katilimci": "Katılımcı",
       "vazgec_bf814": "Vazgeç",
-      "kişi": "Error 500 (Server Error)!!1500.That’s an error.There was an error. Please try again later.That’s all we know."
+      "kişi": "人"
     },
     "pages_GelirYonetimiPage": {
       "yukleniyor": "Yükleniyor...",
@@ -6895,8 +6895,8 @@
       "apply": "申请",
       "within_duration": "持续时间内",
       "expired": "已到期",
-      "days": "Error 500 (Server Error)!!1500.That’s an error.There was an error. Please try again later.That’s all we know.",
-      "back": "Error 500 (Server Error)!!1500.That’s an error.There was an error. Please try again later.That’s all we know.",
+      "days": "天",
+      "back": "返回",
       "bulk_delete": "批量删除"
     },
     "pages_IdPhotoViewReportPage": {
@@ -6921,10 +6921,10 @@
       "personel_siralamasi": "Personel sıralaması",
       "booking_siralamasi": "Booking sıralaması",
       "saat_dagilimi_utc": "Saat dağılımı (UTC)",
-      "export_csv": "Error 500 (Server Error)!!1500.That’s an error.There was an error. Please try again later.That’s all we know.",
+      "export_csv": "导出 CSV",
       "back": "后退",
-      "apply": "Error 500 (Server Error)!!1500.That’s an error.There was an error. Please try again later.That’s all we know.",
-      "no_data": "Error 500 (Server Error)!!1500.That’s an error.There was an error. Please try again later.That’s all we know."
+      "apply": "应用",
+      "no_data": "未找到数据。"
     },
     "pages_IntegrationCredentials": {
       "entegrasyon_anahtarlari": "Entegrasyon Anahtarları",
@@ -7781,7 +7781,7 @@
       "basarisiz_alicilar": "Başarısız alıcılar:",
       "rapor_ozeti": "Rapor özeti:",
       "tekrar_deneme_sayisi": "Tekrar deneme sayısı:",
-      "gönderilen": "Error 500 (Server Error)!!1500.That’s an error.There was an error. Please try again later.That’s all we know."
+      "gönderilen": "已发送"
     },
     "pages_reports_NationalitySection": {
       "milliyet_dagilimi": "Milliyet Dağılımı",
@@ -7901,7 +7901,7 @@
       "iptal_et": "İptal Et",
       "giris_yap": "Giriş Yap",
       "cikis_yap": "Çıkış Yap",
-      "gate_kontrolleri_gecmedi_gecis_engellidir": "Error 500 (Server Error)!!1500.That’s an error.There was an error. Please try again later.That’s all we know."
+      "gate_kontrolleri_gecmedi_gecis_engellidir": "检查未通过，无法继续。不支持手动跳过。"
     },
     "pages_reservationdetail_OnlinePaymentTab": {
       "online_odeme_sanal_kart": "Online Ödeme / Sanal Kart",
@@ -8503,7 +8503,7 @@
       "back": "后退",
       "no_data": "无数据",
       "message": "信息",
-      "apply": "Error 500 (Server Error)!!1500.That’s an error.There was an error. Please try again later.That’s all we know."
+      "apply": "应用"
     },
     "pages_UrgentPermissionAdminPage": {
       "acil_mesaj_izni_yonetimi": "Acil Mesaj İzni Yönetimi",
@@ -8534,12 +8534,12 @@
       "role_front_desk": "前台",
       "role_housekeeping": "家政",
       "gönderilen": "发送",
-      "role_supervisor": "Error 500 (Server Error)!!1500.That’s an error.There was an error. Please try again later.That’s all we know.",
+      "role_supervisor": "主管",
       "assignable_permissions": "可分配的权限：",
       "role_manager": "经理",
       "retry": "重试",
       "role_super_admin": "超级管理员",
-      "role_sales": "Error 500 (Server Error)!!1500.That’s an error.There was an error. Please try again later.That’s all we know.",
+      "role_sales": "销售",
       "role_finance": "金融",
       "role_revenue": "收入",
       "attempted": "尝试过"
@@ -8665,7 +8665,7 @@
       "oda_062cb": "· Oda",
       "kisi": "kişi",
       "toplam_68af4": "Toplam:",
-      "kişi": "Error 500 (Server Error)!!1500.That’s an error.There was an error. Please try again later.That’s all we know."
+      "kişi": "人"
     },
     "pages_WebhookOutboxAdmin": {
       "olay_kuyrugu_webhook_teslimatlari_ve_dlq": "Olay kuyruğu, webhook teslimatları ve DLQ yönetimi",
@@ -9742,13 +9742,13 @@
       "trial_balance": "试算表",
       "trial_balance_desc": "每日收入、付款和余额检查",
       "forecast_reports_desc": "占用率预测、接送和节奏分析",
-      "forecast_reports": "Error 500 (Server Error)!!1500.That’s an error.There was an error. Please try again later.That’s all we know."
+      "forecast_reports": "预测报告"
     },
     "components_pms_GuestsTab": {
-      "profil_ozel_alanlari_udf": "Error 500 (Server Error)!!1500.That’s an error.There was an error. Please try again later.That’s all we know."
+      "profil_ozel_alanlari_udf": "档案自定义字段 (UDF)"
     },
     "pages_SettingsRoomsTab": {
-      "suite_connecting_tanimlari": "Error 500 (Server Error)!!1500.That’s an error.There was an error. Please try again later.That’s all we know."
+      "suite_connecting_tanimlari": "套房 / 连通房定义"
     }
   },
   "rnlDuplicates": {

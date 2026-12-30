@@ -299,7 +299,7 @@ const ExecutiveDashboard = ({ user, embedded = false }) => {
                         </div>
                         <div className="text-4xl font-bold">
                           {kpiSnapshot.kpis.revenue.currency}
-                          {kpiSnapshot.kpis.revenue.value.toLocaleString()}
+                          {kpiSnapshot.kpis.revenue.value.toLocaleString('tr-TR')}
                         </div>
                         <div className="text-sm opacity-75 mt-1">Son 24 Saat</div>
                       </CardContent>

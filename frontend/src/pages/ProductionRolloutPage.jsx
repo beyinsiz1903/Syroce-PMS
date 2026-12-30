@@ -749,7 +749,7 @@ function PostLaunchTab({
                 <p className="text-[9px] text-zinc-600">{t("cm.pages_ProductionRolloutPage.frequency")}{drill.frequency}</p>
               </div>
               <div className="text-right">
-                <p className="text-[10px] text-zinc-400">{t("cm.pages_ProductionRolloutPage.last")}{drill.last_run ? new Date(drill.last_run).toLocaleDateString() : "Never"}</p>
+                <p className="text-[10px] text-zinc-400">{t("cm.pages_ProductionRolloutPage.last")}{drill.last_run ? new Date(drill.last_run).toLocaleDateString('tr-TR') : "Never"}</p>
                 <Badge className={`text-[8px] ${drill.overdue ? "bg-amber-500/20 text-amber-400 border-amber-500/30" : "bg-emerald-500/20 text-emerald-400 border-emerald-500/30"}`}>
                   {drill.overdue ? "Overdue" : "On Track"}
                 </Badge>

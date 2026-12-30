@@ -120,7 +120,7 @@ const CORRELATION_INFERENCE = {
     cls: "text-blue-600"
   },
   degrading: {
-    label: "Kotulesiyor",
+    label: "Kötüleşiyor",
     icon: TrendingDown,
     cls: "text-red-600"
   }
@@ -228,7 +228,7 @@ function DeployHealthBlock({
       <CardHeader className="pb-2 pt-4 px-4">
         <div className="flex items-center justify-between">
           <CardTitle className="text-xs font-medium text-gray-600 uppercase tracking-wider flex items-center gap-2">
-            <GitBranch className="h-3.5 w-3.5" /> Deploy Sagligi
+            <GitBranch className="h-3.5 w-3.5" /> Deploy Sağlığı
           </CardTitle>
           <button onClick={() => onDrillDown?.("deploys")} className="text-gray-500 hover:text-gray-700 transition-colors" data-testid="deploy-health-drilldown">
             <ChevronRight className="h-4 w-4" />
@@ -483,7 +483,7 @@ function KpiDashboard({
         <div className="flex items-center justify-between text-[10px] text-gray-500">
           <span>{t('cm.components_UnifiedOpsView.aktif_alarm')} <span className="text-gray-600 font-mono">{driftAlerts.active_count || 0}</span></span>
           <span>{t('cm.components_UnifiedOpsView.en_yuksek')} <span className={`font-mono ${driftAlerts.highest_severity === "severe" ? "text-red-600" : driftAlerts.highest_severity === "critical" ? "text-amber-600" : driftAlerts.highest_severity === "warning" ? "text-amber-600" : "text-emerald-600"}`}>{driftAlerts.highest_severity || "none"}</span></span>
-          <span>Auto-heal basari: <span className="text-gray-600 font-mono">{autoActions.success_rate ?? 100}%</span></span>
+          <span>Auto-heal başarı: <span className="text-gray-600 font-mono">{autoActions.success_rate ?? 100}%</span></span>
         </div>
       </CardContent>
     </Card>;
@@ -530,16 +530,16 @@ export function UnifiedOpsView({ onDrillDown }) {
       const data = res.data;
       if (data.alerts_fired?.length > 0) {
         const hasAutoAction = data.alerts_fired.some(a => a.auto_action_triggered);
-        toast.warning(`${data.alerts_fired.length} drift alarmi tetiklendi!${hasAutoAction ? " Auto-heal basladi." : ""}`);
+        toast.warning(`${data.alerts_fired.length} drift alarmı tetiklendi!${hasAutoAction ? " Auto-heal başladı." : ""}`);
       } else {
-        toast.success("Drift degerlendirmesi tamamlandi — yeni alarm yok");
+        toast.success("Drift değerlendirmesi tamamlandı — yeni alarm yok");
       }
       const [sumRes, alertsRes, kpiRes] = await Promise.allSettled([axios.get("/ops/dashboard/drift-alerts/summary"), axios.get("/ops/dashboard/drift-alerts?acknowledged=false&limit=10"), axios.get("/ops/dashboard/ops-kpis")]);
       if (sumRes.status === "fulfilled") setDriftSummary(sumRes.value.data);
       if (alertsRes.status === "fulfilled") setDriftAlerts(compactObjectRecords(alertsRes.value.data?.alerts));
       if (kpiRes.status === "fulfilled") setKpiData(kpiRes.value.data);
     } catch (err) {
-      toast.error("Drift degerlendirmesi başarısız");
+      toast.error("Drift değerlendirmesi başarısız");
     } finally {
       setEvaluating(false);
     }
@@ -547,14 +547,14 @@ export function UnifiedOpsView({ onDrillDown }) {
   const handleAcknowledge = useCallback(async alertId => {
     try {
       await axios.post(`/ops/dashboard/drift-alerts/${alertId}/acknowledge`);
-      toast.success("Alarm onaylandi");
+      toast.success("Alarm onaylandı");
       setDriftAlerts(prev => prev.filter(a => a.alert_id !== alertId));
       setDriftSummary(prev => prev ? {
         ...prev,
         active_count: Math.max(0, (prev.active_count || 0) - 1)
       } : prev);
     } catch (err) {
-      toast.error("Alarm onaylanamadi");
+      toast.error("Alarm onaylanamadı");
     }
   }, []);
   useEffect(() => {

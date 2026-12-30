@@ -53,7 +53,7 @@ const MessagingCenter = ({ user, tenant, onLogout }) => {
     }
     setScheduling(true);
     try {
-      toast.success(`Scheduled ${selectedChannel.toUpperCase()} message for ${when.toLocaleString()}`);
+      toast.success(`Scheduled ${selectedChannel.toUpperCase()} message for ${when.toLocaleString('tr-TR')}`);
       setScheduleOpen(false);
     } finally {
       setScheduling(false);

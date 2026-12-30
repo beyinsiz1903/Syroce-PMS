@@ -44,7 +44,7 @@ export function NewBookingDialog({ open, onOpenChange, newBooking, setNewBooking
               {newBooking.guest_id === '' && newBooking.guest_name !== undefined && (
                 <div className="mt-3 p-3 border rounded-md bg-blue-50 space-y-2">
                   <div className="text-sm font-semibold text-blue-900 mb-2">{t('cm.components_calendar_CalendarDialogs.yeni_misafir_bilgileri')}</div>
-                  <Input placeholder="Isim Soyisim *" value={newBooking.guest_name || ''} onChange={(e) => setNewBooking({...newBooking, guest_name: e.target.value})} required />
+                  <Input placeholder="İsim Soyisim *" value={newBooking.guest_name || ''} onChange={(e) => setNewBooking({...newBooking, guest_name: e.target.value})} required />
                   <Input type="email" placeholder="E-posta" value={newBooking.guest_email || ''} onChange={(e) => setNewBooking({...newBooking, guest_email: e.target.value})} />
                   <Input type="tel" placeholder="Telefon" value={newBooking.guest_phone || ''} onChange={(e) => setNewBooking({...newBooking, guest_phone: e.target.value})} />
                 </div>
@@ -101,14 +101,14 @@ export function MoveReasonDialog({ open, onOpenChange, moveData, moveReason, set
           <div className="space-y-4">
             <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
               <div className="text-sm text-blue-900">
-                <div className="font-semibold mb-2">Tasima Bilgileri:</div>
+                <div className="font-semibold mb-2">Taşıma Bilgileri:</div>
                 <div>{t('cm.components_calendar_CalendarDialogs.misafir_7377d')} <strong>{moveData.booking.guest_name}</strong></div>
                 <div>{t('cm.components_calendar_CalendarDialogs.oda')} <strong>{moveData.oldRoom}</strong> → <strong>{moveData.newRoom}</strong></div>
                 <div>{t('cm.components_calendar_CalendarDialogs.tarih')} <strong>{moveData.newCheckIn}</strong> - <strong>{moveData.newCheckOut}</strong></div>
               </div>
             </div>
             <div>
-              <Label>Tasima Sebebi *</Label>
+              <Label>Taşıma Sebebi *</Label>
               <select className="w-full border rounded-md p-2 mb-2" value={moveReason} onChange={(e) => setMoveReason(e.target.value)}>
                 <option value="">{t('cm.components_calendar_CalendarDialogs.sebep_seciniz')}</option>
                 <option value="Guest Request">{t('cm.components_calendar_CalendarDialogs.misafir_istegi')}</option>

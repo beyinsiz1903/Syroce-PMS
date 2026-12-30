@@ -91,7 +91,7 @@ export function printRegistrationCard(booking, guest, room, hotelArg) {
     <div class="field"><div class="label">Ad Soyad / Full Name</div><div class="value">${escapeHtml(guest?.name || '')}</div></div>
     <div class="field"><div class="label">TC/Pasaport No / ID/Passport</div><div class="value">${escapeHtml(guest?.id_number || guest?.passport_number || '')}</div></div>
     <div class="field"><div class="label">Uyruk / Nationality</div><div class="value">${escapeHtml(guest?.nationality || 'TC')}</div></div>
-    <div class="field"><div class="label">Dogum Tarihi / Birth Date</div><div class="value">${escapeHtml(guest?.birth_date || '')}</div></div>
+    <div class="field"><div class="label">Doğum Tarihi / Birth Date</div><div class="value">${escapeHtml(guest?.birth_date || '')}</div></div>
     <div class="field"><div class="label">E-posta / Email</div><div class="value">${escapeHtml(guest?.email || '')}</div></div>
     <div class="field"><div class="label">Telefon / Phone</div><div class="value">${escapeHtml(guest?.phone || '')}</div></div>
     <div class="field"><div class="label">Adres / Address</div><div class="value">${escapeHtml(guest?.address || '')}</div></div>
@@ -104,23 +104,23 @@ export function printRegistrationCard(booking, guest, room, hotelArg) {
       <div class="field"><div class="label">Oda Tipi / Room Type</div><div class="value">${escapeHtml(room?.room_type || booking?.room_type || '')}</div></div>
       <div class="field"><div class="label">Giriş / Check-in</div><div class="value">${escapeHtml(booking?.check_in?.toString().slice(0, 10) || '')}</div></div>
       <div class="field"><div class="label">Çıkış / Check-out</div><div class="value">${escapeHtml(booking?.check_out?.toString().slice(0, 10) || '')}</div></div>
-      <div class="field"><div class="label">Yetiskin / Adults</div><div class="value">${booking?.adults || 1}</div></div>
-      <div class="field"><div class="label">Cocuk / Children</div><div class="value">${booking?.children || 0}</div></div>
+      <div class="field"><div class="label">Yetişkin / Adults</div><div class="value">${booking?.adults || 1}</div></div>
+      <div class="field"><div class="label">Çocuk / Children</div><div class="value">${booking?.children || 0}</div></div>
       <div class="field"><div class="label">Pansiyon / Board</div><div class="value">${escapeHtml(booking?.board_type || 'Oda+Kahvalti')}</div></div>
       <div class="field"><div class="label">Kanal / Channel</div><div class="value">${escapeHtml(bookingSourceLabel(booking))}</div></div>
     </div>
   </div>
   <div class="section">
-    <div class="section-title">Özel Istekler / Special Requests</div>
+    <div class="section-title">Özel İstekler / Special Requests</div>
     <div class="field"><div class="value" style="min-height:40px">${escapeHtml(booking?.special_requests || guest?.notes || '')}</div></div>
   </div>
   <div class="kvkk">
-    KVKK AYDINLATMA METNI: Kisisel verileriniz, 6698 sayili Kisisel Verilerin Korunmasi Kanunu kapsaminda, konaklama hizmetlerinin sunulmasi, yasal yukumluluklerin yerine getirilmesi ve güvenlik amaciyla islenmektedir. Detaylı bilgi için resepsiyondan KVKK aydinlatma metnini talep edebilirsiniz.
+    KVKK AYDINLATMA METNİ: Kişisel verileriniz, 6698 sayılı Kişisel Verilerin Korunması Kanunu kapsamında, konaklama hizmetlerinin sunulması, yasal yükümlülüklerin yerine getirilmesi ve güvenlik amacıyla işlenmektedir. Detaylı bilgi için resepsiyondan KVKK aydınlatma metnini talep edebilirsiniz.
     <br/><br/>
     PERSONAL DATA NOTICE: Your personal data is processed in accordance with applicable data protection regulations for the purpose of providing accommodation services, fulfilling legal obligations, and security purposes.
   </div>
   <div class="signature-area">
-    <div class="signature-box">Misafir Imzasi / Guest Signature<br/><br/>Tarih / Date: ${new Date().toLocaleDateString('tr-TR')}</div>
+    <div class="signature-box">Misafir İmzası / Guest Signature<br/><br/>Tarih / Date: ${new Date().toLocaleDateString('tr-TR')}</div>
     <div class="signature-box">Resepsiyon / Reception<br/><br/>Tarih / Date: ${new Date().toLocaleDateString('tr-TR')}</div>
   </div>
   </body></html>`);
@@ -165,7 +165,7 @@ export function printFolio(folioData, hotelArg) {
       ${[hotel.address, hotel.phone, hotel.email].filter(Boolean).map(escapeHtml).join(' &nbsp;·&nbsp; ')}
       ${hotel.tax_no ? `<br/>Vergi No: ${escapeHtml(hotel.tax_no)}${hotel.tax_office ? ' · Vergi Dairesi: ' + escapeHtml(hotel.tax_office) : ''}` : ''}
     </div>
-    <div class="subtitle">MISAFIR HESAP DOKUMU / GUEST FOLIO</div>
+    <div class="subtitle">MİSAFİR HESAP DÖKÜMÜ / GUEST FOLIO</div>
   </div>
   <div class="info-grid">
     <div class="info-item"><span class="info-label">Folio No:</span><span class="info-value">${escapeHtml(folio?.folio_number || folio?.id?.slice(0, 12) || '')}</span></div>
@@ -268,7 +268,7 @@ export function printProformaInvoice(booking, guest, charges, hotelArg) {
       <div>Oda: ${escapeHtml(booking?.room_number || '')} (${escapeHtml(booking?.room_type || '')})</div>
       <div>Giriş: ${escapeHtml(booking?.check_in?.toString().slice(0, 10) || '')}</div>
       <div>Çıkış: ${escapeHtml(booking?.check_out?.toString().slice(0, 10) || '')}</div>
-      <div>Misafir: ${booking?.adults || 1} Yetiskin, ${booking?.children || 0} Cocuk</div>
+      <div>Misafir: ${booking?.adults || 1} Yetişkin, ${booking?.children || 0} Cocuk</div>
     </div>
   </div>
   <table>
@@ -284,7 +284,7 @@ export function printProformaInvoice(booking, guest, charges, hotelArg) {
   </div>
   <div style="clear:both"></div>
   <div class="note">
-    <strong>Not:</strong> Bu bir proforma faturadir; resmi fatura yerine gecmez. Ödeme yapildiginda resmi e-Fatura/e-Arsiv duzenlenecektir.
+    <strong>Not:</strong> Bu bir proforma faturadır; resmi fatura yerine geçmez. Ödeme yapıldığında resmi e-Fatura/e-Arsiv düzenlenecektir.
   </div>
   </body></html>`);
   w.document.close();

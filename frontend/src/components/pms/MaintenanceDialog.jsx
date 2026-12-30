@@ -18,7 +18,7 @@ const MaintenanceDialog = ({ open, onClose, maintenanceForm = {}, setMaintenance
 
   const handleSubmit = async () => {
     if (!maintenanceForm.description?.trim()) {
-      toast.error('Lutfen bir açıklama girin');
+      toast.error('Lütfen bir açıklama girin');
       return;
     }
     if (submitting) return;
@@ -68,11 +68,11 @@ const MaintenanceDialog = ({ open, onClose, maintenanceForm = {}, setMaintenance
           <div>
             <Label className="text-xs text-gray-600">{interfaceLabel("interfaceCopy.IssueType", "Issue Type")}</Label>
             <Select value={maintenanceForm.issue_type} onValueChange={(v) => setMaintenanceForm(prev => ({...prev, issue_type: v}))}>
-              <SelectTrigger className="h-9 mt-1 text-sm"><SelectValue placeholder="Select issue type" /></SelectTrigger>
+              <SelectTrigger className="h-9 mt-1 text-sm"><SelectValue placeholder="Sorun türünü seçin" /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="housekeeping_damage">Housekeeping Damage</SelectItem>
+                <SelectItem value="housekeeping_damage">{interfaceLabel("maintenance.workOrderPage.issue.housekeeping_damage", "Oda Hasarı")}</SelectItem>
                 <SelectItem value="plumbing">{interfaceLabel("maintenance.workOrderPage.issue.plumbing", "Plumbing")}</SelectItem>
-                <SelectItem value="hvac">HVAC</SelectItem>
+                <SelectItem value="hvac">{interfaceLabel("maintenance.workOrderPage.issue.hvac", "Isıtma ve Klima")}</SelectItem>
                 <SelectItem value="electrical">{interfaceLabel("maintenance.workOrderPage.issue.electrical", "Electrical")}</SelectItem>
                 <SelectItem value="furniture">{interfaceLabel("maintenance.workOrderPage.issue.furniture", "Furniture")}</SelectItem>
                 <SelectItem value="other">{t('folio.other')}</SelectItem>
@@ -95,7 +95,7 @@ const MaintenanceDialog = ({ open, onClose, maintenanceForm = {}, setMaintenance
             <Label className="text-xs text-gray-600">{t('common.description')}</Label>
             <Textarea className="mt-1 text-sm min-h-[80px]" value={maintenanceForm.description}
               onChange={(e) => setMaintenanceForm(prev => ({...prev, description: e.target.value}))}
-              placeholder="Short description of the issue..." />
+              placeholder="Sorunu kısaca yazın" />
           </div>
         </div>
         <div className="mt-4 flex justify-end gap-2">

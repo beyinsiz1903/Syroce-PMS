@@ -573,7 +573,7 @@ const UnifiedRateManager = ({
       }, {
         headers
       });
-      toast.success('Acente fiyat tanimi kaydedildi');
+      toast.success('Acente fiyat tanımı kaydedildi');
       setEditingOverride(null);
       // Refresh agencies
       const {
@@ -583,7 +583,7 @@ const UnifiedRateManager = ({
       });
       setAgencies(data?.agencies || []);
     } catch {
-      toast.error('Fiyat tanimi kaydedilemedi');
+      toast.error('Fiyat tanımı kaydedilemedi');
     }
   };
 
@@ -593,7 +593,7 @@ const UnifiedRateManager = ({
       await axios.delete(`${UNIFIED_PREFIX}/agency-rates/${agencyId}`, {
         headers
       });
-      toast.success('Acente özel fiyati silindi');
+      toast.success('Acente özel fiyatı silindi');
       const {
         data
       } = await axios.get(`${UNIFIED_PREFIX}/agencies`, {
@@ -614,11 +614,11 @@ const UnifiedRateManager = ({
       return;
     }
     if (totalSelectedRoomTypes === 0) {
-      toast.error('Lutfen en az bir oda tipi seçin');
+      toast.error('Lütfen en az bir oda tipi seçin');
       return;
     }
     if (totalSelectedPlans === 0) {
-      toast.error('Lutfen en az bir fiyat plani seçin');
+      toast.error('Lütfen en az bir fiyat planı seçin');
       return;
     }
     if (enabledFields.size === 0) {
@@ -626,7 +626,7 @@ const UnifiedRateManager = ({
       return;
     }
     if (!dateFrom || !dateTo) {
-      toast.error('Lutfen tarih araligi seçin');
+      toast.error('Lütfen tarih aralığı seçin');
       return;
     }
     if (!allDays && selectedDays.size === 0) {
@@ -648,7 +648,7 @@ const UnifiedRateManager = ({
       return enabledFields.has('rate') && hasValue(rv.rate) || enabledFields.has('availability') && hasValue(rv.availability) || enabledFields.has('min_stay') && hasValue(rv.min_stay) || enabledFields.has('min_los_arrival') && hasValue(rv.min_los_arrival) || enabledFields.has('max_stay') && hasValue(rv.max_stay) || enabledFields.has('stop_sell') && typeof rv.stop_sell === 'boolean' || enabledFields.has('cta') && typeof rv.cta === 'boolean' || enabledFields.has('ctd') && typeof rv.ctd === 'boolean';
     });
     if (!hasAnyValue) {
-      toast.error('Lutfen en az bir oda tipi için değer girin');
+      toast.error('Lütfen en az bir oda tipi için değer girin');
       return;
     }
     if (!await confirmUnifiedRateMutation({

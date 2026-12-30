@@ -1000,7 +1000,7 @@ const NightAuditDashboard = ({ user, tenant, onLogout }) => {
                   ) : runOptions.dry_run ? (
                     <>
                       <Eye className="w-4 h-4 mr-1" />
-                      Simülasyon Baslat
+                      Simülasyon Başlat
                     </>
                   ) : (
                     <>

@@ -47,7 +47,7 @@ const AlertsTab = () => {
       const { data } = await axios.post(`${API}/alerts/evaluate`);
       toast.success(`${data.alerts_created} yeni alarm oluşturuldu`);
       fetchAlerts();
-    } catch { toast.error('Degerlendirme hatası'); }
+    } catch { toast.error('Değerlendirme hatası'); }
     setActionLoading(null);
   };
 
@@ -100,7 +100,7 @@ const AlertsTab = () => {
         </Select>
         <Button size="sm" variant="outline" className="border-slate-700 text-slate-300" onClick={fetchAlerts}><RefreshCw className="w-3.5 h-3.5 mr-1" /> {t('cm.pages_admin_tabs_AlertsTab.yenile')}</Button>
         <Button data-testid="evaluate-alerts-btn" size="sm" variant="outline" className="border-blue-700 text-blue-400" disabled={actionLoading === 'evaluate'} onClick={handleEvaluate}>
-          {actionLoading === 'evaluate' ? <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" /> : <Bell className="w-3.5 h-3.5 mr-1" />} Degerlendirme Calistir
+          {actionLoading === 'evaluate' ? <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" /> : <Bell className="w-3.5 h-3.5 mr-1" />} Değerlendirme Çalıştır
         </Button>
         <Button size="sm" variant={showRules ? 'default' : 'outline'} className={showRules ? 'bg-blue-600 ml-auto' : 'border-slate-700 text-slate-300 ml-auto'} onClick={() => setShowRules(!showRules)}>
           Kurallar ({rules.length})
@@ -109,7 +109,7 @@ const AlertsTab = () => {
 
       {showRules ? (
         <div className="space-y-2">
-          <h4 className="text-sm font-medium text-slate-300">Alarm Kurallari</h4>
+          <h4 className="text-sm font-medium text-slate-300">Alarm Kuralları</h4>
           {rules.map(rule => (
             <Card key={rule.id} data-testid={`rule-${rule.id}`} className="bg-slate-800/50 border-slate-700">
               <CardContent className="p-3 flex items-center justify-between">
@@ -117,7 +117,7 @@ const AlertsTab = () => {
                   <div className="flex items-center gap-2 mb-1">
                     <SeverityBadge severity={rule.severity} />
                     <Badge className="bg-slate-700/50 text-slate-300 border-slate-600 text-xs border">{rule.trigger?.replace(/_/g,' ')}</Badge>
-                    <span className="text-xs text-slate-400">Esik: {rule.threshold}</span>
+                    <span className="text-xs text-slate-400">Eşik: {rule.threshold}</span>
                   </div>
                   <p className="text-xs text-slate-400 truncate">{rule.description}</p>
                 </div>

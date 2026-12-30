@@ -33,7 +33,7 @@ const SyncHealthTab = () => {
         <ScoreRing score={health.overall_health_score} size={100} />
         <div>
           <p className="text-lg font-semibold text-white flex items-center gap-2">
-            <StatusDot status={health.overall_status} /> Genel Saglik: {health.overall_status?.toUpperCase()}
+            <StatusDot status={health.overall_status} /> Genel Sağlık: {health.overall_status?.toUpperCase()}
           </p>
           <p className="text-sm text-slate-400">{health.connector_count} connector izleniyor</p>
           <div className="flex gap-4 mt-2 text-xs">

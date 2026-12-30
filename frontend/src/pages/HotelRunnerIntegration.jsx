@@ -273,7 +273,7 @@ const HotelRunnerIntegration = ({
       setAutoMapSuggestions(data);
       setAutoMapOpen(true);
     } catch (e) {
-      toast.error(displayErrorMessage(e.response?.data?.detail || "Otomatik eşleme onerisi alinamadi"));
+      toast.error(displayErrorMessage(e.response?.data?.detail || "Otomatik eşleme önerisi alınamadı"));
     } finally {
       setAutoMapLoading(false);
     }
@@ -302,7 +302,7 @@ const HotelRunnerIntegration = ({
       fetchAll();
       fetchMappingStatus();
     } catch (e) {
-      toast.error(displayErrorMessage(e.response?.data?.detail || "Eşleme uygulanamadi"));
+      toast.error(displayErrorMessage(e.response?.data?.detail || "Eşleme uygulanamadı"));
     } finally {
       setAutoMapLoading(false);
     }
@@ -358,7 +358,7 @@ const HotelRunnerIntegration = ({
         ...requestConfig
       });
       const result = normalizeHotelRunnerConnectionTest(data);
-      if (result.connected) toast.success(`Bağlantı basarili (${result.durationMs}ms)`);else toast.error(`Bağlantı hatası: ${result.error}`);
+      if (result.connected) toast.success(`Bağlantı başarılı (${result.durationMs}ms)`);else toast.error(`Bağlantı hatası: ${result.error}`);
     } catch (e) {
       toast.error(getHotelRunnerErrorMessage(e, 'Bağlantı testi tamamlanamadı'));
     } finally {
@@ -374,9 +374,9 @@ const HotelRunnerIntegration = ({
         ...requestConfig
       });
       setRooms(data.rooms || []);
-      toast.success(`${data.count} oda/fiyat plani yüklendi`);
+      toast.success(`${data.count} oda/fiyat planı yüklendi`);
     } catch (e) {
-      toast.error(displayErrorMessage(e.response?.data?.detail || 'Oda listesi alinamadi'));
+      toast.error(displayErrorMessage(e.response?.data?.detail || 'Oda listesi alınamadı'));
     } finally {
       setLoading(false);
     }
@@ -402,7 +402,7 @@ const HotelRunnerIntegration = ({
     const draft = mappingDraft[key];
     const pmsType = draft?.pms_room_type;
     if (!pmsType) {
-      toast.error('Lutfen bir PMS oda tipi seçin');
+      toast.error('Lütfen bir PMS oda tipi seçin');
       return;
     }
     setSavingMapping(key);
@@ -418,7 +418,7 @@ const HotelRunnerIntegration = ({
       }, {
         ...requestConfig
       });
-      toast.success(`${room.name} → ${pmsType} eslendi`);
+      toast.success(`${room.name} → ${pmsType} eşlendi`);
       fetchAll();
     } catch (e) {
       toast.error(displayErrorMessage(e.response?.data?.detail || "Eşleme hatası"));
@@ -519,7 +519,7 @@ const HotelRunnerIntegration = ({
             <p className="text-sm text-slate-500 mt-1">{t('cm.pages_HotelRunnerIntegration.channel_manager_ari_push_rezervasyon_syn')}</p>
           </div>
           <Badge data-testid="hr-connection-badge" variant={isConnected ? 'default' : 'destructive'} className={isConnected ? 'bg-emerald-600' : ''}>
-            {isConnected ? <><CheckCircle className="w-3 h-3 mr-1" /> Bağlı</> : <><XCircle className="w-3 h-3 mr-1" /> Bagli Degil</>}
+            {isConnected ? <><CheckCircle className="w-3 h-3 mr-1" /> Bağlı</> : <><XCircle className="w-3 h-3 mr-1" /> Bağlı Değil</>}
           </Badge>
         </div>
 
@@ -557,13 +557,13 @@ const HotelRunnerIntegration = ({
                     </div>
                     <div>
                       <Label htmlFor="hr-name">{t('cm.pages_HotelRunnerIntegration.tesis_adi_opsiyonel')}</Label>
-                      <Input id="hr-name" data-testid="hr-name-input" placeholder="Ornek: Syroce Test Hotel" value={connectForm.property_name} onChange={e => setConnectForm(p => ({
+                      <Input id="hr-name" data-testid="hr-name-input" placeholder="Örnek: Syroce Test Hotel" value={connectForm.property_name} onChange={e => setConnectForm(p => ({
                     ...p,
                     property_name: e.target.value
                   }))} />
                     </div>
                     <div>
-                      <Label htmlFor="hr-interval">Sync Araligi (dk)</Label>
+                      <Label htmlFor="hr-interval">Sync Aralığı (dk)</Label>
                       <Input id="hr-interval" type="number" min={5} max={60} value={connectForm.sync_interval_minutes} onChange={e => setConnectForm(p => ({
                     ...p,
                     sync_interval_minutes: parseInt(e.target.value) || 15
@@ -583,12 +583,12 @@ const HotelRunnerIntegration = ({
                     ...p,
                     auto_confirm_delivery: v
                   }))} />
-                      <Label>Otomatik Teslimat Onayi</Label>
+                      <Label>Otomatik Teslimat Onayı</Label>
                     </div>
                   </div>
                   <Button data-testid="hr-connect-btn" onClick={handleConnect} disabled={loading} className="w-full">
                     {loading ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Link2 className="w-4 h-4 mr-2" />}
-                    Baglan
+                    Bağlan
                   </Button>
                 </CardContent>
               </Card> : <div className="space-y-4">
@@ -610,7 +610,7 @@ const HotelRunnerIntegration = ({
                       </Button>
                     </div>
                     {channels.length > 0 && <div className="mt-4">
-                        <p className="text-sm font-medium text-slate-700 mb-2">Bagli Kanallar:</p>
+                        <p className="text-sm font-medium text-slate-700 mb-2">Bağlı Kanallar:</p>
                         <div className="flex flex-wrap gap-2">
                           {channels.map((ch, i) => <Badge key={ch.id || i} variant="secondary">{ch.name || ch.code}</Badge>)}
                         </div>
@@ -738,12 +738,12 @@ const HotelRunnerIntegration = ({
             <Card>
               <CardHeader className="flex flex-row items-center justify-between">
                 <div>
-                  <CardTitle>HotelRunner Odalari</CardTitle>
-                  <CardDescription>Tesisinize ait oda tipleri ve fiyat planlari</CardDescription>
+                  <CardTitle>HotelRunner Odaları</CardTitle>
+                  <CardDescription>Tesisinize ait oda tipleri ve fiyat planları</CardDescription>
                 </div>
                 <Button data-testid="hr-fetch-rooms-btn" onClick={handleFetchRooms} disabled={loading}>
                   {loading ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <RefreshCw className="w-4 h-4 mr-2" />}
-                  Odalari Cek
+                  Odaları Çek
                 </Button>
               </CardHeader>
               <CardContent>
@@ -878,7 +878,7 @@ const HotelRunnerIntegration = ({
                     </div>
                     <Button variant="outline" size="sm" onClick={handleAutoMapSuggest} disabled={autoMapLoading} data-testid="hr-auto-map-btn">
                       {autoMapLoading ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <Wand2 className="w-4 h-4 mr-1" />}
-                      Otomatik Esle
+                      Otomatik Eşle
                     </Button>
                   </div>
                 </CardContent>
@@ -888,7 +888,7 @@ const HotelRunnerIntegration = ({
               <CardHeader className="flex flex-row items-center justify-between">
                 <div>
                   <CardTitle>{t('cm.pages_HotelRunnerIntegration.oda_eslemeleri')}</CardTitle>
-                  <CardDescription>HotelRunner oda tiplerini PMS oda tiplerinizle eslestirin</CardDescription>
+                  <CardDescription>HotelRunner oda tiplerini PMS oda tiplerinizle eşleştirin</CardDescription>
                 </div>
                 <div className="flex gap-2">
                   {rooms.length > 0 && <Button data-testid="hr-save-all-mappings-btn" onClick={handleSaveAllMappings} disabled={loading}>
@@ -901,7 +901,7 @@ const HotelRunnerIntegration = ({
                 {rooms.length === 0 ? <div className="text-center py-8">
                     <ArrowDownUp className="w-10 h-10 text-slate-300 mx-auto mb-3" />
                     <p className="text-sm text-slate-500">{t('cm.pages_HotelRunnerIntegration.henuz_hotelrunner_odasi_cekilmedi')}</p>
-                    <p className="text-xs text-slate-400 mt-1">Oncelikle "Odalar" sekmesinden odalari cekin</p>
+                    <p className="text-xs text-slate-400 mt-1">Öncelikle "Odalar" sekmesinden odaları çekin</p>
                     <Button variant="outline" size="sm" className="mt-4" onClick={() => {
                   setActiveTab('rooms');
                 }}>
@@ -936,7 +936,7 @@ const HotelRunnerIntegration = ({
                             <th className="pb-2 pr-3 min-w-[200px]">{t('cm.pages_HotelRunnerIntegration.pms_oda_tipi')}</th>
                             <th className="pb-2 pr-2 text-center">Müsaitlik</th>
                             <th className="pb-2 pr-2 text-center">Fiyat</th>
-                            <th className="pb-2 pr-2 text-center">Kisitlama</th>
+                            <th className="pb-2 pr-2 text-center">Kısıtlama</th>
                             <th className="pb-2 text-center">{t('cm.pages_HotelRunnerIntegration.islem')}</th>
                           </tr>
                         </thead>
@@ -956,7 +956,7 @@ const HotelRunnerIntegration = ({
                                 </td>
                                 <td className="py-3 pr-3">
                                   <select data-testid={`pms-type-select-${room.inv_code}`} className="w-full border rounded-md px-2 py-1.5 text-sm bg-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500" value={draft.pms_room_type || ''} onChange={e => updateDraft(room.inv_code, 'pms_room_type', e.target.value)}>
-                                    <option value="">-- PMS Tipi Sec --</option>
+                                    <option value="">-- PMS Tipi Seç --</option>
                                     {allRoomTypes.map(t => <option key={t} value={t}>{t}</option>)}
                                   </select>
                                 </td>
@@ -973,7 +973,7 @@ const HotelRunnerIntegration = ({
                                   <div className="flex items-center justify-center gap-1">
                                     {isMapped ? <>
                                         <Badge className="bg-emerald-600 text-xs gap-1" data-testid={`mapped-badge-${room.inv_code}`}>
-                                          <Check className="w-3 h-3" /> Eslendi
+                                          <Check className="w-3 h-3" /> Eşlendi
                                         </Badge>
                                         <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-red-500 hover:text-red-700" data-testid={`delete-mapping-${room.inv_code}`} onClick={() => handleDeleteMapping(existingMapping.id)}>
                                           <Trash2 className="w-3.5 h-3.5" />
@@ -1009,7 +1009,7 @@ const HotelRunnerIntegration = ({
             <Dialog open={autoMapOpen} onOpenChange={setAutoMapOpen}>
               <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
                 <DialogHeader>
-                  <DialogTitle className="flex items-center gap-2"><Wand2 className="w-5 h-5" /> Otomatik Eşleme Onerileri</DialogTitle>
+                  <DialogTitle className="flex items-center gap-2"><Wand2 className="w-5 h-5" /> Otomatik Eşleme Önerileri</DialogTitle>
                 </DialogHeader>
                 {autoMapSuggestions && <div className="space-y-4 mt-2">
                     {autoMapSuggestions.suggestions.length > 0 ? <>
@@ -1051,7 +1051,7 @@ const HotelRunnerIntegration = ({
                       </div>}
 
                     {autoMapSuggestions.unmapped_provider_rooms?.length > 0 && <div className="border-t pt-4">
-                        <p className="text-sm font-medium text-blue-700 mb-2">Eslenmemis Provider Odalari:</p>
+                        <p className="text-sm font-medium text-blue-700 mb-2">Eşlenmemiş Provider Odaları:</p>
                         <div className="flex flex-wrap gap-2">
                           {autoMapSuggestions.unmapped_provider_rooms.map((r, i) => <Badge key={r.id || i} variant="outline" className="bg-blue-50 border-blue-300 text-blue-700">
                               {r.name} ({r.code})

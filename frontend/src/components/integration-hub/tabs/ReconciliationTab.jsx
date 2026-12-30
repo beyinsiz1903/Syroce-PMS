@@ -115,7 +115,7 @@ export default function ReconciliationTab(props) {
     <>
             <Card className="bg-white shadow-sm border-slate-200">
               <CardHeader className="pb-2">
-                <CardTitle className="text-base text-slate-900">Reconciliation Issues</CardTitle>
+                <CardTitle className="text-base text-slate-900">Mutabakat Sorunları</CardTitle>
               </CardHeader>
               <CardContent>
                 {issues.length > 0 ? (

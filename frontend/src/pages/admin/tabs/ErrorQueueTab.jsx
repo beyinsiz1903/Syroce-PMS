@@ -29,7 +29,7 @@ const ErrorQueueTab = () => {
   const selectAll = () => setSelected(new Set(queue.items.map(i => i.id)));
 
   const handleAction = async (itemId, errorType, action) => {
-    try { await axios.post(`${API}/admin/error-queue/${action}`, { item_id: itemId, error_type: errorType }); toast.success(`${action} basarili`); fetchQueue(); } catch (e) { toast.error(displayErrorMessage(e.response?.data?.detail || 'Hata')); }
+    try { await axios.post(`${API}/admin/error-queue/${action}`, { item_id: itemId, error_type: errorType }); toast.success(`${action} başarılı`); fetchQueue(); } catch (e) { toast.error(displayErrorMessage(e.response?.data?.detail || 'Hata')); }
   };
 
   const handleBulk = async (action) => {
@@ -39,7 +39,7 @@ const ErrorQueueTab = () => {
     items.forEach(i => { const t = i.error_type; if (!groups[t]) groups[t] = []; groups[t].push(i.id); });
     try {
       for (const [errorType, ids] of Object.entries(groups)) { await axios.post(`${API}/admin/error-queue/bulk-${action}`, { item_ids: ids, error_type: errorType, reason: 'Bulk admin action' }); }
-      toast.success(`Toplu ${action}: ${selected.size} oge`); setSelected(new Set()); fetchQueue();
+      toast.success(`Toplu ${action}: ${selected.size} öge`); setSelected(new Set()); fetchQueue();
     } catch { toast.error('Toplu işlem hatası'); }
   };
 
@@ -70,7 +70,7 @@ const ErrorQueueTab = () => {
             <Button data-testid="bulk-dismiss-btn" size="sm" variant="outline" className="border-red-700 text-red-400" onClick={() => handleBulk('dismiss')}><Trash2 className="w-3.5 h-3.5 mr-1" /> {t('cm.pages_admin_tabs_ErrorQueueTab.toplu_kapat')}{selected.size})</Button>
           </>
         )}
-        {queue.items.length > 0 && selected.size === 0 && <Button size="sm" variant="ghost" className="text-slate-400 ml-auto" onClick={selectAll}>Tumu Sec</Button>}
+        {queue.items.length > 0 && selected.size === 0 && <Button size="sm" variant="ghost" className="text-slate-400 ml-auto" onClick={selectAll}>Tümü Seç</Button>}
       </div>
       {loading ? (
         <div className="flex justify-center py-12"><Loader2 className="w-6 h-6 animate-spin text-slate-400" /></div>

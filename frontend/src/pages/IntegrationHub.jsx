@@ -199,7 +199,7 @@ const IntegrationHub = ({ user, tenant, onLogout }) => {
   const handleCreateConnector = async () => {
     try {
       await axios.post(`${API_BASE}/connectors`, newConnector);
-      toast.success('Connector oluşturuldu');
+      toast.success('Bağlantı oluşturuldu');
       setShowNewConnector(false);
       setNewConnector({ provider: 'hotelrunner', display_name: '', credentials: { token: '', hr_id: '' } });
       fetchData();
@@ -209,7 +209,7 @@ const IntegrationHub = ({ user, tenant, onLogout }) => {
   const handleActivate = async (id) => {
     try {
       await axios.post(`${API_BASE}/connectors/${id}/activate`);
-      toast.success('Connector aktifleştirildi');
+      toast.success('Bağlantı etkinleştirildi');
       fetchData();
     } catch (e) { toast.error(displayErrorMessage(e.response?.data?.detail || 'Hata')); }
   };
@@ -286,7 +286,7 @@ const IntegrationHub = ({ user, tenant, onLogout }) => {
     try {
       // Use the correct endpoint: /mappings/{connector_id}/validate
       const { data } = await axios.post(`${API_BASE}/mappings/${selectedConnector}/validate`);
-      toast.success(`Dogrulama tamamlandi: ${data.validated || data.total || 0} mapping kontrol edildi`);
+      toast.success(`Doğrulama tamamlandı: ${data.validated || data.total || 0} mapping kontrol edildi`);
       fetchMappings(selectedConnector);
       fetchMappingReadiness(selectedConnector);
     } catch (e) { toast.error(displayErrorMessage(e.response?.data?.detail || 'Doğrulama başarısız')); }
@@ -297,7 +297,7 @@ const IntegrationHub = ({ user, tenant, onLogout }) => {
     try {
       // Use the correct endpoint: /mappings/{connector_id}/validate/{mapping_id}
       await axios.post(`${API_BASE}/mappings/${selectedConnector}/validate/${mappingId}`);
-      toast.success('Mapping dogrulandi');
+      toast.success('Mapping doğrulandı');
       fetchMappings(selectedConnector);
       fetchMappingReadiness(selectedConnector);
     } catch (e) { toast.error(displayErrorMessage(e.response?.data?.detail || 'Doğrulama başarısız')); }
@@ -474,7 +474,7 @@ const IntegrationHub = ({ user, tenant, onLogout }) => {
               <RefreshCw className="w-4 h-4 mr-1" /> Yenile
             </Button>
             <Button data-testid="add-connector-btn" size="sm" onClick={() => setShowNewConnector(true)} className="bg-blue-600 hover:bg-blue-700">
-              <Plus className="w-4 h-4 mr-1" /> Connector Ekle
+              <Plus className="w-4 h-4 mr-1" /> Bağlantı Ekle
             </Button>
           </div>
         </div>
@@ -532,15 +532,15 @@ const IntegrationHub = ({ user, tenant, onLogout }) => {
             <CardContent className="p-4">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-xs text-slate-500">Health</p>
+                  <p className="text-xs text-slate-500">Bağlantı sağlığı</p>
                   <p className="text-2xl font-bold text-slate-900">{(hs.green || 0) + (hs.yellow || 0) + (hs.red || 0)}</p>
                 </div>
                 <Activity className="w-8 h-8 text-emerald-700 opacity-60" />
               </div>
               <div className="flex gap-2 mt-1 text-xs">
-                <span className="text-emerald-700">{hs.green || 0} green</span>
-                <span className="text-amber-600">{hs.yellow || 0} yellow</span>
-                <span className="text-red-400">{hs.red || 0} red</span>
+                <span className="text-emerald-700">{hs.green || 0} sağlıklı</span>
+                <span className="text-amber-600">{hs.yellow || 0} uyarı</span>
+                <span className="text-red-400">{hs.red || 0} hatalı</span>
               </div>
             </CardContent>
           </Card>
@@ -548,19 +548,19 @@ const IntegrationHub = ({ user, tenant, onLogout }) => {
             <CardContent className="p-4">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-xs text-slate-500">Sync Jobs</p>
+                  <p className="text-xs text-slate-500">Eşitleme işleri</p>
                   <p className="text-2xl font-bold text-slate-900">{syncJobs.length}</p>
                 </div>
                 <ArrowUpDown className="w-8 h-8 text-violet-400 opacity-60" />
               </div>
-              <p className="text-xs text-slate-500 mt-1">Son 50 job</p>
+              <p className="text-xs text-slate-500 mt-1">Son 50 iş</p>
             </CardContent>
           </Card>
           <Card className="bg-white shadow-sm border-slate-200">
             <CardContent className="p-4">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-xs text-slate-500">Issues</p>
+                  <p className="text-xs text-slate-500">Sorunlar</p>
                   <p data-testid="open-issues" className="text-2xl font-bold text-slate-900">{dashboard?.open_issue_count || 0}</p>
                 </div>
                 <AlertTriangle className="w-8 h-8 text-amber-600 opacity-60" />
@@ -579,13 +579,13 @@ const IntegrationHub = ({ user, tenant, onLogout }) => {
               <Network className="w-4 h-4 mr-1" /> {interfaceLabel("techDashboards.connectors", "Connectors")}
             </TabsTrigger>
             <TabsTrigger value="mappings" className="data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-slate-900">
-              <Map className="w-4 h-4 mr-1" /> Mappings
+              <Map className="w-4 h-4 mr-1" /> Eşleştirmeler
             </TabsTrigger>
             <TabsTrigger value="sync" className="data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-slate-900">
-              <ArrowUpDown className="w-4 h-4 mr-1" /> Sync Jobs
+              <ArrowUpDown className="w-4 h-4 mr-1" /> Eşitleme işleri
             </TabsTrigger>
             <TabsTrigger value="reservations" className="data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-slate-900">
-              <FileText className="w-4 h-4 mr-1" /> Reservations
+              <FileText className="w-4 h-4 mr-1" /> Rezervasyonlar
             </TabsTrigger>
             <TabsTrigger value="reconciliation" className="data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-slate-900">
               <Shield className="w-4 h-4 mr-1" /> {interfaceLabel("adminPanel2.reconciliation", "Reconciliation")}
@@ -636,11 +636,11 @@ const IntegrationHub = ({ user, tenant, onLogout }) => {
         <Dialog open={showNewConnector} onOpenChange={setShowNewConnector}>
           <DialogContent className="bg-white border-slate-200 text-slate-900">
             <DialogHeader>
-              <DialogTitle>Yeni Connector Ekle</DialogTitle>
+              <DialogTitle>Yeni Bağlantı Ekle</DialogTitle>
             </DialogHeader>
             <div className="space-y-4">
               <div>
-                <Label className="text-slate-500">Provider</Label>
+                <Label className="text-slate-500">Sağlayıcı</Label>
                 <select
                   className="w-full bg-white border border-slate-200 rounded px-3 py-2 text-sm text-slate-900 mt-1"
                   value={newConnector.provider}
@@ -659,7 +659,7 @@ const IntegrationHub = ({ user, tenant, onLogout }) => {
                 </select>
               </div>
               <div>
-                <Label className="text-slate-500">Display Name</Label>
+                <Label className="text-slate-500">Görünen Ad</Label>
                 <Input
                   value={newConnector.display_name}
                   onChange={(e) => setNewConnector({ ...newConnector, display_name: e.target.value })}
@@ -740,11 +740,11 @@ const IntegrationHub = ({ user, tenant, onLogout }) => {
         <Dialog open={showNewMapping} onOpenChange={setShowNewMapping}>
           <DialogContent className="bg-white border-slate-200 text-slate-900">
             <DialogHeader>
-              <DialogTitle>Yeni Mapping Ekle</DialogTitle>
+              <DialogTitle>Yeni Eşleştirme Ekle</DialogTitle>
             </DialogHeader>
             <div className="space-y-4">
               <div>
-                <Label className="text-slate-500">Entity Type</Label>
+                <Label className="text-slate-500">Kayıt Türü</Label>
                 <select
                   className="w-full bg-white border border-slate-200 rounded px-3 py-2 text-sm text-slate-900 mt-1"
                   value={newMapping.entity_type}
@@ -753,18 +753,18 @@ const IntegrationHub = ({ user, tenant, onLogout }) => {
                 >
                   <option value="room_type">{interfaceLabel("pms.roomType", "Room Type")}</option>
                   <option value="rate_plan">{interfaceLabel("experience.booking.ratePlan", "Rate Plan")}</option>
-                  <option value="meal_plan">Meal Plan</option>
+                  <option value="meal_plan">Pansiyon Planı</option>
                 </select>
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <Label className="text-slate-500 text-xs">PMS Entity ID</Label>
+                  <Label className="text-slate-500 text-xs">PMS Kayıt Kimliği</Label>
                   <Input value={newMapping.pms_entity_id}
                     onChange={(e) => setNewMapping({ ...newMapping, pms_entity_id: e.target.value })}
                     placeholder={interfaceLabel("pmsComponents.housekeeping.roomGrid.standardType", "Standard")} className="bg-white border-slate-200 text-slate-900" />
                 </div>
                 <div>
-                  <Label className="text-slate-500 text-xs">PMS Entity Name</Label>
+                  <Label className="text-slate-500 text-xs">PMS Kayıt Adı</Label>
                   <Input value={newMapping.pms_entity_name}
                     onChange={(e) => setNewMapping({ ...newMapping, pms_entity_name: e.target.value })}
                     placeholder={interfaceLabel("pmsComponents.revenue.roomTypes.standard", "Standard Room")} className="bg-white border-slate-200 text-slate-900" />
@@ -772,13 +772,13 @@ const IntegrationHub = ({ user, tenant, onLogout }) => {
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <Label className="text-slate-500 text-xs">External Entity ID</Label>
+                  <Label className="text-slate-500 text-xs">Karşı Taraf Kayıt Kimliği</Label>
                   <Input value={newMapping.external_entity_id}
                     onChange={(e) => setNewMapping({ ...newMapping, external_entity_id: e.target.value })}
                     placeholder="STD_HR" className="bg-white border-slate-200 text-slate-900" />
                 </div>
                 <div>
-                  <Label className="text-slate-500 text-xs">External Entity Name</Label>
+                  <Label className="text-slate-500 text-xs">Karşı Taraf Kayıt Adı</Label>
                   <Input value={newMapping.external_entity_name}
                     onChange={(e) => setNewMapping({ ...newMapping, external_entity_name: e.target.value })}
                     placeholder="Standard - HotelRunner" className="bg-white border-slate-200 text-slate-900" />
@@ -828,7 +828,7 @@ const IntegrationHub = ({ user, tenant, onLogout }) => {
                     </div>
                   </div>
                   <div className="text-right">
-                    <p className="text-xs text-slate-500">Toplam Latency</p>
+                    <p className="text-xs text-slate-500">Toplam Yanıt Süresi</p>
                     <p className="text-sm font-mono text-slate-600">{testResult.total_latency_ms}ms</p>
                   </div>
                 </div>
@@ -918,12 +918,12 @@ const IntegrationHub = ({ user, tenant, onLogout }) => {
                 Sync Job Detayı
               </DialogTitle>
             </DialogHeader>
-            <p id="job-detail-desc" className="sr-only">Sync job lifecycle detayları, değişiklik istatistikleri ve event listesi</p>
+            <p id="job-detail-desc" className="sr-only">Eşitleme işinin adımları, değişiklik sayıları ve olay listesi</p>
 
             {jobDetailLoading ? (
               <div className="flex flex-col items-center justify-center py-10 gap-3">
                 <Loader2 className="w-8 h-8 animate-spin text-blue-400" />
-                <p className="text-sm text-slate-500">Job detayları yükleniyor...</p>
+                <p className="text-sm text-slate-500">İş detayları yükleniyor...</p>
               </div>
             ) : selectedJob ? (
               <div className="space-y-4">
@@ -1168,7 +1168,7 @@ const IntegrationHub = ({ user, tenant, onLogout }) => {
                     {selectedReservation.room_type_mapped_id ? (
                       <p className="text-[10px] text-emerald-700">→ {selectedReservation.room_type_mapped_id}</p>
                     ) : (
-                      <p className="text-[10px] text-amber-600">Mapping yok</p>
+                      <p className="text-[10px] text-amber-600">Eşleştirme yok</p>
                     )}
                   </div>
                   <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
@@ -1258,12 +1258,12 @@ const IntegrationHub = ({ user, tenant, onLogout }) => {
                 Import Batch Detayı
               </DialogTitle>
             </DialogHeader>
-            <p id="batch-detail-desc" className="sr-only">Import batch detayları ve içerdiği rezervasyonlar</p>
+            <p id="batch-detail-desc" className="sr-only">İçe aktarma paketi ve içerdiği rezervasyonlar</p>
 
             {batchDetailLoading ? (
               <div className="flex flex-col items-center justify-center py-10 gap-3">
                 <Loader2 className="w-8 h-8 animate-spin text-blue-400" />
-                <p className="text-sm text-slate-500">Batch detayları yükleniyor...</p>
+                <p className="text-sm text-slate-500">Paket detayları yükleniyor...</p>
               </div>
             ) : selectedBatch ? (
               <div className="space-y-4">

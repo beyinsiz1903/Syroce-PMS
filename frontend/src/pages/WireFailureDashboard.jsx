@@ -91,8 +91,8 @@ const WireFailureDashboard = () => {
     ? <CheckCircle className="w-5 h-5" />
     : summary?.health_status === 'warning' ? <AlertTriangle className="w-5 h-5" /> : <XCircle className="w-5 h-5" />;
   const statusLabel = summary?.health_status === 'healthy'
-    ? 'Saglikli'
-    : summary?.health_status === 'warning' ? 'Uyari' : 'Kritik';
+    ? 'Sağlıklı'
+    : summary?.health_status === 'warning' ? 'Uyarı' : 'Kritik';
 
   const maxTrend = Math.max(...trend.map(t => t.total || 0), 1);
 

@@ -56,7 +56,7 @@ const ChecklistItem = ({
         {detail && <p className="text-xs opacity-75 mt-0.5">{detail}</p>}
       </div>
       {action && <Button variant="ghost" size="sm" className="h-7 text-xs flex-shrink-0" onClick={action}>
-          {actionLabel || 'Duzelt'}
+          {actionLabel || 'Düzelt'}
           <ChevronRight className="w-3.5 h-3.5 ml-1" />
         </Button>}
     </div>;
@@ -98,10 +98,10 @@ const BlockerCard = ({
     {(blocker.issues || []).map((issue, i) => <p key={issue.id || i} className="text-xs text-red-600 ml-6">• {issue}</p>)}
   </div>;
 const CATEGORY_LABELS = {
-  runtime_validation: 'Runtime Dogrulama',
-  provider_validation: 'Provider Dogrulama',
-  incident_response: 'Incident Yanit',
-  observability: 'Gozlemlenebilirlik',
+  runtime_validation: 'Runtime Doğrulama',
+  provider_validation: 'Provider Doğrulama',
+  incident_response: 'Incident Yanıt',
+  observability: 'Gözlemlenebilirlik',
   pilot_checklist: 'Pilot Kontrol Listesi',
   tenant_isolation: 'Tenant Izolasyonu',
   audit_timeline: 'Denetim Zaman Cizgisi'
@@ -199,7 +199,7 @@ const GoLiveReadinessCockpit = ({
         toast.error(displayErrorMessage(data?.detail || 'Bağlantı testi başarısız'));
       }
     } catch (err) {
-      toast.error(displayErrorMessage(err.response?.data?.detail || 'Bağlantı testi sirasinda hata'));
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Bağlantı testi sırasında hata'));
     } finally {
       setTestingConnector(null);
       fetchAll();
@@ -223,7 +223,7 @@ const GoLiveReadinessCockpit = ({
         toast.error('Dry run başarısız');
       }
     } catch (err) {
-      toast.error(displayErrorMessage(err.response?.data?.detail || 'Dry run sirasinda hata'));
+      toast.error(displayErrorMessage(err.response?.data?.detail || 'Dry run sırasında hata'));
     } finally {
       setDryRunning(false);
     }
@@ -260,9 +260,9 @@ const GoLiveReadinessCockpit = ({
               <h1 className="text-2xl font-bold text-slate-900" style={{
               fontFamily: 'Manrope, sans-serif'
             }}>
-                Go-Live Hazirlik Merkezi
+                Go-Live Hazırlık Merkezi
               </h1>
-              <p className="text-sm text-slate-500">Canli yayina gecis oncesi kontrol ve hazirlik durumu</p>
+              <p className="text-sm text-slate-500">Canlı yayına geçiş öncesi kontrol ve hazırlık durumu</p>
             </div>
           </div>
           <div className="flex items-center gap-2">
@@ -279,7 +279,7 @@ const GoLiveReadinessCockpit = ({
 
         {fetchErrors.length > 0 && <div className="flex items-center gap-2 px-4 py-2.5 bg-amber-50 border border-amber-200 rounded-lg text-sm" data-testid="fetch-errors">
             <AlertTriangle className="w-4 h-4 text-amber-500 flex-shrink-0" />
-            <span className="text-amber-700">{t('cm.pages_GoLiveReadinessCockpit.bazi_veriler_yuklenemedi')} {fetchErrors.join(', ')}. Sayfa kismi veriyle gosteriliyor.</span>
+            <span className="text-amber-700">{t('cm.pages_GoLiveReadinessCockpit.bazi_veriler_yuklenemedi')} {fetchErrors.join(', ')}. Sayfa kısmi veriyle gösteriliyor.</span>
           </div>}
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -294,15 +294,15 @@ const GoLiveReadinessCockpit = ({
                     Onboarding Kontrol Listesi
                   </CardTitle>
                   <Badge className="ml-auto bg-slate-100 text-slate-600 text-xs">
-                    {[hasCredentials, hasActiveConnectors, noMappingConflicts, reviewQueueClear, noRecentFailures].filter(Boolean).length}/5 tamamlandi
+                    {[hasCredentials, hasActiveConnectors, noMappingConflicts, reviewQueueClear, noRecentFailures].filter(Boolean).length}/5 tamamlandı
                   </Badge>
                 </div>
               </CardHeader>
               <CardContent className="space-y-2">
-                <ChecklistItem label={t('cm.pages_GoLiveReadinessCockpit.credential_baglanti')} icon={Key} status={hasCredentials && hasActiveConnectors ? 'pass' : hasCredentials ? 'warn' : 'fail'} detail={hasActiveConnectors ? `${connectedProviders.length} aktif bağlantı (${connectedProviders.map(p => p.display_name || p.provider).join(', ')})` : hasCredentials ? 'Connector aktif değil' : 'Bağlantı bulunamadı'} action={isSuperAdmin ? () => navigate('/channel-connections') : undefined} actionLabel="Baglantilari Yonet" />
-                <ChecklistItem label="Provider Dogrulama" icon={Signal} status={hasActiveConnectors ? 'pass' : 'fail'} detail={hasActiveConnectors ? 'Provider baglantisi dogrulandi' : 'Henüz dogrulanmadi'} action={connectors[0] ? () => handleTestConnection(connectors[0].id) : undefined} actionLabel={testingConnector ? 'Test ediliyor...' : 'Test Et'} />
-                <ChecklistItem label="Mapping Cakismasi" icon={Layers} status={noMappingConflicts ? 'pass' : 'fail'} detail={noMappingConflicts ? `${mapping.connectors_with_mappings || 0} connector eslesmis` : `${mapping.total_conflicts} cakisma mevcut`} action={!noMappingConflicts ? () => navigate('/room-mapping-wizard') : undefined} actionLabel="Mapping Sihirbazi" />
-                <ChecklistItem label="Inceleme Kuyrugu" icon={Activity} status={reviewQueueClear ? 'pass' : 'warn'} detail={reviewQueueClear ? 'Kuyruk temiz' : `${kpis.review_queue} ogeleri inceleme bekliyor`} action={!reviewQueueClear && isSuperAdmin ? () => navigate('/channel-ops') : undefined} actionLabel="Incele" />
+                <ChecklistItem label={t('cm.pages_GoLiveReadinessCockpit.credential_baglanti')} icon={Key} status={hasCredentials && hasActiveConnectors ? 'pass' : hasCredentials ? 'warn' : 'fail'} detail={hasActiveConnectors ? `${connectedProviders.length} aktif bağlantı (${connectedProviders.map(p => p.display_name || p.provider).join(', ')})` : hasCredentials ? 'Connector aktif değil' : 'Bağlantı bulunamadı'} action={isSuperAdmin ? () => navigate('/channel-connections') : undefined} actionLabel="Bağlantıları Yönet" />
+                <ChecklistItem label="Provider Doğrulama" icon={Signal} status={hasActiveConnectors ? 'pass' : 'fail'} detail={hasActiveConnectors ? 'Provider bağlantısı doğrulandı' : 'Henüz doğrulanmadı'} action={connectors[0] ? () => handleTestConnection(connectors[0].id) : undefined} actionLabel={testingConnector ? 'Test ediliyor...' : 'Test Et'} />
+                <ChecklistItem label="Mapping Çakışması" icon={Layers} status={noMappingConflicts ? 'pass' : 'fail'} detail={noMappingConflicts ? `${mapping.connectors_with_mappings || 0} connector eşleşmiş` : `${mapping.total_conflicts} çakışma mevcut`} action={!noMappingConflicts ? () => navigate('/room-mapping-wizard') : undefined} actionLabel="Mapping Sihirbazı" />
+                <ChecklistItem label="İnceleme Kuyruğu" icon={Activity} status={reviewQueueClear ? 'pass' : 'warn'} detail={reviewQueueClear ? 'Kuyruk temiz' : `${kpis.review_queue} ögeleri inceleme bekliyor`} action={!reviewQueueClear && isSuperAdmin ? () => navigate('/channel-ops') : undefined} actionLabel="Incele" />
                 <ChecklistItem label="Son Hatalar" icon={AlertTriangle} status={noRecentFailures ? 'pass' : 'fail'} detail={noRecentFailures ? 'Son 24 saatte başarısız işlem yok' : `${kpis.failed_imports || 0} başarısız import, ${kpis.wire_failures_24h || 0} wire hatası`} action={!noRecentFailures && isSuperAdmin ? () => navigate('/channel-ops') : undefined} actionLabel="Detay" />
               </CardContent>
             </Card>
@@ -314,7 +314,7 @@ const GoLiveReadinessCockpit = ({
                   <CardTitle className="text-base" style={{
                   fontFamily: 'Manrope, sans-serif'
                 }}>
-                    Test & Dogrulama
+                    Test & Doğrulama
                   </CardTitle>
                 </div>
               </CardHeader>
@@ -329,12 +329,12 @@ const GoLiveReadinessCockpit = ({
                   <Button variant="outline" className="h-auto py-3 flex flex-col items-center gap-1.5" onClick={handleDryRun} disabled={dryRunning || !hasActiveConnectors} data-testid="btn-dry-run">
                     {dryRunning ? <Loader2 className="w-5 h-5 animate-spin text-indigo-500" /> : <TestTube className="w-5 h-5 text-indigo-500" />}
                     <span className="text-xs font-medium">Dry Run</span>
-                    <span className="text-[10px] text-slate-400">ARI push simulasyonu</span>
+                    <span className="text-[10px] text-slate-400">ARI push simülasyonu</span>
                   </Button>
 
                   <Button variant="outline" className="h-auto py-3 flex flex-col items-center gap-1.5" onClick={() => navigate('/room-mapping-wizard')} data-testid="btn-mapping-wizard">
                     <Layers className="w-5 h-5 text-amber-500" />
-                    <span className="text-xs font-medium">Mapping Sihirbazi</span>
+                    <span className="text-xs font-medium">Mapping Sihirbazı</span>
                     <span className="text-[10px] text-slate-400">{t('cm.pages_GoLiveReadinessCockpit.oda_eslestirmesi')}</span>
                   </Button>
                 </div>
@@ -384,10 +384,10 @@ const GoLiveReadinessCockpit = ({
                     {score !== null ? score : '—'}
                   </div>
                   <p className="text-sm font-medium text-slate-700 mt-2">
-                    {score === null ? 'Hesaplanamadi' : goliveScore?.maturity_name || 'Bilinmiyor'}
+                    {score === null ? 'Hesaplanamadı' : goliveScore?.maturity_name || 'Bilinmiyor'}
                   </p>
                   <Badge className={`mt-1 text-xs ${goLiveReady ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'}`}>
-                    {goLiveReady ? 'Canli Yayina Hazir' : 'Henüz Hazir Degil'}
+                    {goLiveReady ? 'Canlı Yayına Hazır' : 'Henüz Hazır Değil'}
                   </Badge>
                 </div>
 
@@ -432,7 +432,7 @@ const GoLiveReadinessCockpit = ({
             <div className="sticky bottom-4">
               <Button className={`w-full h-12 text-sm font-semibold ${goLiveReady ? 'bg-emerald-600 hover:bg-emerald-700 text-white' : 'bg-slate-200 text-slate-500 cursor-not-allowed'}`} disabled={!goLiveReady} onClick={() => goLiveReady && toast.success('Go-Live aktivasyonu başlatıldı!')} data-testid="go-live-button">
                 <Rocket className="w-4.5 h-4.5 mr-2" />
-                {goLiveReady ? 'Canli Yayina Gec' : `Hazir Degil — ${blockers.length} blocker`}
+                {goLiveReady ? 'Canlı Yayına Geç' : `Hazır Değil — ${blockers.length} blocker`}
               </Button>
             </div>
           </div>
