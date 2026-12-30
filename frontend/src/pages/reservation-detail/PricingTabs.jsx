@@ -329,6 +329,7 @@ export function ExtraChargesTab({
   allBookings,
   readOnly = false,
   onOpenEarlyLate,
+  businessDate,
 }) {
   const currency = booking?.currency || "TRY";
   const {
@@ -344,8 +345,13 @@ export function ExtraChargesTab({
     amount: '',
     quantity: '1',
     input_currency: currency === 'TRY' ? 'TRY' : currency,
-    service_date: '', service_time: '', vat_rate: '',
+    service_date: null, service_time: '', vat_rate: '',
   });
+  // The hotel's open day is offered until the operator picks another one; before
+  // arrival the first possible service day is the arrival date.
+  const businessDay = String(businessDate || '').slice(0, 10);
+  const arrivalDay = String(booking?.check_in || '').slice(0, 10);
+  const serviceDate = form.service_date ?? (businessDay && arrivalDay > businessDay ? arrivalDay : businessDay);
   const [exchangeRates, setExchangeRates] = useState({});
   const [ratesLoading, setRatesLoading] = useState(false);
   const [ratesError, setRatesError] = useState('');
@@ -383,7 +389,7 @@ export function ExtraChargesTab({
       amount: '',
       quantity: '1',
       input_currency: currency === 'TRY' ? 'TRY' : currency,
-      service_date: '', service_time: '', vat_rate: '',
+      service_date: null, service_time: '', vat_rate: '',
     });
   }, [booking?.id, currency]);
 
@@ -431,7 +437,7 @@ export function ExtraChargesTab({
       setFormError('Ürün/hizmet KDV oranını girin (0–100). Boş oranla kayıt oluşturulamaz.');
       return;
     }
-    if (!form.service_date || (form.category === 'spa' && !form.service_time)) {
+    if (!serviceDate || (form.category === 'spa' && !form.service_time)) {
       setFormError('Hizmet tarihini girin. Spa hizmetlerinde saat de gereklidir.');
       return;
     }
@@ -451,6 +457,7 @@ export function ExtraChargesTab({
         vat_rate: form.vat_rate === '' ? null : Number(form.vat_rate),
         input_currency: normalizedInputCurrency,
         exchange_rate: extraExchangeRate,
+        service_date: serviceDate,
         service_time: form.service_time || null,
       });
       toast.success(amount === 0 || isFullComp ? 'Komp / ikram kaydı eklendi' : 'Ekstra ücret eklendi');
@@ -461,7 +468,7 @@ export function ExtraChargesTab({
         amount: '',
         quantity: '1',
         input_currency: currency === 'TRY' ? 'TRY' : currency,
-        service_date: '', service_time: '', vat_rate: '',
+        service_date: null, service_time: '', vat_rate: '',
       });
       onRefresh?.();
     } catch (e) {
@@ -551,7 +558,7 @@ export function ExtraChargesTab({
             <FormField label={t('cm.pages_reservationdetail_PricingTabs.aciklama')} value={form.description} onChange={v => setForm(p => ({
           ...p,
           description: v
-        }))} placeholder="Ornek: Minibar" />
+        }))} placeholder="Örnek: Minibar" />
             <SelectField label="Kategori" value={form.category} onChange={v => setForm(p => ({
           ...p,
           category: v
@@ -569,7 +576,7 @@ export function ExtraChargesTab({
           quantity: v
         }))} />
             <FormField label="KDV oranı (%)" type="number" hint="Ürün/hizmetin tanımlı KDV oranı zorunludur. Geçerli sıfır oranı açıkça 0 olarak girin; boş alan sıfır sayılmaz." value={form.vat_rate} onChange={v => setForm(p => ({ ...p, vat_rate: v }))} />
-            <FormField label="Hizmet tarihi" type="date" value={form.service_date} onChange={v => setForm(p => ({ ...p, service_date: v }))} />
+            <FormField label="Hizmet tarihi" type="date" value={serviceDate} onChange={v => setForm(p => ({ ...p, service_date: v }))} />
             <FormField label="Hizmet saati" type="time" hint="Otelin yerel saati. Spa için zorunlu; bilinmiyorsa diğer hizmetlerde boş bırakın." value={form.service_time} onChange={v => setForm(p => ({ ...p, service_time: v }))} />
           </div>
           {normalizedInputCurrency !== currency && <div className="rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-800">

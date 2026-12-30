@@ -960,24 +960,24 @@ export const BookingDetailsDialog = ({
             </div>
             <div>
               <div className="text-sm text-gray-600">{interfaceLabel("pms.totalAmount", "Total Amount")}</div>
-              <div className="font-semibold">${selectedBooking.total_amount}</div>
+              <div className="font-semibold">{formatCurrency(selectedBooking.total_amount, selectedBooking.currency || cachedTenantCurrency())}</div>
             </div>
           </div>
           <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
-            <div className="text-sm font-semibold text-blue-900 mb-2">Rate Details</div>
+            <div className="text-sm font-semibold text-blue-900 mb-2">Fiyat ayrıntıları</div>
             <div className="grid grid-cols-3 gap-4 text-sm">
               <div>
-                <div className="text-gray-600">ADR</div>
+                <div className="text-gray-600">Gecelik ortalama</div>
                 <div className="font-bold text-lg">
-                  ${selectedBooking.total_amount ?
-                    (selectedBooking.total_amount /
-                    Math.ceil((new Date(selectedBooking.check_out) - new Date(selectedBooking.check_in)) / (1000 * 60 * 60 * 24))).toFixed(2)
-                    : '0.00'}
+                  {formatCurrency(
+                    Number(selectedBooking.total_amount || 0) / Math.max(1, nightsBetween(String(selectedBooking.check_in).slice(0, 10), String(selectedBooking.check_out).slice(0, 10))),
+                    selectedBooking.currency || cachedTenantCurrency(),
+                  )}
                 </div>
               </div>
               {selectedBooking.rate_type && (
                 <div>
-                  <div className="text-gray-600">Rate Code</div>
+                  <div className="text-gray-600">Fiyat kodu</div>
                   <div className="font-semibold text-blue-600 uppercase">{selectedBooking.rate_type}</div>
                 </div>
               )}
@@ -1008,7 +1008,7 @@ export const BookingDetailsDialog = ({
           <div className="border-t pt-4">
             <div className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
               <Clock className="w-4 h-4 mr-2" />
-              Room Move History
+              Oda değişikliği geçmişi
             </div>
             {selectedBooking.room_moves && selectedBooking.room_moves.length > 0 ? (
               <div className="space-y-2">
@@ -1025,12 +1025,12 @@ export const BookingDetailsDialog = ({
                       </div>
                     </div>
                     <div className="mt-1 text-xs text-gray-600"><strong>{interfaceLabel("mobileApprovals.fields.reason", "Reason:")}</strong> {move.reason}</div>
-                    <div className="mt-1 text-xs text-gray-500">Moved by: {move.moved_by}</div>
+                    <div className="mt-1 text-xs text-gray-500">Değiştiren: {move.moved_by}</div>
                   </div>
                 ))}
               </div>
             ) : (
-              <div className="text-sm text-gray-500 italic">No room moves recorded</div>
+              <div className="text-sm text-gray-500 italic">Oda değişikliği yapılmamış</div>
             )}
           </div>
           <RoomChangePanel
@@ -1039,7 +1039,7 @@ export const BookingDetailsDialog = ({
             onClose={() => onOpenChange(false)}
           />
           <div className="flex space-x-2 pt-4 border-t">
-            <Button variant="outline" onClick={() => onOpenChange(false)}>Close</Button>
+            <Button variant="outline" onClick={() => onOpenChange(false)}>Kapat</Button>
             <Button
               variant="outline"
               onClick={() => {
@@ -1218,7 +1218,7 @@ export const FindRoomDialog = ({
           <div className="text-center py-8 text-red-600">
             <AlertCircle className="w-12 h-12 mx-auto mb-3" />
             <p className="font-semibold">{t('cm.pages_calendar_CalendarDialogs.secilen_tarihler_icin_musait_oda_bulunam')}</p>
-            <p className="text-sm">Farkli tarih veya oda tipi deneyin</p>
+            <p className="text-sm">Farklı tarih veya oda tipi deneyin</p>
           </div>
         )}
       </div>

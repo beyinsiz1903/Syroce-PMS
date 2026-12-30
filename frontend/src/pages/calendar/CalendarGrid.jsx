@@ -84,9 +84,10 @@ export const clearCalendarTextSelection = () => {
 
 export const normalizeRoomTypeKey = (value) => String(value || 'standard').trim().toLocaleLowerCase('tr-TR');
 
+// The normalized key only groups rows; people see the name the hotel gave.
 export const formatRoomTypeLabel = (value) => {
-  const normalized = normalizeRoomTypeKey(value);
-  return normalized.charAt(0).toLocaleUpperCase('tr-TR') + normalized.slice(1);
+  const name = String(value || '').trim();
+  return name ? name.charAt(0).toLocaleUpperCase('tr-TR') + name.slice(1) : 'Standart';
 };
 
 export const formatCalendarMonthRange = (dateRange) => {
@@ -539,7 +540,7 @@ const CalendarGrid = ({
                           ) : (
                             <ChevronDown className="w-3 h-3" />
                           )}
-                          <span>{formatRoomTypeLabel(roomType)}</span>
+                          <span>{formatRoomTypeLabel(typeRooms[0]?.room_type)}</span>
                         </button>
                       </div>
                       {dateRange.map((date, idx) => {
@@ -712,7 +713,7 @@ const CalendarGrid = ({
                             ></div>
                             <div>
                               <div className="font-extrabold text-[14px] leading-tight text-slate-900" data-testid={`room-${room.room_number}`}>{room.room_number}</div>
-                              <div className="text-[9px] font-medium text-slate-400 leading-tight">{roomType}</div>
+                              <div className="text-[9px] font-medium text-slate-400 leading-tight">{formatRoomTypeLabel(room.room_type)}</div>
                             </div>
                           </div>
                         </div>
