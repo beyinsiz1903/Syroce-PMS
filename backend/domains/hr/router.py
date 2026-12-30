@@ -31,7 +31,7 @@ from core.business_date_service import _local_calendar_date
 from core.database import db, get_motor_database
 from core.entitlements.enforcement import get_tenant_limit, require_feature
 from core.entitlements.quota import QuotaExceededException, bootstrap_hr_active_employees, release_quota, reserve_quota
-from core.security import get_current_user
+from core.security import _is_super_admin, get_current_user
 from domains.hr import leave_rules
 from domains.hr.salary import STATUTORY_MODE, SalaryAgreement, from_gross, json_values, money, params_for
 from domains.hr.salary import calculate as calculate_salary
@@ -397,6 +397,29 @@ async def _verify_staff_in_tenant(staff_id: str, tenant_id: str) -> dict | None:
             "derived_from": "users",
         }
     return None
+
+
+async def _ensure_can_close_login(current_user: User, login_user_id: str | None) -> None:
+    """İşten ayrılış, bağlı giriş hesabını da kapatır. İK yetkisi (süpervizör)
+    kendisiyle aynı ya da daha yüksek yetkideki bir hesabı kapatamaz; bunu otel
+    yöneticisi yapar. Süperadmin hesabını otelden kimse kapatamaz."""
+    if not login_user_id or _is_super_admin(current_user):
+        return
+    target = await db.users.find_one(
+        {"tenant_id": current_user.tenant_id, "id": login_user_id, "is_active": {"$ne": False}},
+        {"_id": 0, "role": 1, "roles": 1},
+    )
+    if not target:
+        return
+    target_roles = {target.get("role"), *(target.get("roles") or [])}
+    if "super_admin" in target_roles:
+        raise HTTPException(status_code=403, detail="Süperadmin hesabı İK işlemiyle kapatılamaz.")
+    actor_role = getattr(current_user.role, "value", current_user.role)
+    if actor_role != "admin" and target_roles & {"admin", "supervisor", actor_role}:
+        raise HTTPException(
+            status_code=403,
+            detail="Bu personelin giriş hesabı sizinkiyle aynı ya da daha yüksek yetkide. İşten ayrılışını otel yöneticisi işlemeli.",
+        )
 
 
 # ============= Pydantic Models =============
@@ -4321,9 +4344,9 @@ async def update_staff_member(
     """Personel güncelle.
 
     HR-managed (`staff_members`): tüm alanlar güncellenebilir.
-    Users-derived (kullanıcı kaydından türetilmiş): sadece **iletişim**
-    alanları (email/phone/name) güncellenebilir; rol/departman/maaş gibi
-    alanlar Kullanıcı Yönetimi üzerinden değiştirilir.
+    Users-derived (kullanıcı kaydından türetilmiş): sadece isim ve telefon
+    güncellenebilir; giriş e-postası, rol/departman/maaş gibi alanlar
+    Kullanıcı Yönetimi üzerinden değiştirilir.
     """
     existing = await db.staff_members.find_one({"tenant_id": current_user.tenant_id, "id": staff_id})
     if existing:
@@ -4384,14 +4407,25 @@ async def update_staff_member(
         return {"success": True, "updated_fields": len(update) - 1, "source": "staff"}
 
     # Users-derived path — sadece iletişim alanları
-    user = await db.users.find_one({"tenant_id": current_user.tenant_id, "id": staff_id, "is_active": True}, {"_id": 0, "id": 1})
+    user = await db.users.find_one({"tenant_id": current_user.tenant_id, "id": staff_id, "is_active": True}, {"_id": 0, "id": 1, "email": 1})
     if not user:
         raise HTTPException(status_code=404, detail="Personel bulunamadı")
 
     raw = payload.model_dump(exclude_unset=True)
-    allowed = {k: v for k, v in raw.items() if k in {"name", "email", "phone"} and v is not None}
+    # Bu kayıttaki e-posta giriş kimliğidir ve şifre sıfırlama bağlantısı oraya
+    # gider. manage_hr yetkisi (ör. süpervizör) onu değiştirebilseydi yönetici
+    # ya da süperadmin hesabını devralabilirdi; tek yol yöneticiye açık olan
+    # PATCH /admin/users/{id}/profile ucudur.
+    requested_email = (raw.pop("email", None) or "").strip().lower()
+    current_email = _scrub_encrypted(decrypt_user_doc(dict(user)).get("email")) or ""
+    if requested_email and requested_email != current_email.strip().lower():
+        raise HTTPException(
+            status_code=403,
+            detail="Giriş e-postası buradan değiştirilemez. Otel yöneticisi Otel Kullanıcıları ekranından değiştirebilir.",
+        )
+    allowed = {k: v for k, v in raw.items() if k in {"name", "phone"} and v is not None}
     if not allowed:
-        raise HTTPException(status_code=400, detail="Türetilmiş personel için yalnızca isim, e-posta ve telefon güncellenebilir.")
+        raise HTTPException(status_code=400, detail="Kullanıcı hesabından gelen personel için yalnızca isim ve telefon güncellenebilir.")
     allowed["updated_at"] = datetime.now(UTC).isoformat()
     await db.users.update_one({"tenant_id": current_user.tenant_id, "id": staff_id}, {"$set": allowed})
     return {"success": True, "updated_fields": len(allowed) - 1, "source": "users"}
@@ -4412,6 +4446,7 @@ async def delete_staff_member(
     """
     now_iso = datetime.now(UTC).isoformat()
     existing_staff = await db.staff_members.find_one({"tenant_id": current_user.tenant_id, "id": staff_id})
+    await _ensure_can_close_login(current_user, existing_staff.get("user_id") if existing_staff else staff_id)
     res = await db.staff_members.update_one(
         {"tenant_id": current_user.tenant_id, "id": staff_id},
         {
@@ -6972,6 +7007,11 @@ async def terminate_staff(
     if staff.get("terminated_at"):
         raise HTTPException(status_code=400, detail="Personel zaten ayrılmış")
 
+    # Older derived payloads may not include an explicit user_id; their staff
+    # id is the user id. Checked before any write so nothing is half-applied.
+    linked_user_id = staff.get("user_id") or (staff_id if staff.get("derived_from") == "users" else None)
+    await _ensure_can_close_login(current_user, linked_user_id)
+
     # Task #270: outstanding equipment soft-block. Returning all assigned items
     # surfaces the list to the caller so the off-boarding dialog can offer a
     # quick "iade alındı" action before forcing termination.
@@ -7045,10 +7085,6 @@ async def terminate_staff(
         },
     )
 
-    # Users-derived staff records use the user id as their staff id. Older
-    # derived payloads may not include an explicit user_id, so retain the
-    # derived_from fallback to ensure termination closes the login account.
-    linked_user_id = staff.get("user_id") or (staff_id if staff.get("derived_from") == "users" else None)
     if linked_user_id:
         await db.users.update_one(
             {

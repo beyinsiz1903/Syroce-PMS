@@ -401,10 +401,9 @@ const StaffManagement = ({ user }) => {
     }
     let payload;
     if (staffDialog.mode === 'edit' && staffDialog.derived) {
-      // Users-derived personel: sadece iletişim alanları gönder
+      // Users-derived personel: giriş e-postası buradan değişmez, gönderme
       payload = {
         name: f.name,
-        email: f.email || null,
         phone: f.phone || null
       };
     } else {
@@ -797,7 +796,7 @@ const StaffManagement = ({ user }) => {
             </div>
             <div>
               <Label className="text-xs">{t("cm.pages_StaffManagement.e_posta")}</Label>
-              <Input type="email" value={staffDialog.form.email} onChange={e => updateStaffField('email', e.target.value)} />
+              <Input type="email" value={staffDialog.form.email} disabled={staffDialog.mode === 'edit' && staffDialog.derived} onChange={e => updateStaffField('email', e.target.value)} />
             </div>
             <div>
               <Label className="text-xs">{t("cm.pages_StaffManagement.telefon")}</Label>
