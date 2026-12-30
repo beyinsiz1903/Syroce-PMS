@@ -8,24 +8,52 @@ from domains.ai.knowledge_base import KnowledgeBaseService
 from domains.ai.router import knowledge
 
 
-class _Embedding:
-    def __call__(self, input):
-        return [[1.0, 0.0, 0.0] for _ in input]
+def _matches(metadata, where):
+    if "$and" in where:
+        return all(_matches(metadata, part) for part in where["$and"])
+    return all(metadata.get(key) == value for key, value in where.items())
 
-    def name(self):
-        return "test"
+
+class _Collection:
+    """In-memory stand-in for the vector store: same calls, same ``where`` rules.
+
+    An unfiltered call returns every hotel's rows, as the real store does, so
+    a dropped tenant filter fails these tests.
+    """
+
+    def __init__(self):
+        self.rows = []
+
+    def add(self, ids, documents, metadatas):
+        self.rows += list(zip(ids, documents, metadatas, strict=True))
+
+    def _find(self, where):
+        return [row for row in self.rows if _matches(row[2], where or {})]
+
+    def get(self, where=None, include=None):
+        rows = self._find(where)
+        return {"ids": [row[0] for row in rows], "metadatas": [row[2] for row in rows]}
+
+    def query(self, query_texts, n_results, where=None, include=None):
+        rows = self._find(where)[:n_results]
+        return {
+            "ids": [[row[0] for row in rows]],
+            "documents": [[row[1] for row in rows]],
+            "metadatas": [[row[2] for row in rows]],
+            "distances": [[0.0 for _ in rows]],
+        }
+
+    def delete(self, where):
+        gone = {row[0] for row in self._find(where)}
+        self.rows = [row for row in self.rows if row[0] not in gone]
 
 
 @pytest.fixture
-def kb(tmp_path):
-    chromadb = pytest.importorskip("chromadb")
-    documents = pytest.importorskip("langchain_core.documents")
-    splitters = pytest.importorskip("langchain_text_splitters")
+def kb():
     service = object.__new__(KnowledgeBaseService)
-    service._document_type = documents.Document
-    service.text_splitter = splitters.RecursiveCharacterTextSplitter(chunk_size=1000, chunk_overlap=100)
-    client = chromadb.PersistentClient(path=str(tmp_path))
-    service.collection = client.get_or_create_collection(name="hotel_knowledge", embedding_function=_Embedding())
+    service._document_type = lambda page_content, metadata: SimpleNamespace(page_content=page_content, metadata=metadata)
+    service.text_splitter = SimpleNamespace(split_documents=lambda documents: documents)
+    service.collection = _Collection()
     service.enabled = True
     return service
 
