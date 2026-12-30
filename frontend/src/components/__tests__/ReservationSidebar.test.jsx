@@ -2,6 +2,7 @@ import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import axios from 'axios';
+import { toast } from 'sonner';
 
 import ReservationSidebar, { reservationQuickPanelSummary } from '../ReservationSidebar';
 import { confirmDialog } from '@/lib/dialogs';
@@ -48,6 +49,23 @@ describe('ReservationSidebar quick panel', () => {
     expect(screen.getByText('3 kişi · ayrım doğrulanmadı')).toBeInTheDocument();
     expect(screen.getByTestId('exely-demographics-warning')).toBeInTheDocument();
     expect(screen.queryByText('3 yetişkin · 0 çocuk')).not.toBeInTheDocument();
+  });
+
+  it('sends the welcome e-mail after confirmation and shows why it was not sent', async () => {
+    axios.post.mockRejectedValueOnce({ response: { status: 409, data: { detail: 'E-posta gönderilmedi: otelin e-posta hesabı Mesajlaşma ayarlarında tanımlı değil' } } });
+    render(<ReservationSidebar booking={booking} onClose={() => {}} getStatusLabel={() => 'Onaylandı'} />);
+    fireEvent.click(screen.getByTestId('send-welcome-btn'));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('tanımlı değil')));
+    expect(toast.success).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId('send-welcome-btn'));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Hoş geldin e-postası gönderildi'));
+    expect(axios.post).toHaveBeenLastCalledWith('/pre-arrival/send-welcome', null, { params: { booking_id: 'booking-1' } });
+  });
+
+  it('offers the welcome e-mail only before arrival', () => {
+    render(<ReservationSidebar booking={{ ...booking, status: 'checked_in' }} onClose={() => {}} getStatusLabel={() => 'İçeride'} />);
+    expect(screen.queryByTestId('send-welcome-btn')).toBeNull();
   });
 
   it('derives currency-safe operational summary values', () => {
