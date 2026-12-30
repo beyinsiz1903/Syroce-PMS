@@ -1,3 +1,4 @@
+import { formatCalendarDay } from '@/lib/displayDate';
 import { useTranslation } from 'react-i18next';
 import { useState } from 'react';
 import { formatCurrency } from '@/lib/currency';
@@ -20,7 +21,7 @@ import {
 const axisTick = { fontSize: 10, fill: 'var(--dash-chart-axis, #666)' };
 const gridStroke = 'var(--dash-chart-grid, #ccc)';
 const dateLabel = value => new Date(value).getDate();
-const fullDateLabel = value => new Date(value).toLocaleDateString();
+const fullDateLabel = value => formatCalendarDay(value);
 
 export const reportChartValues = (rows, fields, currency) => rows.map(row => ({
   ...row,

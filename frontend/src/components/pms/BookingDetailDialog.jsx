@@ -1,3 +1,4 @@
+import { formatCalendarDay } from '@/lib/displayDate';
 import { interfaceLabel } from '@/utils/interfaceLabel';
 import { warnKbsAfterCheckin } from '@/lib/kbsIdentity';
 import { useEffect, useState } from 'react';
@@ -194,11 +195,11 @@ const BookingDetailDialog = ({ open, onClose, booking, guests, rooms, companies,
                   <>
                     <div className="flex justify-between text-sm">
                       <span className="text-gray-600">{t('booking.checkInDate')}:</span>
-                      <span className="font-semibold">{new Date(booking.check_in).toLocaleDateString()}</span>
+                      <span className="font-semibold">{formatCalendarDay(booking.check_in)}</span>
                     </div>
                     <div className="flex justify-between text-sm">
                       <span className="text-gray-600">{t('booking.checkOutDate')}:</span>
-                      <span className="font-semibold">{new Date(booking.check_out).toLocaleDateString()}</span>
+                      <span className="font-semibold">{formatCalendarDay(booking.check_out)}</span>
                     </div>
                   </>
                 )}

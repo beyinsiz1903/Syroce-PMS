@@ -1,3 +1,4 @@
+import { formatHotelEventDay } from '@/lib/displayDate';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -419,7 +420,7 @@ const InvoiceModule = ({ user, tenant, onLogout }) => {
                           <div className="text-xs text-gray-500">{t('invoice.labels.taxNo')}: {invoice.customer_tax_number}</div>
                         )}
                         <div className="text-sm text-gray-500 mt-1">
-                          {t('invoice.labels.issue')}: {new Date(invoice.issue_date).toLocaleDateString()} | {t('invoice.labels.due')}: {new Date(invoice.due_date).toLocaleDateString()}
+                          {t('invoice.labels.issue')}: {formatHotelEventDay(invoice.issue_date)} | {t('invoice.labels.due')}: {formatHotelEventDay(invoice.due_date)}
                         </div>
                         <div className="text-xs text-gray-400 mt-1">{t('invoice.labels.type')}: {invoiceTypeLabel(t, invoice.invoice_type)}</div>
                         {invoice.efatura_status && (() => {
@@ -505,7 +506,7 @@ const InvoiceModule = ({ user, tenant, onLogout }) => {
                       <div>
                         <div className="font-bold">{expense.expense_number}</div>
                         <div className="text-sm text-gray-600">{expenseCategoryLabel(t, expense.category)} - {expense.description}</div>
-                        <div className="text-sm text-gray-500">{t('invoice.labels.date')}: {new Date(expense.date).toLocaleDateString()}</div>
+                        <div className="text-sm text-gray-500">{t('invoice.labels.date')}: {formatHotelEventDay(expense.date)}</div>
                         {expense.payment_method && <div className="text-xs text-gray-400 mt-1">{t('invoice.labels.payment')}: {paymentMethodLabel(t, expense.payment_method)}</div>}
                       </div>
                       <div className="text-right">

@@ -317,6 +317,34 @@ describe('ReservationDetailModal operation URLs', () => {
     }));
   });
 
+  it('names missing KBS identity before the check-in and still lets reception continue', async () => {
+    get.mockImplementation((url) => Promise.resolve({ data: url.startsWith('/kbs/booking/')
+      ? { ready: false, unregistered_occupants: 0, guests: [{ guest_id: 'guest-test', missing_fields: ['id_number'] }] }
+      : detail }));
+    render(<ReservationDetailModal bookingId="booking-test" onClose={() => {}} allBookings={[]} />);
+    fireEvent.click(await screen.findByTestId('btn-checkin'));
+    const confirm = await screen.findByRole('button', { name: 'Eksik bilgiyle girişi yap' });
+    expect(screen.getByText(/KBS bilgileri tamam değil. Eksik: Kimlik numarası/)).toBeInTheDocument();
+    expect(post).not.toHaveBeenCalled();
+    fireEvent.click(confirm);
+    await waitFor(() => expect(post).toHaveBeenCalledWith(
+      '/frontdesk/checkin/booking-test?create_folio=true', null, { timeout: 15000 },
+    ));
+  });
+
+  it('closes with Escape, but only leaves the field while the operator is typing', async () => {
+    const onClose = vi.fn();
+    render(<><input aria-label="Taslak" /><ReservationDetailModal bookingId="booking-test" onClose={onClose} allBookings={[]} /></>);
+    await screen.findByTestId('btn-checkin');
+    const field = screen.getByLabelText('Taslak');
+    field.focus();
+    fireEvent.keyDown(field, { key: 'Escape' });
+    expect(onClose).not.toHaveBeenCalled();
+    expect(field).not.toHaveFocus();
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
   it('offers normal check-in for an assigned pending reservation without using early check-in', async () => {
     get.mockResolvedValue({ data: { ...detail, booking: { ...detail.booking, status: 'pending' } } });
     const onOperationComplete = vi.fn();

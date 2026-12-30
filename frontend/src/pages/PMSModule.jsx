@@ -633,6 +633,20 @@ const PMSModule = ({ user, tenant, onLogout }) => {
     }
   };
 
+  // After a reservation, room or folio changes, every loaded list must follow;
+  // reloading only the bookings left the arrivals and in-house boards stale.
+  const refreshWorkspace = () => Promise.all([
+    loadData(),
+    ...(hasLoadedFrontdesk ? [loadFrontDeskData()] : []),
+    ...(hasLoadedHousekeeping ? [loadHousekeepingData()] : []),
+  ]);
+
+  const closeReservationDetail = () => {
+    if (!reservationDetailId) return;
+    setReservationDetailId(null);
+    void refreshWorkspace();
+  };
+
   const loadFrontDeskData = async (businessDateOverride = null) => {
     const requestId = ++frontdeskRequestRef.current;
     setFdLoading(true); setFdError(null);
@@ -783,7 +797,7 @@ const PMSModule = ({ user, tenant, onLogout }) => {
         { headers: { [RESERVATION_EDIT_LOCK_HEADER]: lock.lockId } },
       ));
       toast.success(`${response.data.message} · Oda ${response.data.room_number}`);
-      await Promise.all([loadData(), loadFrontDeskData()]);
+      await Promise.allSettled([refreshWorkspace()]);
     } catch (error) {
       toast.error(getCheckoutErrorMessage(error, 'Giriş yapılamadı'));
     }
@@ -818,6 +832,15 @@ const PMSModule = ({ user, tenant, onLogout }) => {
   const loadFolio = async (bookingId) => {
     try { const response = await axios.get(`/frontdesk/folio/${bookingId}`); setFolio(response.data); setSelectedBooking(bookingId); setOpenDialog('folio');
     } catch (error) { toast.error('Folyo yüklenemedi'); }
+  };
+
+  // Reload an open folio after a charge or payment. Unlike loadFolio it never
+  // reopens a dialog that was closed meanwhile, and a failure is reported by
+  // the dialog, which knows that the write itself succeeded.
+  const refreshFolio = async (bookingId) => {
+    const response = await axios.get(`/frontdesk/folio/${bookingId}`, { _forceRefresh: true });
+    setFolio(response.data);
+    void refreshWorkspace();
   };
 
   const handleCreateHKTask = async (e) => {
@@ -1113,7 +1136,7 @@ const PMSModule = ({ user, tenant, onLogout }) => {
         <div role="status" className="flex h-4 items-center gap-2 text-xs text-slate-500">{refreshing && <><RefreshCw className="h-3.5 w-3.5 animate-spin" />Veriler arka planda güncelleniyor…</>}</div>
         {loadError && <div role="alert" className="flex flex-col gap-3 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 sm:flex-row sm:items-center sm:justify-between">
           <span>{loadError}</span>
-          <Button variant="outline" size="sm" onClick={() => loadData()} disabled={loading || refreshing}>Yeniden dene</Button>
+          <Button variant="outline" size="sm" onClick={() => refreshWorkspace()} disabled={loading || refreshing}>Yeniden dene</Button>
         </div>}
         <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-start">
           <div>
@@ -1125,7 +1148,7 @@ const PMSModule = ({ user, tenant, onLogout }) => {
           </div>
         </div>
 
-        <Tabs value={activeTab} className="w-full" onValueChange={(v) => { setActiveTab(v); window.location.hash = v; }}>
+        <Tabs value={activeTab} className="w-full" onValueChange={(v) => { closeReservationDetail(); setActiveTab(v); window.location.hash = v; }}>
           <div className="flex flex-col gap-4" data-testid="pms-full-width-workspace">
             {/* Full-width actions and horizontal module tabs */}
             <div className="w-full min-w-0 space-y-3">
@@ -1147,7 +1170,7 @@ const PMSModule = ({ user, tenant, onLogout }) => {
                     }}>
                       <FileText className="w-4 h-4 mr-2.5 text-slate-500" />{t('pms.flashReport', 'Flash Rapor')}
                     </Button>}
-                    <Button size="sm" variant="outline" className="justify-start bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700" onClick={() => loadData()}>
+                    <Button size="sm" variant="outline" className="justify-start bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700" onClick={() => refreshWorkspace()}>
                       <RefreshCw className="w-4 h-4 mr-2.5 text-slate-500" />{t('common.refresh', 'Yenile')}
                     </Button>
                   </div>
@@ -1198,7 +1221,7 @@ const PMSModule = ({ user, tenant, onLogout }) => {
           )}
           {activeTab === 'rooms' && (
             <TabsContent value="rooms" className="space-y-4">
-              <RoomsTab rooms={rooms} bookings={bookings} guests={guests} businessDate={businessDate} handleCheckIn={handleCheckIn} handleCheckOut={handleCheckOut} onPayment={(bookingId) => { setReservationDetailId(bookingId); }} onGuestClick={(guestId) => { const guest = guests.find(g => g.id === guestId); if (guest) { setSelectedGuest(guest); setOpenDialog('guestInfo'); } }} onBookingDoubleClick={(booking) => setReservationDetailId(booking.id)} onDataRefresh={loadData} onAddRoom={canCreatePmsRoom ? () => setOpenDialog('room') : undefined} onBulkAddRooms={canCreatePmsRoom ? () => setOpenDialog('bulk-rooms') : undefined} />
+              <RoomsTab rooms={rooms} bookings={bookings} guests={guests} businessDate={businessDate} handleCheckIn={handleCheckIn} handleCheckOut={handleCheckOut} onPayment={(bookingId) => { setReservationDetailId(bookingId); }} onGuestClick={(guestId) => { const guest = guests.find(g => g.id === guestId); if (guest) { setSelectedGuest(guest); setOpenDialog('guestInfo'); } }} onBookingDoubleClick={(booking) => setReservationDetailId(booking.id)} onDataRefresh={refreshWorkspace} onAddRoom={canCreatePmsRoom ? () => setOpenDialog('room') : undefined} onBulkAddRooms={canCreatePmsRoom ? () => setOpenDialog('bulk-rooms') : undefined} />
               {selectedRoom && <RoomFeaturesPanel room={selectedRoom} onUpdate={loadData} />}
             </TabsContent>
           )}
@@ -1228,7 +1251,7 @@ const PMSModule = ({ user, tenant, onLogout }) => {
         </Tabs>
 
         {/* Dialogs */}
-        <FolioDialog user={user} open={openDialog === 'folio'} onClose={() => setOpenDialog(null)} folio={folio} bookingId={selectedBooking} onFolioUpdated={() => loadFolio(selectedBooking)} />
+        <FolioDialog user={user} open={openDialog === 'folio'} onClose={() => setOpenDialog(null)} folio={folio} bookingId={selectedBooking} onFolioUpdated={() => refreshFolio(selectedBooking)} />
         <RoomCreateDialog open={openDialog === 'room'} onClose={() => setOpenDialog(null)} onRoomCreated={loadData} />
         <RoomImageUploadDialog open={openDialog === 'room-images'} onClose={() => setOpenDialog(null)} selectedRoom={selectedRoom} setSelectedRoom={setSelectedRoom} onDataRefresh={loadData} />
         <BulkDeleteRoomsDialog open={openDialog === 'bulk-delete-rooms'} onClose={() => setOpenDialog(null)} selectedRooms={selectedRooms} rooms={rooms} onDeleted={() => { setSelectedRooms([]); setBulkRoomMode(false); loadData(); }} />
@@ -1249,7 +1272,7 @@ const PMSModule = ({ user, tenant, onLogout }) => {
         <CompanyDialog open={openDialog === 'company' || (openDialog === 'booking' && bookingChildDialog === 'company')} onClose={() => { if (openDialog === 'booking') setBookingChildDialog(null); else setOpenDialog(null); }} newCompany={newCompany} setNewCompany={setNewCompany} onSubmit={handleCreateCompany} />
         {visitedDialogs.has('folio-view') && (
           <Suspense fallback={null}>
-            <FolioViewDialog open={openDialog === 'folio-view'} onClose={() => setOpenDialog(null)} selectedFolio={selectedFolio} folios={folios} folioCharges={folioCharges} folioPayments={folioPayments} guests={guests} bookings={bookings} onChargePosted={(folioId) => { loadFolioDetails(folioId); }} onPaymentPosted={(folioId) => { loadFolioDetails(folioId); }} onPickFolio={(folioId) => loadFolioDetails(folioId)} isLoading={folioLoading} />
+            <FolioViewDialog open={openDialog === 'folio-view'} onClose={() => setOpenDialog(null)} selectedFolio={selectedFolio} folios={folios} folioCharges={folioCharges} folioPayments={folioPayments} guests={guests} bookings={bookings} onChargePosted={(folioId) => { loadFolioDetails(folioId); void refreshWorkspace(); }} onPaymentPosted={(folioId) => { loadFolioDetails(folioId); void refreshWorkspace(); }} onPickFolio={(folioId) => loadFolioDetails(folioId)} isLoading={folioLoading} />
           </Suspense>
         )}
         <HKTaskDialog open={openDialog === 'hktask'} onClose={() => setOpenDialog(null)} rooms={rooms} newHKTask={newHKTask} setNewHKTask={setNewHKTask} onSubmit={handleCreateHKTask} />
@@ -1267,7 +1290,7 @@ const PMSModule = ({ user, tenant, onLogout }) => {
           paymentForm={paymentForm}
           setPaymentForm={setPaymentForm}
           selectedBooking={bookings.find((booking) => booking.id === selectedBooking) || null}
-          onPaymentDone={() => { loadData(); loadFrontDeskData(); }}
+          onPaymentDone={() => { void refreshWorkspace(); }}
         />
 
         {selectedBookingDetail && (
@@ -1281,7 +1304,7 @@ const PMSModule = ({ user, tenant, onLogout }) => {
             onCheckIn={handleCheckIn}
             onCheckOut={handleCheckOut}
             onViewFolio={loadBookingFolios}
-            onBookingUpdated={loadData}
+            onBookingUpdated={refreshWorkspace}
           />
         )}
 
@@ -1327,7 +1350,8 @@ const PMSModule = ({ user, tenant, onLogout }) => {
             <ReservationDetailModal
               bookingId={reservationDetailId}
               property={tenant}
-              onClose={() => setReservationDetailId(null)}
+              onClose={closeReservationDetail}
+              onOperationComplete={() => { void refreshWorkspace(); }}
               allBookings={bookings}
             />
           </Suspense>

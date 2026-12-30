@@ -1,3 +1,4 @@
+import { formatCalendarDay } from '@/lib/displayDate';
 import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState, useMemo, useRef, useEffect } from 'react';
 import { toast } from 'sonner';
@@ -16,7 +17,7 @@ import {
   classifyGuestPayment,
   guestPaymentClassificationLabel,
 } from '@/utils/paymentClassification';
-import { folioPayorLabel, folioCategoryLabel, serviceTimingLabel } from '@/lib/folioPresentation';
+import { folioPayorLabel, folioCategoryLabel, serviceTimingLabel, unpostedRoomAmount } from '@/lib/folioPresentation';
 import { folioPaymentLabel, canVoidFolioEvent, signedFolioPayment, isNonCashPayment, isEffectivePayment } from '@/lib/folioPayments';
 import { projectFrontdeskPresentation, storedPresentationTenant } from '@/lib/frontdeskPresentation';
 import { submitFinancialIntent } from '@/lib/depositIntent';
@@ -71,6 +72,11 @@ const FolioViewDialog = ({
   const selectedBooking = bookings.find(b => b.id === selectedFolio?.booking_id);
   const guestId = selectedFolio?.guest_id || selectedBooking?.guest_id;
   const guestName = guests.find(g => g.id && g.id === guestId)?.name || selectedFolio?.guest_name || selectedBooking?.guest_name || '—';
+  const unpostedRoom = selectedFolio?.status === 'open'
+    ? unpostedRoomAmount({ booking: selectedBooking, folios, charges: folioCharges }) : 0;
+  const expectedBalance = Math.round((Number(selectedFolio?.balance || 0) + unpostedRoom) * 100) / 100;
+  // A negative ledger that the coming room nights will use up is a prepayment.
+  const isPrepaid = Number(selectedFolio?.balance || 0) < 0 && unpostedRoom > 0 && expectedBalance >= 0;
   const canWrite = !readOnly && !isLoading && selectedFolio?.status === 'open';
   const writeLock = useRef(false);
   const viewGeneration = useRef(0);
@@ -575,7 +581,7 @@ th{background:#f5f5f5}
                       {(() => {
                     const booking = bookings.find(b => b.id === selectedFolio.booking_id);
                     if (!booking) return '—';
-                    return `${new Date(booking.check_in).toLocaleDateString()}  →  ${new Date(booking.check_out).toLocaleDateString()}`;
+                    return `${formatCalendarDay(booking.check_in)}  →  ${formatCalendarDay(booking.check_out)}`;
                   })()}
                     </div>
                   </div>
@@ -585,8 +591,12 @@ th{background:#f5f5f5}
                       {money(selectedFolio.balance)}
                     </div>
                     <div className="mt-2">
-                      {selectedFolio.balance > 0 ? <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-100 text-blue-700">Tahsilat Bekliyor</span> : selectedFolio.balance < 0 ? <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-700">İade Bekliyor</span> : <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-gray-100 text-gray-600">Bakiye Dengeli</span>}
+                      {selectedFolio.balance > 0 ? <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-100 text-blue-700">Tahsilat Bekliyor</span> : selectedFolio.balance < 0 ? <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-700">{isPrepaid ? 'Ön ödeme' : 'İade Bekliyor'}</span> : <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-gray-100 text-gray-600">Bakiye Dengeli</span>}
                     </div>
+                    {unpostedRoom > 0 && <div className="mt-2 text-right text-xs text-gray-600" data-testid="folio-unposted-room">
+                        <div>Henüz tahakkuk etmemiş konaklama: {money(unpostedRoom)}</div>
+                        <div className="font-semibold">Konaklama dahil bakiye: {money(expectedBalance)}</div>
+                      </div>}
                   </div>
                 </div>
               </div>
@@ -996,7 +1006,7 @@ th{background:#f5f5f5}
                   <div className="text-xs font-bold text-gray-400 uppercase tracking-wider mb-2">Konaklama Detayları</div>
                   {proforma.booking?.room_number && <div className="text-sm text-gray-700"><span className="font-medium">Oda:</span> {proforma.booking.room_number}</div>}
                   {proforma.booking?.check_in && <div className="text-sm text-gray-700 mt-1">
-                      <span className="font-medium">Tarih:</span> {new Date(proforma.booking.check_in).toLocaleDateString()} → {proforma.booking?.check_out ? new Date(proforma.booking.check_out).toLocaleDateString() : ''}
+                      <span className="font-medium">Tarih:</span> {formatCalendarDay(proforma.booking.check_in)} → {proforma.booking?.check_out ? formatCalendarDay(proforma.booking.check_out) : ''}
                     </div>}
                   {proforma.booking?.adults != null && <div className="text-sm text-gray-700 mt-1">
                       <span className="font-medium">Kişi:</span> {proforma.booking.adults} yetişkin {proforma.booking.children ? `+ ${proforma.booking.children} çocuk` : ''}

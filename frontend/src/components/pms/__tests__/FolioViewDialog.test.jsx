@@ -76,6 +76,15 @@ describe('guest-card account detail parity', () => {
     expect(screen.getByText(/Kayıt:/)).toHaveTextContent('14');
     expect(screen.getByText(/KDV \(oran belirtilmemiş\)/)).toBeInTheDocument();
   });
+  it('explains a negative ledger that only waits for room nights as a prepayment', () => {
+    const booking = { id: 'b', status: 'checked_in', total_amount: 1000 };
+    const view = render(<FolioViewDialog {...baseProps} selectedFolio={{ ...folio, balance: -1000 }} bookings={[booking]} />);
+    expect(screen.getByText('Ön ödeme')).toBeInTheDocument();
+    expect(screen.queryByText('İade Bekliyor')).not.toBeInTheDocument();
+    expect(screen.getByTestId('folio-unposted-room')).toHaveTextContent('Henüz tahakkuk etmemiş konaklama');
+    view.rerender(<FolioViewDialog {...baseProps} selectedFolio={{ ...folio, balance: -1500 }} bookings={[booking]} />);
+    expect(screen.getByText('İade Bekliyor')).toBeInTheDocument();
+  });
   it('does not duplicate verified inclusive laundry VAT as city tax', () => {
     render(<FolioViewDialog {...baseProps} selectedFolio={folio} folioCharges={[{
       id: 'laundry', charge_category: 'laundry', description: 'Ceket', total: 150,

@@ -57,6 +57,16 @@ export function kbsCheckinWarning(response) {
   return `KBS bildirimi eksik kaldı. ${parts.join('. ')}.`;
 }
 
+// The same gaps, asked before the check-in is confirmed.
+export function kbsReadinessNotice(readiness) {
+  if (!readiness || readiness.ready || !Array.isArray(readiness.guests)) return null;
+  const warning = kbsCheckinWarning({
+    kbs_missing_fields: readiness.guests.flatMap((guest) => guest.missing_fields || []),
+    kbs_unregistered_occupants: readiness.unregistered_occupants,
+  });
+  return warning && `KBS bilgileri tamam değil. ${warning.replace('KBS bildirimi eksik kaldı. ', '')} Vazgeçip önce tamamlayabilir ya da girişi yapıp bildirimi sonra tamamlayabilirsiniz.`;
+}
+
 export function warnKbsAfterCheckin(response) {
   const message = kbsCheckinWarning(response);
   if (message) toast.warning(message, { duration: 12000 });

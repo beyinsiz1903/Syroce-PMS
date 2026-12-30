@@ -37,7 +37,7 @@ import { useTranslation } from 'react-i18next';
 import { buildCalendarRateLookup, toDateStringUTC } from './calendar/calendarHelpers';
 import { reservationEditLockManager, RESERVATION_EDIT_LOCK_CHANGED_EVENT } from '@/lib/reservationEditLockManager';
 import { confirmReservationCheckIn } from '@/lib/checkinConfirmation';
-import { warnKbsAfterCheckin } from '@/lib/kbsIdentity';
+import { kbsReadinessNotice, warnKbsAfterCheckin } from '@/lib/kbsIdentity';
 import { bookingSourceLabel } from '@/utils/bookingSource';
 import { reservationDisplaySummary, reservationPaymentSummary } from './reservation-detail/paymentSummary';
 import { exelyReservationDetails } from '@/utils/exelyReservation';
@@ -113,6 +113,7 @@ export default function ReservationDetailModal({ bookingId, onClose, allBookings
   const [activeTab, setActiveTab] = useState('general');
   const [checkinPrompt, setCheckinPrompt] = useState(null);
   const [checkinPending, setCheckinPending] = useState(false);
+  const [kbsNotice, setKbsNotice] = useState(null);
   const [queuePending, setQueuePending] = useState(false);
   const [queuedBookingId, setQueuedBookingId] = useState(null);
   const checkinInFlight = useRef(false);
@@ -164,6 +165,37 @@ export default function ReservationDetailModal({ bookingId, onClose, allBookings
     void reservationEditLockManager?.releaseCurrent(bookingId);
     onClose?.();
   }, [bookingId, onClose]);
+
+  // Escape closes the drawer. An open dialog or menu above it handles the key
+  // first (and marks it handled); in a field it only leaves the field, so a
+  // half-typed form is not lost.
+  useEffect(() => {
+    const onKeyDown = (event) => {
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
+      if (document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]')) return;
+      const field = document.activeElement;
+      if (field?.matches?.('input, textarea, select, [contenteditable="true"]')) {
+        field.blur();
+        return;
+      }
+      handleClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [handleClose]);
+
+  // Ask about missing KBS identity before the check-in, not after it. A failed
+  // lookup never blocks the arrival; the result is still reported afterwards.
+  const checkinPromptOpen = Boolean(checkinPrompt);
+  useEffect(() => {
+    setKbsNotice(null);
+    if (!checkinPromptOpen || !bookingId) return undefined;
+    let current = true;
+    axios.get(`/kbs/booking/${encodeURIComponent(bookingId)}/readiness`)
+      .then((response) => { if (current) setKbsNotice(kbsReadinessNotice(response?.data)); })
+      .catch(() => {});
+    return () => { current = false; };
+  }, [checkinPromptOpen, bookingId]);
 
   useEffect(() => {
     const active = tabsListRef.current?.querySelector(`[data-reservation-tab="${activeTab}"]`);
@@ -400,6 +432,7 @@ export default function ReservationDetailModal({ bookingId, onClose, allBookings
   const dirtyRoomCheckinWarning = activeCheckinPrompt?.forceClean
     ? t(activeCheckinPrompt.roomStatus === 'dirty' ? 'pms.roomActions.confirmDirtyCheckin' : 'pms.roomActions.confirmCleanCheckin', 'Oda henüz hazır değil. Temiz olarak işaretleyip misafirin girişini yapalım mı?')
     : undefined;
+  const checkinNotice = [dirtyRoomCheckinWarning, kbsNotice].filter(Boolean).join('\n\n') || undefined;
   const checkedInStay = bookingStatus === 'checked_in';
 
   const canQueueArrival = canCheckIn && ["confirmed", "guaranteed"].includes(bookingStatus) && Boolean(data?.business_date)
@@ -1416,9 +1449,9 @@ export default function ReservationDetailModal({ bookingId, onClose, allBookings
       <GuestAlertModal
         guestId={guest?.id || booking?.guest_id}
         open={Boolean(activeCheckinPrompt)}
-        confirmationNotice={dirtyRoomCheckinWarning}
+        confirmationNotice={checkinNotice}
         onClose={() => setCheckinPrompt(null)}
-        confirmLabel={dirtyRoomCheckinWarning ? t('pms.roomActions.cleanAndCheckIn', 'Temiz yap ve giriş yap') : "Girişi Onayla"}
+        confirmLabel={dirtyRoomCheckinWarning ? t('pms.roomActions.cleanAndCheckIn', 'Temiz yap ve giriş yap') : kbsNotice ? 'Eksik bilgiyle girişi yap' : 'Girişi Onayla'}
         onConfirm={async () => {
           if (readOnly || !activeCheckinPrompt || checkinInFlight.current) return;
           checkinInFlight.current = true;

@@ -9,6 +9,8 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { cachedTenantCurrency, formatCurrency } from '@/lib/currency';
 import { hasEffectivePermission } from '@/utils/moduleAccess';
+import { folioPaymentLabel } from '@/lib/folioPayments';
+import { folioCategoryLabel } from '@/lib/folioPresentation';
 
 const FolioDialog = ({ user, open, onClose, folio, bookingId, onFolioUpdated }) => {
   const { t } = useTranslation();
@@ -28,6 +30,16 @@ const FolioDialog = ({ user, open, onClose, folio, bookingId, onFolioUpdated }) 
   const folioCurrency = folio?.currency || folio?.currency_code || cachedTenantCurrency();
   const foreignFolio = folioCurrency !== 'TRY';
 
+  // The write is already committed here: a failed reload must not look like a
+  // failed charge or payment that the operator would enter a second time.
+  const refreshAfterWrite = async () => {
+    try {
+      await onFolioUpdated?.();
+    } catch {
+      toast.warning('İşlem kaydedildi ancak folyo yenilenemedi. Tekrar girmeden önce folyoyu kapatıp açın.');
+    }
+  };
+
   const handleAddCharge = async (e) => {
     e.preventDefault();
     if (!canPostCharge || chargeSubmittingRef.current) return;
@@ -43,7 +55,7 @@ const FolioDialog = ({ user, open, onClose, folio, bookingId, onFolioUpdated }) 
         headers: { 'Idempotency-Key': idempotencyKey },
       });
       toast.success('Harcama eklendi');
-      await onFolioUpdated?.();
+      await refreshAfterWrite();
       setNewCharge({ charge_type: 'food', description: '', amount: 0, quantity: 1 });
     } catch (error) {
       toast.error(displayErrorMessage(error.response?.data?.detail || 'Harcama eklenemedi'));
@@ -76,7 +88,7 @@ const FolioDialog = ({ user, open, onClose, folio, bookingId, onFolioUpdated }) 
         headers: { 'Idempotency-Key': idempotencyKey },
       });
       toast.success('Ödeme işlendi');
-      await onFolioUpdated?.();
+      await refreshAfterWrite();
       setNewPayment({ amount: 0, method: 'card', reference: '', notes: '' });
     } catch (error) {
       toast.error(displayErrorMessage(error.response?.data?.detail || 'Ödeme işlenemedi'));
@@ -101,7 +113,7 @@ const FolioDialog = ({ user, open, onClose, folio, bookingId, onFolioUpdated }) 
                   <div key={idx} className="flex justify-between text-sm border-b pb-2">
                     <div>
                       <div className="font-medium">{charge.description}</div>
-                      <div className="text-xs text-gray-500 capitalize">{charge.charge_type}</div>
+                      <div className="text-xs text-gray-500">{folioCategoryLabel(charge)}</div>
                     </div>
                     <div className="text-right">
                       <div>{formatCurrency(charge.total, charge.currency || folioCurrency, { decimals: 2 })}</div>
@@ -154,7 +166,7 @@ const FolioDialog = ({ user, open, onClose, folio, bookingId, onFolioUpdated }) 
                 {folio.payments.map((payment, idx) => (
                   <div key={idx} className="flex justify-between text-sm border-b pb-2">
                     <div>
-                      <div className="font-medium capitalize">{payment.method}</div>
+                      <div className="font-medium">{folioPaymentLabel(payment)}</div>
                       {payment.reference && <div className="text-xs text-gray-500">Ref: {payment.reference}</div>}
                     </div>
                     <div className="text-green-600 font-medium">{formatCurrency(payment.amount, payment.currency || folioCurrency, { decimals: 2 })}</div>

@@ -1,3 +1,4 @@
+import { formatHotelEventDay } from '@/lib/displayDate';
 import { interfaceLabel } from '@/utils/interfaceLabel';
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
@@ -186,7 +187,7 @@ const TaskKanbanBoard = () => {
                       </div>
                       <div className="flex items-center gap-1">
                         <Calendar className="w-3 h-3" />
-                        {new Date(task.created_at).toLocaleDateString()}
+                        {formatHotelEventDay(task.created_at)}
                       </div>
                     </div>
 
