@@ -9,6 +9,22 @@ const { translation } = vi.hoisted(() => ({ translation: { t: key => key, i18n: 
 vi.mock('react-i18next', () => ({ useTranslation: () => translation }));
 
 describe('front-office POS business-day and currency scope', () => {
+  it('shows a pending mark while loading, zero on a day without sales and a failure only when it failed', async () => {
+    let finish;
+    axios.get.mockImplementation(url => url.includes('outlet-sales')
+      ? new Promise(resolve => { finish = resolve; })
+      : Promise.resolve({ data: { orders: [] } }));
+    const quiet = render(<MemoryRouter><POSTab businessDate="2026-11-10" /></MemoryRouter>);
+    expect(screen.queryByText('Alınamadı')).not.toBeInTheDocument();
+    await waitFor(() => expect(finish).toBeTypeOf('function'));
+    finish({ data: { total_sales: 0, total_sales_by_currency: {}, orders_by_currency: {}, outlets: {} } });
+    expect(await screen.findAllByText(/0,00/)).toHaveLength(2);
+    quiet.unmount();
+
+    axios.get.mockImplementation(url => url.includes('outlet-sales') ? Promise.reject(new Error('down')) : Promise.resolve({ data: { orders: [] } }));
+    render(<MemoryRouter><POSTab businessDate="2026-11-10" /></MemoryRouter>);
+    expect(await screen.findAllByText('Alınamadı')).toHaveLength(3);
+  });
   it('labels merged checks as history and displays the tax-inclusive order total', async () => {
     axios.get.mockImplementation(url => Promise.resolve({ data: url.includes('outlet-sales') ? {
       total_sales: 132, total_sales_by_currency: { TRY: 132 }, orders_by_currency: { TRY: 1 }, outlets: { restaurant: { orders: 1 } },

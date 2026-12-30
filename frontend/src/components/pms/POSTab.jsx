@@ -48,7 +48,7 @@ const POSTab = ({ businessDate, user }) => {
   const [delayedCount, setDelayedCount] = useState(0);
   const [summary, setSummary] = useState(null);
   const [loadErrors, setLoadErrors] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -97,6 +97,8 @@ const POSTab = ({ businessDate, user }) => {
   useEffect(() => { loadData(); }, [loadData, i18n.language]);
 
   const activeCount = activeOrders.length;
+  const currencyRows = Object.entries(summary?.byCurrency || {});
+  const missing = loading ? '…' : 'Alınamadı';
 
   return (
     <div className="space-y-6">
@@ -130,21 +132,21 @@ const POSTab = ({ businessDate, user }) => {
           icon={CreditCard}
           intent="success"
           label={tc('totalSales')}
-          value={<div className="text-sm space-y-1">{summary ? Object.entries(summary.byCurrency).map(([code, amount]) => <div key={code}>{money(amount, code)}</div>) : 'Alınamadı'}</div>}
+          value={<div className="text-sm space-y-1">{!summary ? missing : !currencyRows.length ? money(0) : currencyRows.map(([code, amount]) => <div key={code}>{money(amount, code)}</div>)}</div>}
           sub={`İş günü: ${businessDate || todayIso()}`}
         />
         <KpiCard
           icon={ShoppingCart}
           intent="info"
           label={tc('transactionCount')}
-          value={summary?.transaction_count ?? 'Alınamadı'}
+          value={summary?.transaction_count ?? missing}
           sub={tc('today')}
         />
         <KpiCard
           icon={TrendingUp}
           intent="default"
           label={tc('avgTransaction')}
-          value={<div className="text-sm space-y-1">{summary ? Object.entries(summary.byCurrency).map(([code, amount]) => <div key={code}>{summary.counts[code] ? money(amount / summary.counts[code], code) : 'Ortalama için döviz bazlı işlem sayısı yok'}</div>) : 'Alınamadı'}</div>}
+          value={<div className="text-sm space-y-1">{!summary ? missing : !currencyRows.length ? money(0) : currencyRows.map(([code, amount]) => <div key={code}>{summary.counts[code] ? money(amount / summary.counts[code], code) : 'Ortalama için döviz bazlı işlem sayısı yok'}</div>)}</div>}
           sub={tc('perOrder')}
         />
         <KpiCard

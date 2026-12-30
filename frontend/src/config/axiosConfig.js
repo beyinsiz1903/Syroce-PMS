@@ -13,6 +13,7 @@ import {
 } from "@/lib/adminTenantContext";
 import { clearAuthScopedSessionStorage } from "@/lib/authSessionScope";
 import { navigateInternal } from "@/lib/appNavigation";
+import { promptForCashShift } from "@/lib/cashShiftPrompt";
 import { recordSessionEvent } from "@/lib/sessionTelemetry";
 import { presentFrontdeskResponse, preserveFrontdeskSourceUpdate, storedPresentationTenant } from "@/lib/frontdeskPresentation";
 
@@ -394,6 +395,7 @@ axios.interceptors.response.use(
         console.warn("401 Unauthorized after retry; active session preserved. URL:", original.url);
       }
     }
+    promptForCashShift(error);
     if (error.response?.data?.detail) {
       const detail = error.response.data.detail;
       // Yapılandırılmış iş hatası nesnesinden insan-okunur metin türet.

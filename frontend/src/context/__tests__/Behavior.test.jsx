@@ -526,6 +526,7 @@ describe('Frontend Behavior Tests', () => {
       const btn = screen.getByTestId('button-new-outlet');
       expect(btn.disabled).toBe(true);
     });
+    expect(screen.getByTestId('outlet-limit-note')).toHaveTextContent('Planınız 1 satış noktasına izin veriyor');
   });
 
   it('POSOutletManagement: used<limit -> buton aktif', async () => {

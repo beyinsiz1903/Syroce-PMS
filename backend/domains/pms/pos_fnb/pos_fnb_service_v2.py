@@ -475,7 +475,9 @@ class PosFnbServiceV2:
         payments: list[dict] | None = None,
         checkout_options: dict | None = None,
         terminal_id: str | None = None,
+        require_cash_shift: bool = False,
     ) -> ServiceResult:
+        from domains.pms.pos_fnb.cash_shift import CASH_SHIFT_MESSAGE, CASH_SHIFT_REQUIRED, open_cash_shift_id, takes_cash
         from domains.pms.pos_fnb.checkout_benefits import fingerprint
         if not math.isfinite(tip_amount) or tip_amount < 0:
             return ServiceResult.fail('Bahşiş tutarı geçersiz', 'VALIDATION_ERROR')
@@ -573,6 +575,12 @@ class PosFnbServiceV2:
             payment_method = payment_breakdown[0]["method"] if len(payment_breakdown) == 1 else "mixed"
             post_to_folio = False
 
+        pos_shift_id = None
+        if require_cash_shift and takes_cash(payment_method, payment_breakdown, total_with_tip, post_to_folio=post_to_folio):
+            pos_shift_id = await open_cash_shift_id(self._db, ctx.tenant_id, order.get("outlet_id"), ctx.actor_id)
+            if not pos_shift_id:
+                return ServiceResult.fail(CASH_SHIFT_MESSAGE, CASH_SHIFT_REQUIRED)
+
         # Create POS transaction
         # SECURITY/INVARIANT: snapshot `order_items` into the txn so split-check
         # and audit paths can read line items without an extra join to
@@ -609,6 +617,8 @@ class PosFnbServiceV2:
         }
         if terminal_id:
             txn_doc["terminal_id"] = terminal_id
+        if pos_shift_id:
+            txn_doc["pos_shift_id"] = pos_shift_id
         if payment_breakdown:
             txn_doc["payment_breakdown"] = payment_breakdown
         if checkout_quote:

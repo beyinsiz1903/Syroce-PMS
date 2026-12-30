@@ -157,6 +157,53 @@ describe('POS waiter menu regressions', () => {
     expect(screen.getByTestId('pay-cash')).toBeEnabled();
   });
 
+  it('separates VAT from the subtotal before the check is opened', async () => {
+    axiosGet.mockImplementation(async url => ({ data: {
+      '/pos/v2/session': { tenant_id: 't1', actor_id: 'u1' },
+      '/pos/outlets': { outlets: [{ id: 'o1', name: 'Restoran', currency: 'TRY' }] },
+      '/pos/table-layout/o1': { tables: [{ id: 't1', table_number: '1', status: 'available' }] },
+      '/pos/menu-items': { menu_items: [{ id: 'steak', name: 'Izgara', price: 250, tax_rate: 0.1, available: true }] },
+    }[url] }));
+    render(<POSWaiterTerminal />);
+    fireEvent.click(await screen.findByTestId('outlet-o1'));
+    fireEvent.click(await screen.findByTestId('table-1'));
+    fireEvent.click(await screen.findByTestId('menu-item-steak'));
+    const totals = await screen.findByTestId('cart-totals');
+    expect(totals).toHaveTextContent(/\(KDV hariç\)\D*250[.,]00/);
+    expect(totals).toHaveTextContent(/KDV\D*25[.,]00/);
+    expect(totals).toHaveTextContent(/275[.,]00/);
+  });
+
+  it('offers to open the outlet drawer when cash is refused, then lets the cashier pay again', async () => {
+    axiosGet.mockImplementation(async url => ({ data: {
+      '/pos/v2/session': { tenant_id: 't1', actor_id: 'u1' },
+      '/pos/outlets': { outlets: [{ id: 'o1', name: 'Restoran', currency: 'TRY' }] },
+      '/pos/table-layout/o1': { tables: [{ id: 't1', table_number: '1', status: 'occupied', current_order_id: 'order1' }] },
+      '/pos/menu-items': { menu_items: [] },
+      '/pos/v2/orders/order1': { order: { id: 'order1', status: 'pending', payment_status: 'unpaid', grand_total: 110,
+        order_items: [{ item_name: 'Çorba', quantity: 1, total: 100, tax_rate: .1 }] } },
+    }[url] }));
+    let shiftOpen = false;
+    axiosPost.mockImplementation(async (url, body) => {
+      if (url === '/pos/v2/checkout/quote') return { data: { quote_id: 'q', payable: 110, base_currency: 'TRY', amount_foreign: 110, currency_code: 'TRY', rate_used: 1 } };
+      if (url === '/pos/ext/shifts/open') { shiftOpen = true; expect(body).toEqual({ outlet_id: 'o1', opening_cash: 150.5 }); return { data: { success: true } }; }
+      if (url === '/pos/v2/orders/close' && !shiftOpen) throw { response: { status: 409, data: { detail: { code: 'POS_CASH_SHIFT_REQUIRED', message: 'Açık POS vardiyanız yok' } } } };
+      return { status: 200, data: { amount_paid: 110, payment_method: 'cash' } };
+    });
+    render(<POSWaiterTerminal />);
+    fireEvent.click(await screen.findByTestId('outlet-o1'));
+    fireEvent.click(await screen.findByTestId('table-1'));
+    fireEvent.click(await screen.findByTestId('pay-cash'));
+    const dialog = await screen.findByTestId('pos-cash-shift-dialog');
+    expect(dialog).toHaveTextContent('ön büro kasasına değil');
+    expect(alertDialog).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByTestId('pos-shift-opening-cash'), { target: { value: '150,50' } });
+    fireEvent.click(screen.getByTestId('pos-shift-open'));
+    await waitFor(() => expect(screen.queryByTestId('pos-cash-shift-dialog')).not.toBeInTheDocument());
+    fireEvent.click(screen.getByTestId('pay-cash'));
+    await waitFor(() => expect(alertDialog).toHaveBeenCalledWith({ message: 'Adisyon kapatıldı ve ödeme kaydedildi.' }));
+  });
+
   it('recovers the order id when a retried create request returns the idempotent envelope', async () => {
     axiosGet.mockImplementation((url) => {
       if (url === '/pos/v2/session') return Promise.resolve({ data: { tenant_id: 't1', actor_id: 'u1' } });

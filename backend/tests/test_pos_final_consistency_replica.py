@@ -476,3 +476,37 @@ async def test_restaurant_room_charge_flows_through_night_audit_to_trial_balance
     assert (await db.folios.find_one({"id": "f"}))["balance"] == 360
     trial = await compute_trial_balance(db, "t", day)
     assert trial["totals"]["debit_balance_minor"] == trial["totals"]["credit_balance_minor"] == 36000
+
+
+@pytest.mark.asyncio
+async def test_cash_needs_the_cashiers_own_open_drawer_while_card_does_not(service, db):
+    await menu(db)
+    created = [
+        (await service.create_order(ctx(), 'bar', items=[{'item_id': 'tea', 'quantity': 1}])).data['order_id']
+        for _ in range(3)
+    ]
+    cash, mixed, card = created
+    # Another cashier's drawer, and this cashier's drawer elsewhere, do not count.
+    await db.pos_shifts.insert_many([
+        {'id': 'other-cashier', 'tenant_id': 't', 'outlet_id': 'bar', 'cashier_id': 'someone', 'status': 'open'},
+        {'id': 'other-outlet', 'tenant_id': 't', 'outlet_id': 'cafe', 'cashier_id': 'manager', 'status': 'open'},
+        {'id': 'yesterday', 'tenant_id': 't', 'outlet_id': 'bar', 'cashier_id': 'manager', 'status': 'closed'},
+    ])
+    parts = [{'method': 'card', 'amount': 60}, {'method': 'cash', 'amount': 50}]
+    for oid, payments in ((cash, None), (mixed, parts)):
+        refused = await service.close_order(ctx(), oid, payments=payments, require_cash_shift=True)
+        assert not refused.ok and refused.code == 'POS_CASH_SHIFT_REQUIRED'
+        assert (await db.pos_orders.find_one({'id': oid}))['payment_status'] == 'unpaid'
+    assert await db.pos_transactions.count_documents({}) == 0
+
+    assert (await service.close_order(ctx(), card, payment_method='card', require_cash_shift=True)).ok
+    assert 'pos_shift_id' not in await db.pos_transactions.find_one({'order_id': card})
+
+    await db.pos_shifts.insert_one({'id': 'mine', 'tenant_id': 't', 'outlet_id': 'bar', 'cashier_id': 'manager', 'status': 'open'})
+    assert (await service.close_order(ctx(), cash, idempotency_key='once', require_cash_shift=True)).ok
+    assert (await service.close_order(ctx(), mixed, payments=parts, require_cash_shift=True)).ok
+    for oid in (cash, mixed):
+        assert (await db.pos_transactions.find_one({'order_id': oid}))['pos_shift_id'] == 'mine'
+    # A retry after the drawer is counted and closed still reports the finished sale.
+    await db.pos_shifts.update_one({'id': 'mine'}, {'$set': {'status': 'closed'}})
+    assert (await service.close_order(ctx(), cash, idempotency_key='once', require_cash_shift=True)).data['idempotent'] is True
