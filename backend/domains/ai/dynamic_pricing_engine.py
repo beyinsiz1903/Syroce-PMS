@@ -5,7 +5,16 @@ Rakip fiyatları yalnızca gerçek competitor_rates koleksiyonundan okunur.
 Rastgele (random) değer kullanılmaz; aynı girdi her zaman aynı çıktıyı verir.
 """
 
-from datetime import UTC, datetime
+from domains.ai.pricing_rules import (
+    PHYSICAL_ROOMS,
+    apply_price_rules,
+    competitor_rates_by_name,
+    expected_occupancy,
+    hotel_today,
+    parse_day,
+    price_factors,
+    stay_night_query,
+)
 
 
 class DynamicPricingEngine:
@@ -21,7 +30,7 @@ class DynamicPricingEngine:
         çağıran mülk geneline düşebilir. Hiç gerçek fiyat yoksa None döner
         (fail-closed) — asla sabit bir sayı uydurulmaz.
         """
-        query: dict = {"tenant_id": tenant_id, "base_price": {"$gt": 0}}
+        query: dict = {"tenant_id": tenant_id, "base_price": {"$gt": 0}, **PHYSICAL_ROOMS}
         if room_type:
             query["room_type"] = room_type
         prices = []
@@ -38,28 +47,23 @@ class DynamicPricingEngine:
             return None
         return round(sum(prices) / len(prices), 2)
 
-    async def get_competitor_rates(self, tenant_id: str, date: str, room_type: str) -> dict:
+    async def get_competitor_rates(self, tenant_id: str, date: str, room_type: str | None) -> dict:
         """Rakip otel fiyatlarını yalnızca gerçek competitor_rates koleksiyonundan getir.
 
         Kayıt yoksa available=False döner; uydurma/rastgele rakip fiyatı üretilmez.
         """
-        docs = await self.db.competitor_rates.find(
-            {
-                "tenant_id": tenant_id,
-                "date": date,
-                "room_type": room_type,
-            },
-            {"_id": 0},
-        ).to_list(50)
+        docs = []
+        if room_type:
+            docs = await self.db.competitor_rates.find(
+                {
+                    "tenant_id": tenant_id,
+                    "date": date,
+                    "room_type": room_type,
+                },
+                {"_id": 0},
+            ).to_list(50)
 
-        competitors = {}
-        for d in docs:
-            name = d.get("competitor_name") or d.get("competitor")
-            rate = d.get("rate")
-            if name is None or rate is None:
-                continue
-            competitors[name] = round(float(rate), 2)
-
+        competitors = competitor_rates_by_name(docs)
         if not competitors:
             return {
                 "available": False,
@@ -81,53 +85,19 @@ class DynamicPricingEngine:
 
     async def calculate_demand_factors(self, tenant_id: str, target_date: str) -> dict:
         """Talep faktörlerini gerçek girdilerden deterministik hesapla."""
-        # Parse target date with timezone
-        if "T" in target_date:
-            target = datetime.fromisoformat(target_date.replace("Z", "+00:00"))
-        else:
-            target = datetime.fromisoformat(target_date).replace(tzinfo=UTC)
+        target = parse_day(target_date)
+        today = hotel_today()
+        total_rooms = await self.db.rooms.count_documents({"tenant_id": tenant_id, **PHYSICAL_ROOMS})
+        booked = await self.db.bookings.count_documents(stay_night_query(tenant_id, target))
+        occupancy = expected_occupancy(booked, total_rooms, (target - today).days)
+        return price_factors(occupancy, target, today)
 
-        # Day of week factor
-        day_of_week = target.weekday()
-        weekend_factor = 1.3 if day_of_week >= 4 else 1.0  # Fri-Sun
+    async def recommend_price(self, tenant_id: str, room_type: str | None, target_date: str) -> dict:
+        """Kural bazlı (deterministik) fiyat önerisi.
 
-        # Occupancy forecast (gerçek on-the-books)
-        total_rooms = await self.db.rooms.count_documents({"tenant_id": tenant_id})
-        booked = await self.db.bookings.count_documents(
-            {"tenant_id": tenant_id, "check_in": {"$lte": target_date}, "check_out": {"$gt": target_date}, "status": {"$in": ["confirmed", "guaranteed", "checked_in"]}}
-        )
-
-        occupancy = (booked / total_rooms) if total_rooms > 0 else 0
-        demand_factor = 1.4 if occupancy > 0.85 else 1.2 if occupancy > 0.7 else 1.0 if occupancy > 0.5 else 0.9
-
-        # Days until arrival
-        days_until = (target - datetime.now(UTC)).days
-        urgency_factor = 1.3 if days_until <= 3 else 1.1 if days_until <= 7 else 1.0
-
-        # Etkinlik faktörü: gerçek etkinlik verisi entegre edilene kadar nötr (1.0).
-        event_factor = 1.0
-
-        return {"weekend_factor": weekend_factor, "demand_factor": demand_factor, "urgency_factor": urgency_factor, "event_factor": event_factor, "occupancy_forecast": round(occupancy * 100, 2)}
-
-    def _describe_rules(self, demand: dict) -> list[str]:
-        """Uygulanan kuralları insan-okur biçimde açıkla."""
-        rules = []
-        occ = demand["occupancy_forecast"]
-        df = demand["demand_factor"]
-        if df > 1.0:
-            rules.append(f"Doluluk %{occ} -> talep carpani x{df}")
-        elif df < 1.0:
-            rules.append(f"Dusuk doluluk %{occ} -> talep carpani x{df}")
-        else:
-            rules.append(f"Doluluk %{occ} -> talep carpani x{df}")
-        if demand["weekend_factor"] > 1.0:
-            rules.append(f"Hafta sonu -> x{demand['weekend_factor']}")
-        if demand["urgency_factor"] > 1.0:
-            rules.append(f"Yaklasan tarih -> aciliyet x{demand['urgency_factor']}")
-        return rules
-
-    async def recommend_price(self, tenant_id: str, room_type: str, target_date: str) -> dict:
-        """Kural bazlı (deterministik) fiyat önerisi."""
+        Oda tipi verilmezse otelin ortalama taban fiyatı kullanılır; Talep
+        Tahmini tablosunun "Tüm oda tipleri" görünümüyle aynı temeldir.
+        """
         # Rakip verisi (yalnızca gerçek kayıtlardan)
         comp_data = await self.get_competitor_rates(tenant_id, target_date, room_type)
 
@@ -137,11 +107,11 @@ class DynamicPricingEngine:
         # Taban fiyat GERÇEK oda kayıtlarından — uydurma sabit yok.
         base_price = await self._resolve_base_price(tenant_id, room_type)
         base_note = None
-        if base_price is None:
+        if base_price is None and room_type:
             # Oda tipi için fiyat yok -> mülk geneli gerçek ortalamaya düş.
             base_price = await self._resolve_base_price(tenant_id, None)
             if base_price is not None:
-                base_note = f"Oda tipi '{room_type}' icin taban fiyat yok -> mulk geneli ortalama ({base_price}) kullanildi"
+                base_note = f"Oda tipi '{room_type}' için taban fiyat yok -> otel geneli ortalama ({base_price}) kullanıldı"
         if base_price is None:
             # Hic gercek taban fiyat yok -> fail-closed (oneri uretilemez).
             return {
@@ -151,31 +121,19 @@ class DynamicPricingEngine:
                 "min_price": None,
                 "max_price": None,
                 "pricing_method": "base_price_unavailable",
-                "applied_rules": ["Gercek oda taban fiyati yapilandirilmamis -> fiyat onerisi uretilemedi"],
+                "applied_rules": ["Oda taban fiyatı girilmemiş -> fiyat önerisi üretilemedi. Oda taban fiyatlarını oda kayıtlarından girin."],
                 "competitor_data": comp_data,
                 "demand_factors": demand,
+                "demand_level": demand["demand_level"],
                 "current_price": None,
                 "price_change_pct": None,
                 "data_available": False,
             }
 
-        # Önerilen fiyatı hesapla
-        total_factor = demand["weekend_factor"] * demand["demand_factor"] * demand["urgency_factor"] * demand["event_factor"]
-
-        recommended = base_price * total_factor
-
-        applied_rules = self._describe_rules(demand)
+        competitor_avg = comp_data["average"] if comp_data.get("available") else None
+        recommended, applied_rules = apply_price_rules(base_price, demand, competitor_avg)
         if base_note:
             applied_rules.insert(0, base_note)
-
-        # Rakip ortalamasına göre ayarla (yalnızca gerçek rakip verisi varsa)
-        competitor_avg = comp_data["average"] if comp_data.get("available") else None
-        if competitor_avg is not None and abs(recommended - competitor_avg) > competitor_avg * 0.3:
-            # Piyasadan %30'dan fazla sapma
-            recommended = (recommended + competitor_avg) / 2
-            applied_rules.append(f"Rakip ortalamasi {competitor_avg} -> piyasaya yaklastirildi (%30 sapma siniri)")
-        elif competitor_avg is None:
-            applied_rules.append("Rakip verisi yok -> rakip ayari uygulanmadi")
 
         min_price = recommended * 0.85
         max_price = recommended * 1.25
@@ -183,13 +141,14 @@ class DynamicPricingEngine:
         return {
             "room_type": room_type,
             "target_date": target_date,
-            "recommended_price": round(recommended, 2),
+            "recommended_price": recommended,
             "min_price": round(min_price, 2),
             "max_price": round(max_price, 2),
             "pricing_method": "rule_based_deterministic",
             "applied_rules": applied_rules,
             "competitor_data": comp_data,
             "demand_factors": demand,
+            "demand_level": demand["demand_level"],
             "current_price": base_price,
             "price_change_pct": round(((recommended - base_price) / base_price) * 100, 2),
             "data_available": True,

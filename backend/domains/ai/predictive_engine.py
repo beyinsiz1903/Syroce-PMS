@@ -7,6 +7,15 @@ deterministik kurallarla üretilir.
 
 from datetime import date, timedelta
 
+from domains.ai.pricing_rules import (
+    PHYSICAL_ROOMS,
+    apply_price_rules,
+    competitor_rates_by_name,
+    expected_occupancy,
+    price_factors,
+    stay_night_query,
+)
+
 
 class PredictiveEngine:
     """AI prediction engine"""
@@ -57,7 +66,7 @@ class PredictiveEngine:
                         "risk_score": round(risk_score, 2),
                         "confidence": round(confidence, 1),
                         "risk_level": risk_level,
-                        "recommended_action": "Reconfirm booking via phone/WhatsApp" if risk_level == "high" else "Monitor",
+                        "recommended_action": "Rezervasyonu telefon veya WhatsApp ile teyit edin" if risk_level == "high" else "Takip edin",
                         "factors": self._get_risk_factors(booking),
                     }
                 )
@@ -71,98 +80,99 @@ class PredictiveEngine:
         """Risk faktörlerini listele"""
         factors = []
         if not booking.get("payment_method"):
-            factors.append("No payment method")
+            factors.append("Ödeme yöntemi yok")
         if booking.get("channel") in ["booking_com", "expedia"]:
-            factors.append("OTA booking")
+            factors.append("OTA rezervasyonu")
         if not booking.get("last_contact_date"):
-            factors.append("No pre-arrival contact")
+            factors.append("Varış öncesi iletişim kurulmadı")
         return factors
 
-    async def predict_demand(self, tenant_id: str, days_ahead: int = 30) -> list[dict]:
+    async def predict_demand(
+        self,
+        tenant_id: str,
+        days_ahead: int = 30,
+        room_type: str | None = None,
+        today: date | None = None,
+    ) -> list[dict]:
         """Talep tahmini (kural bazlı, deterministik).
 
-        Doluluk = gerçek on-the-books doluluk × şeffaf pickup beklentisi
-        (ileri tarih için +%1.5/gün, +%60 tavan). Uydurma taban YOK; OTB=0 => 0.
-        Fiyat önerisi gerçek ortalama oda taban fiyatından türetilir (sabit 100 değil).
-        Rastgelelik yoktur; aynı veri her zaman aynı sonucu verir.
+        Doluluk ve fiyat `pricing_rules` ile hesaplanır; Dinamik Fiyatlandırma
+        aynı gün ve oda tipi için aynı öneriyi verir. Oda tipi verilmezse otelin
+        ortalama taban fiyatı kullanılır. Uydurma taban fiyat veya doluluk yoktur.
         """
         import asyncio as _asyncio
 
-        today = date.today()
+        today = today or date.today()
         target_dates = [today + timedelta(days=i) for i in range(days_ahead)]
 
-        total_rooms = await self.db.rooms.count_documents({"tenant_id": tenant_id})
+        total_rooms = await self.db.rooms.count_documents({"tenant_id": tenant_id, **PHYSICAL_ROOMS})
 
-        # Gerçek ortalama oda taban fiyatı (uydurma sabit 100 yerine). Veri yoksa None.
-        _price_agg = await self.db.rooms.aggregate(
-            [
-                {"$match": {"tenant_id": tenant_id, "base_price": {"$gt": 0}}},
-                {"$group": {"_id": None, "avg": {"$avg": "$base_price"}}},
-            ]
-        ).to_list(1)
-        avg_base_price = round(float(_price_agg[0]["avg"]), 2) if _price_agg and _price_agg[0].get("avg") else None
+        # Gerçek ortalama oda taban fiyatı. Oda tipinin fiyatı yoksa Dinamik
+        # Fiyatlandırma gibi otel ortalamasına düşülür; hiç veri yoksa None.
+        avg_base_price = await self._average_base_price(tenant_id, room_type)
+        if avg_base_price is None and room_type:
+            avg_base_price = await self._average_base_price(tenant_id, None)
 
-        # Gerçek on-the-books doluluk: her tarih için o tarihte konaklayan rezervasyonlar.
-        async def _booked_on(d):
-            ds = d.isoformat()
-            return await self.db.bookings.count_documents(
-                {
-                    "tenant_id": tenant_id,
-                    "check_in": {"$lte": ds},
-                    "check_out": {"$gt": ds},
-                    "status": {"$in": ["confirmed", "guaranteed", "checked_in"]},
-                }
-            )
+        competitor_avgs = await self._competitor_averages(tenant_id, room_type, target_dates)
 
-        booked_counts = await _asyncio.gather(*[_booked_on(d) for d in target_dates])
+        booked_counts = await _asyncio.gather(*[self.db.bookings.count_documents(stay_night_query(tenant_id, d)) for d in target_dates])
 
         predictions = []
-        for i, target_date in enumerate(target_dates):
-            day_of_week = target_date.weekday()
-
-            # Gerçek on-the-books doluluk (uydurma taban YOK).
-            otb = (booked_counts[i] / total_rooms * 100) if total_rooms > 0 else 0.0
-
-            # Şeffaf pickup beklentisi: ileri tarihte henüz gelmemiş rezervasyonlar için
-            # GERÇEK OTB üzerine artış (forecast_router ile tutarlı). OTB=0 => tahmin 0.
-            days_out = i
-            pickup_mult = 1.0 + min(max(days_out, 0) * 0.015, 0.6)
-            occupancy_forecast = min(100.0, otb * pickup_mult)
-
-            # Demand level (gerçek OTB temelli tahminden)
-            demand_level = "very_high" if occupancy_forecast > 85 else "high" if occupancy_forecast > 70 else "medium" if occupancy_forecast > 50 else "low"
-
-            # Fiyat önerisi GERÇEK ortalama taban fiyattan türetilir; veri yoksa None.
+        for days_out, (target_date, booked) in enumerate(zip(target_dates, booked_counts, strict=True)):
+            occupancy = expected_occupancy(booked, total_rooms, days_out)
+            factors = price_factors(occupancy, target_date, today)
             if avg_base_price:
-                if demand_level == "very_high":
-                    recommended_price = round(avg_base_price * 1.3, 2)
-                    applied_rule = "Cok yuksek talep -> +%30"
-                elif demand_level == "high":
-                    recommended_price = round(avg_base_price * 1.15, 2)
-                    applied_rule = "Yuksek talep -> +%15"
-                elif demand_level == "medium":
-                    recommended_price = round(avg_base_price, 2)
-                    applied_rule = "Orta talep -> degisiklik yok"
-                else:
-                    recommended_price = round(avg_base_price * 0.85, 2)
-                    applied_rule = "Dusuk talep -> -%15"
+                recommended_price, rules = apply_price_rules(avg_base_price, factors, competitor_avgs.get(target_date.isoformat()))
+                change_pct = round((recommended_price - avg_base_price) / avg_base_price * 100, 1)
             else:
-                recommended_price = None
-                applied_rule = "Taban fiyat verisi yok -> oneri yapilamadi"
+                recommended_price, change_pct = None, None
+                rules = ["Taban fiyat verisi yok -> öneri yapılamadı"]
 
             predictions.append(
                 {
                     "date": target_date.isoformat(),
-                    "day_of_week": ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar"][day_of_week],
-                    "occupancy_forecast": round(occupancy_forecast, 1),
-                    "demand_level": demand_level,
+                    "day_of_week": ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar"][target_date.weekday()],
+                    "occupancy_forecast": occupancy,
+                    "demand_level": factors["demand_level"],
+                    "base_price": avg_base_price,
                     "recommended_price": recommended_price,
+                    "price_change_pct": change_pct,
                     "pricing_method": "rule_based_otb_pickup",
-                    "applied_rule": applied_rule,
+                    "applied_rule": "; ".join(rules),
                 }
             )
 
         return predictions
+
+    async def _average_base_price(self, tenant_id: str, room_type: str | None) -> float | None:
+        match = {"tenant_id": tenant_id, "base_price": {"$gt": 0}, **PHYSICAL_ROOMS}
+        if room_type:
+            match["room_type"] = room_type
+        rows = await self.db.rooms.aggregate(
+            [
+                {"$match": match},
+                {"$group": {"_id": None, "avg": {"$avg": "$base_price"}}},
+            ]
+        ).to_list(1)
+        return round(float(rows[0]["avg"]), 2) if rows and rows[0].get("avg") else None
+
+    async def _competitor_averages(self, tenant_id: str, room_type: str | None, target_dates: list[date]) -> dict[str, float]:
+        """Gün -> gerçek rakip ortalaması. Rakip kayıtları oda tipine bağlıdır."""
+        if not room_type or not target_dates:
+            return {}
+        docs = await self.db.competitor_rates.find(
+            {"tenant_id": tenant_id, "room_type": room_type, "date": {"$in": [d.isoformat() for d in target_dates]}},
+            {"_id": 0},
+        ).to_list(5000)
+        by_day: dict[str, list[dict]] = {}
+        for doc in docs:
+            by_day.setdefault(doc["date"], []).append(doc)
+        averages = {}
+        for day, day_docs in by_day.items():
+            rates = list(competitor_rates_by_name(day_docs).values())
+            if rates:
+                averages[day] = round(sum(rates) / len(rates), 2)
+        return averages
 
     async def predict_complaint_risk(self, tenant_id: str, guest_id: str) -> dict:
         """Şikayet riski tahmini"""
@@ -195,7 +205,7 @@ class PredictiveEngine:
             "risk_level": "high" if risk_score > 0.6 else "medium" if risk_score > 0.3 else "low",
             "past_complaints": past_complaints,
             "avg_satisfaction": round(avg_rating, 2),
-            "recommended_action": "Proactive service call" if risk_score > 0.5 else "Monitor",
+            "recommended_action": "Misafiri şikâyet etmeden arayın" if risk_score > 0.5 else "Takip edin",
         }
 
 

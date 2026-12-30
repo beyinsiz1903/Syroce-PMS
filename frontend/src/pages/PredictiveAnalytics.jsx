@@ -1,5 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import api from '@/api/axios';
 import MaybeLayout from '@/components/MaybeLayout';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -12,13 +11,20 @@ import { useTranslation } from 'react-i18next';
 import AITabs from '@/components/AITabs';
 import { reservationLabel } from '@/utils/displayIdentifiers';
 import { cachedTenantCurrency, formatCurrency } from '@/lib/currency';
+import { formatCalendarDay } from '@/lib/calendarDay';
+import { localIsoDate } from '@/hooks/useBusinessDate';
+import { useRoomTypes } from '@/hooks/useRoomTypes';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+
+const ALL_ROOM_TYPES = 'all';
 
 const PredictiveAnalytics = ({ user, tenant, onLogout, embedded }) => {
   const { t } = useTranslation();
-  const navigate = useNavigate();
   const [noShowPredictions, setNoShowPredictions] = useState([]);
   const [demandForecast, setDemandForecast] = useState([]);
-  const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
+  const [selectedDate, setSelectedDate] = useState(localIsoDate);
+  const [roomType, setRoomType] = useState(ALL_ROOM_TYPES);
+  const { roomTypes } = useRoomTypes();
   const [loading, setLoading] = useState(false);
   const [predictionError, setPredictionError] = useState('');
   const [forecastError, setForecastError] = useState('');
@@ -35,17 +41,29 @@ const PredictiveAnalytics = ({ user, tenant, onLogout, embedded }) => {
     }
   }, [selectedDate]);
 
+  const latestForecast = useRef(0);
   const loadDemandForecast = useCallback(async () => {
+    const request = ++latestForecast.current;
     setForecastError('');
     try {
-      const response = await api.get('/predictions/demand-forecast?days=30');
-      setDemandForecast(response.data.daily_forecast || []);
+      const response = await api.get('/predictions/demand-forecast', {
+        params: { days: 30, ...(roomType === ALL_ROOM_TYPES ? {} : { room_type: roomType }) },
+      });
+      if (request === latestForecast.current) setDemandForecast(response.data.daily_forecast || []);
     } catch {
+      if (request !== latestForecast.current) return false;
       console.error('Demand forecast yüklenemedi');
       setForecastError('Talep tahmini yüklenemedi. Fiyat önerileri geçici olarak gösterilmiyor.');
       return false;
     }
-  }, []);
+  }, [roomType]);
+
+  // Tablo 14 günü gösterir; öneri metni de aynı günlerden üretilir.
+  const visibleForecast = demandForecast.slice(0, 14);
+  const highDemandDays = visibleForecast.filter(day => ['high', 'very_high'].includes(day.demand_level));
+  const priceLabel = day => day.recommended_price == null
+    ? 'Taban fiyat girilmemiş'
+    : formatCurrency(day.recommended_price, day.currency || tenant?.currency || cachedTenantCurrency());
 
   useEffect(() => {
     setLoading(true);
@@ -104,7 +122,7 @@ const PredictiveAnalytics = ({ user, tenant, onLogout, embedded }) => {
                   <TooltipContent className="max-w-xs bg-slate-900 text-slate-50 border-none p-3 shadow-xl">
                     <p className="text-sm font-semibold mb-1 text-indigo-300">Bu Sayfa Nasıl Çalışır?</p>
                     <p className="text-xs leading-relaxed text-slate-300">
-                      Bu modül, veritabanınızdaki <strong>gerçek onaylı rezervasyonları</strong> tarayarak risk (OTA, ödeme tipi vb.) hesabı yapar. <br/><br/>Ayrıca 30 günlük geçmiş verilerinizi ve pazarı analiz ederek <strong>Talep Tahmini</strong> oluşturur. Önerilen fiyatları kanallara göndermek için üstteki butonlarla diğer yapay zeka modüllerine geçiş yapabilirsiniz.
+                      Bu modül, veritabanınızdaki <strong>gerçek onaylı rezervasyonları</strong> tarayarak risk (OTA, ödeme tipi vb.) hesabı yapar. <br/><br/>Önümüzdeki 30 günün eldeki rezervasyonlarından <strong>Talep Tahmini</strong> oluşturur. Önerilen fiyatlar Dinamik Fiyatlandırma ekranıyla aynı kurallarla hesaplanır.
                     </p>
                   </TooltipContent>
                 </Tooltip>
@@ -207,7 +225,7 @@ const PredictiveAnalytics = ({ user, tenant, onLogout, embedded }) => {
                     <CheckCircle className="w-6 h-6 text-emerald-500" />
                   </div>
                   <p className="text-sm font-medium text-slate-700">Harika haber!</p>
-                  <p className="text-xs text-slate-500 mt-1">Seçili gün için yüksek riskli no-show kaydı bulunamadı.</p>
+                  <p className="text-xs text-slate-500 mt-1">Seçili gün için riskli no-show kaydı bulunamadı.</p>
                 </div>
               ) : (
                 <div className="divide-y divide-slate-100">
@@ -251,8 +269,20 @@ const PredictiveAnalytics = ({ user, tenant, onLogout, embedded }) => {
             <CardHeader className="pb-3 border-b border-slate-100 bg-slate-50/50">
               <CardTitle className="text-sm font-semibold text-slate-800 flex items-center gap-2">
                 <TrendingUp className="w-4 h-4 text-slate-500" />
-                30 Günlük Talep Tahmini
+                Talep Tahmini (önümüzdeki 14 gün)
               </CardTitle>
+              <div className="flex flex-wrap items-center gap-2 pt-2">
+                <Select value={roomType} onValueChange={setRoomType}>
+                  <SelectTrigger className="h-9 w-56 bg-white border-slate-200" aria-label="Oda tipi">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={ALL_ROOM_TYPES}>Tüm oda tipleri (ortalama)</SelectItem>
+                    {roomTypes.map(type => <SelectItem key={type} value={type}>{type}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+                <span className="text-xs text-slate-500">Önerilen fiyat, seçilen oda tipinin taban fiyatından hesaplanır.</span>
+              </div>
             </CardHeader>
             <CardContent className="p-6">
               {forecastError ? (
@@ -276,10 +306,10 @@ const PredictiveAnalytics = ({ user, tenant, onLogout, embedded }) => {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
-                        {demandForecast.slice(0, 14).map((forecast, idx) => (
-                          <tr key={idx} className="hover:bg-slate-50/50 transition-colors group">
+                        {visibleForecast.map(forecast => (
+                          <tr key={forecast.date} className="hover:bg-slate-50/50 transition-colors group">
                             <td className="px-4 py-3 font-medium text-slate-700">
-                              {forecast.target_date} <span className="text-slate-400 font-normal ml-1">({forecast.day_of_week.substring(0, 3)})</span>
+                              {formatCalendarDay(forecast.date)} <span className="text-slate-400 font-normal ml-1">{forecast.day_of_week}</span>
                             </td>
                             <td className="px-4 py-3">
                               <div className="flex items-center gap-2">
@@ -306,7 +336,7 @@ const PredictiveAnalytics = ({ user, tenant, onLogout, embedded }) => {
                               </span>
                             </td>
                             <td className="px-4 py-3 text-right">
-                              <span className="font-semibold text-slate-800">{formatCurrency(forecast.recommended_price, forecast.currency || tenant?.currency || cachedTenantCurrency())}</span>
+                              <span className="font-semibold text-slate-800">{priceLabel(forecast)}</span>
                             </td>
                           </tr>
                         ))}
@@ -319,10 +349,11 @@ const PredictiveAnalytics = ({ user, tenant, onLogout, embedded }) => {
                       <Lightbulb className="w-5 h-5" />
                     </div>
                     <div>
-                      <h4 className="text-xs font-bold text-blue-900 mb-1">Yapay Zeka Fiyatlandırma Önerisi</h4>
+                      <h4 className="text-xs font-bold text-blue-900 mb-1">Fiyatlandırma Önerisi</h4>
                       <p className="text-xs text-blue-800/80 leading-relaxed">
-                        Önümüzdeki 14 gün içinde tespit edilen yüksek talep günleri için fiyatlarınızı <strong>%15-20</strong> oranında artırmanız önerilmektedir. 
-                        Renklendirilmiş günler talep potansiyelini ifade eder.
+                        {highDemandDays.length > 0
+                          ? <>Önümüzdeki 14 günde <strong>{highDemandDays.length}</strong> yüksek talep günü var: {highDemandDays.map(day => formatCalendarDay(day.date)).join(', ')}. Bu günler için tablodaki önerilen fiyatları değerlendirin.</>
+                          : 'Önümüzdeki 14 günde yüksek talep günü görünmüyor; talep nedeniyle fiyat artışı önerilmiyor.'}
                       </p>
                     </div>
                   </div>}

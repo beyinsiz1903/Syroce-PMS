@@ -301,11 +301,11 @@ class TestPredictiveEngine:
 
     def test_get_risk_factors_no_payment(self):
         factors = self.engine._get_risk_factors({"channel": "direct"})
-        assert "No payment method" in factors
+        assert "Ödeme yöntemi yok" in factors
 
     def test_get_risk_factors_ota(self):
         factors = self.engine._get_risk_factors({"payment_method": "cc", "channel": "booking_com"})
-        assert "OTA booking" in factors
+        assert "OTA rezervasyonu" in factors
 
     @pytest.mark.asyncio
     async def test_predict_demand_returns_30_days(self):
