@@ -18,7 +18,7 @@ async def list_documents(current_user: User = Depends(get_current_user)):
         kb = await load_knowledge_base()
         if not kb.enabled:
             raise HTTPException(status_code=503, detail="Knowledge Base (ChromaDB) is not enabled.")
-        docs = await kb.get_documents()
+        docs = await kb.get_documents(current_user.tenant_id)
         return {"documents": docs}
     except HTTPException:
         raise
@@ -56,7 +56,7 @@ async def upload_document(file: UploadFile = File(...), current_user: User = Dep
         if not content.strip():
             raise HTTPException(status_code=400, detail="File is empty or text could not be extracted.")
 
-        chunks_added = await kb.add_document(content=content, source_name=file.filename, doc_type=doc_type)
+        chunks_added = await kb.add_document(tenant_id=current_user.tenant_id, content=content, source_name=file.filename, doc_type=doc_type)
         return {"message": "Document processed successfully", "chunks_added": chunks_added, "source": file.filename}
 
     except HTTPException:
@@ -74,7 +74,7 @@ async def delete_document(source_name: str, current_user: User = Depends(get_cur
         if not kb.enabled:
             raise HTTPException(status_code=503, detail="Knowledge Base (ChromaDB) is not enabled.")
 
-        success = await kb.delete_document(source_name)
+        success = await kb.delete_document(current_user.tenant_id, source_name)
         if success:
             return {"message": f"Document {source_name} deleted successfully"}
         else:

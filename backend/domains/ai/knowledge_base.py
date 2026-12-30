@@ -8,6 +8,12 @@ logger = logging.getLogger(__name__)
 
 
 class KnowledgeBaseService:
+    """Hotel documents for the assistant.
+
+    All hotels share one collection, so every read and delete is limited to the
+    tenant. Chunks stored before tenant_id was recorded match no hotel.
+    """
+
     def __init__(self):
         self.enabled = False
         api_key = os.getenv("OPENAI_API_KEY")
@@ -45,15 +51,15 @@ class KnowledgeBaseService:
         self.text_splitter = RecursiveCharacterTextSplitter(chunk_size=1000, chunk_overlap=100)
         self.enabled = True
 
-    async def add_document(self, content: str, source_name: str, doc_type: str = "text") -> int:
+    async def add_document(self, tenant_id: str, content: str, source_name: str, doc_type: str = "text") -> int:
         """
-        Chunks the document and adds it to the vector database.
+        Chunks the document and adds it to the vector database for one hotel.
         Returns the number of chunks added.
         """
         if not self.enabled:
             return 0
 
-        docs = [self._document_type(page_content=content, metadata={"source": source_name, "type": doc_type})]
+        docs = [self._document_type(page_content=content, metadata={"tenant_id": tenant_id, "source": source_name, "type": doc_type})]
         chunks = self.text_splitter.split_documents(docs)
 
         if not chunks:
@@ -70,14 +76,14 @@ class KnowledgeBaseService:
 
         return len(chunks)
 
-    async def get_documents(self) -> list[dict[str, Any]]:
+    async def get_documents(self, tenant_id: str) -> list[dict[str, Any]]:
         """
-        Return a summary of all unique documents currently stored.
+        Return a summary of the unique documents this hotel stored.
         """
         if not self.enabled:
             return []
 
-        result = self.collection.get(include=["metadatas"])
+        result = self.collection.get(where={"tenant_id": tenant_id}, include=["metadatas"])
         metadatas = result.get("metadatas", [])
 
         # deduplicate by source
@@ -90,14 +96,14 @@ class KnowledgeBaseService:
 
         return list(docs_by_source.values())
 
-    async def search(self, query: str, top_k: int = 3) -> list[dict[str, Any]]:
+    async def search(self, tenant_id: str, query: str, top_k: int = 3) -> list[dict[str, Any]]:
         """
-        Search the vector DB for relevant chunks.
+        Search this hotel's documents for relevant chunks.
         """
         if not self.enabled:
             return []
 
-        results = self.collection.query(query_texts=[query], n_results=top_k, include=["documents", "metadatas", "distances"])
+        results = self.collection.query(query_texts=[query], n_results=top_k, where={"tenant_id": tenant_id}, include=["documents", "metadatas", "distances"])
 
         matches = []
         if results and results.get("documents") and len(results["documents"]) > 0:
@@ -110,11 +116,11 @@ class KnowledgeBaseService:
 
         return matches
 
-    async def delete_document(self, source_name: str) -> bool:
+    async def delete_document(self, tenant_id: str, source_name: str) -> bool:
         if not self.enabled:
             return False
 
-        self.collection.delete(where={"source": source_name})
+        self.collection.delete(where={"$and": [{"tenant_id": tenant_id}, {"source": source_name}]})
         return True
 
 
