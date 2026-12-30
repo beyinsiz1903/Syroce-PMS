@@ -876,6 +876,11 @@ const FrontdeskTab = ({
                       <div className="flex items-center gap-2 mb-1">
                         <span className="font-bold text-base text-slate-800">{booking.guest?.name}</span>
                         {isVip && <Badge className="bg-indigo-100 text-indigo-700 text-[10px]"><Star className="w-3 h-3 mr-0.5" />VIP</Badge>}
+                        {booking.status === 'pending' && (
+                          <Badge className="bg-amber-100 text-amber-900 text-[10px]" data-testid={`awaiting-confirmation-${booking.id}`}>
+                            {tf('awaitingConfirmation')}
+                          </Badge>
+                        )}
                       </div>
                       <div className="text-sm text-slate-500">{tf('room')} {booking.room?.room_number} — {booking.room?.room_type}</div>
                       <div className="text-xs text-slate-400 mt-0.5">{formatCalendarDay(booking.check_in)} - {formatCalendarDay(booking.check_out)}</div>
@@ -893,6 +898,12 @@ const FrontdeskTab = ({
                       </div>
                     </div>
                     <div className="flex flex-col gap-1.5 flex-shrink-0">
+                      {booking.status === 'pending' && setReservationDetailId && (
+                        <Button size="sm" className="h-9" onClick={() => setReservationDetailId(booking.id)}
+                          data-testid={`review-booking-${booking.id}`}>
+                          {tf('reviewAndConfirm')}
+                        </Button>
+                      )}
                       {canCheckIn && booking.status === 'confirmed' && (
                         <Button size="sm" className={`h-9 ${isDirty ? 'bg-amber-500 hover:bg-amber-600' : 'bg-[#C09D63] hover:bg-[#B08D55]'} text-white`}
                           onClick={async () => {

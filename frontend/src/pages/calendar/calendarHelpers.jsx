@@ -472,6 +472,7 @@ export const applyBookingOperation = (bookings, { bookingId, operation }, timest
     if (operation === 'checked_out') {
       return { ...booking, status: 'checked_out', checked_out_at: booking.checked_out_at || timestamp };
     }
+    if (operation === 'confirmed') return { ...booking, status: 'confirmed' };
     if (operation === 'no_show') return { ...booking, status: 'no_show' };
     if (operation === 'cancelled') return { ...booking, status: 'cancelled' };
     return booking;

@@ -3586,6 +3586,8 @@
       "noDeparturesToday": "Bugün beklenen çıkış yok",
       "noInhouseGuests": "Şu an içeride misafir yok",
       "roomDirty": "Oda kirli",
+      "awaitingConfirmation": "Onay bekliyor",
+      "reviewAndConfirm": "İncele ve onayla",
       "balance": "Bakiye",
       "dirtyWarning": "Oda kirli/temizleniyor. Yine de giriş yapmak istiyor musunuz?",
       "checkinDirty": "Giriş (Kirli!)",

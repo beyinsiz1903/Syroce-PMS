@@ -2291,6 +2291,8 @@
       "noDeparturesToday": "لا مغادرات متوقعة اليوم",
       "noInhouseGuests": "لا يوجد ضيوف حالياً",
       "roomDirty": "الغرفة متسخة",
+      "awaitingConfirmation": "بانتظار التأكيد",
+      "reviewAndConfirm": "مراجعة وتأكيد",
       "balance": "الرصيد",
       "dirtyWarning": "الغرفة متسخة/قيد التنظيف. هل تريد التسجيل على أي حال؟",
       "checkinDirty": "تسجيل (متسخة!)",
