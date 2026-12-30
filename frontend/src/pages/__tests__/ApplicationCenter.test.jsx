@@ -1,6 +1,8 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import ApplicationCenter from '../ApplicationCenter';
+import ApplicationCenter, { mergeApplicationEntries } from '../ApplicationCenter';
+import { NAV_ITEMS } from '@/config/navItems';
+import { PRODUCT_MODULES } from '@/lib/moduleCatalog';
 
 const navigate = vi.fn();
 vi.mock('react-router-dom', () => ({ useNavigate: () => navigate }));
@@ -15,6 +17,12 @@ describe('ApplicationCenter', () => {
     expect(screen.queryByText('İnsan Kaynakları (İK)')).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId('launch-pms'));
     expect(navigate).toHaveBeenCalledWith('/app/reservation-calendar');
+  });
+
+  it('lists the HR workspace once, not as both a module and a menu page', () => {
+    const cards = mergeApplicationEntries(PRODUCT_MODULES, NAV_ITEMS.filter((item) => !item.hidden))
+      .filter((item) => ['/hr', '/app/hr'].includes(item.path));
+    expect(cards.map((item) => item.label)).toEqual(['İnsan Kaynakları (İK)']);
   });
 
   it('stores favorites and filters to them', () => {

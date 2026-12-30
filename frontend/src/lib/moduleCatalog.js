@@ -30,7 +30,7 @@ const ROUTE_OVERRIDES = {
   agency_extranet: '/app/incoming-agency-contracts',
   payments_link: '/app/invoices?tab=payments',
   kbs_notify: '/app/pms?tab=kbs',
-  hr: '/app/hr',
+  hr: '/hr',
   pos_fnb: '/pos',
   pos_basic: '/pos',
   parking: '/transfer-parking',

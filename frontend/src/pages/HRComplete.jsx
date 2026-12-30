@@ -32,6 +32,7 @@ import PaginationBar from '@/components/PaginationBar';
 import SkeletonRow from '@/components/SkeletonRow';
 import { useHRPagination } from '@/hooks/useHRPagination';
 import { hasGrantedPermission, hasRole } from '@/utils/authRoles';
+import { deptLabel, formatLeaveDays, leaveDayNote } from '@/lib/hrLabels';
 
 const LEAVE_TYPE_LABEL = {
   annual: 'Yıllık İzin',
@@ -41,6 +42,12 @@ const LEAVE_TYPE_LABEL = {
   unpaid: 'Ücretsiz',
   bereavement: 'Vefat',
   excused: 'Mazeret',
+};
+
+const STAFF_LIST_PLACEHOLDER = {
+  loading: 'Personel yükleniyor…',
+  error: 'Personel listesi alınamadı',
+  ready: '— Personel yok —',
 };
 
 const STATUS_INTENT = {
@@ -55,7 +62,7 @@ const STATUS_INTENT = {
 
 const STATUS_LABEL = {
   pending: 'Beklemede',
-  dept_approved: 'Dept Onaylı (HR Bekliyor)',
+  dept_approved: 'Departman onayladı (İK bekliyor)',
   approved: 'Onaylandı',
   hr_approved: 'Onaylandı',
   rejected: 'Reddedildi',
@@ -94,6 +101,7 @@ const HRComplete = ({ user }) => {
 
   // Staff (dropdown data only)
   const [staffDropdown, setStaffDropdown] = useState([]);
+  const [staffListState, setStaffListState] = useState('loading');
   const [selectedStaffId, setSelectedStaffId] = useState('');
 
   // Attendance
@@ -198,6 +206,7 @@ const HRComplete = ({ user }) => {
       const res = await axios.get('/hr/staff', { params: { limit: 500, source: 'hr' } });
       const list = res.data?.staff || res.data?.items || [];
       setStaffDropdown(list);
+      setStaffListState('ready');
       if (!selectedStaffId && list.length > 0) {
         setSelectedStaffId(list[0].id);
         setLeaveForm((f) => ({ ...f, staff_id: list[0].id }));
@@ -205,6 +214,7 @@ const HRComplete = ({ user }) => {
       }
     } catch (e) {
       console.error('Dropdown staff listesi yüklenemedi', e);
+      setStaffListState((state) => (state === 'ready' ? state : 'error'));
       toast.error('Personel listesi yüklenemedi');
     }
   }, [selectedStaffId]);
@@ -363,7 +373,7 @@ const HRComplete = ({ user }) => {
       }
       await axios.post(`/hr/overtime-request/${req.id}/decision`, { action, note });
       const msg = action === 'reject' ? 'Mesai reddedildi'
-        : action === 'dept_approve' ? 'Departman onayı verildi (HR final onayı bekleniyor)'
+        : action === 'dept_approve' ? 'Departman onayı verildi (İK son onayı bekleniyor)'
         : 'Mesai onaylandı (bordroya hazır)';
       toast.success(msg);
       loadOvertimeRequests();
@@ -863,10 +873,13 @@ const HRComplete = ({ user }) => {
         if (note === null) return;
       }
       const res = await axios.post(`/hr/leave-request/${id}/decision`, { decision, note });
-      const created = res.data?.on_leave_shifts_created || 0;
+      const { total_days: calendarDays, chargeable_days: deductedDays } = res.data || {};
+      const dayText = calendarDays
+        ? ` • izinden ${formatLeaveDays(deductedDays ?? calendarDays)} gün düşüldü, vardiya planında ${calendarDays} takvim günü kapatıldı`
+        : '';
       const msg = decision === 'reject' ? 'İzin reddedildi'
-        : decision === 'dept_approve' ? 'Departman onayı verildi (HR final onayı bekleniyor)'
-        : `İzin onaylandı${created ? ` • ${created} gün vardiyaya 'izinli' işlendi` : ''}`;
+        : decision === 'dept_approve' ? 'Departman onayı verildi (İK son onayı bekleniyor)'
+        : `İzin onaylandı${dayText}`;
       toast.success(msg);
       leavePage.refresh();
     } catch (error) {
@@ -1065,15 +1078,15 @@ const HRComplete = ({ user }) => {
                   <div className="p-2 rounded-lg bg-teal-100 text-teal-700"><Users className="w-5 h-5" /></div>
                   <div className="text-sm font-semibold text-slate-600">Toplam Çalışan</div>
                 </div>
-                <div className="text-3xl font-bold text-slate-900">{attendanceMetrics.total_active_staff ?? attendanceMetrics.staff_count}</div>
-                <div className="text-[11px] text-slate-500 mt-1">aktif personel • {attendanceMetrics.staff_count} devam kayıtlı</div>
+                <div className="text-3xl font-bold text-slate-900">{attendanceSummary ? (attendanceMetrics.total_active_staff ?? attendanceMetrics.staff_count) : '—'}</div>
+                <div className="text-[11px] text-slate-500 mt-1">{attendanceSummary ? `aktif personel • ${attendanceMetrics.staff_count} devam kayıtlı` : 'aktif personel'}</div>
               </div>
               <div className="rounded-2xl border border-emerald-100 bg-gradient-to-br from-emerald-50 to-white p-5 shadow-sm">
                 <div className="flex items-center gap-3 mb-2">
                   <div className="p-2 rounded-lg bg-emerald-100 text-emerald-700"><Clock className="w-5 h-5" /></div>
                   <div className="text-sm font-semibold text-slate-600">Toplam Saat</div>
                 </div>
-                <div className="text-3xl font-bold text-slate-900">{(attendanceMetrics.total_hours || 0).toFixed(1)}</div>
+                <div className="text-3xl font-bold text-slate-900">{attendanceSummary ? (attendanceMetrics.total_hours || 0).toFixed(1) : '—'}</div>
                 <div className="text-[11px] text-slate-500 mt-1">son 30 gün</div>
               </div>
               <div className="rounded-2xl border border-indigo-100 bg-gradient-to-br from-indigo-50 to-white p-5 shadow-sm">
@@ -1081,7 +1094,7 @@ const HRComplete = ({ user }) => {
                   <div className="p-2 rounded-lg bg-indigo-100 text-indigo-700"><TrendingUp className="w-5 h-5" /></div>
                   <div className="text-sm font-semibold text-slate-600">Ortalama Saat</div>
                 </div>
-                <div className="text-3xl font-bold text-slate-900">{(attendanceMetrics.avg_hours_per_active_staff || attendanceMetrics.avg_hours_per_staff || 0).toFixed(1)}</div>
+                <div className="text-3xl font-bold text-slate-900">{attendanceSummary ? (attendanceMetrics.avg_hours_per_active_staff || attendanceMetrics.avg_hours_per_staff || 0).toFixed(1) : '—'}</div>
                 <div className="text-[11px] text-slate-500 mt-1">personel başı (son 30 gün)</div>
               </div>
               <div className={`rounded-2xl border p-5 shadow-sm ${outstandingEquipTotal > 0 ? 'border-amber-100 bg-gradient-to-br from-amber-50 to-white' : 'border-slate-100 bg-gradient-to-br from-slate-50 to-white'}`}>
@@ -1114,10 +1127,10 @@ const HRComplete = ({ user }) => {
                       className="rounded-lg border-0 bg-slate-50 px-3 py-1.5 text-sm font-medium text-slate-700 focus:ring-2 focus:ring-teal-500 min-w-[200px]"
                       data-testid="select-staff"
                     >
-                      {staffDropdown.length === 0 && <option value="">— Personel yok —</option>}
+                      {staffDropdown.length === 0 && <option value="">{STAFF_LIST_PLACEHOLDER[staffListState]}</option>}
                       {staffDropdown.map((s) => (
                         <option key={s.id} value={s.id}>
-                          {s.name} {s.department ? `(${s.department})` : ''}
+                          {s.name} {s.department ? `(${deptLabel(s.department)})` : ''}
                         </option>
                       ))}
                     </select>
@@ -1132,7 +1145,7 @@ const HRComplete = ({ user }) => {
                 </div>
               </CardHeader>
               <CardContent className="p-0">
-                {staffDropdown.length === 0 && (
+                {staffListState === 'ready' && staffDropdown.length === 0 && (
                   <div className="m-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800 flex items-start gap-3">
                     <AlertCircle className="w-5 h-5 text-amber-600 mt-0.5" />
                     <div>
@@ -1162,8 +1175,8 @@ const HRComplete = ({ user }) => {
                       {attendanceRecords.map((record) => (
                         <tr key={record.id || record.clock_in} className="hover:bg-slate-50/80 transition-colors bg-white">
                           <td className="py-3 px-5 font-semibold text-slate-800">{record.staff_name || record.staff_id}</td>
-                          <td className="py-3 px-5 capitalize text-slate-600">
-                            <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-slate-100 text-slate-700">{record.department || '—'}</span>
+                          <td className="py-3 px-5 text-slate-600">
+                            <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-slate-100 text-slate-700">{deptLabel(record.department)}</span>
                           </td>
                           <td className="py-3 px-5 text-slate-600 font-medium">{record.date}</td>
                           <td className="py-3 px-5">
@@ -1213,7 +1226,7 @@ const HRComplete = ({ user }) => {
                       <div className={`absolute top-0 left-0 w-1 h-full ${idx === 0 ? 'bg-amber-500' : idx === 1 ? 'bg-slate-400' : 'bg-amber-700'}`}></div>
                       <div className="flex-1 pl-2">
                         <p className="font-bold text-slate-900 truncate">{s.staff_name}</p>
-                        <p className="text-xs text-slate-500 capitalize mt-0.5">{s.department}</p>
+                        <p className="text-xs text-slate-500 mt-0.5">{deptLabel(s.department)}</p>
                       </div>
                       <div className="text-right ml-3">
                         <p className="text-[10px] uppercase font-bold tracking-wider text-slate-400">Toplam</p>
@@ -1418,8 +1431,8 @@ const HRComplete = ({ user }) => {
                           {(selectedRun.rows || []).map((row) => (
                             <tr key={row.staff_id} className="hover:bg-slate-50 transition-colors bg-white">
                               <td className="py-3 px-5 font-bold text-slate-800">{row.staff_name}</td>
-                              <td className="py-3 px-5 capitalize text-slate-600">
-                                <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-slate-100 text-slate-700">{row.department}</span>
+                              <td className="py-3 px-5 text-slate-600">
+                                <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-slate-100 text-slate-700">{deptLabel(row.department)}</span>
                               </td>
                               <td className="py-3 px-5 text-right font-medium">{Number(row.total_hours || 0).toFixed(1)}</td>
                               <td className="py-3 px-5 text-right font-bold text-amber-600">{Number(row.overtime_hours || 0).toFixed(1)}</td>
@@ -1526,8 +1539,8 @@ const HRComplete = ({ user }) => {
                             {payrollPreview.payroll?.map((row) => (
                               <tr key={row.staff_id} className="hover:bg-slate-50 transition-colors bg-white">
                                 <td className="py-3 px-5 font-bold text-slate-800">{row.staff_name}</td>
-                                <td className="py-3 px-5 capitalize text-slate-600">
-                                  <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-slate-100 text-slate-700">{row.department}</span>
+                                <td className="py-3 px-5 text-slate-600">
+                                  <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-slate-100 text-slate-700">{deptLabel(row.department)}</span>
                                 </td>
                                 <td className="py-3 px-5 text-right font-medium">{row.total_hours.toFixed(1)}</td>
                                 <td className="py-3 px-5 text-right font-bold text-amber-600">{row.overtime_hours.toFixed(1)}</td>
@@ -1583,8 +1596,8 @@ const HRComplete = ({ user }) => {
                 <Bell className="w-5 h-5" />
               </div>
               <div className="text-slate-700 text-sm space-y-1 mt-0.5">
-                <p><strong>İzin Akışı:</strong> Talep oluşturulduğunda HR yöneticilerine (admin/supervisor/finance rolleri) in-app bildirim düşer. Karar verildiğinde talep sahibine geri bildirim gider.</p>
-                <p className="text-xs text-slate-500">Yıllık izin hakkı varsayılan <strong>14 gün</strong> (İş K. m.53). Personel kartında ya da <code>POST /hr/leave-balance</code> ile özelleştirilebilir. Onaylı talepler bakiyeden düşülür.</p>
+                <p><strong>İzin Akışı:</strong> Talep oluşturulduğunda İK yetkililerine (yönetici, süpervizör ve finans rolleri) uygulama içi bildirim gider. Karar verildiğinde talep sahibine bildirim gider.</p>
+                <p className="text-xs text-slate-500">Yıllık izin hakkı kıdeme göre <strong>14, 20 veya 26 gündür</strong> (İş K. m.53); personel kartından artırılabilir. Onaylanan yıllık izinde hafta tatili ve resmi tatiller bakiyeden düşülmez (İş K. m.56).</p>
               </div>
             </div>
 
@@ -1810,7 +1823,10 @@ const HRComplete = ({ user }) => {
                                   <td className="py-3 px-4 text-xs font-medium text-slate-600">
                                     {item.start_date.slice(5)} <span className="text-slate-400 px-1">→</span> {item.end_date.slice(5)}
                                   </td>
-                                  <td className="py-3 px-4 text-right font-bold text-slate-700">{item.total_days}</td>
+                                  <td className="py-3 px-4 text-right font-bold text-slate-700">
+                                    {formatLeaveDays(item.chargeable_days ?? item.total_days)}
+                                    {leaveDayNote(item) && <span className="block text-[11px] font-normal text-slate-500">{leaveDayNote(item)}</span>}
+                                  </td>
                                   <td className="py-3 px-4">
                                     <StatusBadge intent={STATUS_INTENT[item.status]}>{STATUS_LABEL[item.status] || item.status}</StatusBadge>
                                   </td>
@@ -2517,7 +2533,7 @@ const HRComplete = ({ user }) => {
                               </div>
                             )}
                           </td>
-                          <td className="py-3 px-5 capitalize text-slate-600 font-medium">{job.department}</td>
+                          <td className="py-3 px-5 text-slate-600 font-medium">{deptLabel(job.department)}</td>
                           <td className="py-3 px-5 text-center font-bold text-slate-700">{job.headcount_needed || 1}</td>
                           <td className="py-3 px-5">
                             {job.urgency === 'critical' && <StatusBadge intent="danger">Kritik</StatusBadge>}
@@ -2593,7 +2609,7 @@ const HRComplete = ({ user }) => {
                   <div className="p-1.5 rounded-lg bg-sky-100 text-sky-700"><Users className="w-5 h-5" /></div>
                   Adaylar — {applicantsDialog.job?.title}
                   <span className="text-sm text-slate-500 font-medium ml-2 px-2 py-0.5 bg-white rounded-md border border-slate-200">
-                    {applicantsDialog.job?.department}
+                    {deptLabel(applicantsDialog.job?.department)}
                   </span>
                 </DialogTitle>
                 

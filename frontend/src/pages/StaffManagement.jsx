@@ -82,7 +82,7 @@ const SmStaffRow = React.memo(function SmStaffRow({ data, index, style }) {
             )}
           </div>
         ) : (
-          <span className="text-slate-300 text-xs">\u2014</span>
+          <span className="text-slate-300 text-xs">—</span>
         )}
       </div>
       <div className="px-1">
@@ -95,7 +95,7 @@ const SmStaffRow = React.memo(function SmStaffRow({ data, index, style }) {
           <ExternalLink className="w-3.5 h-3.5" />
         </Button>
         {canManageHR && <>
-          <Button size="sm" variant="ghost" onClick={() => openEdit(s)} title="D\u00fczenle" className="h-7 w-7 p-0">
+          <Button size="sm" variant="ghost" onClick={() => openEdit(s)} title="Düzenle" className="h-7 w-7 p-0">
             <Pencil className="w-3.5 h-3.5" />
           </Button>
           <Button size="sm" variant="ghost" onClick={() => offboardStaff(s)}
@@ -137,6 +137,12 @@ const StaffManagement = ({ user }) => {
   const [staff, setStaff] = useState([]);
   const employeeLimit = getLimit('hr', 'employees');
   const activeEmployeeLimit = getLimit('hr', 'active_employees');
+  // Tanım listesi boş olsa da personele departman seçilmiş olabilir.
+  const departmentSummary = useMemo(() => {
+    if (departments.length) return `${departments.length} departman`;
+    const used = new Set(staff.map(s => s.department).filter(Boolean)).size;
+    return used ? `${used} departmanda çalışan var` : 'departman tanımı yok';
+  }, [departments, staff]);
   const activeStaff = useMemo(() => staff.filter(s => s.active !== false && !s.terminated_at), [staff]);
   const isLimitReached = (
     // getLimit returns 0 when no limit is defined; only enforce when limit > 0.
@@ -596,7 +602,7 @@ const StaffManagement = ({ user }) => {
             <div className="text-[10px] font-bold text-slate-600 uppercase tracking-wider">{t("cm.pages_StaffManagement.aktif_personel")}</div>
           </div>
           <div className="text-2xl font-bold text-slate-900 leading-none">{staff.length}</div>
-          <div className="text-[11px] text-slate-500 mt-1.5">{departments.length ? `${departments.length} departman` : 'departman tanımı yok'}</div>
+          <div className="text-[11px] text-slate-500 mt-1.5">{departmentSummary}</div>
         </div>
 
         <div className="rounded-2xl border border-emerald-100 bg-gradient-to-br from-emerald-50 to-white p-4 shadow-sm">
@@ -833,6 +839,7 @@ const StaffManagement = ({ user }) => {
               <datalist id="positions-list">
                 {positions.map(p => <option key={p.id} value={p.title} />)}
               </datalist>
+              {positions.length === 0 && <p className="mt-1 text-[11px] text-slate-500">Tanımlı pozisyon yok; unvanı elle yazabilirsiniz. Liste “Departman / Pozisyon” düğmesinden tanımlanır.</p>}
             </div>
             <div>
               <Label className="text-xs">{t("cm.pages_StaffManagement.i_\u015Fe_giri\u015F")}</Label>
@@ -945,7 +952,7 @@ const StaffManagement = ({ user }) => {
                       <div>
                         <div className="font-medium">{p.title}</div>
                         <div className="text-xs text-slate-400">
-                          {p.department || '—'}{p.default_hourly_rate ? ` • ${p.default_hourly_rate} TRY/sa` : ''}
+                          {deptLabel(p.department)}{p.default_hourly_rate ? ` • ${p.default_hourly_rate} TRY/sa` : ''}
                         </div>
                       </div>
                       <Button size="sm" variant="ghost" onClick={() => removePosition(p.id, p.title)}>

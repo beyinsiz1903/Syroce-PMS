@@ -17,6 +17,7 @@ import { KpiCard } from '@/components/ui/kpi-card';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { formatCurrency } from '@/lib/currency';
 import { confirmDialog } from '@/lib/dialogs';
+import { deptLabel, formatLeaveDays, leaveDayNote, positionLabel } from '@/lib/hrLabels';
 import PaginationBar from '@/components/PaginationBar';
 import SkeletonRow from '@/components/SkeletonRow';
 import { useHRPagination } from '@/hooks/useHRPagination';
@@ -648,7 +649,7 @@ const StaffProfile = ({ user }) => {
   const pay = data.payroll || {};
   const shifts = data.upcoming_shifts || [];
   return <div className="p-2">
-      <PageHeader icon={User} title={s.name || 'Personel'} subtitle={`${s.position || '—'} • ${s.department || '—'}`} actions={headerActions} />
+      <PageHeader icon={User} title={s.name || 'Personel'} subtitle={`${positionLabel(s.position)} • ${deptLabel(s.department)}`} actions={headerActions} />
 
       {/* Termination banner */}
       {termination && <Card className="mb-4 border-rose-200 bg-rose-50">
@@ -672,7 +673,7 @@ const StaffProfile = ({ user }) => {
           <div className="flex items-center gap-2 text-sm text-slate-700"><Phone className="w-4 h-4 text-slate-400" /> {s.phone || '—'}</div>
           <div className="flex items-center gap-2 text-sm text-slate-700"><FileText className="w-4 h-4 text-slate-400" /> T.C. Kimlik: {s.national_id || '—'}</div>
           <div className="flex items-center gap-2 text-sm text-slate-700"><DollarSign className="w-4 h-4 text-slate-400" /> IBAN: {s.iban || '—'}</div>
-          <div className="flex items-center gap-2 text-sm text-slate-700"><Building2 className="w-4 h-4 text-slate-400" /> {s.department || '—'}</div>
+          <div className="flex items-center gap-2 text-sm text-slate-700"><Building2 className="w-4 h-4 text-slate-400" /> {deptLabel(s.department)}</div>
           <div className="flex items-center gap-2 text-sm text-slate-700"><Briefcase className="w-4 h-4 text-slate-400" /> {s.employment_type || '—'}</div>
           <div className="flex items-center gap-2 text-sm text-slate-700"><Calendar className="w-4 h-4 text-slate-400" />{t("cm.pages_StaffProfile.i_\u015Fe_giri\u015F")}{s.hire_date || '—'}</div>
           <div className="flex items-center gap-2 text-sm text-slate-700"><DollarSign className="w-4 h-4 text-slate-400" />{s.salary_agreement
@@ -751,7 +752,10 @@ const StaffProfile = ({ user }) => {
                     {(lv.items || []).map(l => <tr key={l.id} className="border-t border-slate-100">
                         <td className="py-2">{LEAVE_TYPE_LABEL[l.leave_type] || l.leave_type}</td>
                         <td>{l.start_date}</td><td>{l.end_date}</td>
-                        <td className="text-right">{l.total_days}</td>
+                        <td className="text-right">
+                          {formatLeaveDays(l.chargeable_days ?? l.total_days)}
+                          {leaveDayNote(l) && <span className="block text-[11px] text-slate-500">{leaveDayNote(l)}</span>}
+                        </td>
                         <td><StatusBadge intent={STATUS_INTENT[l.status]}>{STATUS_LABEL[l.status]}</StatusBadge></td>
                         <td className="text-slate-600 text-xs max-w-xs truncate">{l.reason || '—'}</td>
                       </tr>)}

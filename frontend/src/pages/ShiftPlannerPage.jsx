@@ -15,6 +15,7 @@ import { PageHeader } from '@/components/ui/page-header';
 import { KpiCard } from '@/components/ui/kpi-card';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { confirmDialog, promptDialog } from '@/lib/dialogs';
+import { deptLabel } from '@/lib/hrLabels';
 const SHIFT_TYPES = {
   morning: {
     label: 'Sabah',
@@ -484,7 +485,7 @@ const ShiftPlannerPage = () => {
           <CardContent>
             <div className="text-xs grid gap-1 md:grid-cols-2 lg:grid-cols-3">
               {coverage.gaps.slice(0, 12).map((g, i) => <div key={g.id || i} className="rounded border border-rose-200 bg-white px-2 py-1">
-                  <span className="font-medium">{g.date}</span> • <span className="capitalize">{g.department}</span> ({g.shift_type})
+                  <span className="font-medium">{g.date}</span> • <span>{deptLabel(g.department)}</span> ({g.shift_type})
                   <span className="ml-1 text-rose-700">{g.actual}/{g.min_staff}</span>
                 </div>)}
               {coverage.gaps.length > 12 && <div className="text-rose-500">+{coverage.gaps.length - 12}{t("cm.pages_ShiftPlannerPage.daha")}</div>}
@@ -497,7 +498,7 @@ const ShiftPlannerPage = () => {
         <Label className="text-xs">{t("cm.pages_ShiftPlannerPage.departman")}</Label>
         <select value={deptFilter} onChange={e => setDeptFilter(e.target.value)} className="rounded-md border border-input px-2 py-1 text-xs" data-testid="select-dept-filter">
           <option value="">{t("cm.pages_ShiftPlannerPage.t\xFCm\xFC")}</option>
-          {departments.map(d => <option key={d} value={d} className="capitalize">{d}</option>)}
+          {departments.map(d => <option key={d} value={d}>{deptLabel(d)}</option>)}
         </select>
       </div>
 
@@ -607,7 +608,7 @@ const ShiftPlannerPage = () => {
                       <button type="button" onClick={() => navigate(`/staff/${p.id}`)} className="font-medium text-slate-900 hover:text-sky-700 hover:underline text-left">
                         {p.name}
                       </button>
-                      {p.department && <div className="text-[11px] text-slate-400 capitalize">{p.department}</div>}
+                      {p.department && <div className="text-[11px] text-slate-400">{deptLabel(p.department)}</div>}
                       {hoursByStaff[p.id] && (() => {
                     const h = hoursByStaff[p.id];
                     const total = Number(h.total_hours ?? h.hours ?? 0);

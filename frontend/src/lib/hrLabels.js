@@ -21,6 +21,11 @@ const DEPT_LABELS = {
   hr: 'İnsan Kaynakları',
   it: 'Bilgi İşlem',
   procurement: 'Satınalma',
+  // Sistem kullanıcısından türeyen personelde departman yerine rol gelir.
+  supervisor: 'Yönetim',
+  admin: 'Yönetim',
+  staff: 'Departman belirtilmemiş',
+  unknown: 'Departman belirtilmemiş',
   other: 'Diğer',
 };
 
@@ -63,6 +68,17 @@ export function positionLabel(code) {
 export function employmentTypeLabel(code) {
   if (!code) return '—';
   return EMPLOYMENT_TYPE_LABELS[code] || code;
+}
+
+// İzin günü: `chargeable_days` bakiyeden düşen, `total_days` takvim günüdür.
+export function formatLeaveDays(days) {
+  return Number(days ?? 0).toLocaleString('tr-TR', { maximumFractionDigits: 1 });
+}
+
+export function leaveDayNote(leave) {
+  const { chargeable_days: deducted, total_days: calendar } = leave || {};
+  if (deducted == null || calendar == null || Number(deducted) === Number(calendar)) return '';
+  return `${formatLeaveDays(calendar)} takvim günü`;
 }
 
 export function sourceLabel(code) {

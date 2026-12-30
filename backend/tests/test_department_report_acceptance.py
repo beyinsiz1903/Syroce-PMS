@@ -36,7 +36,7 @@ def context(ledger_db, monkeypatch):
     for module in (spa, mice, procurement):
         monkeypatch.setattr(module, 'get_system_db', lambda: ledger_db)
     monkeypatch.setattr(mice, '_tenant_currency_code', AsyncMock(return_value='TRY'))
-    monkeypatch.setattr(hr, '_attendance_business_date', AsyncMock(return_value=date(2026, 10, 19)))
+    monkeypatch.setattr(hr, '_attendance_date', AsyncMock(return_value=date(2026, 10, 19)))
 
 
 async def task(db, **extra):

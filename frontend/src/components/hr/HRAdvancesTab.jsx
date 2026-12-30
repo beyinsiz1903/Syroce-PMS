@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
 import { useCurrency } from '@/context/CurrencyContext';
 import { formatAmount } from '@/lib/currency';
+import { deptLabel } from '@/lib/hrLabels';
 
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -146,7 +147,7 @@ const HRAdvancesTab = ({ user, tenant }) => {
                       </td>
                       <td className="px-4 py-3">
                         <div className="font-medium">{req.staff_name}</div>
-                        <div className="text-xs text-gray-500">{req.staff_department}</div>
+                        <div className="text-xs text-gray-500">{deptLabel(req.staff_department)}</div>
                       </td>
                       <td className="px-4 py-3 text-right font-medium">
                         {fmtMoney(req.amount, req.currency || 'TRY')}
