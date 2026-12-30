@@ -116,6 +116,8 @@ const CashierTab = ({ user }) => {
   const [pinValue, setPinValue] = useState('');
   const [pinSubmitting, setPinSubmitting] = useState(false);
   const pinSubmittingRef = useRef(false);
+  // Cancelling while a check is in flight must never run the protected action.
+  const pinRequestRef = useRef(0);
 
   const requirePin = (label, onVerified) => {
     setPinValue('');
@@ -123,6 +125,7 @@ const CashierTab = ({ user }) => {
   };
 
   const closePinGate = () => {
+    pinRequestRef.current += 1;
     setPinGate({ open: false, label: '', onVerified: null });
     setPinValue('');
     pinSubmittingRef.current = false;
@@ -133,6 +136,7 @@ const CashierTab = ({ user }) => {
     const pin = pinValue.trim();
     if (pinSubmittingRef.current) return;
     if (!pin) { toast.error('Giriş şifreniz gerekli'); return; }
+    const request = pinRequestRef.current;
     pinSubmittingRef.current = true;
     setPinSubmitting(true);
     try {
@@ -141,10 +145,12 @@ const CashierTab = ({ user }) => {
         { pin },
         { _skipAuthRetry: true },
       );
+      if (request !== pinRequestRef.current) return;
       const cb = pinGate.onVerified;
       closePinGate();
       if (cb) await cb();
     } catch (e) {
+      if (request !== pinRequestRef.current) return;
       if (e?.response?.status === 429) {
         const retry =
           e.response.headers?.['retry-after'] ??
@@ -205,7 +211,6 @@ const CashierTab = ({ user }) => {
     } catch (e) { toast.error(displayErrorMessage('İşlem Hatası: ' + (e.response?.data?.detail || e.message))); }
     setLoading(false);
   };
-  const openShift = () => requirePin(t('pms.cashierActions.passwordBeforeOpenShift', 'Vardiya açmadan önce giriş şifrenizi doğrulayın'), doOpenShift);
 
   const doCloseShift = async () => {
     setLoading(true);
@@ -836,7 +841,7 @@ const CashierTab = ({ user }) => {
               <Input type="number" value={openingAmount} onChange={e => setOpeningAmount(e.target.value)} placeholder="0.00" />
               <p className="text-xs text-gray-400 mt-1">{t('cm.components_pms_CashierTab.kasadaki_mevcut_nakit_miktarini_girin')}</p>
             </div>
-            <Button onClick={openShift} disabled={loading} className="w-full bg-emerald-600 hover:bg-emerald-700">
+            <Button onClick={doOpenShift} disabled={loading} className="w-full bg-emerald-600 hover:bg-emerald-700">
               {loading ? <RefreshCw className="w-4 h-4 mr-2 animate-spin" /> : <LogIn className="w-4 h-4 mr-2" />}
               {t('cm.components_pms_CashierTab.vardiyayi_ac')}
             </Button>
@@ -1419,7 +1424,7 @@ const CashierTab = ({ user }) => {
               disabled={pinSubmitting}
             />
             <div className="flex justify-end gap-2 pt-2">
-              <Button variant="outline" onClick={closePinGate} disabled={pinSubmitting}>
+              <Button variant="outline" onClick={closePinGate}>
                 İptal
               </Button>
               <Button onClick={verifyPin} disabled={pinSubmitting || !pinValue.trim()} className="bg-black hover:bg-gray-800 text-white">

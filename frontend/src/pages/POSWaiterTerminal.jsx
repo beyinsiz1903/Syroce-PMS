@@ -2,6 +2,7 @@ import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { PageHeader } from '@/components/ui/page-header';
 import POSRecoveryQueue from '../components/POSRecoveryQueue';
 import POSReceipt from '../components/POSReceipt';
+import POSCashShiftDialog from '../components/POSCashShiftDialog';
 import { checkoutReference, enqueueOrder, forgetCheckout, isUncertainCheckout, readQueue, rememberCheckout, sendQueuedOrder } from '../lib/posOfflineQueue';
 import { useTranslation } from "react-i18next";
 import { toast } from 'sonner';
@@ -73,6 +74,7 @@ const POSWaiterTerminal = ({ user }) => {
   const [loadingMenu, setLoadingMenu] = useState(false);
   const [loadingInhouse, setLoadingInhouse] = useState(false);
   const [lastOrder, setLastOrder] = useState(null);
+  const [cashShiftNeeded, setCashShiftNeeded] = useState(false);
   const [activeOrder, setActiveOrder] = useState(null);
   const [transferTarget, setTransferTarget] = useState('');
   const [itemSplitOpen, setItemSplitOpen] = useState(false);
@@ -569,6 +571,10 @@ const POSWaiterTerminal = ({ user }) => {
       console.error('Sipariş hatası:', err);
       const status = err?.response?.status;
       if (status && status < 500) pendingKeyRef.current = null;
+      if (err?.response?.data?.code === 'POS_CASH_SHIFT_REQUIRED') {
+        setCashShiftNeeded(true);
+        return;
+      }
       alertDialog({
         message: posErrorMessage(err, err.message || 'Sipariş oluşturulamadı. Bağlantınızı kontrol edip yeniden deneyin.')
       });
@@ -920,10 +926,17 @@ const POSWaiterTerminal = ({ user }) => {
                       </div>)}
                   </div> : null}
 
-                {(cart.length > 0 || activeOrder) && <div className="border-t pt-3 space-y-1 text-sm">
-                    <div className="flex justify-between">
-                      <span>{activeOrder ? 'Yeni eklenenler' : t("cm.pages_POSWaiterTerminal.ara_toplam")}</span><span>{money(pendingTotal)}</span>
-                    </div>
+                {(cart.length > 0 || activeOrder) && <div className="border-t pt-3 space-y-1 text-sm" data-testid="cart-totals">
+                    {activeOrder ? <div className="flex justify-between">
+                      <span>Yeni eklenenler (KDV dahil)</span><span>{money(pendingTotal)}</span>
+                    </div> : <>
+                      <div className="flex justify-between">
+                        <span>{t("cm.pages_POSWaiterTerminal.ara_toplam")} (KDV hariç)</span><span>{money(subtotal)}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span>KDV</span><span>{money(tax)}</span>
+                      </div>
+                    </>}
                     <div className="flex justify-between font-bold text-base border-t pt-1">
                       <span>{t("cm.pages_POSWaiterTerminal.toplam")}</span>
                       <span className="text-amber-700">{money(total)}</span>
@@ -1060,6 +1073,7 @@ const POSWaiterTerminal = ({ user }) => {
           </Button>}
         </CardContent>
       </Card>}
+      <POSCashShiftDialog outlet={outlet} open={cashShiftNeeded} onClose={() => setCashShiftNeeded(false)} />
     </div>;
 };
 export default POSWaiterTerminal;

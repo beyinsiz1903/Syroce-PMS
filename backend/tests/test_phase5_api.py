@@ -286,6 +286,14 @@ class TestPOSV2:
 
         order_id = data["order_id"]
 
+        # Cash needs the cashier's own open drawer at this outlet (409 = already open).
+        shift = httpx.post(
+            f"{API_BASE}/api/pos/ext/shifts/open",
+            json={"outlet_id": "test-outlet", "opening_cash": 0},
+            headers=auth_headers,
+        )
+        assert shift.status_code in (200, 409)
+
         # Close order
         r = httpx.post(
             f"{API_BASE}/api/pos/v2/orders/close",

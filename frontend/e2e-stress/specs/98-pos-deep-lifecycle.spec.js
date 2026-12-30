@@ -109,6 +109,13 @@ test.describe.serial('F8Z v2 pos deep lifecycle', () => {
                     note: `module_blocked http=${probe.status} reason=${probe.reason}` });
                 return;
             }
+            // Cash checkouts need the cashier's own open drawer at the outlet.
+            const shift = await callTimed(request, 'post', '/api/pos/ext/shifts/open',
+                { outlet_id: outletId, opening_cash: 0 }, sToken);
+            if (![200, 201, 409].includes(shift.status)) {
+                recFinding(testInfo, 'P1', MOD, 'POS cash shift could not be opened',
+                    `POST /api/pos/ext/shifts/open http=${shift.status} — cash closes below will be refused.`);
+            }
             // Optional table-layout read — accept 200 (auto-seed) or 404 (unknown outlet).
             const tl = await callTimed(request, 'get',
                 `/api/pos/table-layout/${outletId}`, undefined, sToken);

@@ -61,6 +61,8 @@ const POSOutletManagement = ({ onChange }) => {
   const [form,        setForm]       = useState(blankForm);
   const [saving,      setSaving]     = useState(false);
   const { getLimit } = useEntitlements();
+  const outletLimit = getLimit("pos_fnb", "outlets") || 1;
+  const limitReached = outlets.length >= outletLimit;
 
   const load = useCallback(async () => {
     try {
@@ -217,6 +219,9 @@ const POSOutletManagement = ({ onChange }) => {
             <span className="text-sm font-normal text-gray-400">({outlets.length})</span>
           </h2>
           <p className="text-sm text-gray-500 mt-0.5">Restoran, bar, SPA ve diğer satış kanalları</p>
+          {limitReached && <p className="text-xs text-amber-700 mt-1" data-testid="outlet-limit-note">
+            Planınız {outletLimit} satış noktasına izin veriyor. Yenisini eklemek için POS planınızı yükseltin.
+          </p>}
         </div>
         <div className="flex gap-2">
           <Button variant="outline" size="sm" onClick={load} disabled={loading}>
@@ -229,7 +234,7 @@ const POSOutletManagement = ({ onChange }) => {
                 <TooltipTrigger asChild>
                   <div className="inline-block">
                     <DialogTrigger asChild>
-                      <Button size="sm" onClick={openNew} disabled={outlets.length >= (getLimit("pos_fnb", "outlets") || 1)} data-testid="button-new-outlet"
+                      <Button size="sm" onClick={openNew} disabled={limitReached} data-testid="button-new-outlet"
                         className="bg-amber-500 hover:bg-amber-600 text-white border-0 disabled:opacity-50 disabled:cursor-not-allowed">
                         <Plus className="w-4 h-4 mr-1.5" />
                         Yeni Satış Noktası
@@ -237,9 +242,9 @@ const POSOutletManagement = ({ onChange }) => {
                     </DialogTrigger>
                   </div>
                 </TooltipTrigger>
-                {outlets.length >= (getLimit("pos_fnb", "outlets") || 1) && (
+                {limitReached && (
                   <TooltipContent side="top" className="bg-slate-800 text-white text-xs">
-                    Planınızdaki satış noktası sınırına ({getLimit("pos_fnb", "outlets") || 1}) ulaştınız.
+                    Planınızdaki satış noktası sınırına ({outletLimit}) ulaştınız.
                   </TooltipContent>
                 )}
               </Tooltip>
