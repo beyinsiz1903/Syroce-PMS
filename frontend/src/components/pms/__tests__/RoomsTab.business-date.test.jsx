@@ -242,4 +242,33 @@ describe('RoomsTab PMS business date', () => {
       expect(onDataRefresh).toHaveBeenCalledTimes(1);
     });
   });
+
+  it('prefills a quick reservation from the room price until an amount is typed', () => {
+    render(<RoomsTab rooms={[{ ...room, base_price: 1000 }]} bookings={[]} businessDate="2026-08-28" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Rezervasyon Yap' }));
+    const total = screen.getByTestId('quick-res-total-amount');
+    expect(total).toHaveValue('1000');
+    fireEvent.change(screen.getByTestId('quick-res-check-out'), { target: { value: '2026-08-31' } });
+    expect(total).toHaveValue('3000');
+    fireEvent.change(total, { target: { value: '2500,50' } });
+    fireEvent.change(screen.getByTestId('quick-res-check-out'), { target: { value: '2026-08-30' } });
+    expect(total).toHaveValue('2500,50');
+  });
+
+  it('opens the context-menu reservation with the business day filled in', () => {
+    render(<RoomsTab rooms={[room]} bookings={[]} businessDate="2026-08-28" />);
+    fireEvent.contextMenu(screen.getByTestId('room-card-208'), { clientX: 120, clientY: 180 });
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Rezervasyon oluştur' }));
+    expect(screen.getByTestId('quick-res-check-in')).toHaveValue('2026-08-28');
+    expect(screen.getByTestId('quick-res-check-out')).toHaveValue('2026-08-29');
+  });
+
+  it('offers adding rooms and explains an empty hotel', () => {
+    const onAddRoom = vi.fn();
+    render(<RoomsTab rooms={[]} bookings={[]} businessDate="2026-08-28" onAddRoom={onAddRoom} onBulkAddRooms={vi.fn()} />);
+    expect(screen.getByText('Henüz oda eklenmemiş')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('rooms-add-room'));
+    expect(onAddRoom).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('rooms-bulk-add')).toBeInTheDocument();
+  });
 });

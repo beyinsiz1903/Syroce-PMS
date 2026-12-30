@@ -18,6 +18,32 @@ export function kbsIdentityMissing(value, name) {
   return missing;
 }
 
+// A reservation can be taken without an ID; the ID is completed at check-in.
+// Only values the operator actually typed are validated here.
+export function kbsIdentityInvalid(value) {
+  const invalid = [];
+  const domestic = ['TR', 'TC', 'TUR', 'TURKIYE'].includes(String(value.nationality || '').trim().toUpperCase());
+  const idNumber = value.id_number?.trim() || '';
+  if (idNumber && (domestic || value.id_type === 'foreign_identity_card') && !/^\d{11}$/.test(idNumber)) invalid.push('id_number_invalid');
+  if (value.birth_date) {
+    const date = new Date(value.birth_date);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value.birth_date) || !Number.isFinite(date.getTime())
+      || date.toISOString().slice(0, 10) !== value.birth_date || date > new Date()) invalid.push('birth_date_invalid');
+  }
+  return invalid;
+}
+
+// Untouched form defaults (nationality TR, T.C. card) are not guest facts:
+// nothing is written until the operator enters something.
+export function kbsIdentityPayload(value) {
+  const defaults = emptyKbsIdentity();
+  const touched = Object.keys(defaults).some((key) => String(value?.[key] ?? '').trim() !== defaults[key]);
+  if (!touched) return {};
+  return Object.fromEntries(Object.entries(value)
+    .map(([key, entry]) => [key, String(entry ?? '').trim()])
+    .filter(([, entry]) => entry));
+}
+
 // Check-in succeeds even when the KBS notification could not be prepared.
 // Say so at once: otherwise the missing identity is noticed too late.
 export function kbsCheckinWarning(response) {

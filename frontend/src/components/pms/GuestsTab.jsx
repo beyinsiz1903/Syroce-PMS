@@ -239,7 +239,7 @@ const GuestsTab = ({ guests, setOpenDialog, setSelectedGuest360, loadGuest360, s
                 </div>
                 <div className="grid grid-cols-2 gap-2 pt-2 border-t min-w-0">
                   <Button size="sm" variant="outline" className="col-span-2 w-full h-8 text-xs min-w-0"
-                    onClick={() => { setNewBooking(prev => ({ ...prev, guest_id: guest.id })); setOpenDialog('booking'); }}
+                    onClick={() => { setNewBooking(prev => ({ ...prev, guest_id: guest.id, guest_profile: guest, guest_phone: guest.phone || '' })); setOpenDialog('booking'); }}
                     data-testid={`guest-new-booking-btn-${guest.id}`}>
                     <Plus className="w-3 h-3 mr-1" /> {tc('newBookingFor')}
                   </Button>

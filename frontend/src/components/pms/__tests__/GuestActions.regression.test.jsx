@@ -180,14 +180,44 @@ describe('PMS guest action regressions', () => {
     const fields = screen.getAllByRole('textbox');
     fireEvent.change(fields[0], { target: { value: 'TST Guest' } });
     fireEvent.change(fields[1], { target: { value: 'tst@example.invalid' } });
-    fireEvent.change(fields[2], { target: { value: '0000000000' } });
     fireEvent.click(screen.getByRole('checkbox'));
     fireEvent.click(screen.getByRole('button', { name: 'Save Guest' }));
 
     expect(post).not.toHaveBeenCalled();
     expect(toast.error).toHaveBeenCalledWith(
-      'Ad soyad, e-posta, telefon ve kimlik/pasaport numarası zorunludur.',
+      'Ad soyad ve telefon zorunludur.',
     );
+  });
+
+  it('registers a guest without e-mail or identity and hands the saved guest back', async () => {
+    const onGuestCreated = vi.fn();
+    post.mockResolvedValue({ data: { id: 'guest-new', name: 'TST Guest' } });
+    render(
+      <GuestCreateDialog open onClose={vi.fn()} onGuestCreated={onGuestCreated} />,
+    );
+    const fields = screen.getAllByRole('textbox');
+    fireEvent.change(fields[0], { target: { value: 'TST Guest' } });
+    fireEvent.change(fields[2], { target: { value: '0000000000' } });
+    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save Guest' }));
+
+    await waitFor(() => expect(onGuestCreated).toHaveBeenCalledWith({ id: 'guest-new', name: 'TST Guest' }));
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it('still rejects a mistyped e-mail address', () => {
+    render(
+      <GuestCreateDialog open onClose={vi.fn()} onGuestCreated={vi.fn()} />,
+    );
+    const fields = screen.getAllByRole('textbox');
+    ['TST Guest', 'tst-example', '0000000000'].forEach((value, index) => {
+      fireEvent.change(fields[index], { target: { value } });
+    });
+    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save Guest' }));
+
+    expect(post).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledWith('Geçerli bir e-posta adresi girin.');
   });
 
   it('submits a complete guest exactly once', async () => {

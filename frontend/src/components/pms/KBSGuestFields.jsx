@@ -2,13 +2,15 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { kbsFieldLabels } from '@/lib/kbsIdentity';
 
-export default function KBSGuestFields({ value, onChange, missing = [], existingReady = false }) {
+export default function KBSGuestFields({ value, onChange, missing = [], existingReady = false, optional = false }) {
   const foreign = !['TR', 'TC', 'TUR', 'TURKIYE'].includes(value.nationality.trim().toUpperCase());
   const set = (key, v) => onChange({ ...value, [key]: v });
   return <section className="rounded-lg border p-3 space-y-3" aria-label="KBS kimlik bilgileri">
     <p className="font-medium">KBS için misafir bilgileri</p>
     {existingReady ? <p className="text-sm text-green-700">Kayıtlı misafirin zorunlu kimlik alanları doğrulandı.</p> : <>
-      <p className="text-sm text-muted-foreground">Eksikleri rezervasyon sırasında tamamlayın. Her konaklayan ayrı kaydedilmelidir; girişte tamamı yeniden kontrol edilir.</p>
+      <p className="text-sm text-muted-foreground">{optional
+        ? 'İsteğe bağlı: rezervasyon kimlik bilgisi olmadan kaydedilir. Eksikler girişte (check-in) istenir; KBS bildirimi için her konaklayan ayrı kaydedilir.'
+        : 'Eksikleri tamamlayın. Her konaklayan ayrı kaydedilmelidir; girişte tamamı yeniden kontrol edilir.'}</p>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <Label>Uyruk / ülke kodu<Input aria-label="KBS uyruk" value={value.nationality} onChange={e => onChange({ ...value, nationality: e.target.value.toUpperCase(), id_type: e.target.value.toUpperCase() === 'TR' ? 'tc_kimlik' : 'passport' })} /></Label>
         {foreign && <Label>Belge türü<select aria-label="KBS belge türü" className="w-full border rounded p-2" value={value.id_type} onChange={e => set('id_type', e.target.value)}><option value="passport">Pasaport</option><option value="foreign_identity_card">Yabancı kimlik (YKN)</option></select></Label>}
@@ -20,7 +22,7 @@ export default function KBSGuestFields({ value, onChange, missing = [], existing
           <Label>Cinsiyet<select aria-label="KBS cinsiyet" className="w-full border rounded p-2" value={value.gender} onChange={e => set('gender', e.target.value)}><option value="">Seçin</option><option value="F">Kadın</option><option value="M">Erkek</option></select></Label>
         </>}
       </div>
-      {!!missing.length && <p className="text-sm text-amber-700" data-testid="kbs-identity-missing">Tamamlayın: {missing.map(f => kbsFieldLabels[f] || 'Misafir bilgisi').join(', ')}</p>}
+      {!!missing.length && <p className="text-sm text-amber-700" data-testid="kbs-identity-missing">{optional ? 'Girişte tamamlanacak' : 'Tamamlayın'}: {missing.map(f => kbsFieldLabels[f] || 'Misafir bilgisi').join(', ')}</p>}
     </>}
   </section>;
 }
