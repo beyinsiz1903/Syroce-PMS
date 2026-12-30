@@ -30,19 +30,39 @@ async function links() {
     await ctx.close();
   }
   fs.writeFileSync(`${OUT}/links.json`, JSON.stringify(res, null, 1));
+  for (const width of [1366, 390]) {
+    const c = await browser.newContext({ viewport: { width, height: 844 }, locale: 'tr-TR' });
+    const p = await c.newPage(); p.on('pageerror', e => note('onizleme hata', e.message));
+    await p.goto(`file://${process.cwd()}/onizleme.html`); await p.waitForTimeout(3000);
+    await p.screenshot({ path: `${OUT}/oniz-${width}.png` });
+    const state = () => p.evaluate(() => ({ hash: location.hash, h1: [...document.querySelectorAll('article')].find(a => !a.hidden).querySelector('h1').innerText, y: Math.round(scrollY), tasma: document.documentElement.scrollWidth - innerWidth }));
+    for (const l of ['Fiyatlar', 'Yardım merkezi', 'Demo talep et']) {
+      await p.evaluate(() => { location.hash = '#golf'; }); await p.waitForTimeout(400);
+      await p.locator('#golf header nav a', { hasText: l }).click(); await p.waitForTimeout(700);
+      note('onizleme', width, l, await state(), l === 'Demo talep et' ? await p.locator('#urun--demo').evaluate(e => Math.round(e.getBoundingClientRect().top)) : '');
+      if (l === 'Demo talep et') await p.screenshot({ path: `${OUT}/oniz-demo-${width}.png` });
+    }
+    await p.evaluate(() => { location.hash = '#golf'; }); await p.waitForTimeout(400);
+    await p.locator('#golf a[data-zoom]').first().click(); await p.waitForTimeout(500);
+    await p.screenshot({ path: `${OUT}/oniz-zoom-${width}.png` });
+    await c.close();
+  }
   const ctx = await browser.newContext({ viewport: { width: 1366, height: 900 }, locale: 'tr-TR' });
   const m = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'tr-TR', deviceScaleFactor: 2 });
-  for (const path of ['otel-programi/tesis-turleri/golf-ve-spa-oteli-programi/', 'otel-programi/tesis-turleri/her-sey-dahil-otel-programi/', 'otel-programi/tesis-turleri/butik-otel-programi/', 'otel-programi/tesis-turleri/bungalov-yonetim-programi/', 'otel-programi/moduller/', 'otel-programi']) {
+  for (const path of ['otel-programi/tesis-turleri/golf-ve-spa-oteli-programi/', 'otel-programi/tesis-turleri/her-sey-dahil-otel-programi/', 'otel-programi/tesis-turleri/butik-otel-programi/', 'otel-programi/tesis-turleri/bungalov-yonetim-programi/', 'otel-programi/moduller/', 'otel-programi/restoran-pos/', 'en/hotel-pms/bungalow-management-software/', 'otel-programi']) {
     for (const [n, c] of [['d', ctx], ['m', m]]) {
       const page = await c.newPage();
       await page.goto(`${BASE}/${path}`, { waitUntil: 'networkidle' }).catch(() => {});
+      await page.evaluate(async () => { for (let y = 0; y < document.body.scrollHeight; y += 500) { scrollTo(0, y); await new Promise(r => setTimeout(r, 80)); } scrollTo(0, 0); });
+      await page.waitForLoadState('networkidle');
+      note(n, path, 'tasma', await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 'kirik resim', await page.evaluate(() => [...document.images].filter(i => !i.naturalWidth).map(i => i.src)));
       await page.screenshot({ path: `${OUT}/site-${n}-${path.replace(/\W+/g, '_')}.jpg`, type: 'jpeg', quality: 70, fullPage: true });
       await page.close();
     }
   }
 }
 
-if (variant === 'links') { await links(); await browser.close(); process.exit(0); }
+if (variant === 'links') { await links(); fs.writeFileSync(`${OUT}/links-log.txt`, log.join('\n')); await browser.close(); process.exit(0); }
 
 
 for (const lang of ['tr', 'en']) {

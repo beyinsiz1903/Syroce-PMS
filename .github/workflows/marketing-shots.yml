@@ -8,10 +8,6 @@ jobs:
   shots:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
-    services:
-      redis:
-        image: mirror.gcr.io/library/redis:7-alpine
-        ports: ['6379:6379']
     env:
       MONGO_URL: mongodb://localhost:27017/hotel_pms_test?replicaSet=rs0&directConnection=true
       DB_NAME: hotel_pms_test
@@ -20,21 +16,8 @@ jobs:
       DEMO_PASSWORD: demo123
     steps:
       - uses: actions/checkout@v5
-      - name: MongoDB
-        run: |
-          docker run -d --name mongo -p 27017:27017 mirror.gcr.io/library/mongo:7.0 --replSet rs0 --bind_ip_all
-          for i in $(seq 1 30); do docker exec mongo mongosh --quiet --eval "db.runCommand({ping:1}).ok" 2>/dev/null | grep -q 1 && break; sleep 2; done
-          docker exec mongo mongosh --quiet --eval "rs.initiate({_id:'rs0',members:[{_id:0,host:'localhost:27017'}]})"
-          for i in $(seq 1 30); do docker exec mongo mongosh --quiet --eval "db.hello().isWritablePrimary" 2>/dev/null | grep -q true && break; sleep 2; done
-      - uses: actions/setup-python@v6
-        with: { python-version: '3.11', cache: 'pip' }
       - uses: actions/setup-node@v5
         with: { node-version: '22', cache: 'yarn', cache-dependency-path: frontend/yarn.lock }
-      - name: Backend deps
-        run: |
-          cd backend
-          pip install -q -r requirements/all.txt --extra-index-url https://d33sy5i8bnduwe.cloudfront.net/simple/
-          bash scripts/post_install.sh
       - name: Frontend build
         env: { VITE_BACKEND_URL: /api }
         run: cd frontend && yarn install --ignore-engines --frozen-lockfile && yarn build
@@ -43,23 +26,11 @@ jobs:
         run: |
           mkdir -p out
           set +e
-          (cd backend && python create_demo_users.py) > out/seed.log 2>&1
-          python tools/marketing-shots/seed.py resort >> out/seed.log 2>&1
-          (cd backend && uvicorn server:app --host 0.0.0.0 --port 8000 > ../out/backend.log 2>&1 &)
-          for i in $(seq 1 90); do curl -s http://localhost:8000/api/docs >/dev/null 2>&1 && break; sleep 2; done
-          curl -s -o /dev/null http://localhost:8000/api/docs || { echo "backend kalkmadi"; tail -40 out/backend.log; exit 1; }
           (cd frontend && yarn preview --port 3000 > ../out/preview.log 2>&1 &)
           for i in $(seq 1 20); do curl -s http://localhost:3000 >/dev/null 2>&1 && break; sleep 2; done
           v=$(node -p "require('./frontend/node_modules/@playwright/test/package.json').version")
           shoot() { docker run --rm --init --ipc=host --network=host --user "$(id -u):$(id -g)" -e HOME=/tmp -e OUT=$GITHUB_WORKSPACE/out/shots -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -w "$GITHUB_WORKSPACE/frontend" "mcr.microsoft.com/playwright:v${v}-noble" node marketing-shots.mjs "$1" > "out/shoot-$1.log" 2>&1; }
-          shoot resort
-          for x in bungalov butik; do
-            docker exec $(docker ps -q --filter ancestor=mirror.gcr.io/library/redis:7-alpine) redis-cli FLUSHALL
-            python tools/marketing-shots/seed.py $x >> out/seed.log 2>&1
-            shoot $x
-          done
-          [ -n "$LINKS" ] && shoot links
-          tail -c 200000 out/backend.log > out/b && mv out/b out/backend.log
+          shoot links
       - name: Publish result branch
         if: always()
         run: |
