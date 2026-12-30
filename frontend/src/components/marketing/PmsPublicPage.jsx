@@ -1,9 +1,12 @@
 import React from 'react';
+import ProductScreen from './ProductScreen';
 import { moduleLinks, productPaths } from './pmsPublicPages';
 import { plans, planScopeLabels, planScopeRows } from './pmsCatalogue';
 import { helpPath, moduleDirectoryPath, pricingPaths, propertyPages, publicProductLinks, resourcePages } from './pmsResources';
 
 const link = 'font-medium text-cyan-200 underline underline-offset-4';
+
+const demoButton = 'inline-flex min-h-11 items-center rounded-full bg-cyan-300 px-5 py-2 font-semibold text-[#07111e] hover:bg-cyan-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-cyan-300';
 
 const money = (value, english) => new Intl.NumberFormat(english ? 'en-IE' : 'tr-TR', {
   style: 'currency', currency: 'EUR', maximumFractionDigits: 0,
@@ -93,20 +96,20 @@ function Pricing({ english }) {
 }
 
 export default function PmsPublicPage({ page }) {
-  const { locale, title, intro, sections, alternate, vendors, kind, image, organization, planIds, day, limits, questions, integrationStatuses, comparisonSources } = page;
+  const { locale, title, intro, sections, alternate, vendors, kind, screens = [], organization, planIds, day, limits, questions, integrationStatuses, comparisonSources } = page;
   const english = locale === 'en';
   const modules = moduleLinks(locale).filter(module => module.path !== page.path);
   const solutions = propertyPages.filter(solution => solution.locale === locale && solution.path !== page.path);
   const guides = resourcePages.filter(item => item.kind === 'guide' && item.locale === locale && item.path !== page.path);
   return (
-    <div className="min-h-screen bg-[#07111e] text-slate-100">
+    <div className="min-h-screen overflow-x-clip bg-[#07111e] bg-[radial-gradient(ellipse_at_top_right,_rgba(34,211,238,0.17),_transparent_62%)] bg-[length:100%_60rem] bg-no-repeat text-slate-100">
       <header className="border-b border-white/10">
         <nav aria-label={english ? 'Product navigation' : 'Ürün menüsü'} className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-6 gap-y-3 px-5 py-5 sm:px-8">
           <a href={productPaths[locale]} className="font-semibold text-white">Syroce PMS</a>
           {kind !== 'pricing' && <a href={pricingPaths[locale]} className={link}>{english ? 'Pricing' : 'Fiyatlar'}</a>}
           {!english && kind !== 'help' && <a href={helpPath} className={link}>Yardım merkezi</a>}
           {alternate && <a href={alternate} hrefLang={english ? 'tr' : 'en'} className={link}>{english ? 'Türkçe' : 'English'}</a>}
-          <a href={english ? 'mailto:info@syroce.com' : '/otel-programi#demo'} data-demo-attribution={english ? undefined : ''} className={link}>{english ? 'Request a demo by email' : 'Demo talep et'}</a>
+          <a href={english ? 'mailto:info@syroce.com' : '/otel-programi#demo'} data-demo-attribution={english ? undefined : ''} className={demoButton}>{english ? 'Request a demo by email' : 'Demo talep et'}</a>
         </nav>
       </header>
       <main className="mx-auto max-w-7xl px-5 py-12 sm:px-8 sm:py-16">
@@ -120,13 +123,14 @@ export default function PmsPublicPage({ page }) {
             {solutions.map(solution => <li key={solution.path} className="rounded-2xl border border-white/10 bg-[#0d1a2a] p-5"><a href={solution.path} className={link}>{solution.title}</a></li>)}
           </ul>
         )}
-        {image && (
-          <figure className="mt-8 max-w-4xl">
-            <img src={image[0]} alt={image[1]} width={image[2]} height={image[3]} className="h-auto w-full rounded-2xl border border-white/10" loading="lazy" />
-            <figcaption className="mt-2 text-sm text-slate-400">{english ? 'Syroce PMS demo screen' : 'Syroce PMS demo ekranı'}</figcaption>
-          </figure>
+        {screens.length > 0 && (
+          <section className="mt-10 grid gap-8 md:grid-cols-2 lg:gap-10" aria-label={english ? 'Syroce screens with demo data' : 'Demo verileriyle Syroce ekranları'}>
+            {screens.map((name, position) => (
+              <ProductScreen key={name} name={name} english={english} priority={position === 0} className={position === 0 ? 'md:col-span-2' : ''} />
+            ))}
+          </section>
         )}
-        <div className="mt-8 grid gap-4 md:grid-cols-2">
+        <div className="mt-10 grid gap-4 md:grid-cols-2">
           {sections.map(([heading, description]) => (
             <section key={heading} className="min-w-0 rounded-2xl border border-white/10 bg-[#0d1a2a] p-5 sm:p-6">
               <h2 className="text-xl font-semibold text-white">{heading}</h2>

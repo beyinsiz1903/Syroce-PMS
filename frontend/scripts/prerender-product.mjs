@@ -16,7 +16,7 @@ if (!styles?.length) throw new Error('Product HTML is missing its compiled style
 const origin = publicSiteOrigin || 'https://pms.syroce.com';
 const applicationSchema = /<script type="application\/ld\+json">\s*([\s\S]*?)\s*<\/script>/;
 const organizationId = `${origin}/#organization`;
-const productImage = `${origin}/landing/urun-takvim.webp`;
+const productImage = `${origin}/landing/ekran-takvim-resort.webp`;
 
 function escapeHtml(value) {
   return value.replace(/[&<>"']/g, character => ({

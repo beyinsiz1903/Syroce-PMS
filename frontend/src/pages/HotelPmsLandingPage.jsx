@@ -1,7 +1,8 @@
 import React, { useEffect, useRef } from 'react';
-import { ArrowRight, ExternalLink } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import MarketingContactForm from '@/components/marketing/MarketingContactForm';
 import MarketingConsent from '@/components/marketing/MarketingConsent';
+import ProductScreen from '@/components/marketing/ProductScreen';
 import PmsBuyingGuide from '@/components/marketing/PmsBuyingGuide';
 import { moduleLinks, productPaths } from '@/components/marketing/pmsPublicPages';
 import { publicProductLinks } from '@/components/marketing/pmsResources';
@@ -9,27 +10,24 @@ import { getProductPricingHref } from '@/lib/marketingAnalytics';
 
 const screens = [
   {
-    title: 'Rezervasyon takvimi',
-    image: '/landing/urun-takvim.webp',
-    width: 1440,
-    height: 692,
-    alt: 'Syroce rezervasyon takviminde oda satırları ve tarih sütunları',
-  },
-  {
+    name: 'frontDesk',
     title: 'Ön büro ve varışlar',
-    image: '/landing/urun-on-buro.webp',
-    width: 1150,
-    height: 442,
-    alt: 'Syroce ön büro ekranındaki varış bekleme listesi ve oda hazırlık durumu',
     body: 'Beklenen girişleri ve oda atamalarını takip edin. Rezervasyon detayından misafir hesabına, ödemelere ve kalan bakiyeye ulaşın.',
   },
   {
+    name: 'housekeeping',
     title: 'Kat hizmetleri',
-    image: '/landing/urun-kat-hizmetleri.webp',
-    width: 1170,
-    height: 446,
-    alt: 'Syroce kat hizmetleri ekranında oda kartları ve temizlik durumları',
     body: 'Temizlik ve kontrol durumunu oda bazında görün. Ön büro, oda tesliminden önce güncel durumu kontrol edebilir.',
+  },
+  {
+    name: 'order',
+    title: 'Restoran ve adisyon',
+    body: 'Siparişi masada alın, mutfağa gönderin. Hesabı nakit veya kartla kapatın ya da misafirin odasına yazın.',
+  },
+  {
+    name: 'spa',
+    title: 'Spa randevuları',
+    body: 'Terapisti ve odayı çakışma olmadan planlayın. Hizmet bedelini misafirin oda hesabına işleyin.',
   },
 ];
 
@@ -104,19 +102,10 @@ export default function HotelPmsLandingPage() {
                 <a href="#ekranlar" className="py-2 font-medium text-slate-200 underline decoration-slate-500 underline-offset-4 hover:text-cyan-200">Ekranları incele</a>
               </div>
             </div>
-            <figure className="min-w-0">
-              <a href={screens[0].image} target="_blank" rel="noopener" aria-label="Rezervasyon takvimi ekranını yeni sekmede büyüt">
-                <img
-                  src={screens[0].image}
-                  alt={screens[0].alt}
-                  width={screens[0].width}
-                  height={screens[0].height}
-                  fetchPriority="high"
-                  className="w-full rounded-2xl border border-white/15 bg-[#13273b] shadow-[0_24px_70px_-25px_rgba(34,211,238,0.3)]"
-                />
-              </a>
-              <figcaption className="mt-3 text-sm text-slate-300">Rezervasyon takvimi · Örnek tesis verileriyle sistemden alınmıştır.</figcaption>
-            </figure>
+            <div className="min-w-0">
+              <ProductScreen name="resortCalendar" priority />
+              <p className="mt-5 text-sm text-slate-300">Örnek tesis verileriyle sistemden alınmıştır.</p>
+            </div>
           </div>
         </section>
 
@@ -128,25 +117,12 @@ export default function HotelPmsLandingPage() {
             <a href="#kurulum" className="font-medium text-cyan-200 underline underline-offset-4">Kurulum</a>
             <a href="#entegrasyonlar" className="font-medium text-cyan-200 underline underline-offset-4">Entegrasyonlar</a>
           </nav>
-          <div className="mt-7 grid gap-5 md:grid-cols-2">
-            {screens.slice(1).map(screen => (
-              <article key={screen.title} className="min-w-0 overflow-hidden rounded-2xl border border-white/10 bg-[#0d1a2a]">
-                <a
-                  href={screen.image}
-                  target="_blank"
-                  rel="noopener"
-                  aria-label={screen.title + ' ekranını yeni sekmede büyüt'}
-                  className="group relative block overflow-hidden bg-[#13273b]"
-                >
-                  <img src={screen.image} alt={screen.alt} width={screen.width} height={screen.height} loading="lazy" decoding="async" className="w-full" />
-                  <span className="absolute bottom-3 right-3 inline-flex items-center gap-2 rounded-full bg-[#07111e] px-3 py-1.5 text-xs font-semibold text-white group-hover:text-cyan-200">
-                    Ekranı büyüt <ExternalLink size={13} aria-hidden />
-                  </span>
-                </a>
-                <div className="p-5 sm:p-6">
-                  <h3 className="text-xl font-semibold text-white">{screen.title}</h3>
-                  <p className="mt-2 leading-7 text-slate-300">{screen.body}</p>
-                </div>
+          <div className="mt-9 grid gap-x-8 gap-y-12 md:grid-cols-2 lg:gap-x-10">
+            {screens.map(({ name, title, body }) => (
+              <article key={name} className="min-w-0">
+                <ProductScreen name={name} />
+                <h3 className="mt-6 text-xl font-semibold text-white">{title}</h3>
+                <p className="mt-2 leading-7 text-slate-300">{body}</p>
               </article>
             ))}
           </div>

@@ -1,13 +1,9 @@
-const calendar = ['/landing/urun-takvim.webp', 'Syroce PMS rezervasyon ve müsaitlik takvimi', 1440, 692];
-const frontDesk = ['/landing/urun-on-buro.webp', 'Syroce PMS ön büro demo ekranı', 1150, 442];
-const housekeeping = ['/landing/urun-kat-hizmetleri.webp', 'Syroce PMS oda hazırlığı ekranı', 1170, 446];
-
 export const propertySolutions = [
   {
     slug: 'golf-ve-spa-oteli-programi',
     title: 'Golf ve spa oteli yönetim programı',
     intro: 'Syroce’de oda, golf, spa ve restoran aynı misafir hesabında buluşur. Tee saatlerini, terapist randevularını ve dış misafirleri otelin sisteminden yönetin.',
-    image: frontDesk,
+    screens: ['resortCalendar', 'golf', 'spa'],
     planIds: ['profesyonel', 'kurumsal'],
     sections: [
       ['Oda, golf, spa ve restoran tek hesapta', 'Konaklayan misafirin turu veya spa bakımı tamamlandığında ücreti oda hesabına işlenir. Restoran hesabı da misafirin imzasıyla odaya yazılabilir. Resepsiyon çıkışta bölümlerden ayrı liste toplamaz, tek folyoyu kontrol eder.'],
@@ -43,7 +39,6 @@ export const propertySolutions = [
       path: '/en/hotel-pms/golf-spa-hotel-software/',
       title: 'Golf and spa hotel management software',
       intro: 'Syroce brings rooms, golf, spa and restaurant spending onto one guest account. Manage tee times, therapist bookings and day visitors from the hotel’s own system.',
-      imageAlt: 'Syroce PMS front desk demo screen',
       sections: [
         ['Rooms, golf, spa and restaurant on one account', 'When an in-house guest completes a round or a spa treatment, the charge is posted to the room folio. A restaurant bill can be charged to the room with the guest’s signature. At checkout the front desk reviews one folio instead of collecting lists from each department.'],
         ['Tee times and player limits', 'Set up your courses, visitor and member fees, and the number of players per tee time. The daily tee sheet shows free places and refuses bookings above the limit. You can set price rules by day, time and season and keep tournament results.'],
@@ -80,7 +75,7 @@ export const propertySolutions = [
     slug: 'her-sey-dahil-otel-programi',
     title: 'Her şey dahil otel programı',
     intro: 'Her şey dahil otelde acente kontratlarını, dahil ve ücretli ürünleri, grup girişlerini ve bölüm harcamalarını Syroce ile aynı sistemden yönetin.',
-    image: calendar,
+    screens: ['kitchen', 'order', 'tables'],
     planIds: ['profesyonel', 'kurumsal'],
     sections: [
       ['Dahil olanı ve ücretli olanı kural belirler', 'Pansiyon koduna, satış noktasına, menü kategorisine, ürüne ve saate göre kural yazın. Hesap odaya kapatıldığında dahil ürünler folyoya sıfır tutarla, diğerleri kendi fiyatıyla işlenir. Gece barı veya ithal içki gibi istisnaları garsonun hatırlaması gerekmez.'],
@@ -117,7 +112,6 @@ export const propertySolutions = [
       path: '/en/hotel-pms/all-inclusive-hotel-software/',
       title: 'All-inclusive hotel software',
       intro: 'Manage agency contracts, included and paid items, group arrivals and department spending at an all-inclusive hotel in one system with Syroce.',
-      imageAlt: 'Syroce PMS reservation and availability calendar',
       sections: [
         ['Rules decide what is included', 'Write rules by board code, outlet, menu category, item and time of day. When a bill is charged to the room, included items go to the folio at zero and the rest at their own price. Waiters do not have to remember exceptions such as the night bar or imported drinks.'],
         ['Agency contracts and balances', 'Open a commission or net-rate contract for each agency. Enter net rates by season and room type. Manage the availability and stop-sell dates agencies see, and follow their balances with statements and ageing reports.'],
@@ -155,7 +149,7 @@ export const propertySolutions = [
     slug: 'butik-otel-programi',
     title: 'Butik otel yönetim programı',
     intro: 'Butik otelinizin rezervasyon takvimini, misafir tercihlerini ve oda teslimini Syroce PMS ile yönetin. Oda ve kullanıcı sayısına göre paketleri inceleyin.',
-    image: frontDesk,
+    screens: ['boutiqueCalendar', 'roomStatus', 'frontDesk'],
     planIds: ['mini', 'basic', 'profesyonel'],
     sections: [
       ['Tekrar gelen misafiri tanıyın', 'Misafir kartında önceki konaklamaları, notları ve tercihleri görün. Yastık seçimi, sessiz oda veya erken giriş isteği sonraki rezervasyonda da ekibin önündedir.'],
@@ -189,7 +183,6 @@ export const propertySolutions = [
       path: '/en/hotel-pms/boutique-hotel-software/',
       title: 'Boutique hotel management software',
       intro: 'Manage your boutique hotel’s reservation calendar, guest preferences and room handover with Syroce PMS, and choose a plan by room and user count.',
-      imageAlt: 'Syroce PMS front desk demo screen',
       sections: [
         ['Recognise returning guests', 'The guest card shows earlier stays, notes and preferences. A pillow choice, a quiet room or an early check-in request is there for your team at the next booking.'],
         ['Take requests from a QR code in the room', 'Guests scan the code with their phone to ask for towels or cleaning and to read the hotel guide. The request goes to the right team’s list and no app download is needed.'],
@@ -224,7 +217,7 @@ export const propertySolutions = [
     slug: 'bungalov-yonetim-programi',
     title: 'Bungalov rezervasyon ve yönetim programı',
     intro: 'Sapanca ve Kartepe’deki bungalovlar dahil, ayrı konaklama birimlerinde hafta sonu müsaitliğini, kaporayı ve çıkış sonrası temizliği Syroce ile planlayın.',
-    image: calendar,
+    screens: ['bungalowCalendar', 'housekeeping', 'frontDesk'],
     planIds: ['mini', 'basic', 'profesyonel'],
     sections: [
       ['Her bungalovu ayrı birim olarak takip edin', 'Farklı kapasitesi ve fiyatı olan her evi takvimde ayrı bir birim olarak açın. Bakım yapılacak günleri kapatın. Cumartesi çıkışı ile aynı günün girişinde hazır durumu kontrol edin.'],
@@ -259,7 +252,6 @@ export const propertySolutions = [
       path: '/en/hotel-pms/bungalow-management-software/',
       title: 'Bungalow and cabin management software',
       intro: 'Plan weekend availability, deposits and same-day cleaning for bungalows and cabins with separate units in Syroce PMS.',
-      imageAlt: 'Syroce PMS reservation and availability calendar',
       sections: [
         ['Track every bungalow as its own unit', 'Add each house to the calendar as a separate unit with its own capacity and price. Close the days you need for maintenance. Check readiness when a Saturday departure and arrival fall on the same day.'],
         ['The same house is not sold twice for one night', 'Bookings from the front desk, your own booking page or a connected channel pass the same check. If a channel sends a booking for a full night, Syroce does not overwrite another record. It alerts you and waits for you to assign a place.'],
@@ -295,7 +287,7 @@ export const propertySolutions = [
     slug: 'sehir-oteli-pms',
     title: 'Şehir oteli için PMS ve ön büro',
     intro: 'Yoğun varış saatlerinde oda atamasını, vardiya devirlerini ve şirket ile misafir hesaplarını kontrol edin.',
-    image: frontDesk,
+    screens: ['frontDesk', 'housekeeping', 'roomPlan'],
     planIds: ['basic', 'profesyonel', 'kurumsal'],
     sections: [
       ['Yoğun varışa hazırlanın', 'Varış kuyruğundaki rezervasyonları oda hazırlık durumuyla karşılaştırın. Oda değişikliği, şirket misafiri ve erken giriş içeren bir vardiyayı resepsiyon hesaplarıyla prova edin.'],
@@ -307,7 +299,7 @@ export const propertySolutions = [
     slug: 'apart-otel-programi',
     title: 'Apart otel ve residence yönetim programı',
     intro: 'Daire müsaitliğini, konaklama uzatmalarını, ara temizliği ve açık hesapları birim bazında izleyin.',
-    image: calendar,
+    screens: ['bungalowCalendar', 'housekeeping', 'roomStatus'],
     planIds: ['mini', 'basic', 'profesyonel'],
     sections: [
       ['Uzatma yapmadan önce sonraki girişe bakın', 'Geç çıkış veya uzatma talebinde dairenin bir sonraki rezervasyonunu kontrol edin. Yeni konaklama tarihlerini ve bakiye değişikliğini birlikte gözden geçirin.'],
@@ -319,7 +311,7 @@ export const propertySolutions = [
     slug: 'zincir-otel-yonetim-sistemi',
     title: 'Zincir ve çok tesisli otel yönetim sistemi',
     intro: 'Yerel ekiplerin kendi tesisindeki işlerini, merkez yöneticilerinin ise yetkili oldukları tesis raporlarını aynı sistemde planlayın.',
-    image: housekeeping,
+    screens: ['resortCalendar', 'roomPlan', 'frontDesk'],
     planIds: ['kurumsal'],
     sections: [
       ['Tesis yetkilerini kullanıcının işiyle eşleyin', 'İki tesis ve ayrı resepsiyon hesaplarıyla pilot kurun. Yerel kullanıcıların rezervasyon, folyo ve oda durumunu kendi tesislerinde gördüğünü kontrol edin. Merkez raporunu tesis filtresiyle karşılaştırın.'],
@@ -331,7 +323,7 @@ export const propertySolutions = [
     slug: 'kucuk-otel-programi',
     title: 'Küçük otel ve pansiyon yönetim programı',
     intro: 'Küçük konaklama tesislerinde Excel ve mesajlardan gelen rezervasyonları düzenlemek için takvimi, oda durumunu ve misafir hesabını kullanın.',
-    image: housekeeping,
+    screens: ['boutiqueCalendar', 'frontDesk', 'roomStatus'],
     planIds: ['mini', 'basic'],
     sections: [
       ['İlk gün için açık kayıtları hazırlayın', 'Rezervasyon defterindeki ileri konaklamaları, tahsil edilen ön ödemeleri ve kalan borçları listeleyin. Başlangıçta bir günlük varışı, değişikliği ve çıkışı örnekleyin.'],
