@@ -209,9 +209,11 @@ export async function sendNewMessage({
   recipientType,
   toDepartment,
   toUserId,
+  recipientLabel,
   setPriority,
   setSending,
   resetForm,
+  closeCompose,
   loadInbox,
   toast,
 }) {
@@ -233,9 +235,10 @@ export async function sendNewMessage({
     const res = await axios.post('/messaging/internal/send', null, { params });
     toast({
       title: 'Mesaj gönderildi',
-      description: `Alıcı: ${res.data?.delivered_to || 'Bilinmiyor'}`,
+      description: `Alıcı: ${recipientLabel || res.data?.delivered_to || 'Bilinmiyor'}`,
     });
     resetForm();
+    closeCompose?.();
     loadInbox(true);
   } catch (err) {
     const status = err.response?.status;

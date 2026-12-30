@@ -12,6 +12,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { toast } from "sonner";
 import { Loader2, Save, KeyRound, Eye, EyeOff, CheckCircle2, XCircle, ShieldAlert, ScanLine } from "lucide-react";
 import { useTranslation } from 'react-i18next';
+import SetupNotice from "@/components/SetupNotice";
 
 const AUTO_PROVIDER = "__auto__";
 const PROVIDERS = [
@@ -104,6 +105,8 @@ export default function QuickIdSettings({ user, tenant, onLogout }) {
     </div>
   );
 
+  const hasOcrKey = [settings.openai, settings.gemini].some(cfg => cfg?.configured || cfg?.env_fallback);
+
   const StatusBadge = ({ cfg, env }) => {
     if (cfg) return <Badge variant="default" className="bg-emerald-600">{t('cm.pages_admin_QuickIdSettings.yapilandirilmis')}</Badge>;
     if (env) return <Badge variant="secondary">{t('cm.pages_admin_QuickIdSettings.ortam_degiskeninden')}</Badge>;
@@ -132,6 +135,16 @@ export default function QuickIdSettings({ user, tenant, onLogout }) {
           </Alert>
         )}
 
+        {!hasOcrKey && !settings.demo_mode && (
+          <SetupNotice
+            testId="quickid-setup"
+            title="Kimlik okuma için anahtar girilmemiş"
+            missing={["OpenAI veya Google Gemini API anahtarı"]}
+            where="Bu sayfadaki anahtar kartlarından birine girip Kaydet düğmesine basın."
+            now="Kimlikler yalnızca çevrim dışı Tesseract ile, daha düşük doğrulukla okunabilir; sonucu elle kontrol edin."
+          />
+        )}
+
         {!settings.service_key_configured && (
           <Alert variant="destructive">
             <XCircle className="w-4 h-4" />
@@ -157,7 +170,7 @@ export default function QuickIdSettings({ user, tenant, onLogout }) {
             <ShieldAlert className="w-4 h-4 text-amber-600" />
             <AlertTitle>{t('cm.pages_admin_QuickIdSettings.adanmis_sifreleme_anahtari_onerilir')}</AlertTitle>
             <AlertDescription>
-              {t('cm.pages_admin_QuickIdSettings.su_anda_anahtarlar_jwt_secret_tan_tureti')} <code>QUICKID_SETTINGS_ENC_KEY</code>
+              {t('cm.pages_admin_QuickIdSettings.su_anda_anahtarlar_jwt_secret_tan_tureti')} <code>QUICKID_SETTINGS_ENC_KEY</code>{' '}
               {t('cm.pages_admin_QuickIdSettings.ayarlamaniz_onerilir')}
             </AlertDescription>
           </Alert>

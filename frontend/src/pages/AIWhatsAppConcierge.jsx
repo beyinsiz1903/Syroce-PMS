@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, Dialog
 import { Home, MessageCircle, Send, Bot, CheckCircle, Clock, Settings } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
+import SetupNotice from '@/components/SetupNotice';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 const AIWhatsAppConcierge = () => {
@@ -34,6 +35,7 @@ const AIWhatsAppConcierge = () => {
   useEffect(() => {
     loadConversations();
     loadOAuthConfig();
+    loadConfig();
   }, []);
 
   // Fast setup needs the server's Facebook app (ID and secret). The SDK is
@@ -213,13 +215,11 @@ const AIWhatsAppConcierge = () => {
         message: testMessage
       });
       
-      const aiResponseText = response.data.response || response.data.message || 'Yanıt alınamadı';
-      const toastMessage = aiResponseText.substring(0, 100) + (aiResponseText.length > 100 ? '...' : '');
-      
-      if (response.data.response) {
-        toast.success('AI yanıtı: ' + toastMessage);
+      const aiResponse = response.data.response;
+      if (aiResponse) {
+        toast.success('AI yanıtı: ' + aiResponse.substring(0, 100) + (aiResponse.length > 100 ? '...' : ''));
       } else {
-        toast.info('Sistem Notu: ' + toastMessage);
+        toast.info(response.data.message || 'Mesaj kaydedildi, otomatik yanıt üretilmedi.');
       }
 
       setTestMessage('');
@@ -326,7 +326,7 @@ const AIWhatsAppConcierge = () => {
                       </p>
                       {!oauthConfig.available && (
                         <p className="text-xs text-amber-700 text-center mb-4" data-testid="whatsapp-fast-setup-unavailable">
-                          Hızlı kurulum için sunucuda bir Facebook uygulaması tanımlı olmalı. Şimdilik aşağıdaki alanlarla el ile kurabilirsiniz.
+                          Hızlı kurulum kapalı: sunucuda FACEBOOK_APP_ID ve FACEBOOK_APP_SECRET ayarları eksik. Bu ayarları sunucuyu yöneten kişi ekler. Şimdilik aşağıdaki alanlarla el ile kurabilirsiniz.
                         </p>
                       )}
                       <Button 
@@ -392,11 +392,15 @@ const AIWhatsAppConcierge = () => {
         </div>
       </div>
 
+      <SetupNotice
+        testId="whatsapp-auto-reply-notice"
+        title="Otomatik yapay zekâ yanıtı bu sürümde yok"
+        now="Gelen mesajlar kaydedilir, misafire otomatik yanıt gönderilmez. Yanıtı ekibiniz vermeli."
+      />
+
       {/* Feature Highlights */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 gap-4">
         {[
-          { icon: Clock, color: 'green', value: '24/7', label: t('ai.whatsapp.continuousService'), desc: t('ai.whatsapp.zeroWaitTime') },
-          { icon: Bot, color: 'blue', value: 'AI', label: t('ai.whatsapp.gpt4Powered'), desc: t('ai.whatsapp.nlp') },
           { icon: MessageCircle, color: 'indigo', value: conversations.length, label: t('ai.whatsapp.totalDialogues'), desc: t('ai.whatsapp.recordedInSystem') },
           { icon: CheckCircle, color: 'amber', value: conversations.filter(c => c.action_taken).length, label: t('ai.whatsapp.autoAction'), desc: t('ai.whatsapp.reflectedInPMS') }
         ].map((stat, idx) => (
@@ -470,7 +474,7 @@ const AIWhatsAppConcierge = () => {
                 disabled={loading || !testMessage.trim()}
               >
                 <Send className="w-4 h-4 mr-2" />
-                {loading ? 'İşleniyor...' : 'AI\'a İlet'}
+                {loading ? 'Kaydediliyor...' : 'Mesajı kaydet'}
               </Button>
             </CardContent>
           </Card>

@@ -1136,7 +1136,7 @@
       "settingsTitle": "Error 500 (Server Error)!!1500.That’s an error.There was an error. Please try again later.That’s all we know.",
       "recentConversations": "Error 500 (Server Error)!!1500.That’s an error.There was an error. Please try again later.That’s all we know.",
       "saveManual": "Error 500 (Server Error)!!1500.That’s an error.There was an error. Please try again later.That’s all we know.",
-      "systemLogged": "Error 500 (Server Error)!!1500.That’s an error.There was an error. Please try again later.That’s all we know.",
+      "systemLogged": "消息已保存（无自动回复）",
       "verifyTokenDesc": "您在 Webhook 验证中使用的自定义密码。",
       "examples": {
         "towel": "送2条毛巾到我的房间",
@@ -1165,7 +1165,7 @@
       "simulate": "Error 500 (Server Error)!!1500.That’s an error.There was an error. Please try again later.That’s all we know.",
       "connectNumber": "Error 500 (Server Error)!!1500.That’s an error.There was an error. Please try again later.That’s all we know.",
       "sendToAI": "发送至人工智能",
-      "subtitle": "24/7 无缝且自动化的宾客沟通",
+      "subtitle": "WhatsApp 连接与宾客消息记录",
       "saveSettings": "保存设置",
       "completeSelection": "Error 500 (Server Error)!!1500.That’s an error.There was an error. Please try again later.That’s all we know.",
       "simulator": "模拟器",

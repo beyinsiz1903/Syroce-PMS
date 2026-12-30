@@ -2019,7 +2019,7 @@
     "poweredBy": "Yapay Zeka Destekli",
     "whatsapp": {
       "title": "AI WhatsApp Concierge",
-      "subtitle": "24/7 Kesintisiz & Otomatik Misafir İletişimi",
+      "subtitle": "WhatsApp bağlantısı ve misafir mesajı kayıtları",
       "moduleActive": "Modül Aktif",
       "integrationSettings": "Entegrasyon Ayarları",
       "settingsTitle": "WhatsApp Entegrasyon Ayarları",
@@ -2067,7 +2067,7 @@
       "records": "Kayıt",
       "noDialogueFound": "Diyalog Bulunamadı",
       "noDialogueDesc": "Sistemde kayıtlı AI görüşmesi yok. Sol taraftaki simülatörü kullanarak test mesajı gönderebilirsiniz.",
-      "systemLogged": "Sistem loglandı (LLM Yanıtı Yok)",
+      "systemLogged": "Mesaj kaydedildi (otomatik yanıt yok)",
       "examples": {
         "towel": "Odama 2 havlu gönder",
         "restaurant": "Saat 20:00 için restoran rezervasyonu",
@@ -6944,7 +6944,7 @@
       "quick_id_uzak_bir_http_adresine_yapiland": "Quick-ID uzak bir HTTP adresine yapılandırılmış. API anahtarları güvenlik nedeniyle\n              header üzerinden iletilmeyecek. Loopback (localhost) veya HTTPS gerekiyor.",
       "adanmis_sifreleme_anahtari_onerilir": "Adanmış şifreleme anahtarı önerilir",
       "su_anda_anahtarlar_jwt_secret_tan_tureti": "Şu anda anahtarlar JWT_SECRET'tan türetilen anahtarla şifreleniyor. JWT secret döndürüldüğünde\n              kayıtlı API anahtarları okunamaz hale gelir. Üretim için",
-      "ayarlamaniz_onerilir": "ayarlamanız önerilir.",
+      "ayarlamaniz_onerilir": "ayarının sunucunun ortam ayarlarına eklenmesi önerilir. Bunu sunucuyu yöneten kişi yapar, bu ekrandan girilmez.",
       "sifre_cozme_basarisiz": "Şifre çözme başarısız",
       "kayitli_bir_veya_daha_fazla_anahtar_mevc": "Kayıtlı bir veya daha fazla anahtar mevcut şifreleme anahtarıyla okunamadı.\n              Eski anahtarınız varsa",
       "olarak_ekleyip_yeniden_kaydedin_yoksa_an": "olarak ekleyip\n              yeniden kaydedin; yoksa anahtarları silip tekrar girin.",

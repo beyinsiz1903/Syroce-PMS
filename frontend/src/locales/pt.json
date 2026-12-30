@@ -1136,7 +1136,7 @@
       "settingsTitle": "Configurações de integração do WhatsApp",
       "recentConversations": "Conversas recentes",
       "saveManual": "Salvar configurações manuais",
-      "systemLogged": "Sistema registrado (sem resposta LLM)",
+      "systemLogged": "Mensagem guardada (sem resposta automática)",
       "verifyTokenDesc": "Sua senha personalizada a ser usada na verificação do webhook.",
       "examples": {
         "towel": "Envie 2 toalhas para o meu quarto",
@@ -1165,7 +1165,7 @@
       "simulate": "Simular",
       "connectNumber": "Número de conexão",
       "sendToAI": "Enviar para IA",
-      "subtitle": "Comunicação contínua e automatizada com os hóspedes 24 horas por dia, 7 dias por semana",
+      "subtitle": "Ligação ao WhatsApp e registo das mensagens dos hóspedes",
       "saveSettings": "Salvar configurações",
       "completeSelection": "Seleção Completa",
       "simulator": "Simulador",

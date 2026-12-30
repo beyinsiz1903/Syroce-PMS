@@ -2,7 +2,7 @@
 
 > Taslak içerik — operatör incelemesi gerekir.
 
-@[youtube](dQw4w9WgXcQ)
+@[video-yakinda]
 
 Resepsiyon, otelin ilk izlenimini belirleyen noktadır. Misafir karşılamada standart:
 

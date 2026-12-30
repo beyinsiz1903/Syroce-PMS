@@ -182,6 +182,23 @@ except ImportError:
 router = APIRouter(prefix="/api", tags=["AI / ML"])
 
 
+# ── GET /ai/setup-status ──
+@router.get("/ai/setup-status")
+async def ai_setup_status(
+    current_user: User = Depends(get_current_user),
+    _: None = Depends(require_module("ai_chatbot")),
+):
+    """Sohbet ekranına yapay zekâ bağlantısının kurulu olup olmadığını söyler.
+
+    Yalnızca eksik sunucu ayarının adını döndürür; anahtarın kendisi veya
+    parçası hiçbir zaman dönmez.
+    """
+    from domains.ai.service import get_ai_service
+
+    configured = bool(get_ai_service().llm_enabled)
+    return {"llm_configured": configured, "missing": [] if configured else ["OPENAI_API_KEY"]}
+
+
 # ── POST /ai/chat ──
 @router.post("/ai/chat")
 async def ai_chat(

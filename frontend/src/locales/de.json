@@ -1136,7 +1136,7 @@
       "settingsTitle": "WhatsApp-Integrationseinstellungen",
       "recentConversations": "Aktuelle Gespräche",
       "saveManual": "Manuelle Einstellungen speichern",
-      "systemLogged": "System protokolliert (keine LLM-Antwort)",
+      "systemLogged": "Nachricht gespeichert (keine automatische Antwort)",
       "verifyTokenDesc": "Ihr benutzerdefiniertes Passwort, das bei der Webhook-Überprüfung verwendet wird.",
       "examples": {
         "towel": "Schicken Sie 2 Handtücher auf mein Zimmer",
@@ -1165,7 +1165,7 @@
       "simulate": "Simulieren",
       "connectNumber": "Verbindungsnummer",
       "sendToAI": "An AI senden",
-      "subtitle": "Nahtlose und automatisierte Gästekommunikation rund um die Uhr",
+      "subtitle": "WhatsApp-Verbindung und Protokoll der Gästenachrichten",
       "saveSettings": "Einstellungen speichern",
       "completeSelection": "Komplette Auswahl",
       "simulator": "Simulator",

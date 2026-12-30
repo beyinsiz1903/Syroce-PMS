@@ -1136,7 +1136,7 @@
       "settingsTitle": "Paramètres d'intégration WhatsApp",
       "recentConversations": "Conversations récentes",
       "saveManual": "Enregistrer les paramètres manuels",
-      "systemLogged": "Système enregistré (aucune réponse LLM)",
+      "systemLogged": "Message enregistré (aucune réponse automatique)",
       "verifyTokenDesc": "Votre mot de passe personnalisé à utiliser lors de la vérification du webhook.",
       "examples": {
         "towel": "Envoie 2 serviettes dans ma chambre",
@@ -1165,7 +1165,7 @@
       "simulate": "Simuler",
       "connectNumber": "Numéro de connexion",
       "sendToAI": "Envoyer à l'IA",
-      "subtitle": "Communication client transparente et automatisée 24h/24 et 7j/7",
+      "subtitle": "Connexion WhatsApp et journal des messages des clients",
       "saveSettings": "Enregistrer les paramètres",
       "completeSelection": "Sélection complète",
       "simulator": "Simulateur",

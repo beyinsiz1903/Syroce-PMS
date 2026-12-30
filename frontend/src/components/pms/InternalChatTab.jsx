@@ -670,11 +670,20 @@ const InternalChatTab = ({ currentUser, initialView = 'conversations' }) => {
   }, []);
 
   const handleSend = useCallback(
-    () => sendNewMessage({
-      messageText, priority, recipientType, toDepartment, toUserId,
-      setPriority, setSending, resetForm, loadInbox, toast,
-    }),
-    [messageText, priority, recipientType, toDepartment, toUserId, resetForm, loadInbox, toast],
+    () => {
+      let recipientLabel = 'Tüm personel';
+      if (recipientType === 'department') {
+        recipientLabel = departments.find((d) => d.value === toDepartment)?.label || toDepartment;
+      } else if (recipientType === 'user') {
+        recipientLabel = users.find((u) => u.id === toUserId)?.name;
+      }
+      return sendNewMessage({
+        messageText, priority, recipientType, toDepartment, toUserId, recipientLabel,
+        setPriority, setSending, resetForm, loadInbox, toast,
+        closeCompose: () => setComposeOpen(false),
+      });
+    },
+    [messageText, priority, recipientType, toDepartment, toUserId, departments, users, resetForm, loadInbox, toast],
   );
 
   const [view, setView] = useState(initialView);

@@ -206,7 +206,7 @@ async def ai_whatsapp_concierge(
 ):
     """AI WhatsApp Concierge - otomatik misafir yanıtı.
 
-    Fail-closed: gerçek bir AI yanıt motoru (LLM) yapılandırılmadığı için
+    Fail-closed: WhatsApp akışı bir AI yanıt motoruna (LLM) bağlı olmadığı için
     sabit/sahte yanıt üretilmez. Gelen mesaj kaydedilir, ai_response boş kalır.
     """
     # Support both phone and guest_phone
@@ -230,7 +230,7 @@ async def ai_whatsapp_concierge(
         "response": None,
         "action": None,
         "data_available": False,
-        "message": "AI yanıt motoru (LLM) yapılandırılmamış. Otomatik yanıt üretilemedi.",
+        "message": "Mesaj kaydedildi. Otomatik yapay zekâ yanıtı bu sürümde bulunmuyor; misafire yanıtı ekibiniz vermeli.",
     }
 
 

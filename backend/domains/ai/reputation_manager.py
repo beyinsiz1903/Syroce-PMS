@@ -31,7 +31,7 @@ class ReputationManager:
         if not reviews:
             return {
                 "data_available": False,
-                "message": "Dis platform (TripAdvisor/Google/Booking vb.) review verisi yok; entegrasyon yapilandirilmamis veya kayit bulunmuyor.",
+                "message": "Bağlı bir yorum kaynağı (TripAdvisor, Google, Booking.com) yok ve kayıtlı yorum bulunmuyor.",
                 "platforms": {},
                 "overall_rating": None,
                 "total_reviews": 0,
@@ -75,7 +75,7 @@ class ReputationManager:
             "responded_reviews": sum(1 for review in reviews if review.get("response_status") == "responded"),
         }
         if total_reviews == 0:
-            out["message"] = "Dis platform review kaydi var ancak gecerli sayisal puan bulunmuyor."
+            out["message"] = "Kayıtlı yorum var, ancak hiçbirinde geçerli bir puan bulunmuyor."
         return out
 
     async def analyze_sentiment(self, review_text: str) -> dict:
