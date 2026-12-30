@@ -84,11 +84,17 @@ export default function AppointmentSettlements({ appointmentId, onRecorded }) {
       onRecorded?.();
       toast.success('SPA hareketi ve makbuz kaydı oluşturuldu');
     } catch (e) {
-      setUncertain(true);
       const message = apiErrorText(e, 'Sonuç doğrulanamadı. Yeni işlem açmadan önce durumu yenileyin.');
       setSubmissionError(message);
       toast.error(message);
-      try { await load(); } catch { /* Keep the exact request and block new writes. */ }
+      let current = null;
+      try { current = await load(); } catch { /* Keep the exact request and block new writes. */ }
+      // A 4xx answer is a refusal, not a lost result. A claimed request comes
+      // back as `pending` and locks the form on its own.
+      const status = e.response?.status;
+      const refused = status >= 400 && status < 500 && status !== 408
+        && current && !current.payments.some(p => p.request_id === payload.request_id);
+      setUncertain(!refused);
     } finally { setBusy(false); submitting.current = false; }
   };
   if (!data) return <section className="rounded-lg border p-4" aria-label="SPA tahsilatları">
@@ -98,6 +104,7 @@ export default function AppointmentSettlements({ appointmentId, onRecorded }) {
 
   const pending = data.pending?.request;
   const locked = Boolean(pending) || uncertain;
+  const accountingBlocked = data.accounting_ready === false && !pending;
   const valuationBlocked = form.kind === 'collection' && data.valuation?.ready === false;
   const selectedOriginal = data.payments.find(row => row.id === form.original_payment_id);
   const refundLimit = selectedOriginal ? refundableMinor(selectedOriginal, data.payments) : null;
@@ -114,6 +121,10 @@ export default function AppointmentSettlements({ appointmentId, onRecorded }) {
     {data.currency !== 'TRY' && data.valuation && <div role="status" className="rounded border p-3 text-sm">
       {data.valuation.ready ? `${data.valuation.business_date} satış kuru: 1 ${data.currency} = ${data.valuation.rate_to_try} TRY. Tahsilat bu kayıtlı kurla işlenir.` : `${data.valuation.business_date} satış değerlemesi tamamlanmadı. ${data.valuation.reason} Mevcut tahsilatın iadesi kendi kayıtlı kuruyla yapılabilir.`}
     </div>}
+    {accountingBlocked && <div role="alert" className="space-y-1 rounded border border-amber-300 p-3 text-sm">
+      <p>Muhasebe bağlantısı kapalı olduğu için tahsilat ve iade kaydedilemiyor. Genel Muhasebe, Kurulum ve Ayarlar bölümünde önce hesap planını hazırlayın, sonra 3. adımdaki PMS/POS otomatik muhasebeyi etkinleştirin.</p>
+      <a className="inline-block font-medium underline" href="/app/general-ledger?tab=setup">Muhasebe kurulumunu aç</a>
+    </div>}
     {error && <p role="alert">{error}</p>}
     {submissionError && <p role="alert" className="text-sm text-red-700">{submissionError}</p>}
     {uncertain && <div role="alert" className="rounded border border-amber-300 p-3 text-sm">
@@ -128,7 +139,7 @@ export default function AppointmentSettlements({ appointmentId, onRecorded }) {
     <div className="space-y-2">{data.payments.map(p => <article key={p.id} className="rounded-lg border p-3 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span>{p.payment_type === 'refund' ? 'İade' : 'Tahsilat'} · {formatCurrency(p.amount, data.currency)} · {methods[p.method]}</span>
-        {p.payment_type !== 'refund' && <Button type="button" size="sm" variant="outline" disabled={busy || locked || refundableMinor(p, data.payments) === null || refundableMinor(p, data.payments) <= 0} onClick={() => startRefund(p)}>{refundableMinor(p, data.payments) === null ? 'İade tutarı doğrulanamadı' : refundableMinor(p, data.payments) === 0 ? 'İade tamamlandı' : 'İade kaydet'}</Button>}
+        {p.payment_type !== 'refund' && <Button type="button" size="sm" variant="outline" disabled={busy || locked || accountingBlocked || refundableMinor(p, data.payments) === null || refundableMinor(p, data.payments) <= 0} onClick={() => startRefund(p)}>{refundableMinor(p, data.payments) === null ? 'İade tutarı doğrulanamadı' : refundableMinor(p, data.payments) === 0 ? 'İade tamamlandı' : 'İade kaydet'}</Button>}
       </div>
       <details className="mt-2 text-xs"><summary className="cursor-pointer">Makbuz ayrıntıları</summary>
         <dl className="mt-2 grid gap-2 break-words sm:grid-cols-2">
@@ -139,7 +150,7 @@ export default function AppointmentSettlements({ appointmentId, onRecorded }) {
     </article>)}</div>
     <form onSubmit={submit} className="space-y-3">
       <h4 className="text-sm font-medium">{form.kind === 'refund' ? 'Seçilen tahsilata iade' : 'Yeni tahsilat'}</h4>
-      <fieldset disabled={busy || locked || valuationBlocked} className="grid gap-3 sm:grid-cols-2">
+      <fieldset disabled={busy || locked || valuationBlocked || accountingBlocked} className="grid gap-3 sm:grid-cols-2">
         <label className="text-sm">Tutar ({data.currency})<Input required type="number" min="0.01" step="0.01" max={form.kind === 'refund' && refundLimit !== null ? refundLimit / 100 : undefined} value={form.amount} onChange={e => setForm({ ...form, amount: e.target.value })} /></label>
         <label className="text-sm">Ödeme yöntemi<select className="w-full rounded border p-2" disabled={form.kind === 'refund'} value={form.method} onChange={e => setForm({ ...form, method: e.target.value, bank_account_id: '' })}>{Object.entries(methods).map(([value, name]) => <option key={value} value={value}>{name}</option>)}</select></label>
         {form.method !== 'cash' && <label className="text-sm">Banka / kart hesabı<select required disabled={form.kind === 'refund'} className="w-full rounded border p-2" value={form.bank_account_id} onChange={e => setForm({ ...form, bank_account_id: e.target.value })}><option value="">Hesap seçin</option>{data.bank_accounts.map(a => <option key={a.id} value={a.id}>{a.name} · {a.currency}</option>)}</select></label>}
@@ -148,7 +159,7 @@ export default function AppointmentSettlements({ appointmentId, onRecorded }) {
         <label className="text-sm">Açıklama / iade gerekçesi<Input required minLength={10} maxLength={1000} value={form.reason} onChange={e => setForm({ ...form, reason: e.target.value })} /></label>
         <Button type="button" variant="ghost" onClick={() => setForm(blank())}>Formu temizle</Button>
       </fieldset>
-      <Button type="submit" disabled={busy || uncertain || valuationBlocked || (pending && form.request_id !== pending.request_id)}>{busy ? 'Kaydediliyor…' : pending ? 'Aynı işlemi tamamla' : 'Hareketi kaydet'}</Button>
+      <Button type="submit" disabled={busy || uncertain || valuationBlocked || accountingBlocked || (pending && form.request_id !== pending.request_id)}>{busy ? 'Kaydediliyor…' : pending ? 'Aynı işlemi tamamla' : 'Hareketi kaydet'}</Button>
     </form>
   </section>;
 }

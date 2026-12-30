@@ -130,6 +130,18 @@ async def test_invalid_money_never_claims_or_posts(financial, changes, code):
     assert not (await financial.spa_appointments.find_one({'id': 'a'})).get('finance_pending')
 
 
+async def test_accounting_link_off_is_reported_before_and_at_collection(financial):
+    assert (await finance.list_settlements('a', user()))['accounting_ready'] is True
+    await financial.gl_operational_mappings.update_one({'tenant_id': 't'}, {'$set': {'enabled': False}})
+    assert (await finance.list_settlements('a', user()))['accounting_ready'] is False
+    with pytest.raises(HTTPException) as error:
+        await finance.record_settlement('a', request(), user())
+    assert error.value.status_code == 409 and 'Kurulum ve Ayarlar' in error.value.detail
+    # Refused before the claim: nothing is left to reconcile.
+    assert not (await financial.spa_appointments.find_one({'id': 'a'})).get('finance_pending')
+    assert not await financial.payments.count_documents({})
+
+
 async def test_missing_cash_shift_or_legacy_completed_cannot_receive(financial):
     await financial.cashier_shifts.update_one({}, {'$set': {'status': 'closed'}})
     with pytest.raises(HTTPException) as error:

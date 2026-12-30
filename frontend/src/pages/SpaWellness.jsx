@@ -27,6 +27,7 @@ import { useEntitlements } from '@/context/EntitlementContext';
 import { ModuleLoadError } from '@/components/shared/ModuleAvailabilityState';
 import { cachedTenantCurrency, formatCurrency } from '@/lib/currency';
 import { formatSpaTime, spaDateTimeInput, spaTimeZone, spaWallTimeToUtc } from '@/lib/spaTime';
+import { SPA_CATEGORIES, SPA_ROOM_TYPES, spaCategoryLabel, spaRoomTypeLabel } from '@/lib/spaLabels';
 import AppointmentSettlements from '@/components/spa/AppointmentSettlements';
 import { SpaAvailability, SpaGuestHistory } from '@/components/spa/SpaOperationsPanels';
 import SpaResidentTarget from '@/components/spa/SpaResidentTarget';
@@ -79,7 +80,8 @@ const SpaWellness = ({ user, tenant, onLogout }) => {
   const [activeTab, setActiveTab] = useState('appointments');
   const [summary, setSummary] = useState(null);
   const [clockPending, setClockPending] = useState(true);
-  const timeZone = spaTimeZone(summary?.timezone);
+  // Kept across reloads: a status change must not blank every appointment time.
+  const [timeZone, setTimeZone] = useState(null);
   const [loading, setLoading] = useState(true);
   const [loadedOnce, setLoadedOnce] = useState(false);
   const loadVersion = useRef(0);
@@ -153,7 +155,10 @@ const SpaWellness = ({ user, tenant, onLogout }) => {
           const sum = filter.date
             ? await axios.get('/spa/daily-summary', { params: { date: filter.date } })
             : await axios.get('/spa/daily-summary');
-          if (version === loadVersion.current) setSummary(sum.data);
+          if (version === loadVersion.current) {
+            setSummary(sum.data);
+            setTimeZone(spaTimeZone(sum.data?.timezone));
+          }
         } catch { if (version === loadVersion.current) setSummary(null); }
         finally { if (version === loadVersion.current) setClockPending(false); }
       });
@@ -480,7 +485,7 @@ const SpaWellness = ({ user, tenant, onLogout }) => {
                 <CardHeader className="pb-2">
                   <CardTitle className="text-base">{s.name}</CardTitle>
                   <CardDescription>
-                    <Badge variant="outline" className="text-xs">{s.category}</Badge>
+                    <Badge variant="outline" className="text-xs">{spaCategoryLabel(s.category)}</Badge>
                     <span className="ml-2">{s.duration_minutes} dk</span>
                   </CardDescription>
                 </CardHeader>
@@ -519,7 +524,7 @@ const SpaWellness = ({ user, tenant, onLogout }) => {
                       {th.name}
                     </div>
                     <div className="text-xs text-gray-500">
-                      {th.work_start}–{th.work_end} {t('cm.pages_SpaWellness.uzmanlik')} {(th.specialties || []).join(', ') || '—'}
+                      {th.work_start}–{th.work_end} {t('cm.pages_SpaWellness.uzmanlik')} {(th.specialties || []).map(spaCategoryLabel).join(', ') || '—'}
                     </div>
                   </div>
                 </CardContent>
@@ -546,7 +551,7 @@ const SpaWellness = ({ user, tenant, onLogout }) => {
                     <DoorOpen className="w-4 h-4 text-indigo-600" /> {r.name}
                   </div>
                   <div className="text-xs text-gray-500 mt-1">
-                    Tip: {r.room_type} • Kapasite: {r.capacity}
+                    Tip: {spaRoomTypeLabel(r.room_type)} • Kapasite: {r.capacity}
                   </div>
                 </CardContent>
               </Card>
@@ -691,8 +696,8 @@ const SpaWellness = ({ user, tenant, onLogout }) => {
                 <select className="w-full border rounded px-2 py-1.5"
                         value={serviceForm.category}
                         onChange={(e) => setServiceForm({ ...serviceForm, category: e.target.value })}>
-                  {['massage', 'facial', 'body', 'hydro', 'nail', 'hair'].map((c) =>
-                    <option key={c}>{c}</option>)}
+                  {Object.entries(SPA_CATEGORIES).map(([code, label]) =>
+                    <option key={code} value={code}>{label}</option>)}
                 </select>
               </Field>
               <Field label={t('cm.pages_SpaWellness.sure_dk')}><Input type="number" required value={serviceForm.duration_minutes}
@@ -713,13 +718,23 @@ const SpaWellness = ({ user, tenant, onLogout }) => {
           <form onSubmit={addTherapist} className="space-y-3">
             <Field label="Ad"><Input required value={therapistForm.name}
               onChange={(e) => setTherapistForm({ ...therapistForm, name: e.target.value })} /></Field>
-            <Field label={t('cm.pages_SpaWellness.uzmanlik_virgulle')}>
-              <Input placeholder="massage, facial"
-                     onChange={(e) => setTherapistForm({
-                       ...therapistForm,
-                       specialties: e.target.value.split(',').map((x) => x.trim()).filter(Boolean),
-                     })} />
-            </Field>
+            <fieldset>
+              <legend className="text-xs font-medium">Uzmanlık (boş bırakılırsa tüm hizmetler)</legend>
+              <div className="mt-1 grid grid-cols-2 gap-1 sm:grid-cols-3">
+                {Object.entries(SPA_CATEGORIES).map(([code, label]) => (
+                  <label key={code} className="flex items-center gap-2 text-sm">
+                    <input type="checkbox" checked={therapistForm.specialties.includes(code)}
+                           onChange={(e) => setTherapistForm({
+                             ...therapistForm,
+                             specialties: e.target.checked
+                               ? [...therapistForm.specialties, code]
+                               : therapistForm.specialties.filter((value) => value !== code),
+                           })} />
+                    {label}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
             <div className="grid grid-cols-2 gap-2">
               <Field label={t('cm.pages_SpaWellness.mesai_basi')}><Input type="time" value={therapistForm.work_start}
                 onChange={(e) => setTherapistForm({ ...therapistForm, work_start: e.target.value })} /></Field>
@@ -740,8 +755,8 @@ const SpaWellness = ({ user, tenant, onLogout }) => {
               <Field label="Tip">
                 <select className="w-full border rounded px-2 py-1.5" value={roomForm.room_type}
                         onChange={(e) => setRoomForm({ ...roomForm, room_type: e.target.value })}>
-                  {['standard', 'couples', 'wet_room', 'hammam', 'sauna'].map((c) =>
-                    <option key={c}>{c}</option>)}
+                  {Object.entries(SPA_ROOM_TYPES).map(([code, label]) =>
+                    <option key={code} value={code}>{label}</option>)}
                 </select>
               </Field>
               <Field label="Kapasite"><Input type="number" min={1} value={roomForm.capacity}

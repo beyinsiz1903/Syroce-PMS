@@ -28,6 +28,8 @@ from shared_kernel.audit_helper import audit_log
 from shared_kernel.gl_posting import GLPostingError, post_journal_entry, verify_journal_entry_hash
 
 router = APIRouter()
+ACCOUNTING_LINK_OFF = ('SPA tahsilatı için muhasebe bağlantısı kapalı. Genel Muhasebe > Kurulum ve Ayarlar bölümünde '
+    'PMS/POS otomatik muhasebeyi etkinleştirin')
 
 
 class SettlementIn(BaseModel):
@@ -70,6 +72,10 @@ async def _source(db, tid, appt_id, session=None):
     return appt, charge
 
 
+def _accounting_ready(mapping):
+    return bool(mapping['enabled'] and mapping['auto_night_audit'])
+
+
 async def _foreign_carrying_rate(db, tid, charge, session):
     """Require a sealed source-day valuation; never guess foreign AR's rate."""
     run = await db.night_audit_runs.find_one({'tenant_id': tid, 'business_date': charge['business_date'],
@@ -110,7 +116,8 @@ async def list_settlements(appt_id: str, current_user: User = Depends(get_curren
             if error.status_code != 409:
                 raise
             valuation.update(ready=False, rate_to_try=None, reason=error.detail)
-    return {'valuation': valuation, 'currency': charge['currency'], 'guest_name': appt.get('guest_name'), 'service_name': appt.get('service_name'),
+    return {'accounting_ready': _accounting_ready(await get_operational_mapping(db, tid)),
+        'valuation': valuation, 'currency': charge['currency'], 'guest_name': appt.get('guest_name'), 'service_name': appt.get('service_name'),
         'charge_id': charge['id'], 'payments': rows, 'totals': settlement_totals(charge, rows), 'bank_accounts': accounts,
         'pending': {k: pending[k] for k in ('request', 'payment_id', 'started_at')} if pending else None,
         'notice': 'Alınmış veya iade edilmiş paranın manuel kaydıdır. Bankaya/karta ödeme emri göndermez; mali fatura değildir. Oda hesabını değiştirmez. Açık kasa vardiyası gerekir. Dövizde önce kaynak gününün muhasebe değerlemesi tamamlanmalı; farklı kur için ayrı mutabakat gerekir.'}
@@ -152,8 +159,8 @@ async def record_settlement(appt_id: str, body: SettlementIn, current_user: User
         rate = body.exchange_rate or (1 if currency == 'TRY' else None)
         base = rounded(amount * money(rate)) if rate else None
         mapping = await get_operational_mapping(db, tid)
-        if not mapping['enabled'] or not mapping['auto_night_audit']:
-            raise HTTPException(409, 'SPA tahsilatından önce operasyon muhasebe bağlantısını etkinleştirin')
+        if not _accounting_ready(mapping):
+            raise HTTPException(409, ACCOUNTING_LINK_OFF)
         accounts = {'settlement': _payment_account(mapping, body.method), 'receivable': mapping['receivable_account_code']}
         if currency == 'TRY' and body.exchange_rate not in {None, 1}:
             raise HTTPException(422, 'TRY için kur 1 olmalıdır')
