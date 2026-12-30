@@ -183,6 +183,27 @@ const ReservationSidebar = ({
     }
   };
 
+  const sendWelcomeEmail = async () => {
+    if (!guestEmail) {
+      toast.warning('Önce misafirin e-posta adresini ekleyin');
+      return;
+    }
+    if (!await confirmDialog({
+      title: 'Hoş geldin e-postası',
+      message: `${guestName} adına kayıtlı ${guestEmail} adresine hoş geldin e-postası gönderilsin mi?`,
+      confirmText: 'Gönder',
+    })) return;
+    setActionBusy('welcome');
+    try {
+      await axios.post('/pre-arrival/send-welcome', null, { params: { booking_id: booking.id } });
+      toast.success('Hoş geldin e-postası gönderildi');
+    } catch (error) {
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'Hoş geldin e-postası gönderilemedi'));
+    } finally {
+      setActionBusy('');
+    }
+  };
+
   const quickCheckIn = async () => {
     if (!booking.room_id && !room?.id) {
       toast.warning('Girişten önce rezervasyona oda atayın');
@@ -341,6 +362,7 @@ const ReservationSidebar = ({
         <div className="mt-2 grid grid-cols-2 gap-2">
           <Button variant="outline" className="h-10" onClick={() => onViewFolio?.(booking.id)} data-testid="view-folio-btn"><FileText className="mr-2 h-4 w-4" /> Folyo</Button>
           <Button variant="outline" className="h-10" onClick={() => onSendConfirmation?.(booking)}><Send className="mr-2 h-4 w-4" /> Onay gönder</Button>
+          {canCheckIn && <Button variant="outline" className="col-span-2 h-10" onClick={sendWelcomeEmail} disabled={Boolean(actionBusy)} data-testid="send-welcome-btn">{actionBusy === 'welcome' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Mail className="mr-2 h-4 w-4" />}Hoş geldin e-postası gönder</Button>}
         </div>
         {booking.status !== 'cancelled' && !['checked_in', 'checked_out'].includes(booking.status) && (
           <Button variant="ghost" className="mt-2 h-9 w-full text-rose-600 hover:bg-rose-50 hover:text-rose-700" data-testid="sidebar-cancel-booking-btn" disabled={cancelling} onClick={async () => {
