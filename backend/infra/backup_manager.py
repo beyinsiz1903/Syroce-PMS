@@ -114,9 +114,11 @@ class BackupManager:
         self._metrics["total_backups"] += 1
 
         backup_dir = os.path.join(self._backup_path, backup_id)
-        Path(backup_dir).mkdir(parents=True, exist_ok=True)
 
         try:
+            # The dump holds guest data: owner-only, and an unwritable folder is
+            # reported as a failed backup instead of a server error.
+            Path(backup_dir).mkdir(parents=True, exist_ok=True, mode=0o700)
             start = datetime.now(UTC)
 
             # Use mongodump

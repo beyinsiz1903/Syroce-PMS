@@ -31,6 +31,18 @@ OPERATION_PERMISSIONS = {
     "room_upgrade": [Permission.EDIT_BOOKING],
     "walk_in": [Permission.CREATE_BOOKING, Permission.CHECKIN],
     "update_room_status": [Permission.UPDATE_ROOM_STATUS],
+    # Room map and walk-in availability show guest names next to rooms, so
+    # they follow the reception desk rather than everyone who sees rooms.
+    "view_room_status": [Permission.VIEW_BOOKINGS, Permission.CHECKIN],
+    "update_booking": [Permission.EDIT_BOOKING],
+    "view_bookings": [Permission.VIEW_BOOKINGS],
+    # Administrator work. These names were used by endpoints without being
+    # defined here, which also made an explicit per-user grant ineffective.
+    "manage_rooms": [Permission.MANAGE_ROOMS],
+    "manage_settings": [Permission.SYSTEM_SETTINGS],
+    "manage_system_settings": [Permission.SYSTEM_SETTINGS],
+    "view_security": [Permission.SYSTEM_SETTINGS],
+    "manage_security": [Permission.SYSTEM_SETTINGS],
     # The open PMS business date drives the front-desk workday and calendar.
     # It contains no financial totals, so reception may read it without access
     # to financial reports or the ability to run night audit.
