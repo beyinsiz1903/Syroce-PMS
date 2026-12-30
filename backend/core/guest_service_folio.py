@@ -12,6 +12,7 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from fastapi import HTTPException
 
 from core.booking_atomicity import with_resource_locks
+from core.business_date_service import load_hotel_clock
 from core.department_folio import money, post_source_charge
 from core.report_cache import invalidate_financial_report_caches
 from modules.pms_core.revenue_categories import LABELS
@@ -30,6 +31,10 @@ def inclusive_tax(gross, rate):
 
 
 async def accept_upsell(db, tenant_id, offer_id, actor_id):
+    # Offers follow the hotel's open day, not the server calendar: a hotel whose
+    # night audit is behind still sells to guests staying on that open day.
+    clock = await load_hotel_clock(db, tenant_id)
+
     async def transaction(session):
         offer = await db.upsell_offers.find_one({"tenant_id": tenant_id, "id": offer_id}, session=session)
         if not offer:
@@ -43,12 +48,10 @@ async def accept_upsell(db, tenant_id, offer_id, actor_id):
         expires = offer.get("valid_until")
         if expires and offer.get("status") == "pending":
             try:
-                expires = datetime.fromisoformat(str(expires).replace("Z", "+00:00"))
-                if expires.tzinfo is None:
-                    expires = expires.replace(tzinfo=UTC)
+                expires = clock.deadline(expires)
             except ValueError:
                 raise HTTPException(409, "Teklif geçerlilik tarihi doğrulanamıyor") from None
-            if expires < datetime.now(UTC):
+            if expires < clock.now:
                 raise HTTPException(409, "Teklifin geçerlilik süresi dolmuş")
         amount = offer.get("price")
         if amount is None:

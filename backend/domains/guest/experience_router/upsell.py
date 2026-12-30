@@ -12,12 +12,13 @@ Guest CRM, upsell AI, messaging, feedback/reviews, guest mobile app.
 import logging
 import math
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pymongo.errors import DuplicateKeyError
 
+from core.business_date_service import load_hotel_clock
 from core.database import db
 from core.helpers import create_audit_log
 from core.security import get_current_user
@@ -82,6 +83,16 @@ _MANUAL_UPSELL_TYPES = {
     "champagne",
     "custom",
 }
+
+
+def _offer_expired(offer: dict, clock) -> bool:
+    """Whether a pending offer can no longer be accepted on the hotel's clock."""
+    if offer.get("status") != "pending" or not offer.get("valid_until"):
+        return False
+    try:
+        return clock.deadline(offer["valid_until"]) < clock.now
+    except ValueError:
+        return True
 
 
 async def check_rate_limit(tenant_id: str, channel: str, limit_per_hour: int = 100) -> bool:
@@ -177,7 +188,7 @@ async def generate_upsell_offers(
     )
 
     if not booking:
-        raise HTTPException(status_code=404, detail="Rezervasyon bulunamadi")
+        raise HTTPException(status_code=404, detail="Rezervasyon bulunamadı")
 
     canonical_booking_id = booking.get("id") or booking_id
     guest_id = booking.get("guest_id")
@@ -202,6 +213,14 @@ async def generate_upsell_offers(
 
     check_in = booking["check_in"]
     check_out = booking["check_out"]
+    arrival_date = date.fromisoformat(str(check_in)[:10])
+    departure_date = date.fromisoformat(str(check_out)[:10])
+    clock = await load_hotel_clock(db, current_user.tenant_id)
+    today = clock.business_date
+    if departure_date < today:
+        raise HTTPException(status_code=409, detail="Bu konaklamanın çıkış tarihi geçti; yeni teklif üretilemez")
+    # Every offer stays open through the last hotel day on which it is useful.
+    stay_end = clock.end_of(departure_date).isoformat()
     offers = []
 
     rooms = await db.rooms.find({"tenant_id": current_user.tenant_id}, {"_id": 0}).to_list(1000)
@@ -252,15 +271,12 @@ async def generate_upsell_offers(
                     "target_item": better_room.get("room_type", ""),
                     "price": round(total_upgrade_cost, 2),
                     "confidence": round(confidence, 2),
-                    "reason": f"{loyalty_tier.upper()} misafir, {better_room.get('room_type', '')} musait",
-                    "valid_until": (datetime.now(UTC) + timedelta(days=3)).isoformat(),
+                    "reason": f"{loyalty_tier.upper()} misafir, {better_room.get('room_type', '')} müsait",
+                    "valid_until": clock.end_of(min(today + timedelta(days=3), departure_date)).isoformat(),
                     "status": "pending",
                     "created_at": datetime.now(UTC).isoformat(),
                 }
             )
-
-    arrival_date = datetime.fromisoformat(check_in).date()
-    today = datetime.now(UTC).date()
 
     tenant_prices = await _get_upsell_prices(current_user.tenant_id)
 
@@ -272,12 +288,12 @@ async def generate_upsell_offers(
                 "guest_id": guest_id,
                 "booking_id": canonical_booking_id,
                 "type": "early_checkin",
-                "current_item": "Standart 15:00 giris",
-                "target_item": "Erken 12:00 giris",
+                "current_item": "Standart 15:00 giriş",
+                "target_item": "Erken 12:00 giriş",
                 "price": tenant_prices["early_checkin"],
                 "confidence": 0.65,
-                "reason": "Yuksek degerli hizmet, dusuk maliyet",
-                "valid_until": (datetime.fromisoformat(check_in) - timedelta(days=1)).isoformat(),
+                "reason": "Yüksek değerli hizmet, düşük maliyet",
+                "valid_until": clock.end_of(arrival_date).isoformat(),
                 "status": "pending",
                 "created_at": datetime.now(UTC).isoformat(),
             }
@@ -290,12 +306,12 @@ async def generate_upsell_offers(
             "guest_id": guest_id,
             "booking_id": canonical_booking_id,
             "type": "late_checkout",
-            "current_item": "Standart 11:00 cikis",
-            "target_item": "Gec 14:00 cikis",
+            "current_item": "Standart 11:00 çıkış",
+            "target_item": "Geç 14:00 çıkış",
             "price": tenant_prices["late_checkout"],
             "confidence": 0.70,
-            "reason": "Populer ek hizmet, yuksek memnuniyet",
-            "valid_until": (datetime.fromisoformat(check_out) - timedelta(days=1)).isoformat(),
+            "reason": "Popüler ek hizmet, yüksek memnuniyet",
+            "valid_until": stay_end,
             "status": "pending",
             "created_at": datetime.now(UTC).isoformat(),
         }
@@ -309,11 +325,11 @@ async def generate_upsell_offers(
             "booking_id": canonical_booking_id,
             "type": "airport_transfer",
             "current_item": None,
-            "target_item": "Premium havaalani transferi",
+            "target_item": "Premium havaalanı transferi",
             "price": tenant_prices["airport_transfer"],
             "confidence": 0.55,
             "reason": "Konfor hizmeti, iyi marj",
-            "valid_until": (datetime.fromisoformat(check_in) - timedelta(days=1)).isoformat(),
+            "valid_until": stay_end,
             "status": "pending",
             "created_at": datetime.now(UTC).isoformat(),
         }
@@ -364,22 +380,22 @@ async def create_upsell_offer(
     if offer_type not in _MANUAL_UPSELL_TYPES:
         raise HTTPException(
             status_code=422,
-            detail=f"Gecersiz type. Izinli={sorted(_MANUAL_UPSELL_TYPES)}",
+            detail=f"Geçersiz teklif türü. İzin verilenler={sorted(_MANUAL_UPSELL_TYPES)}",
         )
     if isinstance(price_raw, bool):
-        raise HTTPException(status_code=422, detail="price sayi olmali")
+        raise HTTPException(status_code=422, detail="Fiyat sayı olmalı")
     try:
         price = float(price_raw)
     except (TypeError, ValueError):
-        raise HTTPException(status_code=422, detail="price sayi olmali")
+        raise HTTPException(status_code=422, detail="Fiyat sayı olmalı")
     if not math.isfinite(price) or price < 0 or price > 1_000_000:
-        raise HTTPException(status_code=422, detail="price gecersiz")
+        raise HTTPException(status_code=422, detail="Fiyat geçersiz")
 
     booking = await db.bookings.find_one({"id": booking_id, "tenant_id": current_user.tenant_id}, {"_id": 0})
     if not booking:
-        raise HTTPException(status_code=404, detail="Rezervasyon bulunamadi")
+        raise HTTPException(status_code=404, detail="Rezervasyon bulunamadı")
 
-    from datetime import date, time
+    from datetime import time
 
     from core.guest_service_folio import inclusive_tax
     from modules.pms_core.folio_selection import select_booking_folio
@@ -438,12 +454,13 @@ async def create_upsell_offer(
         if claim["status"] == "in_flight":
             raise HTTPException(
                 status_code=409,
-                detail="Ayni Idempotency-Key ile baska bir istek isleniyor",
+                detail="Aynı anahtarla başka bir istek işleniyor",
             )
         lock_id = claim["lock_id"]
 
     try:
-        valid_until = payload.get("valid_until") or booking.get("check_out")
+        # A bare date keeps the offer open through the whole check-out day.
+        valid_until = payload.get("valid_until") or str(booking.get("check_out") or "")[:10] or None
         offer_doc = {
             "_id": f"upsell-offer:{current_user.tenant_id}:{offer_id}",
             "id": offer_id,
@@ -493,6 +510,9 @@ async def list_upsell_offers(status: str | None = None, current_user: User = Dep
     if status:
         query["status"] = status
     offers = await db.upsell_offers.find(query, {"_id": 0}).sort("created_at", -1).to_list(200)
+    clock = await load_hotel_clock(db, current_user.tenant_id)
+    for offer in offers:
+        offer["expired"] = _offer_expired(offer, clock)
     accepted = sum(1 for o in offers if o.get("status") == "accepted")
     rejected = sum(1 for o in offers if o.get("status") == "rejected")
     pending = sum(1 for o in offers if o.get("status") == "pending")
@@ -548,14 +568,14 @@ async def update_upsell_settings(
     """
     incoming = payload.get("prices") if isinstance(payload, dict) else None
     if not isinstance(incoming, dict):
-        raise HTTPException(status_code=400, detail="'prices' alani sozluk olmali")
+        raise HTTPException(status_code=400, detail="Fiyat listesi geçersiz")
 
     allowed_keys = set(DEFAULT_UPSELL_PRICES.keys())
     unknown_keys = sorted(set(incoming.keys()) - allowed_keys)
     if unknown_keys:
         raise HTTPException(
             status_code=400,
-            detail=f"Bilinmeyen fiyat anahtari: {', '.join(unknown_keys)}",
+            detail=f"Bilinmeyen fiyat anahtarı: {', '.join(unknown_keys)}",
         )
 
     sanitized: dict[str, float] = {}
@@ -569,7 +589,7 @@ async def update_upsell_settings(
             raise HTTPException(status_code=400, detail=f"{key}: fiyat 0–1.000.000 arasında, en fazla iki ondalık olmalıdır") from None
 
     if not sanitized:
-        raise HTTPException(status_code=400, detail="Guncellenecek fiyat bulunamadi")
+        raise HTTPException(status_code=400, detail="Güncellenecek fiyat bulunamadı")
 
     now_iso = datetime.now(UTC).isoformat()
     update_doc: dict = {f"prices.{k}": v for k, v in sanitized.items()}
@@ -614,7 +634,7 @@ async def update_upsell_offer(
     _perm=Depends(require_op("manage_sales")),  # v100 DW
 ):
     if action not in ("accepted", "rejected"):
-        raise HTTPException(status_code=400, detail="Gecersiz aksiyon. 'accepted' veya 'rejected' olmali.")
+        raise HTTPException(status_code=400, detail="Geçersiz işlem. Teklif yalnızca kabul edilebilir veya reddedilebilir.")
 
     if action == "accepted":
         from core.guest_service_folio import accept_upsell
@@ -625,10 +645,10 @@ async def update_upsell_offer(
 
     offer = await db.upsell_offers.find_one({"id": offer_id, "tenant_id": current_user.tenant_id})
     if not offer:
-        raise HTTPException(status_code=404, detail="Teklif bulunamadi")
+        raise HTTPException(status_code=404, detail="Teklif bulunamadı")
 
     if offer.get("status") != "pending":
-        raise HTTPException(status_code=409, detail="Bu teklif zaten islem gormus")
+        raise HTTPException(status_code=409, detail="Bu teklif zaten işlem görmüş")
 
     update_data = {"status": action, "updated_at": datetime.now(UTC).isoformat(), "updated_by": current_user.email}
 
@@ -704,21 +724,21 @@ async def get_revenue_insights(current_user: User = Depends(get_current_user)):
         insights.append(
             {
                 "type": "warning",
-                "title": "Dusuk Doluluk",
-                "text": f"Guncel doluluk %{occupancy_rate}. Hafta ici kurumsal segment ve OTA kampanyalari ile dolulugu artirabilirsiniz.",
+                "title": "Düşük Doluluk",
+                "text": f"Güncel doluluk %{occupancy_rate}. Hafta içi kurumsal segment ve OTA kampanyaları ile doluluğu artırabilirsiniz.",
                 "metric": f"%{occupancy_rate}",
             }
         )
     elif occupancy_rate > 85:
         insights.append(
-            {"type": "success", "title": "Yuksek Doluluk", "text": f"Doluluk %{occupancy_rate} ile yuksek seviyede. ADR artisi icin fiyat optimizasyonu uygulayin.", "metric": f"%{occupancy_rate}"}
+            {"type": "success", "title": "Yüksek Doluluk", "text": f"Doluluk %{occupancy_rate} ile yüksek seviyede. ADR artışı için fiyat optimizasyonu uygulayın.", "metric": f"%{occupancy_rate}"}
         )
 
     if acceptance_rate > 0:
         insights.append(
             {
                 "type": "info",
-                "title": "Upsell Performansi",
+                "title": "Upsell Performansı",
                 "text": f"Bu ay {upsell_total} teklif üretildi; kabul oranı %{acceptance_rate}. Folyoya işlenen tutarlar para birimi bazında gösterilir; mutabakatı eksik eski teklifler gelire eklenmez.",
                 "metric": f"%{acceptance_rate}",
             }
@@ -726,11 +746,11 @@ async def get_revenue_insights(current_user: User = Depends(get_current_user)):
 
     best_type = max(type_breakdown.items(), key=lambda x: x[1]["revenue"] or 0, default=None) if len(posted["revenue_by_currency"]) == 1 else None
     if best_type and (best_type[1]["revenue"] or 0) > 0:
-        type_labels = {"room_upgrade": "Oda Yukseltme", "early_checkin": "Erken Check-in", "late_checkout": "Gec Check-out", "airport_transfer": "Transfer"}
+        type_labels = {"room_upgrade": "Oda Yükseltme", "early_checkin": "Erken Check-in", "late_checkout": "Geç Check-out", "airport_transfer": "Transfer"}
         insights.append(
             {
                 "type": "success",
-                "title": "En Iyi Upsell Kategorisi",
+                "title": "En İyi Upsell Kategorisi",
                 "text": f"{type_labels.get(best_type[0], best_type[0])}: {best_type[1]['revenue']:.2f} {best_type[1]['revenue_currency']} folyoya işlendi.",
                 "metric": f"{best_type[1]['revenue']:.2f} {best_type[1]['revenue_currency']}",
             }

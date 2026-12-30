@@ -50,6 +50,7 @@ async def test_unassigned_booking_still_generates_service_offers(monkeypatch):
         bookings=_Collection(document=booking),
         guests=_Collection(document={"id": "guest-1", "name": "Joan Doremus"}),
         rooms=_Collection(rows=[]),
+        tenant_settings=_Collection(document=None),
         upsell_settings=_Collection(document=None),
         upsell_offers=offers,
     )
@@ -87,6 +88,7 @@ async def test_stale_ui_id_can_resolve_by_stable_booking_reference(monkeypatch):
         bookings=bookings,
         guests=_Collection(document={"id": "guest-1", "name": "İrfan Ayaz"}),
         rooms=_Collection(document={"id": "room-208", "base_price": 6000}, rows=[]),
+        tenant_settings=_Collection(document=None),
         upsell_settings=_Collection(document=None),
         upsell_offers=offers,
     )
