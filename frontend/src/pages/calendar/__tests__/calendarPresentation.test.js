@@ -9,7 +9,13 @@ describe('calendar presentation normalization', () => {
   it('groups room types case-insensitively', () => {
     expect(normalizeRoomTypeKey('Standard')).toBe('standard');
     expect(normalizeRoomTypeKey(' standard ')).toBe('standard');
-    expect(formatRoomTypeLabel('STANDARD')).toBe('Standard');
+  });
+
+  it('shows the room type name as the hotel wrote it', () => {
+    expect(formatRoomTypeLabel('TEST Deluxe')).toBe('TEST Deluxe');
+    expect(formatRoomTypeLabel(' TEST Standart ')).toBe('TEST Standart');
+    expect(formatRoomTypeLabel('ışıklı oda')).toBe('Işıklı oda');
+    expect(formatRoomTypeLabel('')).toBe('Standart');
   });
 
   it('shows both months when the visible range crosses a month boundary', () => {

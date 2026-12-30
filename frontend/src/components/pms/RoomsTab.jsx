@@ -437,7 +437,7 @@ const RoomsTab = ({
     }
     const amount = parseMoneyInput(paymentAmount);
     if (!amount || amount <= 0) {
-      toast.error('Lutfen geçerli bir tutar giriniz');
+      toast.error('Lütfen geçerli bir tutar giriniz');
       return;
     }
     setPaymentLoading(true);
@@ -464,7 +464,7 @@ const RoomsTab = ({
       // former reservations/{id}/record-payment route was retired, so using it
       // here caused a misleading 404 after the operator confirmed a payment.
       await axios.post(`/frontdesk/folio/${paymentTarget.booking_id}/payment`, payload);
-      toast.success(`${amount.toLocaleString('tr-TR', { minimumFractionDigits: 2 })} ödeme başarıyla alindi`);
+      toast.success(`${amount.toLocaleString('tr-TR', { minimumFractionDigits: 2 })} ödeme başarıyla alındı`);
       setPaymentDialog(false);
       setPaymentTarget(null);
       onDataRefresh?.();
