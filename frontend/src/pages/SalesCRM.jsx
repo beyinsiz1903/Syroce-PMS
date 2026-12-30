@@ -631,7 +631,7 @@ const SalesCRM = ({ user, tenant, onLogout }) => {
                 <div className="border-t pt-3">
                   <div className="flex items-center gap-2 mb-2">
                     <Activity className="w-4 h-4 text-gray-500" />
-                    <h4 className="text-sm font-semibold">{t('cm.pages_SalesCRM.aktivite_gecmisi')}{detail.activities.length})</h4>
+                    <h4 className="text-sm font-semibold">{t('cm.pages_SalesCRM.aktivite_gecmisi')} ({detail.activities.length})</h4>
                   </div>
                   {detail.activities.length === 0 ? (
                     <p className="text-xs text-gray-500">{t('cm.pages_SalesCRM.henuz_aktivite_yok')}</p>

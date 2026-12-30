@@ -669,7 +669,7 @@ const CashierTab = ({ user }) => {
             <CardHeader className="pb-2">
               <div className="flex items-center justify-between flex-wrap gap-2">
                 <CardTitle className="text-sm flex items-center gap-2">
-                  <Receipt className="w-4 h-4" /> {t('cm.components_pms_CashierTab.vardiya_islemleri')}{filteredTransactions.length}/{transactions.length})
+                  <Receipt className="w-4 h-4" /> {t('cm.components_pms_CashierTab.vardiya_islemleri')} ({filteredTransactions.length}/{transactions.length})
                 </CardTitle>
                 <div className="flex gap-2 items-center flex-wrap">
                   <div className="relative">

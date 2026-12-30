@@ -744,7 +744,7 @@ const LaundryTab = () => {
             }))} placeholder={t('cm.components_pms_LaundryTab.ozel_talimatlar')} /></div>
             <Button onClick={submitOrder} disabled={loading || (!request.current && (roomLookupBusy || Boolean(roomError) || Boolean(conversionError) || !orderForm.booking_id || !orderForm.folio_id || !orderForm.items.length))} className="w-full">
               {loading ? <RefreshCw className="w-4 h-4 mr-2 animate-spin" /> : <Plus className="w-4 h-4 mr-2" />}
-              {t('cm.components_pms_LaundryTab.siparis_olustur')}{formatCurrency(fullComp ? 0 : orderTotal, orderForm.input_currency)}){fullComp ? ' · Tam ikram' : ''}
+              {t('cm.components_pms_LaundryTab.siparis_olustur')} ({formatCurrency(fullComp ? 0 : orderTotal, orderForm.input_currency)}){fullComp ? ' · Tam ikram' : ''}
             </Button>
           </div>
         </DialogContent>

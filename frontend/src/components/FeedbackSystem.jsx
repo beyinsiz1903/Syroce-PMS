@@ -299,9 +299,9 @@ const FeedbackSystem = () => {
 
       <Tabs value={view} onValueChange={setView}>
         <TabsList className="flex w-full max-w-3xl justify-start overflow-x-auto">
-          <TabsTrigger className="shrink-0" value="all">{t('cm.components_FeedbackSystem.tumu')}{combined.length})</TabsTrigger>
-          <TabsTrigger className="shrink-0" value="internal">{t('cm.components_FeedbackSystem.otel_ici_6653c')}{stats.breakdown.internal || 0})</TabsTrigger>
-          <TabsTrigger className="shrink-0" value="external">{t('cm.components_FeedbackSystem.dis_platform')}{stats.breakdown.external || 0})</TabsTrigger>
+          <TabsTrigger className="shrink-0" value="all">{t('cm.components_FeedbackSystem.tumu')} ({combined.length})</TabsTrigger>
+          <TabsTrigger className="shrink-0" value="internal">{t('cm.components_FeedbackSystem.otel_ici_6653c')} ({stats.breakdown.internal || 0})</TabsTrigger>
+          <TabsTrigger className="shrink-0" value="external">{t('cm.components_FeedbackSystem.dis_platform')} ({stats.breakdown.external || 0})</TabsTrigger>
           <TabsTrigger className="shrink-0" value="survey">Anket ({stats.breakdown.survey || 0})</TabsTrigger>
           <TabsTrigger className="shrink-0" value="department">Departman ({stats.breakdown.department || 0})</TabsTrigger>
         </TabsList>
