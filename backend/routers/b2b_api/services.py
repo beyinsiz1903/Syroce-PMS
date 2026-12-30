@@ -472,9 +472,26 @@ async def b2b_concierge_request(
 
 
 # ── GET /spa/services ──
+_B2B_SPA_SERVICE_FIELDS = {
+    "_id": 0,
+    "id": 1,
+    "name": 1,
+    "category": 1,
+    "duration_minutes": 1,
+    "price": 1,
+    "currency": 1,
+    "description": 1,
+}
+
+
 @router.get("/spa/services")
 async def b2b_spa_services(agency: dict = Depends(get_b2b_agency)):
-    """Spa hizmet ve fiyat listesi."""
+    """Spa hizmet ve fiyat listesi.
+
+    Otelin SPA ekranında tanımlı ve satışa açık hizmetleri döner. Otel henüz
+    hizmet tanımlamadıysa liste boştur; uydurma örnek hizmet gösterilmez,
+    çünkü o kimliklerle randevu alınamaz.
+    """
     tenant_id = agency["tenant_id"]
     # v106 add-on gating: B2B API-key flow bypasses the JWT-driven
     # entitlement middleware, so we must enforce the spa add-on here.
@@ -484,24 +501,37 @@ async def b2b_spa_services(agency: dict = Depends(get_b2b_agency)):
         raise HTTPException(status_code=403, detail="Spa modulu bu otelde etkin degil")
     services = (
         await db.spa_services.find(
-            {"tenant_id": tenant_id, "is_active": True},
-            {"_id": 0, "tenant_id": 0},
+            {"tenant_id": tenant_id, "active": {"$ne": False}},
+            _B2B_SPA_SERVICE_FIELDS,
         )
         .sort("category", 1)
         .to_list(100)
     )
-
-    if not services:
-        services = [
-            {"id": "massage_60", "name": "Swedish Massage 60min", "name_tr": "Isveç Masaji 60dk", "category": "massage", "duration": 60, "price": 120},
-            {"id": "massage_90", "name": "Deep Tissue Massage 90min", "name_tr": "Derin Doku Masaji 90dk", "category": "massage", "duration": 90, "price": 180},
-            {"id": "facial", "name": "Hydrating Facial", "name_tr": "Nemlendirici Yüz Bakimi", "category": "facial", "duration": 45, "price": 90},
-            {"id": "hammam", "name": "Turkish Hammam", "name_tr": "Türk Hamami", "category": "bath", "duration": 75, "price": 100},
-            {"id": "couples", "name": "Couples Spa Package", "name_tr": "Çift Spa Paketi", "category": "package", "duration": 120, "price": 300},
-            {"id": "sauna", "name": "Sauna & Steam Room", "name_tr": "Sauna & Buhar Odasi", "category": "facility", "duration": 60, "price": 40},
-            {"id": "aromatherapy", "name": "Aromatherapy Massage", "name_tr": "Aromaterapi Masaji", "category": "massage", "duration": 60, "price": 140},
-        ]
+    for svc in services:
+        # Eski dokümandaki "duration" alanı geriye dönük uyumluluk için korunur.
+        svc["duration"] = svc.get("duration_minutes")
     return {"services": services}
+
+
+_B2B_SPA_BOOKABLE_STATUSES = {"confirmed", "guaranteed", "checked_in", "in_house"}
+
+
+def _b2b_spa_start(preferred_date: str, preferred_time: str, zone) -> datetime:
+    from datetime import date as _date
+    from datetime import time as _time
+
+    try:
+        day = _date.fromisoformat((preferred_date or "").strip())
+        hhmm = (preferred_time or "").strip()
+        if len(hhmm) != 5 or hhmm[2] != ":":
+            raise ValueError(hhmm)
+        clock = _time.fromisoformat(hhmm)
+    except ValueError:
+        raise HTTPException(
+            status_code=422,
+            detail="preferred_date YYYY-MM-DD ve preferred_time HH:MM biçiminde olmalı",
+        ) from None
+    return datetime.combine(day, clock, tzinfo=zone).astimezone(UTC)
 
 
 # ── POST /spa/booking ──
@@ -510,7 +540,12 @@ async def b2b_spa_booking(
     data: SpaBookingCreate,
     agency: dict = Depends(get_b2b_agency),
 ):
-    """Spa randevusu olustur."""
+    """Spa randevusu olustur.
+
+    Kayıt otelin SPA takvimine (``spa_appointments``) düşer: terapist ve oda
+    otomatik seçilir, vardiya ve çakışma denetlenir. Uygun terapist veya oda
+    yoksa 409 döner ve randevu oluşmaz.
+    """
     tenant_id = agency["tenant_id"]
     # v106 add-on gating: same reason as /spa/services — entitlement
     # middleware uses JWT, but B2B is API-key authenticated.
@@ -522,24 +557,78 @@ async def b2b_spa_booking(
     booking = await _agency_owns_booking(tenant_id, agency["agency_id"], data.booking_id)
     if not booking:
         raise HTTPException(status_code=404, detail="Rezervasyon bulunamadi")
+    if str(booking.get("status") or "").lower() not in _B2B_SPA_BOOKABLE_STATUSES:
+        raise HTTPException(status_code=409, detail="Bu rezervasyona SPA randevusu baglanamaz")
+    if data.guest_count != 1:
+        raise HTTPException(
+            status_code=422,
+            detail="Her SPA randevusu tek misafir icindir; her misafir icin ayri istek gonderin",
+        )
 
-    spa_id = _uuid()
-    spa_doc = {
-        "id": spa_id,
-        "tenant_id": tenant_id,
-        "agency_id": agency["agency_id"],
+    from core.tenant_db import get_system_db
+    from domains.spa.router import AppointmentIn, create_appointment_for_tenant
+    from modules.pms_core.report_period import hotel_zone
+
+    system_db = get_system_db()
+    service = await system_db.spa_services.find_one(
+        {"id": data.service_id, "tenant_id": tenant_id}, {"_id": 0, "active": 1}
+    )
+    if not service or service.get("active") is False:
+        raise HTTPException(status_code=404, detail="Spa hizmeti bulunamadi")
+
+    zone = await hotel_zone(system_db, tenant_id)
+    starts = _b2b_spa_start(data.preferred_date, data.preferred_time, zone)
+
+    # Aynı isteğin tekrar gönderilmesi ikinci bir randevu açmasın.
+    existing = await system_db.spa_appointments.find_one(
+        {
+            "tenant_id": tenant_id,
+            "reservation_id": booking["id"],
+            "service_id": data.service_id,
+            "starts_at": starts.isoformat(),
+            "agency_id": agency["agency_id"],
+            "status": {"$nin": ["cancelled", "no_show"]},
+        },
+        {"_id": 0, "finance_pending": 0},
+    )
+    if existing:
+        return {"ok": True, "appointment": existing, "spa_booking": _b2b_spa_view(existing, booking), "duplicate": True}
+
+    body = AppointmentIn(
+        service_id=data.service_id,
+        starts_at=starts,
+        guest_id=booking.get("guest_id"),
+        guest_name=booking.get("guest_name") or "Acente misafiri",
+        guest_phone=booking.get("guest_phone"),
+        reservation_id=booking["id"],
+        notes=data.notes or None,
+        charge_to_room=False,
+    )
+    appt = await create_appointment_for_tenant(
+        tenant_id,
+        body,
+        created_by=f"b2b_api:{agency['agency_id']}",
+        extra={
+            "agency_id": agency["agency_id"],
+            "source": f"b2b_api:{agency['agency_id']}",
+            "room_number": booking.get("room_number", ""),
+        },
+    )
+    appt.pop("finance_pending", None)
+    return {"ok": True, "appointment": appt, "spa_booking": _b2b_spa_view(appt, booking)}
+
+
+def _b2b_spa_view(appt: dict, booking: dict) -> dict:
+    """Eski yanıt biçimini (spa_booking) bozmadan randevuyu özetler."""
+    return {
+        "id": appt["id"],
         "booking_id": booking["id"],
-        "guest_name": booking.get("guest_name", ""),
+        "guest_name": appt.get("guest_name", ""),
         "room_number": booking.get("room_number", ""),
-        "service_id": data.service_id,
-        "preferred_date": data.preferred_date,
-        "preferred_time": data.preferred_time,
-        "guest_count": data.guest_count,
-        "notes": data.notes,
-        "status": "confirmed",
-        "source": f"b2b_api:{agency['agency_id']}",
-        "created_at": _now_iso(),
+        "service_id": appt["service_id"],
+        "starts_at": appt["starts_at"],
+        "ends_at": appt["ends_at"],
+        "status": "confirmed" if appt.get("status") == "scheduled" else appt.get("status"),
+        "source": appt.get("source"),
+        "created_at": appt.get("created_at"),
     }
-    await db.spa_bookings.insert_one(spa_doc)
-    spa_doc.pop("_id", None)
-    return {"ok": True, "spa_booking": spa_doc}

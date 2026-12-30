@@ -170,10 +170,79 @@ async def test_dispatch_simulator_unaffected(monkeypatch):
 
     monkeypatch.setattr(spool.db, "pos_printers", _Printers(), raising=False)
     monkeypatch.setenv("POS_PRINT_DRIVER", "simulator")
+    monkeypatch.setenv("APP_ENV", "test")
+    monkeypatch.delenv("ENVIRONMENT", raising=False)
+    monkeypatch.delenv("SENTRY_ENVIRONMENT", raising=False)
+    monkeypatch.delenv("ALLOW_POS_PRINT_SIMULATOR", raising=False)
     result = await spool._dispatch(
         {"rendered_bytes": b"abc", "tenant_id": "t1", "printer_id": "default"}
     )
     assert result == {"driver": "simulator", "ok": True, "bytes_len": 3}
+
+
+def _clear_print_env(monkeypatch):
+    for key in ("APP_ENV", "ENVIRONMENT", "SENTRY_ENVIRONMENT", "ALLOW_POS_PRINT_SIMULATOR"):
+        monkeypatch.delenv(key, raising=False)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("app_env", [None, "production", "staging"])
+async def test_simulator_never_reports_sent_outside_test(monkeypatch, app_env):
+    """Bir otelde sürücü seçilmemişse fiş basılmadan 'gönderildi' denmemeli."""
+    class _Printers:
+        async def find_one(self, flt, proj=None):
+            return None
+
+    monkeypatch.setattr(spool.db, "pos_printers", _Printers(), raising=False)
+    monkeypatch.setenv("POS_PRINT_DRIVER", "simulator")
+    _clear_print_env(monkeypatch)
+    if app_env:
+        monkeypatch.setenv("APP_ENV", app_env)
+    result = await spool._dispatch(
+        {"rendered_bytes": b"abc", "tenant_id": "t1", "printer_id": "default"}
+    )
+    assert result["ok"] is False
+    assert result["driver"] == "simulator"
+    assert result["reason"] == spool.SIMULATOR_BLOCKED_REASON
+
+
+@pytest.mark.asyncio
+async def test_registered_simulator_printer_fails_in_production(monkeypatch):
+    class _Printers:
+        async def find_one(self, flt, proj=None):
+            return {"printer_id": "kot1", "driver": "simulator", "enabled": True}
+
+    monkeypatch.setattr(spool.db, "pos_printers", _Printers(), raising=False)
+    _clear_print_env(monkeypatch)
+    monkeypatch.setenv("APP_ENV", "production")
+    result = await spool._dispatch(
+        {"rendered_bytes": b"x", "tenant_id": "t1", "printer_id": "kot1"}
+    )
+    assert result["ok"] is False
+
+
+@pytest.mark.asyncio
+async def test_simulator_explicit_override_allows_demo(monkeypatch):
+    class _Printers:
+        async def find_one(self, flt, proj=None):
+            return None
+
+    monkeypatch.setattr(spool.db, "pos_printers", _Printers(), raising=False)
+    monkeypatch.setenv("POS_PRINT_DRIVER", "simulator")
+    _clear_print_env(monkeypatch)
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.setenv("ALLOW_POS_PRINT_SIMULATOR", "true")
+    result = await spool._dispatch(
+        {"rendered_bytes": b"abc", "tenant_id": "t1", "printer_id": "default"}
+    )
+    assert result["ok"] is True
+
+
+def test_simulator_allowed_mixed_env_is_closed(monkeypatch):
+    _clear_print_env(monkeypatch)
+    monkeypatch.setenv("APP_ENV", "test")
+    monkeypatch.setenv("SENTRY_ENVIRONMENT", "production")
+    assert spool.simulator_allowed() is False
 
 
 @pytest.mark.asyncio
