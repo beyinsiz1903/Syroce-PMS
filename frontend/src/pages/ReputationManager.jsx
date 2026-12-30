@@ -5,6 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
+import SetupNotice from '@/components/SetupNotice';
 
 export default function ReputationManager() {
   const [overview, setOverview] = useState(null);
@@ -61,7 +62,15 @@ export default function ReputationManager() {
       <Card><CardContent className="pt-6"><div className="text-3xl font-bold">{overview?.total_reviews || 0}</div><p className="text-sm text-gray-500">Toplam Yorum</p></CardContent></Card>
       <Card><CardContent className="pt-6"><div className="text-3xl font-bold">{overview?.responded_reviews || 0}</div><p className="text-sm text-gray-500">Yanıtlanan</p></CardContent></Card>
     </div>
-    {!overview?.data_available && <Card><CardContent className="py-8 text-center text-gray-500">{overview?.message || 'Henüz değerlendirme verisi yok.'}</CardContent></Card>}
+    {overview && !overview.data_available && (overview.total_reviews === 0 && reviews.length === 0
+      ? <SetupNotice
+          testId="reputation-setup"
+          title="Bağlı bir yorum kaynağı yok"
+          missing={['TripAdvisor, Google veya Booking.com yorum bağlantısı']}
+          where="Bu sürümde yorum sitelerine otomatik bağlantı bulunmuyor; bağlantı Syroce tarafında eklenmeli."
+          now="Puan ve yorum alanları boş kalır. Örnek ya da tahmini veri gösterilmez."
+        />
+      : <Card><CardContent className="py-8 text-center text-gray-500">{overview.message || 'Henüz değerlendirme verisi yok.'}</CardContent></Card>)}
     <div className="space-y-3">
       {reviews.map(review => <Card key={review.id}>
         <CardHeader className="pb-3"><div className="flex justify-between gap-4"><CardTitle className="text-base">{review.author_name || 'Misafir'} · {review.platform}</CardTitle><Badge variant={review.response_status === 'responded' ? 'default' : 'outline'}>{review.response_status === 'responded' ? 'Yanıtlandı' : 'Yanıt Bekliyor'}</Badge></div></CardHeader>

@@ -574,7 +574,7 @@ export default function AcademyManage({
                       <label className="text-xs font-semibold text-slate-700">Ders İçeriği</label>
                       <div className="flex items-center gap-2">
                         <Button type="button" size="sm" variant="secondary" className="h-6 text-[10px] px-2" onClick={() => {
-                          const url = window.prompt("YouTube Video Linki veya ID'sini girin:\nÖrn: https://youtube.com/watch?v=dQw4w9WgXcQ");
+                          const url = window.prompt("YouTube Video Linki veya ID'sini girin:\nÖrn: https://youtube.com/watch?v=VIDEO_ID");
                           if (!url) return;
                           let id = url;
                           const m = url.match(/(?:v=|youtu\.be\/|embed\/)([^&?]+)/);

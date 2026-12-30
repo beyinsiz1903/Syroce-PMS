@@ -254,6 +254,7 @@ const TransferParkingPage = () => {
       toast.error('Geçerli bir fiyat girin');
       return;
     }
+    setSubmitting(true);
     try {
       await axios.post('/transfer-parking/resources', {
         name: resourceForm.name.trim(),
@@ -268,6 +269,8 @@ const TransferParkingPage = () => {
       await loadResources();
     } catch (err) {
       toast.error(displayErrorMessage(err?.response?.data?.detail || 'Kaynak kaydedilemedi'));
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -755,7 +758,7 @@ const TransferParkingPage = () => {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setShowResourceDialog(false)}>İptal</Button>
-            <Button className="bg-black text-white" onClick={saveResource}>Kaydet</Button>
+            <Button className="bg-black text-white" onClick={saveResource} disabled={submitting}>{submitting ? 'Kaydediliyor...' : 'Kaydet'}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

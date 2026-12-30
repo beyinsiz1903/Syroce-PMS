@@ -1990,7 +1990,7 @@
     "poweredBy": "AI Powered",
     "whatsapp": {
       "title": "AI WhatsApp Concierge",
-      "subtitle": "24/7 Seamless & Automated Guest Communication",
+      "subtitle": "WhatsApp connection and guest message log",
       "moduleActive": "Module Active",
       "integrationSettings": "Integration Settings",
       "settingsTitle": "WhatsApp Integration Settings",
@@ -2038,7 +2038,7 @@
       "records": "Records",
       "noDialogueFound": "No Dialogue Found",
       "noDialogueDesc": "There is no AI conversation recorded in the system. You can send a test message using the simulator on the left.",
-      "systemLogged": "System logged (No LLM Response)",
+      "systemLogged": "Message saved (no automatic reply)",
       "examples": {
         "towel": "Send 2 towels to my room",
         "restaurant": "Restaurant reservation for 20:00",

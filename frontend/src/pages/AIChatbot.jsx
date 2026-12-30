@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { MessageCircle, Send, Home, Bot, Brain, DollarSign, BarChart3 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import SetupNotice from '@/components/SetupNotice';
 
 const AIChatbot = () => {
   const { t } = useTranslation();
@@ -13,7 +14,16 @@ const AIChatbot = () => {
   const [messages, setMessages] = useState([]);
   const [inputMessage, setInputMessage] = useState('');
   const [loading, setLoading] = useState(false);
+  const [setup, setSetup] = useState(null);
   const messagesEndRef = useRef(null);
+
+  useEffect(() => {
+    let active = true;
+    axios.get('/ai/setup-status')
+      .then(({ data }) => { if (active) setSetup(data); })
+      .catch(() => { /* durum okunamazsa sohbet yine kullanılabilir */ });
+    return () => { active = false; };
+  }, []);
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -67,6 +77,18 @@ const AIChatbot = () => {
         </div>
       </div>
       
+      {setup?.llm_configured === false && (
+        <div className="mb-4">
+          <SetupNotice
+            testId="ai-chat-setup"
+            title="Yapay zekâ bağlantısı kurulmamış"
+            missing={(setup.missing || []).map(name => `${name} sunucu ayarı`)}
+            where="Syroce sunucusunun ortam ayarları; sunucuyu yöneten kişi anahtarı ekleyip servisi yeniden başlatmalı."
+            now="Sorulara yalnızca hazır yanıtlar ve otelin kendi kayıtları gösterilir, yapay zekâ yanıtı üretilmez."
+          />
+        </div>
+      )}
+
       <Card className="h-[600px] flex flex-col shadow-lg border-t-4 border-t-blue-500">
         <CardHeader>
           <CardTitle className="flex items-center gap-2">

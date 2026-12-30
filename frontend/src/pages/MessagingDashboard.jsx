@@ -28,6 +28,7 @@ import { toast } from 'sonner';
 import { confirmDialog } from '@/lib/dialogs';
 import { getMessagingReadiness } from '@/lib/messagingReadiness';
 import { useTranslation } from 'react-i18next';
+import WhatsAppFastSetupHint from '@/components/WhatsAppFastSetupHint';
 
 // ── HTTP wrappers — use the globally configured axios instance (axiosConfig.js)
 // which already sets withCredentials:true (cookie auth) + token fallback for dev.
@@ -342,6 +343,7 @@ export function SettingsTab({ onChanged }) {
             <span className="font-medium">{whatsappReadiness.label}:</span>{' '}
             {whatsappReadiness.description}
           </div>
+          <WhatsAppFastSetupHint />
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <Label>Access Token {settings?.whatsapp && <span className="text-xs text-slate-400 font-normal">{t('cm.pages_MessagingDashboard.bos_korunur')}</span>}</Label>

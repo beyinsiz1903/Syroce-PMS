@@ -129,3 +129,22 @@ it('posts a parking source once and shows its linked journal after refresh', asy
   expect(screen.queryByRole('button', { name: 'Muhasebeye aktar' })).not.toBeInTheDocument();
   feature.mockReturnValue(false);
 });
+
+
+it('saves a new resource once even when the button is pressed twice', async () => {
+  get.mockResolvedValue({ data: { resources: [], bookings: [] } });
+  let finish;
+  post.mockReset().mockImplementation(() => new Promise(resolve => { finish = () => resolve({ data: {} }); }));
+  render(<MemoryRouter><TransferParkingPage /></MemoryRouter>);
+  fireEvent.mouseDown(await screen.findByRole('tab', { name: 'Kaynaklar' }), { button: 0, ctrlKey: false });
+  fireEvent.click(await screen.findByRole('button', { name: 'Yeni Kaynak' }));
+  fireEvent.change(await screen.findByPlaceholderText('VIP Araç / Otopark A1'), { target: { value: 'Otopark B2' } });
+  fireEvent.change(screen.getAllByRole('spinbutton')[0], { target: { value: '150' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+  const busy = await screen.findByRole('button', { name: 'Kaydediliyor...' });
+  expect(busy).toBeDisabled();
+  fireEvent.click(busy);
+  expect(post).toHaveBeenCalledTimes(1);
+  finish();
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Kaydediliyor...' })).not.toBeInTheDocument());
+});
