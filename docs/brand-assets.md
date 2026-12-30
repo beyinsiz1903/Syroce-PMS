@@ -4,6 +4,8 @@ The user confirmed the existing blue/cyan circular logo with white Syroce mark o
 
 - Approved circular source: `frontend/public/syroce-circle.png`.
 - Existing responsive family: `syroce-circle-64/128/256/512.webp` in the same directory.
+- On 2026-12-30 the S mark in the circular logo was raised by 40 px (at 1080 px) because its tail ran into the "o" of "Syroce". File names, sizes and formats are unchanged. `syroce-circle-64.webp` and `favicon.ico` use the same mark and lettering at 1.6x so that they stay readable in a browser tab.
+- `mobile/assets/syroce-circle.png` is a byte-for-byte copy of the web file; `mobile/assets/app-icon-v2.png` and `app-icon.png` carry the same correction.
 - Existing workspace-header variant: `frontend/public/syroce-logo.svg`. Live PMS DOM uses `/syroce-logo.svg`; this file is preserved.
 - Existing notification/service-worker icon: `frontend/public/syroce-icon.svg`, preserved.
 
