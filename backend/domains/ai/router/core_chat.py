@@ -205,6 +205,7 @@ async def ai_chat(
         return {"response": "Lütfen bir mesaj yazın."}
 
     try:
+        from domains.ai.hotel_facts import hotel_facts_prompt
         from domains.ai.service import get_ai_service
 
         ai_svc = get_ai_service()
@@ -594,14 +595,8 @@ async def ai_chat(
             "- AI modülleri AI Hub (AI Modülleri) sayfası içindeki AI Modüller sekmesinde yer alır.\n"
             "- Gelişmiş Raporlar üst menüde ayrı bir buton olarak bulunur.\n"
             "- Abonelik planına göre bazı modüller görünmeyebilir.\n\n"
-            "## OTEL SABİT POLİTİKALARI (KURALLAR):\n"
-            "- Kahvaltı Saatleri: Hafta içi 07:00-10:00, Hafta sonu 07:00-11:00 (Ana Restoran)\n"
-            "- Check-in saati: 14:00, Check-out saati: 12:00\n"
-            "- Evcil Hayvan Politikası: Sadece küçük ırk evcil hayvanlar (max 10kg) günlük 500 TL ek ücretle kabul edilir.\n"
-            "- İptal Politikası: Giriş tarihinden 48 saat öncesine kadar ücretsiz iptal edilebilir. Sonrası için ilk gece ücreti kesilir.\n"
-            "- Spa & Wellness: Spa kullanımı konaklayan misafirler için ücretsizdir, ancak masaj hizmetleri ekstra ücrete tabidir ve randevu gereklidir.\n"
-            "- Havuz Saatleri: Açık havuz 08:00-20:00, Kapalı havuz 07:00-22:00 arası hizmet vermektedir.\n"
         )
+        system_msg += await hotel_facts_prompt(db, current_user.tenant_id)
 
         # ── KNOWLEDGE BASE SEARCH ──
         try:
