@@ -28,11 +28,9 @@ export const propertyPages = propertySolutions.flatMap(({ slug, en, ...solution 
   const path = `${publicProductLinks.propertyTypes}${slug}/`;
   const turkish = { ...solution, path, parent: publicProductLinks.propertyTypes, locale: 'tr', kind: 'property' };
   if (!en) return [turkish];
-  const { imageAlt, ...english } = en;
-  const [source, , ...size] = solution.image;
   return [
     { ...turkish, alternate: en.path },
-    { ...english, planIds: solution.planIds, image: [source, imageAlt, ...size], alternate: path, locale: 'en', kind: 'property' },
+    { ...en, planIds: solution.planIds, screens: solution.screens, alternate: path, locale: 'en', kind: 'property' },
   ];
 });
 
@@ -126,6 +124,7 @@ const guides = [
   {
     path: 'resepsiyon-ve-kat-hizmetleri',
     title: 'Resepsiyon ve kat hizmetleri koordinasyonu',
+    screens: ['housekeeping'],
     intro: 'Aynı gün çıkış ve giriş yapılan odalarda temizlik, kontrol ve misafire oda teslimi için örnek vardiya akışı.',
     sections: [
       ['Vardiya başında listeyi hazırlayın', 'Günün çıkışlarını, erken varışları ve oda değişikliklerini ön bürodan alın. Kat hizmetleri amiri görevleri kat, ekip ve teslim saatine göre planlar.'],
@@ -137,6 +136,7 @@ const guides = [
   {
     path: 'oda-hesabina-pos-aktarimi',
     title: 'Restoran harcamasını oda hesabına aktarma',
+    screens: ['order'],
     intro: 'Restoran fişinin doğru konaklamaya ve doğru folyoya işlendiğini POS ile resepsiyon birlikte doğrulasın.',
     sections: [
       ['Odayı ve açık konaklamayı doğrulayın', 'Oda numarasını, misafir adını ve etkin konaklamayı kontrol edin. Bir odada birden çok konaklayan varsa gider için anlaşılmış ödeyeni ve folyoyu teyit edin.'],
@@ -150,6 +150,7 @@ export const turkishModulePages = [
   {
     path: '/otel-programi/restoran-pos/',
     title: 'Otel restoran POS sistemi',
+    screens: ['order', 'tables', 'kitchen'],
     intro: 'Restoran siparişi, kasa satışı ve uygun konaklama folyolarına aktarımları takip edin.',
     sections: [
       ['Adisyon ve ödeme', 'Siparişi adisyona işleyin, ödeme sırasında ödeme türünü kaydedin. Hangi kullanıcıların iptal, iade veya fiyat düzeltmesi yapabileceğini tesis rollerine göre tanımlayın.'],
@@ -265,6 +266,7 @@ export const resourcePages = [
     path: moduleDirectoryPath,
     locale: 'tr',
     title: 'Otel yönetimi modülleri',
+    screens: ['resortCalendar', 'housekeeping', 'order', 'spa', 'golf'],
     intro: 'Ön büro, kat hizmetleri, restoran, golf, spa, ziyafet, İnsan Kaynakları ve genel muhasebe için Syroce modüllerinin kapsadığı iş akışlarını inceleyin.',
     kind: 'directory',
     sections: [

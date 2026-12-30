@@ -1,9 +1,12 @@
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import React from 'react';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import PmsPublicPage from './PmsPublicPage';
 import { pmsPublicPages } from './pmsPublicPages';
+import { pmsScreens } from './pmsScreens';
 
 const page = path => pmsPublicPages.find(item => item.path === path);
 const pairs = [
@@ -51,6 +54,42 @@ describe('PmsPublicPage hotel type pages', () => {
     expect(screen.getByRole('link', { name: 'Plan prices and features' })).toHaveAttribute('href', '/en/hotel-pms/pricing/');
     expect(screen.queryByRole('heading', { name: 'Sık sorulan sorular' })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'All-inclusive hotel software' })).toHaveAttribute('href', '/en/hotel-pms/all-inclusive-hotel-software/');
+  });
+
+  it('uses screens that exist in the catalogue and on disk', () => {
+    for (const { path, screens = [] } of pmsPublicPages) {
+      for (const name of screens) expect(pmsScreens[name], `${path} ${name}`).toBeDefined();
+    }
+    for (const entry of Object.values(pmsScreens)) {
+      for (const file of [entry, entry.english].filter(Boolean)) {
+        expect(existsSync(join(process.cwd(), 'public', file.src)), file.src).toBe(true);
+      }
+      expect(entry.tr).toHaveLength(2);
+      expect(entry.en).toHaveLength(2);
+    }
+  });
+
+  it('marks every screen as a demo and opens it full size', () => {
+    const [[turkishPath, englishPath]] = pairs;
+    render(<PmsPublicPage page={page(turkishPath)} />);
+    expect(screen.getAllByText('Demo ekranı')).toHaveLength(page(turkishPath).screens.length);
+    expect(screen.getByRole('link', { name: 'Golf başlangıç saatleri ekranını yeni sekmede büyüt' })).toHaveAttribute('href', pmsScreens.golf.src);
+    cleanup();
+
+    render(<PmsPublicPage page={page(englishPath)} />);
+    expect(screen.getAllByText('Demo screen')).toHaveLength(page(englishPath).screens.length);
+    cleanup();
+
+    render(<PmsPublicPage page={page('/en/hotel-pms/housekeeping/')} />);
+    expect(screen.getByRole('img', { name: pmsScreens.housekeeping.en[1] })).toHaveAttribute('src', pmsScreens.housekeeping.english.src);
+  });
+
+  it('links pricing, the help center and the demo form from the top menu', () => {
+    render(<PmsPublicPage page={page(pairs[0][0])} />);
+    const menu = within(screen.getByRole('navigation', { name: 'Ürün menüsü' }));
+    expect(menu.getByRole('link', { name: 'Fiyatlar' })).toHaveAttribute('href', '/otel-programi/fiyatlar/');
+    expect(menu.getByRole('link', { name: 'Yardım merkezi' })).toHaveAttribute('href', '/otel-programi/yardim/');
+    expect(menu.getByRole('link', { name: 'Demo talep et' })).toHaveAttribute('href', '/otel-programi#demo');
   });
 
   it('lists only Turkish pages in the Turkish property directory', () => {
