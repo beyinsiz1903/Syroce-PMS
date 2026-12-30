@@ -5,12 +5,13 @@ create_order, close_order, void_order, stock_adjust, table_reserve.
 """
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, StrictInt
 
 from common.context import OperationContext
 from common.response import from_service_result
 from core.security import get_current_user
-from domains.pms.pos_fnb.cash_shift import CASH_SHIFT_REQUIRED
+from domains.pms.pos_fnb.cash_shift import CASH_SHIFT_MESSAGE, CASH_SHIFT_REQUIRED
 from domains.pms.pos_fnb.pos_fnb_service_v2 import pos_fnb_service_v2
 from modules.pms_core.role_permission_service import (
     require_module_role,  # v99 DW
@@ -225,8 +226,8 @@ async def close_order(
     )
     if not result.ok:
         if result.code == CASH_SHIFT_REQUIRED:
-            # The terminal offers to open the drawer in place, so it needs the code.
-            raise HTTPException(409, {**from_service_result(result), "code": result.code})
+            # Readable text for every client; the web terminal also acts on the code.
+            return JSONResponse({"detail": CASH_SHIFT_MESSAGE, "code": CASH_SHIFT_REQUIRED}, status_code=409)
         # Terminal-state conflicts → 409; everything else → 400.
         status_code = 409 if result.code in {"ORDER_VOIDED", "FOLIO_NOT_OPEN", "BOOKING_NOT_IN_HOUSE"} else 400
         raise HTTPException(status_code=status_code, detail=from_service_result(result))

@@ -187,7 +187,7 @@ describe('POS waiter menu regressions', () => {
     axiosPost.mockImplementation(async (url, body) => {
       if (url === '/pos/v2/checkout/quote') return { data: { quote_id: 'q', payable: 110, base_currency: 'TRY', amount_foreign: 110, currency_code: 'TRY', rate_used: 1 } };
       if (url === '/pos/ext/shifts/open') { shiftOpen = true; expect(body).toEqual({ outlet_id: 'o1', opening_cash: 150.5 }); return { data: { success: true } }; }
-      if (url === '/pos/v2/orders/close' && !shiftOpen) throw { response: { status: 409, data: { detail: { code: 'POS_CASH_SHIFT_REQUIRED', message: 'Açık POS vardiyanız yok' } } } };
+      if (url === '/pos/v2/orders/close' && !shiftOpen) throw { response: { status: 409, data: { detail: 'Açık POS vardiyanız yok', code: 'POS_CASH_SHIFT_REQUIRED' } } };
       return { status: 200, data: { amount_paid: 110, payment_method: 'cash' } };
     });
     render(<POSWaiterTerminal />);

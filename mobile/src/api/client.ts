@@ -408,9 +408,7 @@ export async function apiRequest<T = unknown>(path: string, opts: RequestOptions
       const obj = data as { detail?: unknown; message?: unknown };
       if (typeof obj.detail === 'string') detail = obj.detail;
       else if (typeof obj.message === 'string') detail = obj.message;
-      else if (typeof (obj.detail as { message?: unknown } | null)?.message === 'string') {
-        detail = (obj.detail as { message: string }).message;
-      } else if (obj.detail !== undefined) detail = JSON.stringify(obj.detail);
+      else if (obj.detail !== undefined) detail = JSON.stringify(obj.detail);
     }
     throw new ApiError(res.status, detail, data);
   }

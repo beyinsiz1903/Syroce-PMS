@@ -1,10 +1,10 @@
 """POS cash is refused without the cashier's open drawer; nothing else is."""
 
+import json
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
-from fastapi import HTTPException
 
 from common.result import ServiceResult
 from domains.pms import pos_fnb_router_v2 as router
@@ -29,9 +29,7 @@ async def test_close_endpoint_enforces_the_rule_and_returns_a_code_the_terminal_
     close = AsyncMock(return_value=ServiceResult.fail(CASH_SHIFT_MESSAGE, CASH_SHIFT_REQUIRED))
     monkeypatch.setattr(router.pos_fnb_service_v2, "close_order", close)
     user = SimpleNamespace(id="u", tenant_id="t", email="", role="waiter")
-    with pytest.raises(HTTPException) as exc:
-        await router.close_order(router.CloseOrderRequest(order_id="o"), user=user, _perm=None)
-    assert exc.value.status_code == 409
-    assert exc.value.detail["code"] == CASH_SHIFT_REQUIRED
-    assert exc.value.detail["message"] == CASH_SHIFT_MESSAGE
+    response = await router.close_order(router.CloseOrderRequest(order_id="o"), user=user, _perm=None)
+    assert response.status_code == 409
+    assert json.loads(response.body) == {"detail": CASH_SHIFT_MESSAGE, "code": CASH_SHIFT_REQUIRED}
     assert close.await_args.kwargs["require_cash_shift"] is True

@@ -571,7 +571,7 @@ const POSWaiterTerminal = ({ user }) => {
       console.error('Sipariş hatası:', err);
       const status = err?.response?.status;
       if (status && status < 500) pendingKeyRef.current = null;
-      if (err?.response?.data?.detail?.code === 'POS_CASH_SHIFT_REQUIRED') {
+      if (err?.response?.data?.code === 'POS_CASH_SHIFT_REQUIRED') {
         setCashShiftNeeded(true);
         return;
       }
