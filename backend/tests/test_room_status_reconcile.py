@@ -27,15 +27,7 @@ TODAY = datetime.now(UTC).date()
 
 @pytest.fixture
 async def database():
-    url = os.environ.get("MONGO_URL")
-    if not url:
-        pytest.skip("MONGO_URL is not set")
-    client = AsyncIOMotorClient(url, serverSelectionTimeoutMS=4000)
-    try:
-        await client.admin.command("ping")
-    except Exception:
-        client.close()
-        pytest.skip("MongoDB is not reachable")
+    client = AsyncIOMotorClient(os.environ.get("MONGO_URL", "mongodb://localhost:27017"), serverSelectionTimeoutMS=4000)
     name = f"syroce_roomstatus_{uuid.uuid4().hex[:10]}"
     try:
         yield client[name]
