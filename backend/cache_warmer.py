@@ -142,121 +142,32 @@ class CacheWarmer:
             logger.info(f"  ❌ Rooms cache warming failed: {e}")
 
     async def warm_dashboard_cache(self, tenant_id: str):
-        """Pre-warm dashboard cache"""
+        """Pre-warm GET /pms/dashboard with the endpoint's own snapshot.
+
+        Read-only by contract: a cache pass never writes operational data.
+        ``rooms.status`` belongs to check-in, check-out, room moves and
+        housekeeping. Deriving it here from reservations released rooms that
+        still had guests in them, so repairs stay an explicit super-admin
+        action (POST /admin/maintenance/sync-room-status).
+        """
+        cache_key = f"dashboard:{tenant_id}"
         try:
-            # Room stats — exclude virtual rooms
-            pipeline = [
-                {
-                    "$match": {
-                        "tenant_id": tenant_id,
-                        "$or": [{"is_virtual": False}, {"is_virtual": {"$exists": False}}],
-                    }
-                },
-                {"$group": {"_id": None, "total_rooms": {"$sum": 1}, "occupied_rooms": {"$sum": {"$cond": [{"$eq": ["$status", "occupied"]}, 1, 0]}}}},
-            ]
-            room_stats = await self.db.rooms.aggregate(pipeline).to_list(1)
+            # Lazy imports to avoid circular dependencies at module load
+            from core.tenant_currency import get_tenant_currency
+            from modules.pms_core.operational_snapshot_service import build_operational_snapshot
 
-            total_rooms = room_stats[0]["total_rooms"] if room_stats else 0
-            physically_occupied = room_stats[0]["occupied_rooms"] if room_stats else 0
+            settings = await self.db.tenant_settings.find_one({"tenant_id": tenant_id}, {"_id": 0, "business_date": 1})
+            business_date = (settings or {}).get("business_date")
+            if not business_date:
+                # Opening the PMS day is a write; leave it to the first real request.
+                self.invalidate(cache_key)
+                return
 
-            # Date-only overlap (matches AI briefing) — single source of truth.
-            today = datetime.now(UTC).strftime("%Y-%m-%d")
-            bookings_today = await self.db.bookings.find(
-                {
-                    "tenant_id": tenant_id,
-                    "status": {"$in": ["confirmed", "guaranteed", "checked_in"]},
-                },
-                {"_id": 0, "check_in": 1, "check_out": 1},
-            ).to_list(5000)
-
-            # v95 — Track unique active rooms (not booking count) so that
-            # double-booked rooms or overlapping holds don't inflate occupancy.
-            active_room_ids: set[str] = set()
-            booking_occupied_count = 0  # for total_guests display
-            today_checkins = 0
-            for _i, b in enumerate(bookings_today):
-                ci = str(b.get("check_in", ""))[:10]
-                co = str(b.get("check_out", ""))[:10]
-                rid = b.get("room_id")
-                if ci <= today and co > today:
-                    booking_occupied_count += 1
-                    if rid:
-                        active_room_ids.add(rid)
-                if ci == today:
-                    today_checkins += 1
-                # Cooperative yield: this pass can iterate up to 5000 docs.
-                # Run on the single uvicorn event loop that also serves the
-                # SPA static chunks, an unbroken synchronous loop briefly
-                # blocks the loop and surfaces as intermittent chunk 502s /
-                # white screen. Yield control every 1024 iterations.
-                if (_i & 0x3FF) == 0x3FF:
-                    await asyncio.sleep(0)
-
-            # Single source of truth: unique rooms with an overlapping booking.
-            booking_occupied = len(active_room_ids)
-            occupied_rooms = booking_occupied
-            total_guests = booking_occupied_count
-            if abs(physically_occupied - booking_occupied) >= 3:
-                # v95 — Auto-reconcile: bring rooms.status in line with active bookings.
-                # active_room_ids already computed above (unique rooms truth).
-                try:
-                    # Mark active rooms as occupied
-                    if active_room_ids:
-                        await self.db.rooms.update_many(
-                            {
-                                "tenant_id": tenant_id,
-                                "id": {"$in": list(active_room_ids)},
-                                "status": {"$ne": "occupied"},
-                            },
-                            {"$set": {"status": "occupied", "status_synced_at": datetime.now(UTC).isoformat()}},
-                        )
-                    # Free rooms previously marked occupied that are no longer in any booking
-                    await self.db.rooms.update_many(
-                        {
-                            "tenant_id": tenant_id,
-                            "status": "occupied",
-                            "id": {"$nin": list(active_room_ids)} if active_room_ids else {"$exists": True},
-                            "$or": [{"is_virtual": False}, {"is_virtual": {"$exists": False}}],
-                        },
-                        {"$set": {"status": "available", "status_synced_at": datetime.now(UTC).isoformat()}},
-                    )
-                    logger.info(
-                        "[OCCUPANCY-RECONCILE] tenant=%s reconciled rooms.status to %d active bookings (was %d marked occupied)",
-                        tenant_id,
-                        len(active_room_ids),
-                        physically_occupied,
-                    )
-                except Exception as recon_err:
-                    logger.warning(
-                        "[OCCUPANCY-DRIFT] tenant=%s drift=%d but auto-reconcile failed: %s",
-                        tenant_id,
-                        abs(physically_occupied - booking_occupied),
-                        recon_err,
-                    )
-
-            # Tenant currency for unified display.
-            try:
-                from core.tenant_currency import get_tenant_currency
-
-                cur_code, cur_sym = await get_tenant_currency(tenant_id)
-            except Exception:
-                cur_code, cur_sym = "TRY", "\u20ba"
-
-            dashboard_data = {
-                "total_rooms": total_rooms,
-                "occupied_rooms": occupied_rooms,
-                "available_rooms": max(0, total_rooms - occupied_rooms),
-                "occupancy_rate": round((occupied_rooms / total_rooms * 100), 2) if total_rooms > 0 else 0,
-                "today_checkins": today_checkins,
-                "total_guests": total_guests,
-                "currency": cur_code,
-                "currency_symbol": cur_sym,
-            }
-
-            cache_key = f"dashboard:{tenant_id}"
+            snapshot = await build_operational_snapshot(tenant_id, business_date=business_date, database=self.db)
+            currency_code, currency_symbol = await get_tenant_currency(tenant_id)
             self.cache[cache_key] = {
-                "data": dashboard_data,
-                "expires_at": datetime.utcnow() + timedelta(seconds=20),  # Aggressive refresh
+                "data": {**snapshot, "currency": currency_code, "currency_symbol": currency_symbol},
+                "expires_at": datetime.now(UTC).replace(tzinfo=None) + timedelta(seconds=20),  # Aggressive refresh
             }
             logger.info("  ✅ Dashboard cache warmed")
         except Exception as e:
