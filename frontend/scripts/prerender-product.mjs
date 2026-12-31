@@ -16,7 +16,7 @@ if (!styles?.length) throw new Error('Product HTML is missing its compiled style
 const origin = publicSiteOrigin || 'https://pms.syroce.com';
 const applicationSchema = /<script type="application\/ld\+json">\s*([\s\S]*?)\s*<\/script>/;
 const organizationId = `${origin}/#organization`;
-const productImage = `${origin}/landing/urun-takvim.webp`;
+const productImage = `${origin}/landing/ekran-takvim-resort.webp`;
 
 function escapeHtml(value) {
   return value.replace(/[&<>"']/g, character => ({
@@ -77,8 +77,8 @@ function breadcrumbs(page) {
     [english ? 'Home' : 'Ana sayfa', '/'],
   ];
   if (page.kind !== 'privacy') trail.push([english ? 'Hotel PMS' : 'Otel yönetim programı', product]);
-  if (page.kind === 'guide') trail.push(['Yardım merkezi', page.parent]);
-  if (page.kind === 'property') trail.push(['Tesis türleri', page.parent]);
+  if (page.kind === 'guide' && page.parent) trail.push(['Yardım merkezi', page.parent]);
+  if (page.kind === 'property' && page.parent) trail.push(['Tesis türleri', page.parent]);
   if (page.path !== product) trail.push([page.title, page.path]);
   return jsonLd({
     '@context': 'https://schema.org',
