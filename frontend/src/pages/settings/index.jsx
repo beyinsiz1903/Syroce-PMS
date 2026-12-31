@@ -43,9 +43,9 @@ const PLAN_CONFIG = {
   mini: {
     key: 'mini',
     priceEUR: 35,
-    priceYearlyEUR: 350,
+    priceYearlyEUR: 290,
     maxRooms: 15,
-    maxUsers: 2,
+    maxUsers: 3,
     icon: Building2,
     iconBg: 'bg-teal-100',
     iconText: 'text-teal-700',
@@ -56,9 +56,10 @@ const PLAN_CONFIG = {
   basic: {
     key: 'basic',
     priceEUR: 79,
-    priceYearlyEUR: 790,
+    priceYearlyEUR: 440,
+    yearlyRoomPrices: [{ max_rooms: 10, price_yearly: 324 }, { max_rooms: 20, price_yearly: 384 }],
     maxRooms: 30,
-    maxUsers: 4,
+    maxUsers: 6,
     icon: Building2,
     iconBg: 'bg-emerald-100',
     iconText: 'text-emerald-700',
@@ -68,10 +69,10 @@ const PLAN_CONFIG = {
   },
   professional: {
     key: 'professional',
-    priceEUR: 299,
-    priceYearlyEUR: 2990,
+    priceEUR: 149,
+    priceYearlyEUR: 1190,
     maxRooms: 80,
-    maxUsers: 15,
+    maxUsers: null,
     icon: Zap,
     iconBg: 'bg-sky-100',
     iconText: 'text-sky-700',
@@ -93,6 +94,10 @@ const PLAN_CONFIG = {
     pillIntent: 'neutral'
   }
 };
+
+// Same rule as the server (SubscriptionPlan.yearly_price_for): no rooms yet means the full price.
+const yearlyPriceFor = (plan, rooms) =>
+  (rooms > 0 && plan.yearlyRoomPrices?.find(band => rooms <= band.max_rooms)?.price_yearly) || plan.priceYearlyEUR;
 
 // Sprint A intent paleti (indigo/sky/emerald/amber/rose/slate). Pink/violet/teal/cyan/yellow yok.
 const ROLE_COLORS = {
@@ -166,6 +171,7 @@ const Settings = ({
       ...display,
       priceEUR: catalogPlan.price_monthly,
       priceYearlyEUR: catalogPlan.price_yearly,
+      yearlyRoomPrices: catalogPlan.yearly_room_prices ?? display.yearlyRoomPrices,
       maxRooms: catalogPlan.max_rooms,
       maxUsers: catalogPlan.max_users,
       description: catalogPlan.description_tr || display.description
@@ -175,25 +181,25 @@ const Settings = ({
     mini: withCatalog('mini', {
       ...PLAN_CONFIG.mini,
       label: 'Mini',
-      features: ['PMS Çekirdek', t('calendar.title'), t('guest.title'), t('housekeeping.title'), t('reports.title'), t('mobile.title')],
+      features: ['PMS Çekirdek', 'Booking Engine', t('calendar.title'), t('guest.title'), t('housekeeping.title'), t('reports.title'), t('mobile.title')],
       description: 'Pansiyon / butik tesisler için (1-15 oda)'
     }),
     basic: {
       ...withCatalog('basic', PLAN_CONFIG.basic),
       label: t('settings.basic'),
-      features: ['PMS Core', t('calendar.title'), 'Dashboard', t('guest.title'), t('housekeeping.title'), t('reports.title'), t('mobile.title'), t('invoice.title')],
-      description: catalogByTier.basic?.description_tr || `${t('settings.basic')} - 16-30 ${t('common.rooms')}`
+      features: ['PMS Core', t('calendar.title'), 'Dashboard', t('guest.title'), t('housekeeping.title'), t('reports.title'), t('mobile.title'), t('invoice.title'), 'Channel Manager', 'Booking Engine'],
+      description: catalogByTier.basic?.description_tr || `${t('settings.basic')} - 1-30 ${t('common.rooms')}`
     },
     professional: {
       ...withCatalog('professional', PLAN_CONFIG.professional),
       label: t('settings.professional'),
-      features: [t('settings.basic') + ' +', 'Channel Manager', t('folio.title'), t('nightAudit.title'), t('finance.title'), t('dashboard.costManagement'), t('reports.title'), 'Rate Management', 'Booking Engine'],
+      features: [t('settings.basic') + ' +', 'Restoran POS', t('folio.title'), t('nightAudit.title'), t('finance.title'), t('dashboard.costManagement'), t('reports.title'), 'Rate Management', 'Spa / Ziyafet / İK (biri)'],
       description: catalogByTier.professional?.description_tr || `${t('settings.professional')} - 31-80 ${t('common.rooms')}`
     },
     enterprise: {
       ...withCatalog('enterprise', PLAN_CONFIG.enterprise),
       label: t('settings.enterprise'),
-      features: [t('settings.professional') + ' +', 'Revenue Management (RMS)', t('aiModule.title'), t('dashboard.multiProperty'), t('dashboard.groupSales'), t('dashboard.salesCRM'), t('loyalty.title'), 'GM Dashboard', 'API', 'White Label', 'Audit Trail'],
+      features: [t('settings.professional') + ' +', 'Golf', 'Spa', 'Ziyafet', 'İK', 'Restoran POS+', 'Revenue Management (RMS)', t('dashboard.multiProperty'), t('dashboard.groupSales'), t('dashboard.salesCRM'), t('loyalty.title'), 'GM Dashboard', 'API', 'White Label', 'Audit Trail'],
       description: catalogByTier.enterprise?.description_tr || `${t('settings.enterprise')} - 81+ ${t('common.rooms')}`
     }
   }), [catalogByTier, t, withCatalog]);
@@ -963,7 +969,7 @@ const Settings = ({
           {selectedPlan && PLANS[selectedPlan] && (() => {
           const plan = PLANS[selectedPlan];
           const Icon = plan.icon;
-          const priceEUR = billingCycle === 'yearly' ? plan.priceYearlyEUR : plan.priceEUR;
+          const priceEUR = billingCycle === 'yearly' ? yearlyPriceFor(plan, subscription?.rooms_count) : plan.priceEUR;
           const period = billingCycle === 'yearly' ? '/yıl' : '/ay';
           const isDowngrade = planAction === 'downgrade';
           return <div className="space-y-4">
@@ -987,7 +993,7 @@ const Settings = ({
                 <div className="flex items-center justify-center gap-3 p-3 bg-slate-50 rounded-lg">
                   <button type="button" className={`px-4 py-2 rounded-lg text-sm font-medium transition ${billingCycle === 'monthly' ? 'bg-white shadow text-slate-900' : 'text-slate-500'}`} onClick={() => setBillingCycle('monthly')}>Aylık</button>
                   <button type="button" className={`px-4 py-2 rounded-lg text-sm font-medium transition ${billingCycle === 'yearly' ? 'bg-white shadow text-slate-900' : 'text-slate-500'}`} onClick={() => setBillingCycle('yearly')}>
-                    Yıllık <span className="ml-1 text-[10px] text-emerald-600 font-bold">2 AY ÜCRETSİZ</span>
+                    Yıllık <span className="ml-1 text-[10px] text-emerald-600 font-bold">DAHA UYGUN</span>
                   </button>
                 </div>
 

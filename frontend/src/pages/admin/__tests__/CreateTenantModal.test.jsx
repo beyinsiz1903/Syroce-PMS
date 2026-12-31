@@ -203,7 +203,25 @@ describe('CreateTenantModal professional module wizard', () => {
     expect(payload.modules.pos_basic).toBe(true);
     expect(payload.modules.pos_fnb_basic).toBe(true);
     expect(payload.modules.pos_fnb).toBe(false);
-    expect(payload.commercial_quote.list_monthly_total).toBe(299);
+    expect(payload.commercial_quote.list_monthly_total).toBe(149);
+  });
+
+  it('covers one chosen module on Professional and still prices a second one', async () => {
+    await reachInstallationSummary();
+    expect(screen.queryByTestId('included-addon')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Geri/ }));
+    fireEvent.click(screen.getByTestId('need-restaurant'));
+    fireEvent.click(screen.getByTestId('need-events'));
+    await waitFor(() => expect(screen.getByTestId('create-tenant-tier')).toHaveValue('professional'));
+    fireEvent.click(screen.getByTestId('create-tenant-next-modules'));
+    fireEvent.change(screen.getByTestId('included-addon'), { target: { value: 'hr' } });
+    expect(screen.queryByTestId('quote-pricing-incomplete')).not.toBeInTheDocument();
+    axios.post.mockResolvedValue({ data: { success: true } });
+    fireEvent.click(screen.getByTestId('create-tenant-submit'));
+    await waitFor(() => expect(axios.post).toHaveBeenCalled());
+    const payload = axios.post.mock.calls[0][1];
+    expect(payload.modules.hr).toBe(true);
+    expect(payload.commercial_quote).toMatchObject({ included_addon: 'hr', list_monthly_total: 208, list_setup_total: 149 });
   });
 
   it('requires explicit EUR pricing and reasons for unpriced paid extras', async () => {

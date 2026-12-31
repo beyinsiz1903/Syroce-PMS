@@ -115,13 +115,15 @@ ROLES_BY_TIER = {
                    "maintenance_technician", "revenue_manager", "staff"],
 }
 
-PLAN_MONTHLY_PRICES = {"mini": 35.0, "basic": 79.0, "professional": 299.0, "enterprise": 799.0}
+PLAN_MONTHLY_PRICES = {"mini": 35.0, "basic": 79.0, "professional": 149.0, "enterprise": 799.0}
 PLAN_LABELS = {"mini": "Mini", "basic": "Basic", "professional": "Professional", "enterprise": "Enterprise"}
 TIER_RANK = {"mini": 0, "basic": 1, "professional": 2, "enterprise": 3}
-COMMERCIAL_PRICING_VERSION = "2026-08-23"
+COMMERCIAL_PRICING_VERSION = "2026-12-31"
 # These products have no fixed EUR onboarding price. Never invent a price,
 # silently convert the store's TRY prices, or grant them as a zero-price extra.
-NEGOTIATED_COMMERCIAL_ADDONS = {"hr": "İnsan Kaynakları (İK)", "parking": "Otopark"}
+NEGOTIATED_COMMERCIAL_ADDONS = {"hr": "İnsan Kaynakları (İK)", "golf": "Golf", "parking": "Otopark"}
+# Professional covers one of these at no charge; the operator picks it in the quote.
+PROFESSIONAL_INCLUDED_CHOICES = {"spa", "mice", "hr"}
 COMMERCIAL_ADDONS = {
     "quick_id": ("Kimlik Tarama (Quick-ID)", 19.0, 0.0, None, "Kullanım/OCR sağlayıcı bedeli ayrıca yansıtılır."),
     "ai_chatbot": ("AI Chatbot", 49.0, 0.0, None, None),
@@ -131,8 +133,8 @@ COMMERCIAL_ADDONS = {
     "ai_reputation": ("AI İtibar Yönetimi", 39.0, 0.0, None, None),
     "ai_revenue_autopilot": ("AI Revenue Autopilot", 99.0, 0.0, None, None),
     "ai_social_radar": ("AI Social Radar", 39.0, 0.0, None, None),
-    "spa": ("Spa & Wellness", 39.0, 99.0, None, None),
-    "mice": ("MICE & Banquet", 59.0, 149.0, None, None),
+    "spa": ("Spa & Wellness", 39.0, 99.0, "enterprise", None),
+    "mice": ("MICE & Banquet", 59.0, 149.0, "enterprise", None),
     "academy": ("Syroce Academy", 19.0, 0.0, None, None),
     "contact_center": ("Syroce Contact Center", 89.0, 199.0, None, "Telefon ve mesaj kullanımı ayrıca yansıtılır."),
     "revenue_management": ("Revenue Management", 79.0, 0.0, "enterprise", None),
@@ -156,8 +158,20 @@ def _build_commercial_quote(payload_quote, modules: dict[str, bool], tier: str, 
     if payload_quote.plan_key != tier or payload_quote.pricing_version != COMMERCIAL_PRICING_VERSION:
         raise HTTPException(status_code=400, detail="Teklif planı veya fiyat sürümü geçersiz")
 
+    choice = payload_quote.included_addon
+    if choice and (tier != "professional" or choice not in PROFESSIONAL_INCLUDED_CHOICES or not modules.get(choice)):
+        raise HTTPException(status_code=400, detail="Pakete dahil modül yalnız Profesyonel pakette ve seçili modül için kullanılabilir")
+    plan_modules = get_plan_default_modules(tier)
+
+    def covered(key: str) -> bool:
+        return key == choice or bool(plan_modules.get(key))
+
     negotiated = payload_quote.negotiated_addon_prices
     for key, label in NEGOTIATED_COMMERCIAL_ADDONS.items():
+        if covered(key):
+            if key in negotiated:
+                raise HTTPException(status_code=400, detail=f"{label} pakete dahildir, ayrı fiyat girilemez")
+            continue
         if modules.get(key) and key not in negotiated:
             raise HTTPException(status_code=400, detail=f"{label} için aylık tutar, kurulum tutarı ve fiyat gerekçesi zorunludur")
         if key in negotiated and not modules.get(key):
@@ -169,7 +183,7 @@ def _build_commercial_quote(payload_quote, modules: dict[str, bool], tier: str, 
     for key, (label, monthly, setup, included_tier, usage_note) in COMMERCIAL_ADDONS.items():
         if not modules.get(key):
             continue
-        included = included_tier is not None and TIER_RANK[tier] >= TIER_RANK[included_tier]
+        included = key == choice or (included_tier is not None and TIER_RANK[tier] >= TIER_RANK[included_tier])
         charged_monthly = 0.0 if included else monthly
         charged_setup = 0.0 if included else setup
         addon_monthly += Decimal(str(charged_monthly))
@@ -184,6 +198,10 @@ def _build_commercial_quote(payload_quote, modules: dict[str, bool], tier: str, 
                 "usage_note": usage_note,
             }
         )
+
+    for key, label in NEGOTIATED_COMMERCIAL_ADDONS.items():
+        if modules.get(key) and covered(key):
+            line_items.append({"module_key": key, "label": label, "monthly": 0.0, "setup": 0.0, "included": True, "usage_note": None})
 
     for key, price in negotiated.items():
         addon_monthly += Decimal(str(price.monthly))
@@ -221,6 +239,7 @@ def _build_commercial_quote(payload_quote, modules: dict[str, bool], tier: str, 
         "final_setup_total": payload_quote.final_setup_total,
         "override_reason": (payload_quote.override_reason or "").strip() or None,
         "line_items": line_items,
+        "included_addon": choice,
         "negotiated_addon_prices": {key: price.model_dump() for key, price in negotiated.items()},
         "quoted_at": quoted_at.isoformat(),
         "quoted_by": actor_id,

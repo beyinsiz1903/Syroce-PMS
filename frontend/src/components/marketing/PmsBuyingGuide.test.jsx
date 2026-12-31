@@ -13,13 +13,14 @@ describe('Otel PMS paket seçimi', () => {
 
   it.each([
     ['8', '2', 'Mini'],
-    ['15', '2', 'Mini'],
+    ['15', '3', 'Mini'],
     ['16', '2', 'Basic'],
     ['8', '4', 'Basic'],
-    ['30', '4', 'Basic'],
+    ['30', '6', 'Basic'],
+    ['30', '7', 'Profesyonel'],
     ['31', '4', 'Profesyonel'],
     ['80', '15', 'Profesyonel'],
-    ['80', '16', 'Kurumsal'],
+    ['80', '16', 'Profesyonel'],
     ['81', '15', 'Kurumsal'],
     ['500', '60', 'Kurumsal'],
   ])('seçilen %s oda ve %s kullanıcı için %s önerir', (rooms, users, plan) => {

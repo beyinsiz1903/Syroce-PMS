@@ -6,13 +6,13 @@ const propertyExamples = [
   {
     planId: 'mini',
     title: '8 odalı butik otel',
-    description: 'En fazla iki kullanıcı hesabıyla çalışan bir tesis için Mini, rezervasyon takvimini, misafir kayıtlarını, temel folyoyu ve oda durumunu kapsar.',
+    description: 'En fazla üç kullanıcı hesabıyla çalışan bir tesis için Mini, rezervasyon takvimini, rezervasyon motorunu, misafir kayıtlarını, temel folyoyu ve oda durumunu kapsar.',
     scenario: 'Telefonla alınan bir rezervasyonu oluşturun, misafirin girişini yapın ve tahsilatı folyoda görün. Kullandığınız satış kanalları için bağlantı kapsamını teyit edin.',
   },
   {
     planId: 'profesyonel',
     title: '80 odalı bağımsız otel',
-    description: '80 odaya ve 15 kullanıcı hesabına kadar Profesyonel, ön büro, mobil kat hizmetleri, fiyat yönetimi, rezervasyon motoru ve gelişmiş gün sonu işlemlerini bir araya getirir.',
+    description: '80 odaya kadar, kullanıcı sınırı olmadan Profesyonel, ön büro, kanal yöneticisi, restoran POS, genel muhasebe, teknik servis ve fiyat yönetimini bir araya getirir.',
     scenario: 'Aynı gün giriş ve çıkış yoğunluğunda, hazır odaları kontrol edin. Bir oda hesabını kapatıp tahsilatın gün sonu raporuna nasıl yansıdığını inceleyin.',
   },
   {
@@ -148,7 +148,10 @@ export default function PmsBuyingGuide() {
               <p className="mt-1 text-sm font-medium text-cyan-200">{plan.fit}</p>
               <p className="mt-3 text-sm text-slate-200">
                 <span className="text-lg font-semibold text-white">{euroPrice.format(plan.monthlyPrice)} €</span> / ay
-                <span className="mt-0.5 block">{euroPrice.format(plan.yearlyPrice)} € / yıl</span>
+                {plan.yearlyBands
+                  ? plan.yearlyBands.map(band => <span key={band.to} className="mt-0.5 block">{band.from}–{band.to} oda: {euroPrice.format(band.price)} € / yıl</span>)
+                  : <span className="mt-0.5 block">{euroPrice.format(plan.yearlyPrice)} € / yıl</span>}
+                {plan.note && <span className="mt-1 block text-sm text-cyan-200">{plan.note}</span>}
               </p>
               <p className="mt-3 text-sm leading-6 text-slate-300">{plan.description}</p>
               <ul className="mt-4 list-disc space-y-2 pl-5 text-sm text-slate-200">

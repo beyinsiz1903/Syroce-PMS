@@ -87,8 +87,14 @@ def test_every_known_module_is_open_whatever_the_plan_or_switches():
 
 
 def test_real_hotels_keep_their_plan_and_add_ons():
-    modules = get_tenant_modules(REAL)
-    assert modules["spa"] is False and modules["hr"] is False and modules["golf"] is False
+    stored = get_tenant_modules(REAL)
+    assert stored["spa"] is False and stored["hr"] is False
+    professional = get_tenant_modules({**REAL, "subscription_tier": "professional"})
+    assert not any(professional.get(key) for key in ("spa", "hr", "golf", "mice", "pos_fnb"))
+    # Enterprise covers the hotel modules, never the usage-priced products.
+    enterprise = get_tenant_modules({**REAL, "subscription_tier": "enterprise", "modules": {}})
+    assert enterprise["golf"] is True
+    assert not any(enterprise[key] for key in ("ai_pricing", "quick_id", "contact_center"))
     assert not all(resolve_tenant_features({"subscription_tier": "mini"}).values())
 
 

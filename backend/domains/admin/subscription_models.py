@@ -97,6 +97,11 @@ class FeatureFlag(str, Enum):
     CONTACT_CENTER = "contact_center"
 
 
+class YearlyRoomPrice(BaseModel):
+    max_rooms: int
+    price_yearly: float
+
+
 class SubscriptionPlan(BaseModel):
     """Subscription plan definition"""
 
@@ -107,11 +112,21 @@ class SubscriptionPlan(BaseModel):
     description_tr: str
     price_monthly: float
     price_yearly: float
+    # Lower yearly prices for smaller hotels, ascending; price_yearly applies above them.
+    yearly_room_prices: list[YearlyRoomPrice] = []
     max_rooms: int | None = None
     max_users: int | None = None
     features: list[FeatureFlag]
     support_level: str
     support_level_tr: str
+
+    def yearly_price_for(self, rooms: int) -> float:
+        """Yearly price for a room count. No rooms defined yet means the full price."""
+        if rooms > 0:
+            for band in self.yearly_room_prices:
+                if rooms <= band.max_rooms:
+                    return band.price_yearly
+        return self.price_yearly
 
 
 # ──────────────────────────────────────────────────────────────
@@ -141,6 +156,7 @@ PLAN_MODULE_DEFAULTS: dict[str, dict[str, bool]] = {
         "channel_manager_lite": True,
         "payments_link": True,
         "kbs_notify": True,
+        "booking_engine": True,
         # PRO - Kapalı (Lite versiyonları açık)
         "channel_manager": False,
         "folio_management": False,
@@ -150,7 +166,6 @@ PLAN_MODULE_DEFAULTS: dict[str, dict[str, bool]] = {
         "reports": False,
         "mobile_housekeeping": False,
         "rate_management": False,
-        "booking_engine": False,
         "guest_advanced": False,
         "agency_requests": False,
         "mailing": False,
@@ -217,13 +232,13 @@ PLAN_MODULE_DEFAULTS: dict[str, dict[str, bool]] = {
         "cost_management": True,
         "reports": True,
         "channel_manager": True,
+        "booking_engine": True,
         # PRO - Kapalı
         "folio_management": False,
         "night_audit": False,
         "invoices": False,
         "mobile_housekeeping": False,
         "rate_management": False,
-        "booking_engine": False,
         "pos_basic": False,
         "maintenance": False,
         # ENTERPRISE - Kapalı
@@ -392,10 +407,11 @@ PLAN_MODULE_DEFAULTS: dict[str, dict[str, bool]] = {
         "marketplace": True,
         "af_sadakat": True,
         # ADD-ON MODULES (sold separately, super-admin enables per-tenant)
-        "spa": False,
-        "mice": False,
-        "golf": False,
-        "hr": False,
+        "spa": True,
+        "pos_fnb": True,
+        "mice": True,
+        "golf": True,
+        "hr": True,
         "academy": False,
         # Syroce Contact Center — eklenti modül, tüm planlarda varsayılan KAPALI.
         "contact_center": False,
@@ -449,9 +465,9 @@ SUBSCRIPTION_PLANS: dict[SubscriptionTier, SubscriptionPlan] = {
         description="Minimum viable PMS for pensions / boutique stays (1-15 rooms) — Elektraweb Mini equivalent",
         description_tr="Pansiyon / butik tesisler için minimum çalışır PMS (1-15 oda) — Elektraweb Mini muadili",
         price_monthly=35.0,
-        price_yearly=350.0,
+        price_yearly=290.0,
         max_rooms=15,
-        max_users=2,
+        max_users=3,
         features=[
             # Core PMS
             FeatureFlag.PMS,
@@ -469,6 +485,7 @@ SUBSCRIPTION_PLANS: dict[SubscriptionTier, SubscriptionPlan] = {
             FeatureFlag.CHANNEL_MANAGER_LITE,
             FeatureFlag.PAYMENTS_LINK,
             FeatureFlag.KBS_NOTIFY,
+            FeatureFlag.BOOKING_ENGINE,
             FeatureFlag.QUICK_ID,
             FeatureFlag.ROOM_QR_REQUESTS,
         ],
@@ -479,12 +496,16 @@ SUBSCRIPTION_PLANS: dict[SubscriptionTier, SubscriptionPlan] = {
         tier=SubscriptionTier.BASIC,
         name="Basic",
         name_tr="Basic",
-        description="Essential PMS features for small city hotels (16-30 rooms)",
-        description_tr="Küçük şehir otelleri için temel PMS özellikleri (16-30 oda)",
+        description="Essential PMS features for small hotels (1-30 rooms)",
+        description_tr="Küçük oteller için temel PMS özellikleri (1-30 oda)",
         price_monthly=79.0,
-        price_yearly=790.0,
+        price_yearly=440.0,
+        yearly_room_prices=[
+            YearlyRoomPrice(max_rooms=10, price_yearly=324.0),
+            YearlyRoomPrice(max_rooms=20, price_yearly=384.0),
+        ],
         max_rooms=30,
-        max_users=4,
+        max_users=6,
         features=[
             # Inherits all Mini features
             FeatureFlag.PMS,
@@ -505,6 +526,7 @@ SUBSCRIPTION_PLANS: dict[SubscriptionTier, SubscriptionPlan] = {
             FeatureFlag.ROOM_QR_REQUESTS,
             # Basic-only additions
             FeatureFlag.CHANNEL_MANAGER,
+            FeatureFlag.BOOKING_ENGINE,
             FeatureFlag.MAILING,
             FeatureFlag.GUEST_ADVANCED,
             FeatureFlag.AGENCY_REQUESTS,
@@ -521,10 +543,10 @@ SUBSCRIPTION_PLANS: dict[SubscriptionTier, SubscriptionPlan] = {
         name_tr="Profesyonel",
         description="Advanced features for mid-size hotels (31-80 rooms)",
         description_tr="Orta ölçekli oteller için gelişmiş özellikler (31-80 oda)",
-        price_monthly=299.0,
-        price_yearly=2990.0,
+        price_monthly=149.0,
+        price_yearly=1190.0,
         max_rooms=80,
-        max_users=15,
+        max_users=None,
         features=[
             # Core (inherits Mini + Basic)
             FeatureFlag.PMS,

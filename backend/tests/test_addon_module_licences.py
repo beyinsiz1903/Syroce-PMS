@@ -13,6 +13,7 @@ from bootstrap.migrations.versions.v014_addon_module_grandfather import (
 )
 from core import entitlement
 from core.helpers import get_tenant_modules
+from domains.admin import subscription_models
 from domains.admin.subscription_models import get_plan_default_modules
 from scripts.bootstrap_superadmin import ADDON_MODULES, parse_addon_modules
 
@@ -42,11 +43,24 @@ def test_hr_gate_does_not_catch_other_routes():
     assert entitlement._match_route_module("/api/glossary") is None
 
 
-@pytest.mark.parametrize("tier", ["mini", "basic", "professional", "enterprise", "pms_lite"])
-def test_add_ons_are_closed_by_default_in_every_plan(tier):
+@pytest.mark.parametrize("tier", ["mini", "basic", "professional", "pms_lite"])
+def test_add_ons_are_closed_by_default_below_enterprise(tier):
     modules = get_plan_default_modules(tier)
     for key in ("spa", "golf", "hr", "pos_fnb"):
         assert modules.get(key, False) is False, (tier, key)
+
+
+@pytest.mark.parametrize(("rooms", "price"), [(0, 440), (1, 324), (10, 324), (11, 384), (20, 384), (21, 440), (30, 440)])
+def test_basic_yearly_price_follows_the_room_count(rooms, price):
+    plans = subscription_models
+    assert plans.SUBSCRIPTION_PLANS[plans.SubscriptionTier.BASIC].yearly_price_for(rooms) == price
+    assert plans.SUBSCRIPTION_PLANS[plans.SubscriptionTier.PROFESSIONAL].yearly_price_for(rooms) == 1190
+
+
+def test_enterprise_includes_every_hotel_module():
+    modules = get_plan_default_modules("enterprise")
+    assert all(modules[key] for key in ("spa", "mice", "golf", "hr", "pos_fnb"))
+    assert not any(modules[key] for key in ("academy", "contact_center", "quick_id"))
 
 
 def test_ledger_follows_the_invoices_module_of_the_plan():
@@ -60,7 +74,7 @@ def test_explicit_flag_opens_an_add_on():
     modules = get_tenant_modules(tenant)
     assert modules["golf"] is True
     assert modules["hr"] is False
-    assert modules["spa"] is False
+    assert modules["spa"] is True
 
 
 def _central_check(monkeypatch, doc):
@@ -79,12 +93,12 @@ def _central_check(monkeypatch, doc):
 
 @pytest.mark.asyncio
 async def test_central_check_closes_golf_and_hr_without_licence(monkeypatch):
-    _central_check(monkeypatch, {"subscription_tier": "enterprise", "modules": {"pms": True}})
+    _central_check(monkeypatch, {"subscription_tier": "professional", "modules": {"pms": True}})
     assert await entitlement._check_module_access("t1", "golf") is False
     assert await entitlement._check_module_access("t1", "hr") is False
     assert await entitlement._check_module_access("t1", "invoices") is True
 
-    _central_check(monkeypatch, {"subscription_tier": "enterprise", "modules": {"golf": True, "hr": True}})
+    _central_check(monkeypatch, {"subscription_tier": "professional", "modules": {"golf": True, "hr": True}})
     assert await entitlement._check_module_access("t1", "golf") is True
     assert await entitlement._check_module_access("t1", "hr") is True
 

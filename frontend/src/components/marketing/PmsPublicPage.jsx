@@ -14,7 +14,8 @@ const money = (value, english) => new Intl.NumberFormat(english ? 'en-IE' : 'tr-
 
 const planFit = (plan, english) => {
   if (!english) return plan.fit;
-  return Number.isFinite(plan.maxRooms) ? `Up to ${plan.maxRooms} rooms and ${plan.maxUsers} user accounts` : 'Large hotels and hotel groups';
+  if (!Number.isFinite(plan.maxRooms)) return 'Large hotels and hotel groups';
+  return `Up to ${plan.maxRooms} rooms and ${Number.isFinite(plan.maxUsers) ? plan.maxUsers : 'unlimited'} user accounts`;
 };
 
 const planName = (plan, english) => english ? ({ profesyonel: 'Professional', kurumsal: 'Enterprise' }[plan.id] || plan.name) : plan.name;
@@ -41,15 +42,16 @@ function PlanScope({ english }) {
         </table>
       </div>
       <p className="mt-3 max-w-3xl text-sm leading-6 text-slate-300">{english
-        ? 'Provider accounts and activation vary by property. The written quote specifies provider fees, setup, additional accounts, training and support terms.'
-        : 'Sağlayıcı hesapları ve devreye alma işlemleri tesise göre değişir. Sağlayıcı ücretlerini, kurulumu, ek hesapları, eğitimi ve destek koşullarını yazılı teklifte kontrol edin.'}</p>
+        ? 'Provider accounts and activation vary by property. The written quote specifies provider fees outside the plan, setup, additional accounts, training and support terms.'
+        : 'Sağlayıcı hesapları ve devreye alma işlemleri tesise göre değişir. Pakete dahil olmayan sağlayıcı ücretlerini, kurulumu, ek hesapları, eğitimi ve destek koşullarını yazılı teklifte kontrol edin.'}</p>
     </section>
   );
 }
 
 function Pricing({ english }) {
   const basic = plans.find(plan => plan.id === 'basic');
-  const hms = { monthlyPrice: 112, yearlyPrice: 445 };
+  // HMS list prices, checked 31 December 2026.
+  const hms = [[88, 325], [100, 385], [112, 445]];
   return (
     <section className="mt-10" aria-labelledby="catalogue-prices">
       <h2 id="catalogue-prices" className="text-2xl font-semibold text-white">
@@ -66,27 +68,33 @@ function Pricing({ english }) {
             </p>
             <dl className="mt-4 grid gap-2">
               <div><dt className="text-slate-300">{english ? 'Monthly' : 'Aylık'}</dt><dd className="text-2xl font-semibold">{money(plan.monthlyPrice, english)}</dd></div>
-              <div><dt className="text-slate-300">{english ? 'Annually' : 'Yıllık'}</dt><dd className="text-lg">{money(plan.yearlyPrice, english)}</dd></div>
+              <div><dt className="text-slate-300">{english ? 'Annually' : 'Yıllık'}</dt>{plan.yearlyBands
+                ? plan.yearlyBands.map(band => <dd key={band.to}>{band.from}–{band.to} {english ? 'rooms' : 'oda'}: <span className="text-lg">{money(band.price, english)}</span></dd>)
+                : <dd className="text-lg">{money(plan.yearlyPrice, english)}</dd>}</div>
             </dl>
+            {plan.note && <p className="mt-3 text-sm leading-6 text-cyan-200">{english ? plan.noteEn : plan.note}</p>}
           </article>
         ))}
       </div>
       <PlanScope english={english} />
       {!english && (
         <section aria-labelledby="pricing-example" className="mt-8 max-w-3xl">
-          <h3 id="pricing-example" className="text-xl font-semibold text-white">22 odalı otel için lisans örneği</h3>
+          <h3 id="pricing-example" className="text-xl font-semibold text-white">30 odaya kadar lisans karşılaştırması</h3>
           <table className="mt-4 w-full text-left text-sm sm:text-base">
             <thead className="border-b border-white/10"><tr>
-              <th scope="col" className="p-2">Paket</th><th scope="col" className="p-2">Aylık</th><th scope="col" className="p-2">Yıllık</th>
+              <th scope="col" className="p-2">Oda</th><th scope="col" className="p-2">Syroce Basic</th><th scope="col" className="p-2">HMS</th>
             </tr></thead>
             <tbody>
-              <tr><th scope="row" className="p-2 font-medium">Syroce Basic</th><td className="p-2">{money(basic.monthlyPrice)}</td><td className="p-2">{money(basic.yearlyPrice)}</td></tr>
-              <tr><th scope="row" className="p-2 font-medium">HMS 21–30 oda</th><td className="p-2">{money(hms.monthlyPrice)}</td><td className="p-2">{money(hms.yearlyPrice)}</td></tr>
+              {basic.yearlyBands.map((band, position) => (
+                <tr key={band.to}><th scope="row" className="p-2 font-medium">{band.from}–{band.to}</th>
+                  <td className="p-2">{money(band.price)} yıllık, {money(basic.monthlyPrice)} aylık</td>
+                  <td className="p-2">{money(hms[position][1])} yıllık, {money(hms[position][0])} aylık</td></tr>
+              ))}
             </tbody>
           </table>
           <p className="mt-4 leading-7 text-slate-300">
-            16 Aralık 2026’da erişilen fiyat listelerine göre aylık ödemede Syroce Basic, yıllık ödemede HMS 21–30 oda daha düşük fiyatlıdır.
-            Syroce Basic dört kullanıcı hesabına kadar destekler. 22 odalı bir tesiste iki resepsiyon, bir kat hizmetleri ve bir yönetici hesabıyla bu sınır dolabilir. HMS, kullanıcı başına ek ücret alınmadığını ve rezervasyon motoru ile KBS’nin pakete dahil olduğunu açıklar.
+            31 Aralık 2026’da erişilen fiyat listelerine göre 30 odaya kadar Syroce Basic hem aylık hem yıllık ödemede HMS’den daha düşük fiyatlıdır. Kanal yöneticisi, rezervasyon motoru ve KBS modülü Basic fiyatına dahildir.
+            Syroce Basic altı kullanıcı hesabına kadar destekler. HMS, kullanıcı başına ek ücret alınmadığını, kanal yöneticisi, online rezervasyon ve KBS’nin pakete dahil olduğunu açıklar. 15 odaya kadar Syroce Mini yıllık 290 €’dur, kanal yöneticisi bu fiyata dahil değildir.
             {' '}<a href="https://www.hms.gen.tr/fiyatlar" className={link}>HMS’nin yayımladığı fiyatlar</a>
           </p>
         </section>

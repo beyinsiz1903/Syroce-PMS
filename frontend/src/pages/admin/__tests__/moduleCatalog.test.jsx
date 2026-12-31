@@ -34,6 +34,7 @@ describe('tenant module catalogue parity', () => {
   });
 
   it('never silently grants the newly exposed optional modules in any plan', () => {
+    setPlanCatalogForTests(null);
     for (const key of ['hr', 'pos_fnb', 'parking']) {
       for (const tier of ['mini', 'basic', 'professional', 'enterprise']) {
         expect(isModuleIncludedInPlan(items.find(item => item.key === key), tier)).toBe(false);
