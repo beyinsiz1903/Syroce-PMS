@@ -16,6 +16,7 @@ from common.result import ServiceResult
 from core.business_date_service import ensure_business_date_initialized
 from core.channel_room_charge_pricing import calculate_room_charge
 from domains.pms.night_audit.validations import validate_pre_audit
+from modules.pms_core.room_occupancy import release_no_show_room
 
 logger = logging.getLogger(__name__)
 
@@ -452,7 +453,7 @@ class NightAuditCoreService:
             no_show_count += 1
             if not dry_run:
                 await self._db.bookings.update_one(
-                    {"id": booking["id"]},
+                    {"id": booking["id"], "tenant_id": ctx.tenant_id},
                     {
                         "$set": {
                             "status": "no_show",
@@ -463,10 +464,7 @@ class NightAuditCoreService:
                 )
                 # Release room
                 if booking.get("room_id"):
-                    await self._db.rooms.update_one(
-                        {"id": booking["room_id"]},
-                        {"$set": {"status": "available", "current_booking_id": None}},
-                    )
+                    await release_no_show_room(self._db, ctx.tenant_id, booking["room_id"], booking["id"])
 
             no_show_fee = booking.get("cancellation_policy", {}).get("no_show_fee", 0)
             if no_show_fee > 0 and not dry_run:

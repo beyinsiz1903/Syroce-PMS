@@ -11,6 +11,7 @@ from datetime import UTC, datetime
 from common.audit_hook import SEVERITY_INFO, SEVERITY_WARNING, audited
 from common.context import OperationContext
 from common.result import ServiceResult
+from modules.pms_core.room_occupancy import IN_HOUSE_STATUSES, release_no_show_room, vacate_room
 
 logger = logging.getLogger(__name__)
 
@@ -28,15 +29,14 @@ class MobileOpsService:
         booking = await self._db.bookings.find_one({"id": booking_id, "tenant_id": ctx.tenant_id})
         if not booking:
             return ServiceResult.fail("Booking not found", "NOT_FOUND")
+        if booking.get("status") not in ("confirmed", "guaranteed"):
+            return ServiceResult.fail(f"Cannot no-show from status: {booking.get('status')}", "INVALID_STATUS")
         await self._db.bookings.update_one(
-            {"id": booking_id},
+            {"id": booking_id, "tenant_id": ctx.tenant_id},
             {"$set": {"status": "no_show", "no_show_at": datetime.now(UTC).isoformat()}},
         )
         if booking.get("room_id"):
-            await self._db.rooms.update_one(
-                {"id": booking["room_id"]},
-                {"$set": {"status": "available", "current_booking_id": None}},
-            )
+            await release_no_show_room(self._db, ctx.tenant_id, booking["room_id"], booking_id)
         return ServiceResult.success({"message": "Booking marked as no-show", "booking_id": booking_id})
 
     @audited("mobile.change_room", "booking", severity=SEVERITY_WARNING, capture_before=True)
@@ -51,10 +51,15 @@ class MobileOpsService:
             return ServiceResult.fail("New room not available", "ROOM_NOT_AVAILABLE")
 
         old_room_id = booking.get("room_id")
-        await self._db.bookings.update_one({"id": booking_id}, {"$set": {"room_id": new_room_id}})
-        if old_room_id:
-            await self._db.rooms.update_one({"id": old_room_id}, {"$set": {"status": "dirty", "current_booking_id": None}})
-        await self._db.rooms.update_one({"id": new_room_id}, {"$set": {"status": "occupied", "current_booking_id": booking_id}})
+        await self._db.bookings.update_one({"id": booking_id, "tenant_id": ctx.tenant_id}, {"$set": {"room_id": new_room_id}})
+        # A guest who has not arrived yet leaves no room and enters none.
+        if booking.get("status") in IN_HOUSE_STATUSES:
+            if old_room_id:
+                await vacate_room(self._db, ctx.tenant_id, old_room_id, booking_id)
+            await self._db.rooms.update_one(
+                {"id": new_room_id, "tenant_id": ctx.tenant_id},
+                {"$set": {"status": "occupied", "current_booking_id": booking_id}},
+            )
 
         return ServiceResult.success(
             {

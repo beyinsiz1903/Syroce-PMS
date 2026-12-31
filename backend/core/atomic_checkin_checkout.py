@@ -25,6 +25,7 @@ from core.business_date_transition_guard import enforce_business_date_transition
 from core.database import client, db
 from core.tenant_db import tenant_context
 from modules.pms_core.report_money import currency_code
+from modules.pms_core.room_occupancy import vacate_room
 from shared_kernel.audit_helper import audit_log
 
 logger = logging.getLogger("core.atomic_checkin_checkout")
@@ -445,16 +446,15 @@ async def check_out_booking_atomic(
 
         # ── 4. Update room → dirty ──
         if room_id:
-            await db.rooms.update_one(
-                {"id": room_id, "tenant_id": tenant_id},
+            await vacate_room(
+                db,
+                tenant_id,
+                room_id,
+                booking_id,
                 {
-                    "$set": {
-                        "status": "dirty",
-                        "current_booking_id": None,
-                        "housekeeping_status": "dirty",
-                        "housekeeping_updated_at": now_iso,
-                        "housekeeping_updated_by": f"Sistem (Check-out by {actor_name or actor_id})",
-                    }
+                    "housekeeping_status": "dirty",
+                    "housekeeping_updated_at": now_iso,
+                    "housekeeping_updated_by": f"Sistem (Check-out by {actor_name or actor_id})",
                 },
                 session=session,
             )
