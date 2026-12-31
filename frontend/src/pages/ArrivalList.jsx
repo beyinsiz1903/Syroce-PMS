@@ -17,6 +17,7 @@ import BatchRoomAssignment from '@/components/BatchRoomAssignment';
 import IdPhotoViewerButton from '@/components/IdPhotoViewerButton';
 
 import { confirmDialog } from '@/lib/dialogs';
+import { confirmPendingBooking } from '@/lib/confirmPendingBooking';
 import { cachedTenantCurrency, formatCurrency } from '@/lib/currency';
 const ArrivalList = ({ user, tenant, onLogout }) => {
   const { t } = useTranslation();
@@ -146,6 +147,24 @@ const ArrivalList = ({ user, tenant, onLogout }) => {
       return <Badge className="bg-blue-600">ONLINE CHECK-IN</Badge>;
     }
     return null;
+  };
+
+  const isAwaitingConfirmation = (booking) => (booking.status || '').toLowerCase() === 'pending';
+
+  const confirmBooking = async (booking) => {
+    if (busyId) return;
+    setBusyId(booking.id);
+    try {
+      if (!await confirmPendingBooking(booking.id, booking.guest_name)) return;
+      toast.success('Rezervasyon onaylandı');
+      loadTodayArrivals();
+    } catch (e) {
+      const detail = e.response?.data?.detail;
+      toast.error(displayErrorMessage(typeof detail === 'string' ? detail : detail?.message || 'Rezervasyon onaylanamadı'));
+      loadTodayArrivals();
+    } finally {
+      setBusyId(null);
+    }
   };
 
   const quickCheckIn = async (booking) => {
@@ -287,6 +306,9 @@ const ArrivalList = ({ user, tenant, onLogout }) => {
                   <div className="flex-1">
                     <div className="flex items-center gap-2 mb-1">
                       <h3 className="text-lg font-bold">{booking.guest_name || 'Misafir Bilgisi Eksik'}</h3>
+                      {isAwaitingConfirmation(booking) && (
+                        <Badge className="bg-amber-100 text-amber-900 border border-amber-300">Onay bekliyor</Badge>
+                      )}
                       {getVIPBadge(booking)}
                       {getGroupBadge(booking)}
                       {getOnlineCheckinBadge(booking)}
@@ -346,6 +368,17 @@ const ArrivalList = ({ user, tenant, onLogout }) => {
                     )}
                     {(booking.status || '').toLowerCase() !== 'checked_in' && (
                       <div className="flex flex-col gap-2 mb-2">
+                        {isAwaitingConfirmation(booking) && (
+                          <Button
+                            size="sm"
+                            disabled={Boolean(busyId)}
+                            onClick={() => confirmBooking(booking)}
+                            data-testid={`btn-confirm-arrival-${booking.id}`}
+                          >
+                            <CheckCircle className="w-4 h-4 mr-2" />
+                            Rezervasyonu onayla
+                          </Button>
+                        )}
                         <Button
                           size="sm"
                           variant="outline"

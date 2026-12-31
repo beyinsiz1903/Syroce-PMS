@@ -37,6 +37,7 @@ import { useTranslation } from 'react-i18next';
 import { buildCalendarRateLookup, toDateStringUTC } from './calendar/calendarHelpers';
 import { reservationEditLockManager, RESERVATION_EDIT_LOCK_CHANGED_EVENT } from '@/lib/reservationEditLockManager';
 import { confirmReservationCheckIn } from '@/lib/checkinConfirmation';
+import { confirmPendingBooking } from '@/lib/confirmPendingBooking';
 import { kbsReadinessNotice, warnKbsAfterCheckin } from '@/lib/kbsIdentity';
 import { bookingSourceLabel } from '@/utils/bookingSource';
 import { reservationDisplaySummary, reservationPaymentSummary } from './reservation-detail/paymentSummary';
@@ -52,7 +53,7 @@ const STATUS_PILL = {
   checked_out: 'bg-slate-100 text-slate-600 border border-slate-200',
   cancelled: 'bg-rose-50 text-rose-700 border border-rose-200',
   no_show: 'bg-rose-50 text-rose-700 border border-rose-200',
-  pending: 'bg-slate-100 text-slate-600 border border-slate-200',
+  pending: 'bg-amber-50 text-amber-800 border border-amber-300',
 };
 
 const DETAIL_RETRY_DELAYS_MS = [150, 450];
@@ -113,6 +114,7 @@ export default function ReservationDetailModal({ bookingId, onClose, allBookings
   const [activeTab, setActiveTab] = useState('general');
   const [checkinPrompt, setCheckinPrompt] = useState(null);
   const [checkinPending, setCheckinPending] = useState(false);
+  const [confirmingBooking, setConfirmingBooking] = useState(false);
   const [kbsNotice, setKbsNotice] = useState(null);
   const [queuePending, setQueuePending] = useState(false);
   const [queuedBookingId, setQueuedBookingId] = useState(null);
@@ -278,6 +280,22 @@ export default function ReservationDetailModal({ bookingId, onClose, allBookings
     catch (e) { toast.error(displayErrorMessage('İşlem Hatası: ' + (e.response?.data?.detail || e.message))); }
   };
 
+  const confirmBooking = async () => {
+    if (confirmingBooking) return;
+    setConfirmingBooking(true);
+    try {
+      if (!await confirmPendingBooking(bookingId, data?.guest?.name || data?.booking?.guest_name)) return;
+      toast.success('Rezervasyon onaylandı');
+      await finishOperation('confirmed');
+    } catch (error) {
+      const detail = error?.response?.data?.detail;
+      toast.error(displayErrorMessage(typeof detail === 'string' ? detail : (detail?.message || 'Rezervasyon onaylanamadı')));
+      await loadData();
+    } finally {
+      setConfirmingBooking(false);
+    }
+  };
+
   const repairChannelPricing = async () => {
     const issue = data?.summary?.channel_pricing_issue;
     if (!issue?.repairable || pricingRepairing) return;
@@ -320,6 +338,7 @@ export default function ReservationDetailModal({ bookingId, onClose, allBookings
   const readOnly = Boolean(data?.read_only || editLeaseBlocked);
   const isEarlyCheckout = isEarlyCheckoutDate(data?.booking?.check_out, data?.business_date);
   const canCheckIn = !readOnly && ['pending', 'confirmed', 'guaranteed'].includes(bookingStatus);
+  const awaitingConfirmation = !readOnly && bookingStatus === 'pending';
   const canLateCheckout = !readOnly && bookingStatus === 'checked_in';
   const canChangeRoom = !readOnly && ['pending', 'confirmed', 'guaranteed', 'checked_in'].includes(bookingStatus);
   const canCancel = ['pending', 'confirmed', 'guaranteed'].includes(bookingStatus);
@@ -672,7 +691,7 @@ export default function ReservationDetailModal({ bookingId, onClose, allBookings
               <h2 className="whitespace-nowrap text-[15px] font-bold text-slate-950">{t('cm.pages_ReservationDetailModal.rezervasyon')}</h2>
               <span className="truncate font-mono text-sm font-semibold tracking-wide text-blue-700">{refLabel}</span>
             </div>
-            <Badge className={`shrink-0 whitespace-nowrap text-[11px] h-5 px-2 ${STATUS_PILL[booking?.status] || STATUS_PILL.pending}`}>
+            <Badge className={`shrink-0 whitespace-nowrap text-[11px] h-5 px-2 ${STATUS_PILL[booking?.status] || STATUS_PILL.checked_out}`}>
               {statusLabel(booking?.status)}
             </Badge>
             {booking?.group_booking_id && (
@@ -1040,6 +1059,17 @@ export default function ReservationDetailModal({ bookingId, onClose, allBookings
             </div>
 
             {/* Sticky footer — birincil eylem (Giriş/Çıkış) hep görünür */}
+            {awaitingConfirmation && (
+              <div className="flex flex-wrap items-center gap-3 border-t border-amber-200 bg-amber-50 px-4 py-3" data-testid="booking-awaiting-confirmation">
+                <p role="status" className="min-w-0 flex-1 text-sm text-amber-950">
+                  <strong>Bu rezervasyon onay bekliyor.</strong> Misafirle görüştükten sonra onaylayın.
+                </p>
+                <Button size="sm" onClick={confirmBooking} disabled={confirmingBooking || checkinPending} data-testid="btn-confirm-booking">
+                  {confirmingBooking ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <CheckCircle2 className="w-4 h-4 mr-2" />}
+                  Rezervasyonu onayla
+                </Button>
+              </div>
+            )}
             {canCheckIn && roomNeedsHousekeeping && (
               <div className="space-y-2 border-t border-amber-200 bg-amber-50 px-4 py-3" data-testid="checkin-room-readiness">
                 <p role="status" className="text-sm font-semibold text-amber-950">

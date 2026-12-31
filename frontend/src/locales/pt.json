@@ -2291,6 +2291,8 @@
       "noDeparturesToday": "Sem partidas esperadas hoje",
       "noInhouseGuests": "Sem hóspedes atualmente",
       "roomDirty": "Quarto sujo",
+      "awaitingConfirmation": "Aguarda confirmação",
+      "reviewAndConfirm": "Rever e confirmar",
       "balance": "Saldo",
       "dirtyWarning": "O quarto está sujo/sendo limpo. Registrar mesmo assim?",
       "checkinDirty": "Check-in (Sujo!)",

@@ -38,7 +38,7 @@ from core.spa_mice_authz import require_catalog, require_finance, require_spa_op
 from core.tenant_db import get_system_db
 from domains.golf.extras import apply_price_rules
 from domains.golf.extras import router as extras_router
-from domains.golf.party import PlayerAccount, player_green_fee, price_player_accounts
+from domains.golf.party import PlayerAccount, open_guest_accounts, player_green_fee, price_player_accounts
 from domains.golf.scoring import router as scoring_router
 from domains.golf.tax import GolfTaxTariff, applicable_tariff, charge_accounts, golf_breakdown
 from models.schemas import User
@@ -324,27 +324,7 @@ def _tee_period(start, end):
 @router.get("/room-accounts")
 async def list_room_accounts(current_user: User = Depends(get_current_user)):
     require_spa_ops(current_user)
-    db = get_system_db()
-    tenant = current_user.tenant_id
-    stays = {row["id"]: row async for row in db.bookings.find(
-        {"tenant_id": tenant, "status": {"$in": ["checked_in", "in_house"]}},
-        {"_id": 0, "id": 1, "room_id": 1, "room_number": 1, "booking_number": 1, "guest_id": 1, "currency": 1},
-    )}
-    rooms = {r["id"]: r.get("room_number") async for r in db.rooms.find(
-        {"tenant_id": tenant, "id": {"$in": [s["room_id"] for s in stays.values() if s.get("room_id")]}},
-        {"_id": 0, "id": 1, "room_number": 1},
-    )}
-    accounts = []
-    async for folio in db.folios.find({"tenant_id": tenant, "booking_id": {"$in": list(stays)}, "status": "open"},
-                                      {"_id": 0, "id": 1, "booking_id": 1, "folio_number": 1, "currency": 1, "folio_type": 1}):
-        stay = stays[folio["booking_id"]]
-        if folio.get("folio_type") not in (None, "guest") or folio.get("currency") != stay.get("currency"):
-            continue
-        accounts.append({"folio_id": folio["id"], "reservation_id": stay["id"], "guest_id": stay.get("guest_id"),
-                         "room_number": stay.get("room_number") or rooms.get(stay.get("room_id")),
-                         "booking_number": stay.get("booking_number"), "folio_number": folio.get("folio_number"),
-                         "currency": folio.get("currency")})
-    accounts.sort(key=lambda a: (str(a["room_number"] or ""), str(a["folio_number"] or a["folio_id"])))
+    accounts = await open_guest_accounts(get_system_db(), current_user.tenant_id, {"status": {"$in": ["checked_in", "in_house"]}})
     return {"accounts": accounts}
 
 

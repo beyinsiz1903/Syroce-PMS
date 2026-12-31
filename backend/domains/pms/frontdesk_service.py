@@ -827,7 +827,7 @@ class FrontdeskService:
         bookings = await self._db.bookings.find(
             {
                 "tenant_id": ctx.tenant_id,
-                "status": {"$in": ["confirmed", "checked_in"]},
+                "status": {"$in": ["pending", "confirmed", "checked_in"]},
                 "check_in": {"$gte": start, "$lt": end},
             },
             {"_id": 0},

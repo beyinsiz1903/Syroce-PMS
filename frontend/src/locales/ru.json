@@ -2291,6 +2291,8 @@
       "noDeparturesToday": "Сегодня выездов не ожидается",
       "noInhouseGuests": "В данный момент гостей нет",
       "roomDirty": "Номер грязный",
+      "awaitingConfirmation": "Ожидает подтверждения",
+      "reviewAndConfirm": "Проверить и подтвердить",
       "balance": "Баланс",
       "dirtyWarning": "Номер грязный/убирается. Зарегистрировать?",
       "checkinDirty": "Заезд (Грязный!)",

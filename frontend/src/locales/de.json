@@ -2291,6 +2291,8 @@
       "noDeparturesToday": "Keine Abreisen heute erwartet",
       "noInhouseGuests": "Derzeit keine Hausgäste",
       "roomDirty": "Zimmer schmutzig",
+      "awaitingConfirmation": "Wartet auf Bestätigung",
+      "reviewAndConfirm": "Prüfen und bestätigen",
       "balance": "Saldo",
       "dirtyWarning": "Zimmer ist schmutzig/wird gereinigt. Trotzdem einchecken?",
       "checkinDirty": "Check-in (Schmutzig!)",

@@ -3538,6 +3538,8 @@
       "noDeparturesToday": "No expected departures today",
       "noInhouseGuests": "No in-house guests currently",
       "roomDirty": "Room dirty",
+      "awaitingConfirmation": "Awaiting confirmation",
+      "reviewAndConfirm": "Review and confirm",
       "balance": "Balance",
       "dirtyWarning": "Room is dirty/being cleaned. Check in anyway?",
       "checkinDirty": "Check-in (Dirty!)",

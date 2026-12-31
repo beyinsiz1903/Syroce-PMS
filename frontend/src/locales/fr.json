@@ -2291,6 +2291,8 @@
       "noDeparturesToday": "Aucun départ prévu aujourd'hui",
       "noInhouseGuests": "Aucun client en résidence actuellement",
       "roomDirty": "Chambre sale",
+      "awaitingConfirmation": "En attente de confirmation",
+      "reviewAndConfirm": "Vérifier et confirmer",
       "balance": "Solde",
       "dirtyWarning": "La chambre est sale/en nettoyage. Enregistrer quand même ?",
       "checkinDirty": "Check-in (Sale !)",

@@ -22,6 +22,7 @@ from core.integrations.inclusive_vat import inclusive_line
 from core.security import get_current_user
 from core.spa_mice_authz import require_catalog, require_finance, require_spa_ops
 from core.tenant_db import get_system_db
+from domains.golf.party import tee_booking_accounts
 from models.schemas import User
 
 router = APIRouter()
@@ -151,6 +152,28 @@ async def list_rentals(booking_id: str, current_user: User = Depends(get_current
     return {"rentals": rows}
 
 
+async def _rental_account(db, tid, tee_booking, body, session) -> dict:
+    """Find the one open folio for this rental; never pick between several."""
+    accounts = [a for a in await tee_booking_accounts(db, tid, tee_booking, session)
+                if a["reservation_id"] == body.reservation_id and body.folio_id in (None, a["folio_id"])]
+    if not accounts:
+        raise HTTPException(409, "Bu tee rezervasyonuna bağlı, aynı para biriminde açık bir oda hesabı bulunamadı")
+    if len(accounts) > 1:
+        raise HTTPException(409, "Misafirin birden fazla açık folyosu var. Kiralamanın yazılacağı folyoyu seçin")
+    return accounts[0]
+
+
+@router.get("/bookings/{booking_id}/accounts")
+async def list_booking_accounts(booking_id: str, current_user: User = Depends(get_current_user)) -> dict:
+    """Room accounts a rental on this tee booking can be written to."""
+    require_spa_ops(current_user)
+    db = get_system_db()
+    booking = await db.golf_tee_bookings.find_one({"tenant_id": current_user.tenant_id, "id": booking_id}, {"_id": 0})
+    if not booking:
+        raise HTTPException(404, "Rezervasyon bulunamadı")
+    return {"accounts": await tee_booking_accounts(db, current_user.tenant_id, booking)}
+
+
 @router.post("/bookings/{booking_id}/rentals", status_code=201)
 async def add_rental(booking_id: str, body: RentalIn, current_user: User = Depends(get_current_user)) -> dict:
     require_spa_ops(current_user)
@@ -170,7 +193,7 @@ async def add_rental(booking_id: str, body: RentalIn, current_user: User = Depen
         raise HTTPException(422, "Bir caddie satırı bir kişidir")
     if item.get("currency") != booking.get("currency"):
         raise HTTPException(409, "Kiralama ve tee rezervasyonu aynı para biriminde olmalı")
-    if bool(body.reservation_id) != bool(body.folio_id):
+    if body.folio_id and not body.reservation_id:
         raise HTTPException(422, "Oda hesabı için rezervasyon ve folyo birlikte seçilmeli")
     request_key = str(body.request_id)
     resources = [("golf_booking", booking_id), ("golf_request", request_key),
@@ -181,13 +204,15 @@ async def add_rental(booking_id: str, body: RentalIn, current_user: User = Depen
     async def commit(session):
         existing = await db.golf_rentals.find_one({"tenant_id": tid, "request_id": request_key}, {"_id": 0}, session=session)
         if existing:
-            if (existing["booking_id"], existing["item_id"], existing["quantity"], existing.get("caddie_id")) != (
+            same_account = existing.get("reservation_id") == body.reservation_id and body.folio_id in (None, existing.get("folio_id"))
+            if not same_account or (existing["booking_id"], existing["item_id"], existing["quantity"], existing.get("caddie_id")) != (
                     booking_id, body.item_id, body.quantity, body.caddie_id):
                 raise HTTPException(409, "Aynı işlem numarasıyla farklı kiralama gönderildi")
             return existing
         current = await db.golf_tee_bookings.find_one({"tenant_id": tid, "id": booking_id}, session=session)
         if not current or current.get("status") not in ("confirmed", "checked_in"):
             raise HTTPException(409, "Kiralama yalnız onaylı veya giriş yapmış tee rezervasyonuna eklenir")
+        account = await _rental_account(db, tid, current, body, session) if body.reservation_id else {}
         if item.get("stock") is not None:
             used = await _used_at_tee(db, tid, current["tee_time"], "item_id", body.item_id, session)
             if used + body.quantity > int(item["stock"]):
@@ -205,7 +230,7 @@ async def add_rental(booking_id: str, body: RentalIn, current_user: User = Depen
                "quantity": body.quantity, "caddie_id": body.caddie_id, "caddie_name": caddie_name,
                "unit_price": str(item["price"]), "currency": item["currency"], "vat_rate": str(item["vat_rate"]),
                **{f"amount_{k}": v for k, v in rental_amounts(item, body.quantity).items() if k != "vat_rate"},
-               "reservation_id": body.reservation_id, "folio_id": body.folio_id,
+               "reservation_id": account.get("reservation_id"), "folio_id": account.get("folio_id"),
                "status": "open", "request_id": request_key,
                "created_at": datetime.now(UTC).isoformat(), "created_by": current_user.username}
         await db.golf_rentals.insert_one(dict(row), session=session)
