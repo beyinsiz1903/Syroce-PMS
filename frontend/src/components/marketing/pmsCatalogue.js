@@ -18,6 +18,12 @@ export const plans = [
     fit: '30 odaya ve 6 kullanıcıya kadar',
     monthlyPrice: 79,
     yearlyPrice: 440,
+    // Ascending; the last band equals yearlyPrice.
+    yearlyBands: [
+      { from: 1, to: 10, price: 324 },
+      { from: 11, to: 20, price: 384 },
+      { from: 21, to: 30, price: 440 },
+    ],
     note: 'Kanal yöneticisi fiyata dahildir. Yenilemede güncel liste fiyatı uygulanır.',
     noteEn: 'The channel manager is included in the price. The current list price applies at renewal.',
     description: 'Ön büro, kat hizmetleri ve satış kanallarını birlikte yöneten oteller için.',

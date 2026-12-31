@@ -97,6 +97,11 @@ class FeatureFlag(str, Enum):
     CONTACT_CENTER = "contact_center"
 
 
+class YearlyRoomPrice(BaseModel):
+    max_rooms: int
+    price_yearly: float
+
+
 class SubscriptionPlan(BaseModel):
     """Subscription plan definition"""
 
@@ -107,11 +112,21 @@ class SubscriptionPlan(BaseModel):
     description_tr: str
     price_monthly: float
     price_yearly: float
+    # Lower yearly prices for smaller hotels, ascending; price_yearly applies above them.
+    yearly_room_prices: list[YearlyRoomPrice] = []
     max_rooms: int | None = None
     max_users: int | None = None
     features: list[FeatureFlag]
     support_level: str
     support_level_tr: str
+
+    def yearly_price_for(self, rooms: int) -> float:
+        """Yearly price for a room count. No rooms defined yet means the full price."""
+        if rooms > 0:
+            for band in self.yearly_room_prices:
+                if rooms <= band.max_rooms:
+                    return band.price_yearly
+        return self.price_yearly
 
 
 # ──────────────────────────────────────────────────────────────
@@ -481,10 +496,14 @@ SUBSCRIPTION_PLANS: dict[SubscriptionTier, SubscriptionPlan] = {
         tier=SubscriptionTier.BASIC,
         name="Basic",
         name_tr="Basic",
-        description="Essential PMS features for small city hotels (16-30 rooms)",
-        description_tr="Küçük şehir otelleri için temel PMS özellikleri (16-30 oda)",
+        description="Essential PMS features for small hotels (1-30 rooms)",
+        description_tr="Küçük oteller için temel PMS özellikleri (1-30 oda)",
         price_monthly=79.0,
         price_yearly=440.0,
+        yearly_room_prices=[
+            YearlyRoomPrice(max_rooms=10, price_yearly=324.0),
+            YearlyRoomPrice(max_rooms=20, price_yearly=384.0),
+        ],
         max_rooms=30,
         max_users=6,
         features=[

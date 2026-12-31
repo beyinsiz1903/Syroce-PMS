@@ -27,7 +27,7 @@ export const PLANS = {
     badgeClass: 'bg-emerald-100 text-emerald-800 border-emerald-200',
     iconBg: 'bg-emerald-100',
     icon: Building2,
-    description: '16-30 oda · küçük şehir oteli',
+    description: '1-30 oda · küçük otel',
     maxRooms: 30,
     maxUsers: 6,
     price: '79€/ay',

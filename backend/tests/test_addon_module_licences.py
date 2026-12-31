@@ -13,6 +13,7 @@ from bootstrap.migrations.versions.v014_addon_module_grandfather import (
 )
 from core import entitlement
 from core.helpers import get_tenant_modules
+from domains.admin import subscription_models
 from domains.admin.subscription_models import get_plan_default_modules
 from scripts.bootstrap_superadmin import ADDON_MODULES, parse_addon_modules
 
@@ -47,6 +48,13 @@ def test_add_ons_are_closed_by_default_below_enterprise(tier):
     modules = get_plan_default_modules(tier)
     for key in ("spa", "golf", "hr", "pos_fnb"):
         assert modules.get(key, False) is False, (tier, key)
+
+
+@pytest.mark.parametrize(("rooms", "price"), [(0, 440), (1, 324), (10, 324), (11, 384), (20, 384), (21, 440), (30, 440)])
+def test_basic_yearly_price_follows_the_room_count(rooms, price):
+    plans = subscription_models
+    assert plans.SUBSCRIPTION_PLANS[plans.SubscriptionTier.BASIC].yearly_price_for(rooms) == price
+    assert plans.SUBSCRIPTION_PLANS[plans.SubscriptionTier.PROFESSIONAL].yearly_price_for(rooms) == 1190
 
 
 def test_enterprise_includes_every_hotel_module():

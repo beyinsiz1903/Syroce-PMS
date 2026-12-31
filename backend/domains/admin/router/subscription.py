@@ -389,7 +389,9 @@ async def upgrade_subscription(
         raise HTTPException(status_code=400, detail="Invalid subscription tier")
 
     # Calculate price
-    amount = plan.price_yearly if billing_cycle == "yearly" else plan.price_monthly
+    amount = plan.price_monthly
+    if billing_cycle == "yearly":
+        amount = plan.yearly_price_for(await db.rooms.count_documents({"tenant_id": current_user.tenant_id}))
 
     # Get default modules for new tier
     new_modules = get_plan_default_modules(new_tier.value)
@@ -466,7 +468,9 @@ async def change_subscription_plan(
             if user_count > plan.max_users:
                 raise HTTPException(status_code=400, detail=f"Your user count ({user_count}) exceeds the target plan limit ({plan.max_users}). Please reduce users first.")
 
-    amount = plan.price_yearly if payload.billing_cycle == "yearly" else plan.price_monthly
+    amount = plan.price_monthly
+    if payload.billing_cycle == "yearly":
+        amount = plan.yearly_price_for(await db.rooms.count_documents({"tenant_id": current_user.tenant_id}))
     new_modules = get_plan_default_modules(new_tier)
     now = datetime.now(UTC)
     valid_days = 365 if payload.billing_cycle == "yearly" else 30

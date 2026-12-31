@@ -148,7 +148,9 @@ export default function PmsBuyingGuide() {
               <p className="mt-1 text-sm font-medium text-cyan-200">{plan.fit}</p>
               <p className="mt-3 text-sm text-slate-200">
                 <span className="text-lg font-semibold text-white">{euroPrice.format(plan.monthlyPrice)} €</span> / ay
-                <span className="mt-0.5 block">{euroPrice.format(plan.yearlyPrice)} € / yıl</span>
+                {plan.yearlyBands
+                  ? plan.yearlyBands.map(band => <span key={band.to} className="mt-0.5 block">{band.from}–{band.to} oda: {euroPrice.format(band.price)} € / yıl</span>)
+                  : <span className="mt-0.5 block">{euroPrice.format(plan.yearlyPrice)} € / yıl</span>}
                 {plan.note && <span className="mt-1 block text-sm text-cyan-200">{plan.note}</span>}
               </p>
               <p className="mt-3 text-sm leading-6 text-slate-300">{plan.description}</p>

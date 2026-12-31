@@ -57,6 +57,7 @@ const PLAN_CONFIG = {
     key: 'basic',
     priceEUR: 79,
     priceYearlyEUR: 440,
+    yearlyRoomPrices: [{ max_rooms: 10, price_yearly: 324 }, { max_rooms: 20, price_yearly: 384 }],
     maxRooms: 30,
     maxUsers: 6,
     icon: Building2,
@@ -93,6 +94,10 @@ const PLAN_CONFIG = {
     pillIntent: 'neutral'
   }
 };
+
+// Same rule as the server (SubscriptionPlan.yearly_price_for): no rooms yet means the full price.
+const yearlyPriceFor = (plan, rooms) =>
+  (rooms > 0 && plan.yearlyRoomPrices?.find(band => rooms <= band.max_rooms)?.price_yearly) || plan.priceYearlyEUR;
 
 // Sprint A intent paleti (indigo/sky/emerald/amber/rose/slate). Pink/violet/teal/cyan/yellow yok.
 const ROLE_COLORS = {
@@ -166,6 +171,7 @@ const Settings = ({
       ...display,
       priceEUR: catalogPlan.price_monthly,
       priceYearlyEUR: catalogPlan.price_yearly,
+      yearlyRoomPrices: catalogPlan.yearly_room_prices ?? display.yearlyRoomPrices,
       maxRooms: catalogPlan.max_rooms,
       maxUsers: catalogPlan.max_users,
       description: catalogPlan.description_tr || display.description
@@ -182,7 +188,7 @@ const Settings = ({
       ...withCatalog('basic', PLAN_CONFIG.basic),
       label: t('settings.basic'),
       features: ['PMS Core', t('calendar.title'), 'Dashboard', t('guest.title'), t('housekeeping.title'), t('reports.title'), t('mobile.title'), t('invoice.title'), 'Channel Manager', 'Booking Engine'],
-      description: catalogByTier.basic?.description_tr || `${t('settings.basic')} - 16-30 ${t('common.rooms')}`
+      description: catalogByTier.basic?.description_tr || `${t('settings.basic')} - 1-30 ${t('common.rooms')}`
     },
     professional: {
       ...withCatalog('professional', PLAN_CONFIG.professional),
@@ -963,7 +969,7 @@ const Settings = ({
           {selectedPlan && PLANS[selectedPlan] && (() => {
           const plan = PLANS[selectedPlan];
           const Icon = plan.icon;
-          const priceEUR = billingCycle === 'yearly' ? plan.priceYearlyEUR : plan.priceEUR;
+          const priceEUR = billingCycle === 'yearly' ? yearlyPriceFor(plan, subscription?.rooms_count) : plan.priceEUR;
           const period = billingCycle === 'yearly' ? '/yıl' : '/ay';
           const isDowngrade = planAction === 'downgrade';
           return <div className="space-y-4">
@@ -987,7 +993,7 @@ const Settings = ({
                 <div className="flex items-center justify-center gap-3 p-3 bg-slate-50 rounded-lg">
                   <button type="button" className={`px-4 py-2 rounded-lg text-sm font-medium transition ${billingCycle === 'monthly' ? 'bg-white shadow text-slate-900' : 'text-slate-500'}`} onClick={() => setBillingCycle('monthly')}>Aylık</button>
                   <button type="button" className={`px-4 py-2 rounded-lg text-sm font-medium transition ${billingCycle === 'yearly' ? 'bg-white shadow text-slate-900' : 'text-slate-500'}`} onClick={() => setBillingCycle('yearly')}>
-                    Yıllık <span className="ml-1 text-[10px] text-emerald-600 font-bold">2 AY ÜCRETSİZ</span>
+                    Yıllık <span className="ml-1 text-[10px] text-emerald-600 font-bold">DAHA UYGUN</span>
                   </button>
                 </div>
 

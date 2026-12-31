@@ -95,7 +95,7 @@ describe('PmsPublicPage hotel type pages', () => {
   it('shows the Basic plan price with its channel manager and booking engine', () => {
     render(<PmsPublicPage page={page('/otel-programi/fiyatlar/')} />);
     const card = screen.getByRole('heading', { name: 'Basic' }).closest('article');
-    expect(card).toHaveTextContent(/€79.*€440.*Kanal yöneticisi fiyata dahildir/);
+    expect(card).toHaveTextContent(/€79.*1–10 oda: €324.*11–20 oda: €384.*21–30 oda: €440.*Kanal yöneticisi fiyata dahildir/);
     expect(screen.getByRole('row', { name: /^Golf/ })).toHaveTextContent(/Tesis teklifindeTesis teklifindeTesis teklifindeDahil/);
     expect(screen.getByRole('row', { name: /^Rezervasyon motoru/ })).toHaveTextContent(/DahilDahilDahilDahil/);
   });

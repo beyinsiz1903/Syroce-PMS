@@ -1,6 +1,6 @@
 # Syroce PMS
 
-> Syroce PMS is a hotel management system for independent hotels and hotel groups. It covers front desk, reservations, housekeeping, folios, restaurant POS, golf, spa, banqueting, HR and general accounting, with channel connections through Exely and HotelRunner. Every plan includes a booking engine; the channel manager is included from Basic (EUR 440 per year, up to 30 rooms). Professional (EUR 1,190 per year, up to 80 rooms, unlimited users) adds restaurant POS, general accounting and one of spa, banqueting or HR. Enterprise includes golf, spa, banqueting, HR and advanced POS. Plan limits, integration prerequisites and what the product does not do today are listed on the product website.
+> Syroce PMS is a hotel management system for independent hotels and hotel groups. It covers front desk, reservations, housekeeping, folios, restaurant POS, golf, spa, banqueting, HR and general accounting, with channel connections through Exely and HotelRunner. Every plan includes a booking engine; the channel manager is included from Basic (EUR 324 per year for 1-10 rooms, EUR 384 for 11-20, EUR 440 for 21-30). Professional (EUR 1,190 per year, up to 80 rooms, unlimited users) adds restaurant POS, general accounting and one of spa, banqueting or HR. Enterprise includes golf, spa, banqueting, HR and advanced POS. Plan limits, integration prerequisites and what the product does not do today are listed on the product website.
 
 ## Product information
 

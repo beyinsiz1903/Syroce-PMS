@@ -53,7 +53,9 @@ function productSchema(json, plans, company) {
   };
   schema.offers = plans.flatMap(plan => [
     ['aylık', plan.monthlyPrice, 'P1M'],
-    ['yıllık', plan.yearlyPrice, 'P1Y'],
+    ...(plan.yearlyBands
+      ? plan.yearlyBands.map(band => [`yıllık, ${band.from}–${band.to} oda`, band.price, 'P1Y'])
+      : [['yıllık', plan.yearlyPrice, 'P1Y']]),
   ].map(([period, price, billingDuration]) => ({
     '@type': 'Offer',
     name: `${plan.name} (${period})`,
