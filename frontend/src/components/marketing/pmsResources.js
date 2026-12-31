@@ -246,7 +246,7 @@ export const resourcePages = [
     intro: 'Syroce PMS paketlerinin aylık ve yıllık liste fiyatlarını, oda ve kullanıcı sınırlarıyla birlikte karşılaştırın.',
     kind: 'pricing',
     sections: [
-      ['Paket kapsamı', 'Tesisinize uygun paketi seçerken oda sayısıyla birlikte kullanıcı hesaplarını, rezervasyon motorunu ve kullanacağınız departmanları kontrol edin. Vergiler, kurulum, veri geçişi ve sağlayıcı ücretleri teklif aşamasında netleşir.'],
+      ['Paket kapsamı', 'Tesisinize uygun paketi seçerken oda sayısıyla birlikte kullanıcı hesaplarını, rezervasyon motorunu ve kullanacağınız departmanları kontrol edin. Basic pakette kanal yöneticisi ve rezervasyon motoru dahildir. Vergiler, kurulum, veri geçişi ve diğer sağlayıcı ücretleri teklif aşamasında netleşir.'],
       ['8, 80 ve 500 oda örneği', '8 odalı ve iki kullanıcılı tesis için Mini, 80 oda ve 15 kullanıcıya kadar Profesyonel incelenebilir. 500 odalı tesis için Kurumsal paketin uygunluğunu gerçek iş yükü ve entegrasyonlarla pilotta değerlendirin.'],
     ],
   },
@@ -258,7 +258,7 @@ export const resourcePages = [
     intro: 'Compare Syroce PMS monthly and annual catalogue prices alongside room and user limits.',
     kind: 'pricing',
     sections: [
-      ['What affects the total cost?', 'Allow for property setup, migration, taxes and provider charges. Confirm room and user limits, required departments and integrations with the Syroce team.'],
+      ['What affects the total cost?', 'The Basic plan includes the channel manager and the booking engine. Allow for property setup, migration, taxes and other provider charges. Confirm room and user limits, required departments and integrations with the Syroce team.'],
       ['8, 80 and 500-room examples', 'Mini is an option for eight rooms and two users. Professional supports up to 80 rooms and 15 users. For a 500-room property, assess Enterprise in a pilot with your expected usage and integrations.'],
     ],
   },

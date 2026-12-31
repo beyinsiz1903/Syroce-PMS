@@ -56,7 +56,7 @@ const PLAN_CONFIG = {
   basic: {
     key: 'basic',
     priceEUR: 79,
-    priceYearlyEUR: 790,
+    priceYearlyEUR: 440,
     maxRooms: 30,
     maxUsers: 4,
     icon: Building2,

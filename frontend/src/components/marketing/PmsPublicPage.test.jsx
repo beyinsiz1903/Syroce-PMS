@@ -92,6 +92,13 @@ describe('PmsPublicPage hotel type pages', () => {
     expect(menu.getByRole('link', { name: 'Demo talep et' })).toHaveAttribute('href', '/otel-programi#demo');
   });
 
+  it('shows the Basic plan price with its channel manager and booking engine', () => {
+    render(<PmsPublicPage page={page('/otel-programi/fiyatlar/')} />);
+    const card = screen.getByRole('heading', { name: 'Basic' }).closest('article');
+    expect(card).toHaveTextContent(/€79.*€440.*Kanal yöneticisi fiyata dahildir/);
+    expect(screen.getByRole('row', { name: /^Rezervasyon motoru/ })).toHaveTextContent(/Paket dışındaDahilDahilDahil/);
+  });
+
   it('lists only Turkish pages in the Turkish property directory', () => {
     render(<PmsPublicPage page={page('/otel-programi/tesis-turleri/')} />);
     expect(screen.getByRole('link', { name: 'Golf ve spa oteli yönetim programı' })).toBeVisible();

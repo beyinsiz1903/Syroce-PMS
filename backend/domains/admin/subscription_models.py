@@ -217,13 +217,13 @@ PLAN_MODULE_DEFAULTS: dict[str, dict[str, bool]] = {
         "cost_management": True,
         "reports": True,
         "channel_manager": True,
+        "booking_engine": True,
         # PRO - Kapalı
         "folio_management": False,
         "night_audit": False,
         "invoices": False,
         "mobile_housekeeping": False,
         "rate_management": False,
-        "booking_engine": False,
         "pos_basic": False,
         "maintenance": False,
         # ENTERPRISE - Kapalı
@@ -482,7 +482,7 @@ SUBSCRIPTION_PLANS: dict[SubscriptionTier, SubscriptionPlan] = {
         description="Essential PMS features for small city hotels (16-30 rooms)",
         description_tr="Küçük şehir otelleri için temel PMS özellikleri (16-30 oda)",
         price_monthly=79.0,
-        price_yearly=790.0,
+        price_yearly=440.0,
         max_rooms=30,
         max_users=4,
         features=[
@@ -505,6 +505,7 @@ SUBSCRIPTION_PLANS: dict[SubscriptionTier, SubscriptionPlan] = {
             FeatureFlag.ROOM_QR_REQUESTS,
             # Basic-only additions
             FeatureFlag.CHANNEL_MANAGER,
+            FeatureFlag.BOOKING_ENGINE,
             FeatureFlag.MAILING,
             FeatureFlag.GUEST_ADVANCED,
             FeatureFlag.AGENCY_REQUESTS,

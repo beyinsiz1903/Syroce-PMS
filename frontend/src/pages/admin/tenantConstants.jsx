@@ -125,7 +125,7 @@ export const MODULE_GROUPS = [
       { key: 'night_audit', label: 'Gece Denetimi (Tam)', hint: 'Gün sonu otomasyonu ve denetim izleri', tier: 'professional' },
       { key: 'invoices', label: 'Gelişmiş Fatura ve Finans', hint: 'E-fatura, alacak ve borç hesapları', tier: 'professional' },
       { key: 'rate_management', label: 'Fiyat ve Müsaitlik Yönetimi', hint: 'Fiyat planları, müsaitlik, konaklama kısıtları ve kanal dağıtımı', tier: 'professional' },
-      { key: 'booking_engine', label: 'Web Rezervasyon Motoru', hint: 'Otelin kendi sitesinden komisyonsuz doğrudan rezervasyon', tier: 'professional' },
+      { key: 'booking_engine', label: 'Web Rezervasyon Motoru', hint: 'Otelin kendi sitesinden komisyonsuz doğrudan rezervasyon', tier: 'basic' },
       { key: 'pos_basic', label: 'POS (Temel)', hint: 'Restoran/bar adisyon, folyo aktarımı', tier: 'professional' },
       { key: 'maintenance', label: 'Bakım Yönetimi', hint: 'Arıza takibi ve planlı bakım', tier: 'professional' },
     ],

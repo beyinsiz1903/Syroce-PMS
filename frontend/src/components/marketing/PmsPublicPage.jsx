@@ -41,8 +41,8 @@ function PlanScope({ english }) {
         </table>
       </div>
       <p className="mt-3 max-w-3xl text-sm leading-6 text-slate-300">{english
-        ? 'Provider accounts and activation vary by property. The written quote specifies provider fees, setup, additional accounts, training and support terms.'
-        : 'Sağlayıcı hesapları ve devreye alma işlemleri tesise göre değişir. Sağlayıcı ücretlerini, kurulumu, ek hesapları, eğitimi ve destek koşullarını yazılı teklifte kontrol edin.'}</p>
+        ? 'Provider accounts and activation vary by property. The written quote specifies provider fees outside the plan, setup, additional accounts, training and support terms.'
+        : 'Sağlayıcı hesapları ve devreye alma işlemleri tesise göre değişir. Pakete dahil olmayan sağlayıcı ücretlerini, kurulumu, ek hesapları, eğitimi ve destek koşullarını yazılı teklifte kontrol edin.'}</p>
     </section>
   );
 }
@@ -68,6 +68,7 @@ function Pricing({ english }) {
               <div><dt className="text-slate-300">{english ? 'Monthly' : 'Aylık'}</dt><dd className="text-2xl font-semibold">{money(plan.monthlyPrice, english)}</dd></div>
               <div><dt className="text-slate-300">{english ? 'Annually' : 'Yıllık'}</dt><dd className="text-lg">{money(plan.yearlyPrice, english)}</dd></div>
             </dl>
+            {plan.note && <p className="mt-3 text-sm leading-6 text-cyan-200">{english ? plan.noteEn : plan.note}</p>}
           </article>
         ))}
       </div>
@@ -85,8 +86,8 @@ function Pricing({ english }) {
             </tbody>
           </table>
           <p className="mt-4 leading-7 text-slate-300">
-            16 Aralık 2026’da erişilen fiyat listelerine göre aylık ödemede Syroce Basic, yıllık ödemede HMS 21–30 oda daha düşük fiyatlıdır.
-            Syroce Basic dört kullanıcı hesabına kadar destekler. 22 odalı bir tesiste iki resepsiyon, bir kat hizmetleri ve bir yönetici hesabıyla bu sınır dolabilir. HMS, kullanıcı başına ek ücret alınmadığını ve rezervasyon motoru ile KBS’nin pakete dahil olduğunu açıklar.
+            31 Aralık 2026’da erişilen fiyat listelerine göre 21–30 odalı bir tesiste Syroce Basic hem aylık hem yıllık ödemede HMS’den daha düşük fiyatlıdır. Kanal yöneticisi, rezervasyon motoru ve KBS modülü Basic fiyatına dahildir.
+            Syroce Basic dört kullanıcı hesabına kadar destekler. 22 odalı bir tesiste iki resepsiyon, bir kat hizmetleri ve bir yönetici hesabıyla bu sınır dolabilir. HMS, kullanıcı başına ek ücret alınmadığını, kanal yöneticisi, online rezervasyon ve KBS’nin pakete dahil olduğunu açıklar. 20 oda ve altında HMS’nin yıllık fiyatı Syroce Basic’ten düşüktür.
             {' '}<a href="https://www.hms.gen.tr/fiyatlar" className={link}>HMS’nin yayımladığı fiyatlar</a>
           </p>
         </section>

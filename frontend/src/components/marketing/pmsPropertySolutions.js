@@ -242,7 +242,7 @@ export const propertySolutions = [
       'Şifreli kapı kilitlerine bağlantı yoktur.',
     ],
     questions: [
-      ['Kendi sitemden rezervasyon almak için hangi paketi incelemeliyim?', 'Rezervasyon motoru Profesyonel ve Kurumsal paketlerde yer alır. Mevcut sitenize bağlantıyı ve birimlerin fiyat ile müsaitlik kurallarını demoda inceleyin.'],
+      ['Kendi sitemden rezervasyon almak için hangi paketi incelemeliyim?', 'Rezervasyon motoru Basic, Profesyonel ve Kurumsal paketlere dahildir. Mevcut sitenize bağlantıyı ve birimlerin fiyat ile müsaitlik kurallarını demoda inceleyin.'],
       ['Çift rezervasyonu nasıl önler?', 'Syroce aynı evin aynı gecesine ikinci kayıt açmaz. Kanal bağlantısı gecikirse dolu geceye yine de talep gelebilir, bu kayıt uyarıyla bekletilir ve kararı siz verirsiniz.'],
       ['8 bungalov için hangi paket yeterli?', 'Takvim, ön büro ve iki kullanıcı hesabı yetiyorsa Mini 15 birime kadardır. Kendi rezervasyon sayfanız Profesyonel, en az gece kuralı Kurumsal pakettedir.'],
       ['İnternet kesilirse çalışabilir miyim?', 'Yeni rezervasyon, ödeme ve hesap işlemleri için bağlantı gerekir. Bağlantınız zayıfsa telefon interneti gibi bir yedeği kurulumda birlikte planlayın.'],
@@ -275,7 +275,7 @@ export const propertySolutions = [
         'There is no connection to keypad door locks.',
       ],
       questions: [
-        ['Which plan do I need for bookings on my own website?', 'The booking engine is part of the Professional and Enterprise plans. Review the link from your site and the price and availability rules in a demo.'],
+        ['Which plan do I need for bookings on my own website?', 'The booking engine is included in the Basic, Professional and Enterprise plans. Review the link from your site and the price and availability rules in a demo.'],
         ['How does it prevent double bookings?', 'Syroce does not open a second booking for the same house on the same night. If a channel update is late, a request for a full night can still arrive. It is held with an alert and you decide.'],
         ['Which plan is enough for eight bungalows?', 'If the calendar, front desk and two user accounts are enough, Mini covers up to 15 units. Your own booking page is part of Professional and minimum-night rules are part of Enterprise.'],
         ['Can I work if the internet goes down?', 'New reservations, payments and folio work need a connection. If your line is weak, plan a backup such as mobile data during setup.'],

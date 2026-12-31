@@ -149,6 +149,7 @@ export default function PmsBuyingGuide() {
               <p className="mt-3 text-sm text-slate-200">
                 <span className="text-lg font-semibold text-white">{euroPrice.format(plan.monthlyPrice)} €</span> / ay
                 <span className="mt-0.5 block">{euroPrice.format(plan.yearlyPrice)} € / yıl</span>
+                {plan.note && <span className="mt-1 block text-sm text-cyan-200">{plan.note}</span>}
               </p>
               <p className="mt-3 text-sm leading-6 text-slate-300">{plan.description}</p>
               <ul className="mt-4 list-disc space-y-2 pl-5 text-sm text-slate-200">
