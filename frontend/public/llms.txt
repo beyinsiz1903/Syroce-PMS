@@ -1,6 +1,6 @@
 # Syroce PMS
 
-> Syroce PMS is a hotel management system for independent hotels and hotel groups. Public product pages describe front desk, reservations, housekeeping, folios, restaurant POS and channel connections. Plan limits and integration prerequisites are listed on the product website.
+> Syroce PMS is a hotel management system for independent hotels and hotel groups. It covers front desk, reservations, housekeeping, folios, restaurant POS, golf, spa, banqueting, HR and general accounting, with channel connections through Exely and HotelRunner. Golf, spa, banqueting and HR are add-on modules. Plan limits, integration prerequisites and what the product does not do today are listed on the product website.
 
 ## Product information
 
@@ -11,9 +11,16 @@
 - [Hakkımızda](https://pms.syroce.com/otel-programi/hakkimizda/): Company and contact information.
 - [Gizlilik politikası](https://pms.syroce.com/privacy-policy): Privacy, cookies and data rights.
 
+## Hotel types
+
+- [Golf ve spa oteli programı](https://pms.syroce.com/otel-programi/tesis-turleri/golf-ve-spa-oteli-programi/): Tee times, spa bookings and restaurant charges on the room folio, plans and current limits. [English](https://pms.syroce.com/en/hotel-pms/golf-spa-hotel-software/)
+- [Her şey dahil otel programı](https://pms.syroce.com/otel-programi/tesis-turleri/her-sey-dahil-otel-programi/): Included and paid item rules, agency contracts, group arrivals and current limits. [English](https://pms.syroce.com/en/hotel-pms/all-inclusive-hotel-software/)
+- [Butik otel programı](https://pms.syroce.com/otel-programi/tesis-turleri/butik-otel-programi/): Guest preferences, room requests by QR code, plans for small independent hotels. [English](https://pms.syroce.com/en/hotel-pms/boutique-hotel-software/)
+- [Bungalov yönetim programı](https://pms.syroce.com/otel-programi/tesis-turleri/bungalov-yonetim-programi/): Double booking control, deposits and minimum-night rules (Enterprise plan) for cabins. [English](https://pms.syroce.com/en/hotel-pms/bungalow-management-software/)
+
 ## Hotel workflows
 
-- [Butik otel programı](https://pms.syroce.com/otel-programi/tesis-turleri/butik-otel-programi/): Workflows and plan considerations for independent hotels.
-- [Bungalov yönetim programı](https://pms.syroce.com/otel-programi/tesis-turleri/bungalov-yonetim-programi/): Workflows for cabin and bungalow properties.
+- [Otel programı nasıl seçilir?](https://pms.syroce.com/otel-programi/yardim/otel-programi-nasil-secilir/): Vendor questions by hotel type, demo tasks and cost checklist. [English](https://pms.syroce.com/en/hotel-pms/how-to-choose-hotel-software/)
+- [Modüller](https://pms.syroce.com/otel-programi/moduller/): What each module covers and which ones are add-ons.
 - [Kanal yönetimi](https://pms.syroce.com/otel-programi/kanal-yonetimi/): Reservations, matching and channel updates.
 - [Yardım merkezi](https://pms.syroce.com/otel-programi/yardim/): Public guides for PMS selection and hotel workflows.

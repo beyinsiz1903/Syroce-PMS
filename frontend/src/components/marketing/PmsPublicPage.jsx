@@ -1,9 +1,21 @@
 import React from 'react';
+import ProductScreen from './ProductScreen';
 import { moduleLinks, productPaths } from './pmsPublicPages';
 import { plans, planScopeLabels, planScopeRows } from './pmsCatalogue';
 import { helpPath, moduleDirectoryPath, pricingPaths, propertyPages, publicProductLinks, resourcePages } from './pmsResources';
 
 const link = 'font-medium text-cyan-200 underline underline-offset-4';
+
+const demoButton = 'inline-flex min-h-11 items-center rounded-full bg-cyan-300 px-5 py-2 font-semibold text-[#07111e] hover:bg-cyan-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-cyan-300';
+
+const money = (value, english) => new Intl.NumberFormat(english ? 'en-IE' : 'tr-TR', {
+  style: 'currency', currency: 'EUR', maximumFractionDigits: 0,
+}).format(value);
+
+const planFit = (plan, english) => {
+  if (!english) return plan.fit;
+  return Number.isFinite(plan.maxRooms) ? `Up to ${plan.maxRooms} rooms and ${plan.maxUsers} user accounts` : 'Large hotels and hotel groups';
+};
 
 const planName = (plan, english) => english ? ({ profesyonel: 'Professional', kurumsal: 'Enterprise' }[plan.id] || plan.name) : plan.name;
 
@@ -36,9 +48,6 @@ function PlanScope({ english }) {
 }
 
 function Pricing({ english }) {
-  const money = new Intl.NumberFormat(english ? 'en-IE' : 'tr-TR', {
-    style: 'currency', currency: 'EUR', maximumFractionDigits: 0,
-  });
   const basic = plans.find(plan => plan.id === 'basic');
   const hms = { monthlyPrice: 112, yearlyPrice: 445 };
   return (
@@ -53,13 +62,11 @@ function Pricing({ english }) {
               {planName(plan, english)}
             </h3>
             <p className="mt-3 text-sm leading-6 text-slate-300">
-              {english
-                ? (Number.isFinite(plan.maxRooms) ? `Up to ${plan.maxRooms} rooms and ${plan.maxUsers} user accounts` : 'Large hotels and hotel groups')
-                : plan.fit}
+              {planFit(plan, english)}
             </p>
             <dl className="mt-4 grid gap-2">
-              <div><dt className="text-slate-300">{english ? 'Monthly' : 'Aylık'}</dt><dd className="text-2xl font-semibold">{money.format(plan.monthlyPrice)}</dd></div>
-              <div><dt className="text-slate-300">{english ? 'Annually' : 'Yıllık'}</dt><dd className="text-lg">{money.format(plan.yearlyPrice)}</dd></div>
+              <div><dt className="text-slate-300">{english ? 'Monthly' : 'Aylık'}</dt><dd className="text-2xl font-semibold">{money(plan.monthlyPrice, english)}</dd></div>
+              <div><dt className="text-slate-300">{english ? 'Annually' : 'Yıllık'}</dt><dd className="text-lg">{money(plan.yearlyPrice, english)}</dd></div>
             </dl>
           </article>
         ))}
@@ -73,8 +80,8 @@ function Pricing({ english }) {
               <th scope="col" className="p-2">Paket</th><th scope="col" className="p-2">Aylık</th><th scope="col" className="p-2">Yıllık</th>
             </tr></thead>
             <tbody>
-              <tr><th scope="row" className="p-2 font-medium">Syroce Basic</th><td className="p-2">{money.format(basic.monthlyPrice)}</td><td className="p-2">{money.format(basic.yearlyPrice)}</td></tr>
-              <tr><th scope="row" className="p-2 font-medium">HMS 21–30 oda</th><td className="p-2">{money.format(hms.monthlyPrice)}</td><td className="p-2">{money.format(hms.yearlyPrice)}</td></tr>
+              <tr><th scope="row" className="p-2 font-medium">Syroce Basic</th><td className="p-2">{money(basic.monthlyPrice)}</td><td className="p-2">{money(basic.yearlyPrice)}</td></tr>
+              <tr><th scope="row" className="p-2 font-medium">HMS 21–30 oda</th><td className="p-2">{money(hms.monthlyPrice)}</td><td className="p-2">{money(hms.yearlyPrice)}</td></tr>
             </tbody>
           </table>
           <p className="mt-4 leading-7 text-slate-300">
@@ -89,18 +96,20 @@ function Pricing({ english }) {
 }
 
 export default function PmsPublicPage({ page }) {
-  const { locale, title, intro, sections, alternate, vendors, kind, image, organization, planIds, questions, integrationStatuses, comparisonSources } = page;
+  const { locale, title, intro, sections, alternate, vendors, kind, screens = [], organization, planIds, day, limits, questions, integrationStatuses, comparisonSources } = page;
   const english = locale === 'en';
   const modules = moduleLinks(locale).filter(module => module.path !== page.path);
+  const solutions = propertyPages.filter(solution => solution.locale === locale && solution.path !== page.path);
+  const guides = resourcePages.filter(item => item.kind === 'guide' && item.locale === locale && item.path !== page.path);
   return (
-    <div className="min-h-screen bg-[#07111e] text-slate-100">
+    <div className="min-h-screen overflow-x-clip bg-[#07111e] bg-[radial-gradient(ellipse_at_top_right,_rgba(34,211,238,0.17),_transparent_62%)] bg-[length:100%_60rem] bg-no-repeat text-slate-100">
       <header className="border-b border-white/10">
         <nav aria-label={english ? 'Product navigation' : 'Ürün menüsü'} className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-6 gap-y-3 px-5 py-5 sm:px-8">
           <a href={productPaths[locale]} className="font-semibold text-white">Syroce PMS</a>
           {kind !== 'pricing' && <a href={pricingPaths[locale]} className={link}>{english ? 'Pricing' : 'Fiyatlar'}</a>}
           {!english && kind !== 'help' && <a href={helpPath} className={link}>Yardım merkezi</a>}
           {alternate && <a href={alternate} hrefLang={english ? 'tr' : 'en'} className={link}>{english ? 'Türkçe' : 'English'}</a>}
-          <a href={english ? 'mailto:info@syroce.com' : '/otel-programi#demo'} data-demo-attribution={english ? undefined : ''} className={link}>{english ? 'Request a demo by email' : 'Demo talep et'}</a>
+          <a href={english ? 'mailto:info@syroce.com' : '/otel-programi#demo'} data-demo-attribution={english ? undefined : ''} className={demoButton}>{english ? 'Request a demo by email' : 'Demo talep et'}</a>
         </nav>
       </header>
       <main className="mx-auto max-w-7xl px-5 py-12 sm:px-8 sm:py-16">
@@ -111,16 +120,17 @@ export default function PmsPublicPage({ page }) {
         </div>
         {kind === 'property-directory' && (
           <ul className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {propertyPages.map(solution => <li key={solution.path} className="rounded-2xl border border-white/10 bg-[#0d1a2a] p-5"><a href={solution.path} className={link}>{solution.title}</a></li>)}
+            {solutions.map(solution => <li key={solution.path} className="rounded-2xl border border-white/10 bg-[#0d1a2a] p-5"><a href={solution.path} className={link}>{solution.title}</a></li>)}
           </ul>
         )}
-        {image && (
-          <figure className="mt-8 max-w-4xl">
-            <img src={image[0]} alt={image[1]} width={image[2]} height={image[3]} className="h-auto w-full rounded-2xl border border-white/10" loading="lazy" />
-            <figcaption className="mt-2 text-sm text-slate-400">{english ? 'Syroce PMS demo screen' : 'Syroce PMS demo ekranı'}</figcaption>
-          </figure>
+        {screens.length > 0 && (
+          <section className="mt-10 grid gap-8 md:grid-cols-2 lg:gap-10" aria-label={english ? 'Syroce screens with demo data' : 'Demo verileriyle Syroce ekranları'}>
+            {screens.map((name, position) => (
+              <ProductScreen key={name} name={name} english={english} priority={position === 0} className={position === 0 ? 'md:col-span-2' : ''} />
+            ))}
+          </section>
         )}
-        <div className="mt-8 grid gap-4 md:grid-cols-2">
+        <div className="mt-10 grid gap-4 md:grid-cols-2">
           {sections.map(([heading, description]) => (
             <section key={heading} className="min-w-0 rounded-2xl border border-white/10 bg-[#0d1a2a] p-5 sm:p-6">
               <h2 className="text-xl font-semibold text-white">{heading}</h2>
@@ -128,22 +138,48 @@ export default function PmsPublicPage({ page }) {
             </section>
           ))}
         </div>
+        {day && (
+          <section className="mt-8 max-w-3xl" aria-labelledby="property-day">
+            <h2 id="property-day" className="text-xl font-semibold text-white">{english ? 'A sample day' : 'Örnek bir gün'}</h2>
+            <ol className="mt-4 grid gap-3">
+              {day.map(([time, event]) => (
+                <li key={time} className="flex gap-4 leading-7 text-slate-300"><strong className="w-14 shrink-0 font-semibold text-cyan-200">{time}</strong><span className="min-w-0">{event}</span></li>
+              ))}
+            </ol>
+          </section>
+        )}
         {planIds && (
           <section className="mt-8" aria-labelledby="property-plans">
-            <h2 id="property-plans" className="text-xl font-semibold text-white">İncelenebilecek paketler</h2>
+            <h2 id="property-plans" className="text-xl font-semibold text-white">{english ? 'Plans to consider' : 'İncelenebilecek paketler'}</h2>
             <ul className="mt-3 grid gap-2 text-slate-300">
-              {plans.filter(plan => planIds.includes(plan.id)).map(plan => <li key={plan.id}><strong className="text-white">{plan.name}</strong> · {plan.fit}</li>)}
+              {plans.filter(plan => planIds.includes(plan.id)).map(plan => <li key={plan.id}><strong className="text-white">{planName(plan, english)}</strong> · {planFit(plan, english)} · {english ? `${money(plan.monthlyPrice, english)} per month` : `aylık ${money(plan.monthlyPrice)}`}</li>)}
             </ul>
-            <a className={`${link} mt-3 inline-block`} href={pricingPaths.tr}>Paket fiyatları ve özellikleri</a>
+            <a className={`${link} mt-3 inline-block`} href={pricingPaths[locale]}>{english ? 'Plan prices and features' : 'Paket fiyatları ve özellikleri'}</a>
+          </section>
+        )}
+        {limits && (
+          <section className="mt-8 max-w-3xl" aria-labelledby="property-limits">
+            <h2 id="property-limits" className="text-xl font-semibold text-white">{english ? 'What Syroce does not do today' : 'Bugün olmayanlar'}</h2>
+            <ul className="mt-3 list-disc space-y-2 pl-5 leading-7 text-slate-300">
+              {limits.map(limit => <li key={limit}>{limit}</li>)}
+            </ul>
           </section>
         )}
         {questions && (
           <section className="mt-8" aria-labelledby="property-questions">
-            <h2 id="property-questions" className="text-xl font-semibold text-white">Sık sorulan sorular</h2>
+            <h2 id="property-questions" className="text-xl font-semibold text-white">{english ? 'Frequently asked questions' : 'Sık sorulan sorular'}</h2>
             <dl className="mt-4 grid gap-4">
               {questions.map(([question, answer]) => <div key={question}><dt className="font-medium text-white">{question}</dt><dd className="mt-2 max-w-3xl leading-7 text-slate-300">{answer}</dd></div>)}
             </dl>
-            <a className={`${link} mt-4 inline-block`} href={publicProductLinks.propertyTypes}>Diğer tesis türlerinin çözümleri</a>
+            {!english && <a className={`${link} mt-4 inline-block`} href={publicProductLinks.propertyTypes}>Diğer tesis türlerinin çözümleri</a>}
+          </section>
+        )}
+        {english && ['product', 'property', 'guide'].includes(kind) && (
+          <section className="mt-10 border-t border-white/10 pt-6" aria-labelledby="hotel-types">
+            <h2 id="hotel-types" className="text-xl font-semibold text-white">Hotel types and buying guide</h2>
+            <ul className="mt-4 flex flex-wrap gap-x-5 gap-y-3">
+              {[...solutions, ...guides].map(item => <li key={item.path}><a href={item.path} className={link}>{item.title}</a></li>)}
+            </ul>
           </section>
         )}
         {integrationStatuses && (
@@ -167,11 +203,11 @@ export default function PmsPublicPage({ page }) {
           </section>
         )}
         {kind === 'pricing' && <Pricing english={english} />}
-        {(kind === 'help' || kind === 'guide') && (
+        {!english && (kind === 'help' || kind === 'guide') && (
           <section className="mt-10 border-t border-white/10 pt-6">
             <h2 className="text-xl font-semibold text-white">Otel operasyonu rehberleri</h2>
             <ul className="mt-4 space-y-3">
-              {resourcePages.filter(item => item.kind === 'guide' && item.path !== page.path).map(item => (
+              {guides.map(item => (
                 <li key={item.path}><a href={item.path} className={link}>{item.title}</a></li>
               ))}
             </ul>

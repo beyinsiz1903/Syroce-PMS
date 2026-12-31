@@ -5,7 +5,7 @@ const modules = [
     tr: {
       path: '/otel-programi/on-buro/',
       title: 'Ön büro ve rezervasyon yönetimi',
-      image: ['/landing/urun-takvim.webp', 'Syroce PMS rezervasyon takvimi'],
+      screens: ['resortCalendar', 'frontDesk', 'roomPlan'],
       intro: 'Rezervasyon takviminde müsaitliği görün, beklenen varışları takip edin ve misafir hesabını konaklama boyunca yönetin.',
       sections: [
         ['Rezervasyon ve varış', 'Rezervasyonun tarihini, oda tipini ve ücretini görüntüleyin. Varış kuyruğundan odanın hazırlık durumuna bakıp uygun oda atamasını yapın.'],
@@ -16,7 +16,7 @@ const modules = [
     en: {
       path: '/en/hotel-pms/front-desk/',
       title: 'Front desk and reservations',
-      image: ['/landing/urun-takvim.webp', 'Syroce PMS reservation calendar'],
+      screens: ['resortCalendar', 'frontDesk', 'roomPlan'],
       intro: 'See room availability, track expected arrivals and manage the guest folio throughout the stay.',
       sections: [
         ['Reservations and arrivals', 'Review dates, room types and rates on the booking calendar. Check room readiness in the arrivals queue before assigning a room.'],
@@ -29,7 +29,7 @@ const modules = [
     tr: {
       path: '/otel-programi/kat-hizmetleri/',
       title: 'Kat hizmetleri ve oda hazırlığı',
-      image: ['/landing/urun-kat-hizmetleri.webp', 'Syroce PMS kat hizmetleri ekranı'],
+      screens: ['housekeeping', 'roomStatus', 'roomPlan'],
       intro: 'Çıkış yapan odaların temizlik ve kontrol durumunu kat hizmetleriyle ön büro aynı sistemden izlesin.',
       sections: [
         ['Oda durumu', 'Odaları temizlik, kontrol ve bakım durumuna göre inceleyin. Ön büro, yeni bir odayı teslim etmeden önce odanın güncel durumunu kontrol edebilir.'],
@@ -40,7 +40,7 @@ const modules = [
     en: {
       path: '/en/hotel-pms/housekeeping/',
       title: 'Housekeeping and room readiness',
-      image: ['/landing/urun-kat-hizmetleri.webp', 'Syroce PMS housekeeping view'],
+      screens: ['housekeeping', 'roomStatus', 'roomPlan'],
       intro: 'Give the front desk and housekeeping teams a shared view of rooms after checkout, through cleaning and inspection.',
       sections: [
         ['Room status', 'Review cleaning, inspection and maintenance status by room. The front desk can check readiness before handing over a room.'],
@@ -115,12 +115,14 @@ export const pmsPublicPages = [
     locale: 'en',
     alternate: productPaths.tr,
     title: 'Hotel property management system',
+    screens: ['resortCalendar', 'housekeeping', 'frontDesk', 'spa', 'kitchen'],
     intro: 'Syroce PMS brings reservations, front desk, housekeeping and folios together for boutique properties, independent hotels and larger hotel operations in Türkiye.',
     sections: [
       ['8-room boutique hotel', 'The Mini plan supports up to 15 rooms and two user accounts. It covers the booking calendar, front desk, guest records and basic folios.'],
       ['Small hotel PMS pricing', 'A product demo is available. For ongoing operation, compare the published plan price, room limit and number of staff accounts. Ask which integrations, training and data migration services are included in the offer for your property.'],
       ['80-room independent hotel', 'The Professional plan supports up to 80 rooms and 15 user accounts. It includes advanced folios and night audit, mobile housekeeping, rate management and a booking engine.'],
       ['500-room property or hotel group', 'The Enterprise plan is the relevant option to evaluate. The catalogue does not define fixed room or user limits. Test peak arrivals, group operations and concurrent usage against the property’s setup before rollout.'],
+      ['Golf, spa, banqueting, HR and accounting', 'Golf, spa, banqueting and HR are add-on modules on every plan. Golf rounds, spa treatments and restaurant bills can be charged to the room folio. General accounting is part of the Professional and Enterprise plans.'],
       ['Setup and integrations', 'Review migration scope with sample records. Exely, HotelRunner, KBS identity reporting and Nilvera e-invoicing require property-specific setup and verification.'],
     ],
     kind: 'product',
