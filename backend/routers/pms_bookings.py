@@ -358,7 +358,8 @@ async def get_arrivals(
 
     Filters bookings whose `check_in` falls between `start_date` and `end_date`
     (inclusive, ISO date strings). Defaults to today if no range is given.
-    Status is restricted to confirmed / guaranteed / checked_in.
+    Pending rows (e.g. from the hotel's own booking page) are included so staff
+    can confirm them; cancelled, no-show and departed stays are not.
     """
     import zoneinfo
     from datetime import date, timedelta
@@ -393,7 +394,7 @@ async def get_arrivals(
     query = {
         "tenant_id": current_user.tenant_id,
         "check_in": {"$gte": start, "$lt": upper_exclusive},
-        "status": {"$in": ["confirmed", "guaranteed", "checked_in"]},
+        "status": {"$in": ["pending", "confirmed", "guaranteed", "checked_in"]},
     }
 
     safe_limit = max(1, min(int(limit or 200), 500))

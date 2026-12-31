@@ -158,6 +158,114 @@ async def test_rental_needs_open_tee_booking(monkeypatch):
         await extras.add_rental("b", body, USER)
 
 
+# ─── Golf: rentals on the guest's room account ──────────────────
+def _stay(stay_id="r1", **kw):
+    return {"id": stay_id, "tenant_id": "hotel", "status": "checked_in", "currency": "TRY", "room_number": "101",
+            "booking_number": "SYR-1", "guest_id": "g1", **kw}
+
+
+def _folio(folio_id="f1", stay_id="r1", **kw):
+    return {"id": folio_id, "tenant_id": "hotel", "booking_id": stay_id, "status": "open", "currency": "TRY",
+            "folio_number": folio_id.upper(), "folio_type": "guest", **kw}
+
+
+def _room_db(stays, folios, **tee):
+    """A tee booking for hotel guests, with the stays and folios behind it."""
+    db, inserted = _golf_db(CLUBS)
+    db.golf_tee_bookings.find_one.return_value.update(tee or {"reservation_id": "r1"})
+
+    def matching(rows):
+        def find(query, *_a, **_k):
+            def keep(row):
+                return all(row.get(k) in v["$in"] if isinstance(v, dict) else row.get(k) == v for k, v in query.items())
+            return Rows([row for row in rows if keep(row)])
+        return SimpleNamespace(find=Mock(side_effect=find))
+
+    db.bookings, db.folios, db.rooms = matching(stays), matching(folios), matching([])
+    return db, inserted
+
+
+def _rental(n, **kw):
+    return extras.RentalIn(item_id="clubs", request_id=f"00000000-0000-0000-0000-0000000001{n:02d}", **kw)
+
+
+async def test_room_guest_rental_uses_the_only_open_folio(monkeypatch):
+    db, inserted = _room_db([_stay()], [_folio(), _folio("old", status="closed")])
+    _golf_setup(monkeypatch, db)
+    row = await extras.add_rental("b", _rental(1, reservation_id="r1"), USER)
+    assert (row["reservation_id"], row["folio_id"], row["status"]) == ("r1", "f1", "open")
+    assert len(inserted) == 1
+
+
+async def test_room_guest_with_two_folios_must_choose(monkeypatch):
+    db, inserted = _room_db([_stay()], [_folio(), _folio("f2")])
+    _golf_setup(monkeypatch, db)
+    with pytest.raises(HTTPException, match="birden fazla açık folyo") as caught:
+        await extras.add_rental("b", _rental(2, reservation_id="r1"), USER)
+    assert caught.value.status_code == 409 and not inserted
+    row = await extras.add_rental("b", _rental(3, reservation_id="r1", folio_id="f2"), USER)
+    assert row["folio_id"] == "f2"
+
+
+@pytest.mark.parametrize(("stays", "folios", "chosen"), [
+    ([_stay()], [], {}),
+    ([_stay()], [_folio(status="closed")], {"folio_id": "f1"}),
+    ([_stay()], [_folio(currency="EUR")], {"folio_id": "f1"}),
+    ([_stay(status="checked_out")], [_folio()], {"folio_id": "f1"}),
+    ([_stay(folio_merged_to="r9")], [_folio()], {"folio_id": "f1"}),
+    ([_stay(), _stay("r2")], [_folio(), _folio("f2", "r2")], {"reservation_id": "r2", "folio_id": "f2"}),
+])
+async def test_rental_never_goes_to_an_account_that_cannot_take_it(monkeypatch, stays, folios, chosen):
+    db, inserted = _room_db(stays, folios)
+    _golf_setup(monkeypatch, db)
+    with pytest.raises(HTTPException, match="oda hesabı") as caught:
+        await extras.add_rental("b", _rental(4, **{"reservation_id": "r1", **chosen}), USER)
+    assert caught.value.status_code == 409 and not inserted
+
+
+async def test_folio_without_reservation_is_rejected(monkeypatch):
+    db, inserted = _room_db([_stay()], [_folio()])
+    _golf_setup(monkeypatch, db)
+    with pytest.raises(HTTPException) as caught:
+        await extras.add_rental("b", _rental(5, folio_id="f1"), USER)
+    assert caught.value.status_code == 422 and not inserted
+
+
+async def test_walk_in_rental_does_not_look_for_a_room_account(monkeypatch):
+    db, _ = _golf_db(CLUBS)
+    _golf_setup(monkeypatch, db)
+    row = await extras.add_rental("b", _rental(6), USER)
+    assert row["reservation_id"] is None and row["folio_id"] is None
+
+
+async def test_accounts_of_a_group_carry_the_player_names(monkeypatch):
+    payers = [{"player_id": "p1", "player_name": "Ada", "reservation_id": "r1", "folio_id": "f1"},
+              {"player_id": "p2", "player_name": "Can", "reservation_id": "r2", "folio_id": "f2"}]
+    db, _ = _room_db([_stay(), _stay("r2", room_number="102"), _stay("r3")],
+                     [_folio(), _folio("f2", "r2"), _folio("f3", "r3"), _folio("firm", folio_type="company")], payer_accounts=payers)
+    _golf_setup(monkeypatch, db)
+    accounts = (await extras.list_booking_accounts("b", USER))["accounts"]
+    assert [(a["folio_id"], a["reservation_id"], a["room_number"], a["player_name"]) for a in accounts] == [
+        ("f1", "r1", "101", "Ada"), ("f2", "r2", "102", "Can")]
+    row = await extras.add_rental("b", _rental(7, reservation_id="r2", folio_id="f2"), USER)
+    assert row["folio_id"] == "f2"
+
+
+async def test_room_rental_posts_to_the_chosen_folio(monkeypatch):
+    rental = {"id": "x", "booking_id": "b", "status": "open", "reservation_id": "r1", "folio_id": "f2", "item_name": "Sopa seti",
+              "quantity": 1, "amount_gross": 750.0, "amount_vat": 125.0, "currency": "TRY", "tee_time": "2027-01-04T06:00:00+00:00"}
+    db = SimpleNamespace(client=None, golf_rentals=SimpleNamespace(
+        find_one=AsyncMock(return_value=rental), update_one=AsyncMock(return_value=SimpleNamespace(modified_count=1))))
+    _golf_setup(monkeypatch, db)
+    monkeypatch.setattr(extras, "require_finance", lambda _u: None)
+    posted = AsyncMock(return_value={"charge": {"id": "ch"}})
+    monkeypatch.setattr(extras, "post_source_charge", posted)
+    monkeypatch.setattr("core.report_cache.invalidate_financial_report_caches", lambda _tenant: None)
+    out = await extras.post_rental("b", "x", USER)
+    source = posted.await_args.args[2]
+    assert out["posted_to"] == "folio" and (source["booking_id"], source["folio_id"], source["gross"]) == ("r1", "f2", 750.0)
+
+
 # ─── SPA gift vouchers ──────────────────────────────────────────
 def test_voucher_code_and_state():
     code = vouchers.new_code()

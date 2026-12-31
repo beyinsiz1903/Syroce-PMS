@@ -45,3 +45,34 @@ async def test_router_returns_bad_request_for_invalid_calendar_date(monkeypatch,
     with pytest.raises(HTTPException) as exc:
         await getattr(frontdesk_router, method)(date="invalid", current_user=SimpleNamespace(tenant_id="t", id="qa"))
     assert exc.value.status_code == 400
+
+
+def _arrivals_db(rows):
+    bookings = MagicMock()
+    bookings.find.return_value.sort.return_value.limit.return_value.to_list = AsyncMock(return_value=rows)
+    bookings.find.return_value.to_list = AsyncMock(return_value=rows)
+    return SimpleNamespace(bookings=bookings, tenant_settings=SimpleNamespace(find_one=AsyncMock(return_value=None)))
+
+
+@pytest.mark.asyncio
+async def test_unconfirmed_web_bookings_are_in_the_front_desk_arrivals():
+    """The hotel's own booking page saves `pending`; staff must see it on arrival day."""
+    service = frontdesk_service.FrontdeskService.__new__(frontdesk_service.FrontdeskService)
+    service._db = _arrivals_db([])
+    await service.get_arrivals(OperationContext(tenant_id="tenant-a", actor_id="qa"), "2026-10-26")
+    statuses = service._db.bookings.find.call_args.args[0]["status"]["$in"]
+    assert "pending" in statuses and {"confirmed", "checked_in"} <= set(statuses)
+    assert not {"cancelled", "no_show", "checked_out"} & set(statuses)
+
+
+@pytest.mark.asyncio
+async def test_unconfirmed_web_bookings_are_in_the_arrival_list(monkeypatch):
+    from routers import pms_bookings
+
+    database = _arrivals_db([])
+    monkeypatch.setattr(pms_bookings, "db", database)
+    await pms_bookings.get_arrivals(start_date="2026-10-26", end_date=None, limit=200,
+                                    current_user=SimpleNamespace(tenant_id="tenant-a", id="qa"), _=None)
+    query = database.bookings.find.call_args.args[0]
+    assert query["tenant_id"] == "tenant-a"
+    assert set(query["status"]["$in"]) == {"pending", "confirmed", "guaranteed", "checked_in"}

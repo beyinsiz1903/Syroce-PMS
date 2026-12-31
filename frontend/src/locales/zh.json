@@ -2291,6 +2291,8 @@
       "noDeparturesToday": "今天没有预计离店",
       "noInhouseGuests": "目前没有在住客人",
       "roomDirty": "房间脏",
+      "awaitingConfirmation": "等待确认",
+      "reviewAndConfirm": "查看并确认",
       "balance": "余额",
       "dirtyWarning": "房间脏/正在清洁中。仍然登记入住吗？",
       "checkinDirty": "入住（脏！）",

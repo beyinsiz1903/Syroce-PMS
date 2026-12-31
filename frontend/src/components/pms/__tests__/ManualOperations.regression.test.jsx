@@ -206,6 +206,19 @@ describe('PMS manually discovered operation regressions', () => {
     confirmDialog.mockResolvedValue(true);
   });
 
+  it('marks an unconfirmed web booking in arrivals and opens it for confirmation', async () => {
+    const openReservation = vi.fn();
+    mountFrontdesk({ setReservationDetailId: openReservation, arrivals: [
+      { id: 'web', status: 'pending', check_in: '2026-10-26T14:00:00', check_out: '2026-10-28T11:00:00', guest: { name: 'Web Guest' }, room: { room_number: '101' } },
+      { id: 'phone', status: 'confirmed', check_in: '2026-10-26', check_out: '2026-10-28', guest: { name: 'Phone Guest' }, room: { room_number: '102' } },
+    ] });
+    expect(await screen.findByTestId('awaiting-confirmation-web')).toHaveTextContent('awaitingConfirmation');
+    expect(screen.queryByTestId('awaiting-confirmation-phone')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('checkin-web')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('review-booking-web'));
+    expect(openReservation).toHaveBeenCalledExactlyOnceWith('web');
+  });
+
   it('uses the canonical room inventory for current occupancy instead of a conflicting AI value', () => {
     render(
       <MemoryRouter>

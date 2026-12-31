@@ -363,6 +363,53 @@ describe('ReservationDetailModal operation URLs', () => {
     }));
   });
 
+  it('confirms a pending web booking through the normal reservation update', async () => {
+    get.mockResolvedValue({ data: { ...detail, booking: { ...detail.booking, status: 'pending', source_channel: 'web_booking_engine' } } });
+    const onOperationComplete = vi.fn();
+    render(<ReservationDetailModal bookingId="booking-test" onClose={() => {}}
+      onOperationComplete={onOperationComplete} allBookings={[]} />);
+
+    const button = await screen.findByTestId('btn-confirm-booking');
+    expect(screen.getByTestId('booking-awaiting-confirmation')).toHaveTextContent('onay bekliyor');
+    confirmDialog.mockResolvedValueOnce(false);
+    fireEvent.click(button);
+    await waitFor(() => expect(confirmDialog).toHaveBeenCalledOnce());
+    expect(axiosMock.put).not.toHaveBeenCalled();
+
+    get.mockResolvedValue({ data: detail });
+    fireEvent.click(button);
+    await waitFor(() => expect(axiosMock.put).toHaveBeenCalledExactlyOnceWith('/pms/bookings/booking-test',
+      { status: 'confirmed' }, { headers: { 'Idempotency-Key': expect.any(String) } }));
+    await waitFor(() => expect(onOperationComplete).toHaveBeenCalledWith({ bookingId: 'booking-test', operation: 'confirmed' }));
+    await waitFor(() => expect(screen.queryByTestId('btn-confirm-booking')).not.toBeInTheDocument());
+    expect(await screen.findByTestId('btn-checkin')).toBeInTheDocument();
+  });
+
+  it('reloads the reservation when it was cancelled before the confirmation arrived', async () => {
+    get.mockResolvedValue({ data: { ...detail, booking: { ...detail.booking, status: 'pending' } } });
+    axiosMock.put.mockRejectedValue({ response: { status: 409, data: { detail: 'Rezervasyon iptal edilmiş' } } });
+    const onOperationComplete = vi.fn();
+    render(<ReservationDetailModal bookingId="booking-test" onClose={() => {}}
+      onOperationComplete={onOperationComplete} allBookings={[]} />);
+    const button = await screen.findByTestId('btn-confirm-booking');
+    get.mockResolvedValue({ data: { ...detail, read_only: true, booking: { ...detail.booking, status: 'cancelled' } } });
+    fireEvent.click(button);
+    await waitFor(() => expect(screen.queryByTestId('btn-confirm-booking')).not.toBeInTheDocument());
+    expect(axiosMock.put).toHaveBeenCalledOnce();
+    expect(onOperationComplete).not.toHaveBeenCalled();
+  });
+
+  it('does not offer confirmation for confirmed or read-only reservations', async () => {
+    const view = render(<ReservationDetailModal bookingId="booking-test" onClose={() => {}} allBookings={[]} />);
+    await screen.findByTestId('btn-checkin');
+    expect(screen.queryByTestId('btn-confirm-booking')).not.toBeInTheDocument();
+    view.unmount();
+    get.mockResolvedValue({ data: { ...detail, read_only: true, booking: { ...detail.booking, status: 'pending' } } });
+    render(<ReservationDetailModal bookingId="booking-test" onClose={() => {}} allBookings={[]} />);
+    await screen.findByText('Salt okunur');
+    expect(screen.queryByTestId('btn-confirm-booking')).not.toBeInTheDocument();
+  });
+
   it.each(['dirty', 'cleaning'])('requires explicit clean-and-check-in confirmation when the room is %s', async (status) => {
     get.mockResolvedValue({ data: { ...detail, room: { ...detail.room, status } } });
     render(<ReservationDetailModal bookingId="booking-test" onClose={() => {}} allBookings={[]} />);
