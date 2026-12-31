@@ -16,6 +16,7 @@ from core.reservation_mutability import ensure_reservation_mutable
 from core.security import get_current_user
 from models.schemas import User
 from modules.pms_core.role_permission_service import require_op
+from modules.pms_core.room_occupancy import vacate_room
 
 router = APIRouter(prefix="/api/pms/room-map", tags=["pms"])
 
@@ -193,10 +194,7 @@ async def assign(
 
     if str(booking.get("status") or "").lower() in {"checked_in", "in_house"}:
         if old_room_id:
-            await db.rooms.update_one(
-                {"id": old_room_id, "tenant_id": tenant_id},
-                {"$set": {"status": "dirty", "current_booking_id": None}},
-            )
+            await vacate_room(db, tenant_id, old_room_id, payload.booking_id)
         await db.rooms.update_one(
             {"id": payload.room_id, "tenant_id": tenant_id},
             {"$set": {"status": "occupied", "current_booking_id": payload.booking_id}},

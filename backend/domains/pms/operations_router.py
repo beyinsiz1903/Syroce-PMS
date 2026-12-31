@@ -14,6 +14,7 @@ from modules.pms_core.role_permission_service import (
     require_module_role,  # v97 DW
     require_op,  # v97 DW
 )
+from modules.pms_core.room_occupancy import vacate_room
 
 router = APIRouter(prefix="/api", tags=["PMS / Operations"])
 
@@ -1006,17 +1007,16 @@ async def dayuse_auto_checkout(
         from core.kbs_auto_enqueue import auto_enqueue_kbs
         await auto_enqueue_kbs(current_user.tenant_id, booking["id"], "checkout", actor="system:dayuse-auto-checkout")
         if booking.get("room_id"):
-            await db.rooms.update_one(
-                {"tenant_id": current_user.tenant_id, "id": booking["room_id"]},
+            await vacate_room(
+                db,
+                current_user.tenant_id,
+                booking["room_id"],
+                booking["id"],
                 {
-                    "$set": {
-                        "status": "dirty",
-                        "current_booking_id": None,
-                        "housekeeping_status": "dirty",
-                        "hk_status": "dirty",
-                        "housekeeping_updated_at": now.isoformat(),
-                        "housekeeping_updated_by": "system:dayuse-auto-checkout",
-                    }
+                    "housekeeping_status": "dirty",
+                    "hk_status": "dirty",
+                    "housekeeping_updated_at": now.isoformat(),
+                    "housekeeping_updated_by": "system:dayuse-auto-checkout",
                 },
             )
             await db.housekeeping_tasks.update_one(

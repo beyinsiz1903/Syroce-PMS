@@ -20,6 +20,7 @@ from pydantic import BaseModel
 from core.database import db
 from core.security import get_current_user, security
 from modules.pms_core.role_permission_service import require_module_role  # v92 DW
+from modules.pms_core.room_occupancy import vacate_room
 
 # ============================================================================
 # MOBILE ENDPOINTS - Department-Based Mobile Dashboard APIs
@@ -331,7 +332,7 @@ async def change_room_mobile(
 
     # Update old room status (if checked in)
     if booking.get("status") == "checked_in" and old_room_id:
-        await db.rooms.update_one({"id": old_room_id, "tenant_id": current_user.tenant_id}, {"$set": {"status": "dirty", "current_booking_id": None}})
+        await vacate_room(db, current_user.tenant_id, old_room_id, booking_id)
 
     # Update new room status (if checked in)
     if booking.get("status") == "checked_in":

@@ -31,6 +31,7 @@ from core.business_date_service import ensure_business_date_initialized
 from core.channel_mapping_issues import load_mapping_issues, mapping_close_blocker
 from core.channel_room_charge_pricing import calculate_room_charge
 from core.database import client, db
+from modules.pms_core.room_occupancy import release_no_show_room
 
 logger = logging.getLogger("core.night_audit_hardened")
 
@@ -1492,11 +1493,7 @@ async def _post_no_show_item(tenant_id: str, item: dict, run_id: str) -> bool:
 
         # Release room
         if item.get("room_id"):
-            await db.rooms.update_one(
-                {"id": item["room_id"], "tenant_id": tenant_id},
-                {"$set": {"status": "available", "current_booking_id": None}},
-                session=session,
-            )
+            await release_no_show_room(db, tenant_id, item["room_id"], item["booking_id"], session=session)
 
         # Post no-show fee if applicable
         if item["amount"] > 0 and item.get("folio_id"):

@@ -7,6 +7,7 @@ from typing import Any
 from fastapi import HTTPException
 
 IN_HOUSE_STATUSES = ["checked_in", "in_house"]
+NOT_READY_ROOM_STATUSES = ["dirty", "cleaning", "maintenance", "out_of_order", "out_of_service", "blocked"]
 
 
 async def guest_in_room(database: Any, tenant_id: str, room_id: str) -> bool:
@@ -16,6 +17,64 @@ async def guest_in_room(database: Any, tenant_id: str, room_id: str) -> bool:
         {"_id": 0, "id": 1},
     )
     return bool(booking)
+
+
+async def _staying_booking_id(
+    database: Any, tenant_id: str, room_id: str, leaving_booking_id: str, session: Any = None
+) -> str | None:
+    """The in-house booking in the room other than the one that gives it up."""
+    options = {"session": session} if session is not None else {}
+    booking = await database.bookings.find_one(
+        {
+            "tenant_id": tenant_id,
+            "room_id": room_id,
+            "id": {"$ne": leaving_booking_id},
+            "status": {"$in": IN_HOUSE_STATUSES},
+        },
+        {"_id": 0, "id": 1},
+        **options,
+    )
+    staying_id = booking.get("id") if booking else None
+    return staying_id if staying_id != leaving_booking_id else None
+
+
+async def release_no_show_room(
+    database: Any, tenant_id: str, room_id: str | None, booking_id: str, session: Any = None
+) -> bool:
+    """Give up the room a no-show was holding; return whether it was holding one.
+
+    The guest never entered, so a room that another guest uses, or that waits
+    for cleaning or repair, must not start to look sellable.
+    """
+    if not room_id or await _staying_booking_id(database, tenant_id, room_id, booking_id, session):
+        return False
+    options = {"session": session} if session is not None else {}
+    held = {"id": room_id, "tenant_id": tenant_id, "current_booking_id": booking_id}
+    released = await database.rooms.update_one(
+        {**held, "status": {"$nin": NOT_READY_ROOM_STATUSES}},
+        {"$set": {"status": "available", "current_booking_id": None}},
+        **options,
+    )
+    if released.matched_count:
+        return True
+    unlinked = await database.rooms.update_one(held, {"$set": {"current_booking_id": None}}, **options)
+    return bool(unlinked.matched_count)
+
+
+async def vacate_room(
+    database: Any, tenant_id: str, room_id: str, booking_id: str, updates: dict[str, Any] | None = None, session: Any = None
+) -> Any:
+    """Free the room a guest leaves, unless another guest is still in it.
+
+    Returns the update result so callers can check that the room exists.
+    """
+    staying_id = await _staying_booking_id(database, tenant_id, room_id, booking_id, session)
+    if staying_id:
+        changes = {"status": "occupied", "current_booking_id": staying_id}
+    else:
+        changes = {"status": "dirty", "current_booking_id": None, **(updates or {})}
+    options = {"session": session} if session is not None else {}
+    return await database.rooms.update_one({"id": room_id, "tenant_id": tenant_id}, {"$set": changes}, **options)
 
 
 async def set_cleaning_status(

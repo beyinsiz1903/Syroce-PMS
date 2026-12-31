@@ -15,6 +15,7 @@ from common.result import ServiceResult
 from core.business_date_transition_guard import enforce_business_date_transition
 from domains.pms.frontdesk_financials import calculate_departure_balance
 from domains.pms.lock_bridge.service import CMD_REVOKE, enqueue_lock_command
+from modules.pms_core.room_occupancy import release_no_show_room, vacate_room
 
 logger = logging.getLogger(__name__)
 
@@ -497,17 +498,16 @@ class FrontdeskServiceV2:
                 raise CheckOutError("Booking disappeared or already checked out during checkout")
 
             if room_id:
-                room_result = await self._db.rooms.update_one(
-                    {"id": room_id, "tenant_id": ctx.tenant_id},
+                room_result = await vacate_room(
+                    self._db,
+                    ctx.tenant_id,
+                    room_id,
+                    booking_id,
                     {
-                        "$set": {
-                            "status": "dirty",
-                            "current_booking_id": None,
-                            "housekeeping_status": "dirty",
-                            "hk_status": "dirty",
-                            "housekeeping_updated_at": checked_out_at.isoformat(),
-                            "housekeeping_updated_by": f"System (Check-out by {ctx.actor_id})",
-                        }
+                        "housekeeping_status": "dirty",
+                        "hk_status": "dirty",
+                        "housekeeping_updated_at": checked_out_at.isoformat(),
+                        "housekeeping_updated_by": f"System (Check-out by {ctx.actor_id})",
                     },
                     session=session,
                 )
@@ -630,10 +630,7 @@ class FrontdeskServiceV2:
 
             # Release old room
             if old_room_id:
-                await self._db.rooms.update_one(
-                    {"id": old_room_id},
-                    {"$set": {"status": "dirty", "current_booking_id": None}},
-                )
+                await vacate_room(self._db, ctx.tenant_id, old_room_id, booking_id)
                 # HK task for old room
                 await self._db.housekeeping_tasks.insert_one(
                     {
@@ -838,11 +835,7 @@ class FrontdeskServiceV2:
             # Release room
             room_released = False
             if release_room and booking.get("room_id"):
-                await self._db.rooms.update_one(
-                    {"id": booking["room_id"]},
-                    {"$set": {"status": "available", "current_booking_id": None}},
-                )
-                room_released = True
+                room_released = await release_no_show_room(self._db, ctx.tenant_id, booking["room_id"], booking_id)
 
             await self._db.bookings.update_one(
                 {"id": booking_id},

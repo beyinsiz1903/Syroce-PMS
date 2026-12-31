@@ -86,7 +86,9 @@ def is_role_allowed_for_tier(role: str, tier: str) -> bool:
     return role in allowed
 
 
+from core.atomic_checkin_checkout import ROOM_BLOCKED_STATUSES
 from core.audit import log_audit_event  # Task #28
+from modules.pms_core.room_occupancy import IN_HOUSE_STATUSES, guest_in_room
 
 # ============= CHANNEL MANAGER & RMS =============
 
@@ -233,8 +235,11 @@ async def sync_room_status(
 ):
     """Bookings ledger'ına göre rooms.status alanını yeniden hizala.
 
-    Kural: bugünü kapsayan aktif booking (checked_in / confirmed&today) varsa
-    ilgili oda 'occupied'; yoksa 'occupied' tortusu temizlenir.
+    Kural: odada giriş yapmış (checked_in / in_house) misafir varsa oda
+    'occupied'; yoksa 'occupied' tortusu temizlenir. Rezervasyon tarihleri
+    ölçüt değildir: henüz gelmemiş misafir odayı doldurmaz, planlanan çıkış
+    gününü geçiren misafir de odasını kaybetmez. Bakımdaki / kullanım dışı
+    odalara dokunulmaz.
 
     Parametre:
       dry_run=True (varsayılan) → sadece tespit, yazma yok.
@@ -243,35 +248,23 @@ async def sync_room_status(
     Sadece SUPER_ADMIN. Tek tenant kapsamında çalışır.
     """
     tenant_id = current_user.tenant_id
-    today = datetime.now(UTC).strftime("%Y-%m-%d")
 
-    # Aktif overlap booking'leri (date-only karşılaştırma — dashboard ile aynı)
-    bookings = await db.bookings.find(
-        {
-            "tenant_id": tenant_id,
-            "status": {"$in": ["checked_in", "confirmed", "guaranteed"]},
-        },
-        {"_id": 0, "room_id": 1, "check_in": 1, "check_out": 1, "status": 1},
-    ).to_list(10000)
-
-    occupied_room_ids: set[str] = set()
-    for b in bookings:
-        rid = b.get("room_id")
-        if not rid:
-            continue
-        ci = str(b.get("check_in", ""))[:10]
-        co = str(b.get("check_out", ""))[:10]
-        if ci <= today and co > today:
-            occupied_room_ids.add(rid)
+    in_house_by_room: dict[str, list[str]] = {}
+    async for b in db.bookings.find(
+        {"tenant_id": tenant_id, "status": {"$in": IN_HOUSE_STATUSES}},
+        {"_id": 0, "id": 1, "room_id": 1},
+    ):
+        if b.get("room_id"):
+            in_house_by_room.setdefault(b["room_id"], []).append(b.get("id"))
 
     rooms = await db.rooms.find(
         {"tenant_id": tenant_id},
-        {"_id": 0, "id": 1, "room_number": 1, "status": 1},
+        {"_id": 0, "id": 1, "room_number": 1, "status": 1, "current_booking_id": 1},
     ).to_list(5000)
 
     # Hedef statüler:
-    #   - mark_occupied → 'occupied' (aktif booking var ama oda farklı statüde)
-    #   - clear_occupied → 'dirty' (aktif booking yok ama oda 'occupied' tortusu)
+    #   - mark_occupied → 'occupied' (içeride misafir var ama oda farklı statüde)
+    #   - clear_occupied → 'dirty' (içeride misafir yok ama oda 'occupied' tortusu)
     # 'dirty' tercih edildi çünkü atomic_checkin_checkout.checkout flow'u da
     # check-out sonrası odayı 'dirty' yapar; housekeeping zorunlu kontrolü
     # böylece atlanmaz. Doğrudan 'available' yapmak güvenli değil (önceki
@@ -282,13 +275,15 @@ async def sync_room_status(
     for r in rooms:
         rid = r.get("id")
         cur_status = r.get("status")
-        if rid in occupied_room_ids:
-            if cur_status != "occupied":
+        occupants = in_house_by_room.get(rid)
+        if occupants:
+            if cur_status != "occupied" and cur_status not in ROOM_BLOCKED_STATUSES:
                 to_mark_occupied.append(
                     {
                         "id": rid,
                         "room_number": r.get("room_number"),
                         "old_status": cur_status,
+                        "booking_id": r.get("current_booking_id") if r.get("current_booking_id") in occupants else occupants[0],
                     }
                 )
         else:
@@ -306,14 +301,17 @@ async def sync_room_status(
     if not dry_run:
         for r in to_mark_occupied:
             res = await db.rooms.update_one(
-                {"id": r["id"], "tenant_id": tenant_id},
-                {"$set": {"status": "occupied", "updated_at": datetime.now(UTC).isoformat()}},
+                {"id": r["id"], "tenant_id": tenant_id, "status": r["old_status"]},
+                {"$set": {"status": "occupied", "current_booking_id": r["booking_id"], "updated_at": datetime.now(UTC).isoformat()}},
             )
             if res.modified_count:
                 applied_occupied += 1
         for r in to_clear_occupied:
+            # Listeleme ile yazma arasında giriş yapılmış olabilir.
+            if await guest_in_room(db, tenant_id, r["id"]):
+                continue
             res = await db.rooms.update_one(
-                {"id": r["id"], "tenant_id": tenant_id},
+                {"id": r["id"], "tenant_id": tenant_id, "status": "occupied"},
                 {"$set": {"status": "dirty", "current_booking_id": None, "updated_at": datetime.now(UTC).isoformat()}},
             )
             if res.modified_count:
@@ -333,7 +331,7 @@ async def sync_room_status(
         "tenant_id": tenant_id,
         "dry_run": dry_run,
         "total_rooms": len(rooms),
-        "active_bookings_today": len(occupied_room_ids),
+        "active_bookings_today": len(in_house_by_room),
         "drift_detected": {
             "should_be_occupied": len(to_mark_occupied),
             "should_be_freed": len(to_clear_occupied),

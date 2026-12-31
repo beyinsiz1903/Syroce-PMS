@@ -8,6 +8,7 @@ from datetime import UTC, datetime, timedelta
 
 from core.database import db
 from modules.pms_core.reservation_state_machine import ReservationStateMachine
+from modules.pms_core.room_occupancy import vacate_room
 
 rsm = ReservationStateMachine()
 
@@ -267,7 +268,7 @@ class FrontDeskService:
 
         # Old room goes to dirty
         if old_room_id:
-            await db.rooms.update_one({"id": old_room_id, "tenant_id": tenant_id}, {"$set": {"status": "dirty", "current_booking_id": None}})
+            await vacate_room(db, tenant_id, old_room_id, booking_id)
 
         # Log room move history
         old_room = await db.rooms.find_one({"id": old_room_id, "tenant_id": tenant_id}, {"_id": 0}) if old_room_id else None
