@@ -21,6 +21,7 @@ from domains.pms.frontdesk_financials import calculate_departure_balance
 from domains.pms.lock_bridge.service import CMD_ENCODE, CMD_REVOKE, enqueue_lock_command
 from modules.pms_core.operational_snapshot_service import build_operational_snapshot
 from modules.pms_core.report_money import currency_code
+from modules.pms_core.room_occupancy import vacate_room
 
 logger = logging.getLogger(__name__)
 
@@ -442,17 +443,16 @@ class FrontdeskService:
             {"id": booking_id, "tenant_id": ctx.tenant_id},
             {"$set": departure},
         )
-        await self._db.rooms.update_one(
-            {"id": booking["room_id"], "tenant_id": ctx.tenant_id},
+        await vacate_room(
+            self._db,
+            ctx.tenant_id,
+            booking["room_id"],
+            booking_id,
             {
-                "$set": {
-                    "status": "dirty",
-                    "current_booking_id": None,
-                    "housekeeping_status": "dirty",
-                    "hk_status": "dirty",
-                    "housekeeping_updated_at": checked_out_time.isoformat(),
-                    "housekeeping_updated_by": f"System (Check-out by {ctx.actor_id})",
-                }
+                "housekeeping_status": "dirty",
+                "hk_status": "dirty",
+                "housekeeping_updated_at": checked_out_time.isoformat(),
+                "housekeeping_updated_by": f"System (Check-out by {ctx.actor_id})",
             },
         )
 

@@ -26,7 +26,7 @@ from core.pagination import PaginationParams, paginate
 from core.security import get_current_user
 from models.enums import CompanyStatus
 from models.schemas import Room, RoomCreate, User
-from modules.pms_core.room_occupancy import guest_in_room
+from modules.pms_core.room_occupancy import guest_in_room, release_no_show_room
 
 UPLOAD_DIR = Path(os.environ.get("UPLOAD_DIR", str(Path(__file__).resolve().parent.parent / "uploads")))
 
@@ -1193,11 +1193,7 @@ async def no_show_to_virtual_room(
 
     # Release previously assigned room if any — v109 round-9 IDOR.
     old_room_id = booking.get("room_id")
-    if old_room_id and not await guest_in_room(db, current_user.tenant_id, old_room_id):
-        await db.rooms.update_one(
-            {"id": old_room_id, "tenant_id": current_user.tenant_id},
-            {"$set": {"status": "available", "current_booking_id": None}},
-        )
+    await release_no_show_room(db, tenant_id, old_room_id, req.booking_id)
 
     # Update booking
     VALID_REASONS = {"misafir_gelmedi", "iptal_gec_islendi", "overbooking"}

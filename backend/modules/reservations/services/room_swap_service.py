@@ -13,6 +13,8 @@ import logging
 import os
 import uuid
 
+from modules.pms_core.room_occupancy import vacate_room
+
 logger = logging.getLogger(__name__)
 from datetime import UTC, datetime
 from typing import Any
@@ -249,11 +251,7 @@ class RoomSwapService:
                         "CONCURRENT_ROOM_OCCUPANCY",
                     )
             elif source_checked_in:
-                released_room_result = await db.rooms.update_one(
-                    {"id": source_room_id, "tenant_id": tenant_id},
-                    {"$set": {"status": "dirty", "current_booking_id": None}},
-                    session=session,
-                )
+                released_room_result = await vacate_room(db, tenant_id, source_room_id, booking_id, session=session)
                 occupied_room_result = await db.rooms.update_one(
                     {"id": target_room_id, "tenant_id": tenant_id},
                     {"$set": {"status": "occupied", "current_booking_id": booking_id}},
@@ -270,11 +268,7 @@ class RoomSwapService:
                     {"$set": {"status": "occupied", "current_booking_id": target_booking_id}},
                     session=session,
                 )
-                released_room_result = await db.rooms.update_one(
-                    {"id": target_room_id, "tenant_id": tenant_id},
-                    {"$set": {"status": "dirty", "current_booking_id": None}},
-                    session=session,
-                )
+                released_room_result = await vacate_room(db, tenant_id, target_room_id, target_booking_id, session=session)
                 if occupied_room_result.matched_count != 1 or released_room_result.matched_count != 1:
                     raise RoomSwapError(
                         "Odaların doluluk bilgisi değişti. Takas yapılmadı; takvimi yenileyip tekrar deneyin.",
