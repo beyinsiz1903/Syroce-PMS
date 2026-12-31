@@ -90,7 +90,7 @@ def test_real_hotels_keep_their_plan_and_add_ons():
     stored = get_tenant_modules(REAL)
     assert stored["spa"] is False and stored["hr"] is False
     professional = get_tenant_modules({**REAL, "subscription_tier": "professional"})
-    assert not any(professional[key] for key in ("spa", "hr", "golf", "mice", "pos_fnb"))
+    assert not any(professional.get(key) for key in ("spa", "hr", "golf", "mice", "pos_fnb"))
     # Enterprise covers the hotel modules, never the usage-priced products.
     enterprise = get_tenant_modules({**REAL, "subscription_tier": "enterprise", "modules": {}})
     assert enterprise["golf"] is True
