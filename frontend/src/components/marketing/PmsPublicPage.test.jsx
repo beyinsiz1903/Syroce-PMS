@@ -46,11 +46,11 @@ describe('PmsPublicPage hotel type pages', () => {
     expect(screen.getByRole('heading', { name: 'Örnek bir gün' })).toBeVisible();
     const limits = screen.getByRole('region', { name: 'Bugün olmayanlar' });
     expect(within(limits).getAllByRole('listitem')).toHaveLength(page(turkishPath).limits.length);
-    expect(screen.getByRole('region', { name: 'İncelenebilecek paketler' })).toHaveTextContent(/80 odaya ve 15 kullanıcıya kadar.*299/);
+    expect(screen.getByRole('region', { name: 'İncelenebilecek paketler' })).toHaveTextContent(/80 odaya kadar, sınırsız kullanıcı.*149/);
     cleanup();
 
     render(<PmsPublicPage page={page(englishPath)} />);
-    expect(screen.getByRole('region', { name: 'Plans to consider' })).toHaveTextContent(/Professional.*Up to 80 rooms.*€299 per month/);
+    expect(screen.getByRole('region', { name: 'Plans to consider' })).toHaveTextContent(/Professional.*Up to 80 rooms.*€149 per month/);
     expect(screen.getByRole('link', { name: 'Plan prices and features' })).toHaveAttribute('href', '/en/hotel-pms/pricing/');
     expect(screen.queryByRole('heading', { name: 'Sık sorulan sorular' })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'All-inclusive hotel software' })).toHaveAttribute('href', '/en/hotel-pms/all-inclusive-hotel-software/');
@@ -96,7 +96,8 @@ describe('PmsPublicPage hotel type pages', () => {
     render(<PmsPublicPage page={page('/otel-programi/fiyatlar/')} />);
     const card = screen.getByRole('heading', { name: 'Basic' }).closest('article');
     expect(card).toHaveTextContent(/€79.*€440.*Kanal yöneticisi fiyata dahildir/);
-    expect(screen.getByRole('row', { name: /^Rezervasyon motoru/ })).toHaveTextContent(/Paket dışındaDahilDahilDahil/);
+    expect(screen.getByRole('row', { name: /^Golf/ })).toHaveTextContent(/Tesis teklifindeTesis teklifindeTesis teklifindeDahil/);
+    expect(screen.getByRole('row', { name: /^Rezervasyon motoru/ })).toHaveTextContent(/DahilDahilDahilDahil/);
   });
 
   it('lists only Turkish pages in the Turkish property directory', () => {

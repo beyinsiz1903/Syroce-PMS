@@ -176,7 +176,8 @@ class CommercialQuote(BaseModel):
     final_setup_total: float = Field(ge=0)
     override_reason: str | None = Field(default=None, max_length=1000)
     line_items: list[CommercialQuoteLineItem] = Field(default_factory=list, max_length=100)
-    negotiated_addon_prices: dict[Literal["hr", "parking"], NegotiatedAddonPrice] = Field(default_factory=dict)
+    negotiated_addon_prices: dict[Literal["hr", "golf", "parking"], NegotiatedAddonPrice] = Field(default_factory=dict)
+    included_addon: Literal["spa", "mice", "hr"] | None = None
     quoted_at: datetime | None = None
     quoted_by: str | None = None
 

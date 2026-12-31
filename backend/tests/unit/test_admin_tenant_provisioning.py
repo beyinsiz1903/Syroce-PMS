@@ -48,7 +48,7 @@ def test_tenant_register_rejects_unknown_provider():
 
 def _quote(**overrides):
     quote = {
-        "pricing_version": "2026-08-23", "currency": "EUR", "plan_key": "basic",
+        "pricing_version": "2026-12-31", "currency": "EUR", "plan_key": "basic",
         "plan_label": "Basic", "base_monthly": 79, "addon_monthly": 49,
         "list_monthly_total": 128, "list_setup_total": 0,
         "final_monthly_total": 128, "final_setup_total": 0,
@@ -78,7 +78,7 @@ def test_backend_rejects_tampered_list_totals():
         _build_commercial_quote(payload.commercial_quote, {"ai_chatbot": True}, "basic", "super-1", datetime.now(UTC))
 
 
-@pytest.mark.parametrize("key", ["hr", "parking"])
+@pytest.mark.parametrize("key", ["hr", "golf", "parking"])
 def test_unpriced_addon_cannot_be_granted_without_an_explicit_quote(key):
     payload = TenantRegister(**_tenant_payload(commercial_quote=_quote(addon_monthly=0, list_monthly_total=79, final_monthly_total=79)))
     with pytest.raises(HTTPException, match="fiyat gerekçesi zorunludur") as error:
@@ -164,6 +164,45 @@ def test_negotiated_amounts_preserve_cents_in_totals():
     assert quote["addon_monthly"] == 35.79
     assert quote["list_monthly_total"] == 114.79
     assert quote["list_setup_total"] == 30.1
+
+
+def _professional(**overrides):
+    return TenantRegister(**_tenant_payload(commercial_quote=_quote(**{
+        "plan_key": "professional", "plan_label": "Professional", "base_monthly": 149, "addon_monthly": 0,
+        "list_monthly_total": 149, "final_monthly_total": 149, "line_items": [], **overrides,
+    }))).commercial_quote
+
+
+@pytest.mark.parametrize("key", ["spa", "mice", "hr"])
+def test_professional_covers_one_chosen_module(key):
+    quote = _build_commercial_quote(_professional(included_addon=key), {key: True}, "professional", "super-1", datetime.now(UTC))
+    assert quote["list_monthly_total"] == 149
+    assert quote["list_setup_total"] == 0
+    assert quote["included_addon"] == key
+    assert [(row["module_key"], row["monthly"], row["included"]) for row in quote["line_items"]] == [(key, 0.0, True)]
+
+
+def test_second_module_on_professional_is_still_charged():
+    payload = _professional(included_addon="spa", addon_monthly=59, list_monthly_total=208, list_setup_total=149,
+                            final_monthly_total=208, final_setup_total=149)
+    quote = _build_commercial_quote(payload, {"spa": True, "mice": True}, "professional", "super-1", datetime.now(UTC))
+    assert quote["addon_monthly"] == 59
+
+
+def test_included_choice_is_rejected_outside_professional_or_when_not_selected():
+    with pytest.raises(HTTPException, match="yalnız Profesyonel"):
+        _build_commercial_quote(_professional(included_addon="spa"), {"spa": False}, "professional", "super-1", datetime.now(UTC))
+    basic = TenantRegister(**_tenant_payload(commercial_quote=_quote(included_addon="spa"))).commercial_quote
+    with pytest.raises(HTTPException, match="yalnız Profesyonel"):
+        _build_commercial_quote(basic, {"spa": True}, "basic", "super-1", datetime.now(UTC))
+
+
+def test_enterprise_covers_every_hotel_module():
+    payload = _professional(plan_key="enterprise", plan_label="Enterprise", base_monthly=799, list_monthly_total=799, final_monthly_total=799)
+    modules = dict.fromkeys(("spa", "mice", "golf", "hr"), True)
+    quote = _build_commercial_quote(payload, modules, "enterprise", "super-1", datetime.now(UTC))
+    assert quote["list_monthly_total"] == 799
+    assert {row["module_key"] for row in quote["line_items"] if row["included"]} == set(modules)
 
 
 def test_provider_credentials_are_allowlisted_and_trimmed():

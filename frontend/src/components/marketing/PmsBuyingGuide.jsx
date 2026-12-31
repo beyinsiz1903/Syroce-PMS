@@ -6,13 +6,13 @@ const propertyExamples = [
   {
     planId: 'mini',
     title: '8 odalı butik otel',
-    description: 'En fazla iki kullanıcı hesabıyla çalışan bir tesis için Mini, rezervasyon takvimini, misafir kayıtlarını, temel folyoyu ve oda durumunu kapsar.',
+    description: 'En fazla üç kullanıcı hesabıyla çalışan bir tesis için Mini, rezervasyon takvimini, rezervasyon motorunu, misafir kayıtlarını, temel folyoyu ve oda durumunu kapsar.',
     scenario: 'Telefonla alınan bir rezervasyonu oluşturun, misafirin girişini yapın ve tahsilatı folyoda görün. Kullandığınız satış kanalları için bağlantı kapsamını teyit edin.',
   },
   {
     planId: 'profesyonel',
     title: '80 odalı bağımsız otel',
-    description: '80 odaya ve 15 kullanıcı hesabına kadar Profesyonel, ön büro, mobil kat hizmetleri, fiyat yönetimi, rezervasyon motoru ve gelişmiş gün sonu işlemlerini bir araya getirir.',
+    description: '80 odaya kadar, kullanıcı sınırı olmadan Profesyonel, ön büro, kanal yöneticisi, restoran POS, genel muhasebe, teknik servis ve fiyat yönetimini bir araya getirir.',
     scenario: 'Aynı gün giriş ve çıkış yoğunluğunda, hazır odaları kontrol edin. Bir oda hesabını kapatıp tahsilatın gün sonu raporuna nasıl yansıdığını inceleyin.',
   },
   {

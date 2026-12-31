@@ -116,6 +116,8 @@ const PROPERTY_CATEGORIES = [
 //   profile.hidden_nav_items (only relevant for PMS sub-tabs we ship).
 const PMS_SUBKEYS = MODULE_GROUPS.find(g => g.id === 'pms_submodules')?.items.map(i => i.key) || [];
 const NEGOTIATED_MODULES = MODULE_GROUPS.flatMap((group) => group.items).filter((item) => item.quoteRequired);
+// Professional covers one of these at no charge (server: PROFESSIONAL_INCLUDED_CHOICES).
+const INCLUDED_CHOICES = MODULE_GROUPS.flatMap((group) => group.items).filter((item) => ['spa', 'mice', 'hr'].includes(item.key));
 const hasPrice = (value) => parseFinancialDecimal(value) !== null;
 
 const buildDefaultModules = (profile, tier) => {
@@ -133,11 +135,7 @@ const buildDefaultModules = (profile, tier) => {
   MODULE_GROUPS.forEach((group) => {
     group.items.forEach((item) => {
       if (item.key in result) return;
-      if (item.addon || item.tier === 'addon') {
-        result[item.key] = false;
-      } else {
-        result[item.key] = isModuleIncludedInPlan(item, tier);
-      }
+      result[item.key] = isModuleIncludedInPlan(item, tier);
     });
   });
   return result;
@@ -166,6 +164,7 @@ const CreateTenantModal = ({ open, onOpenChange, onSuccess }) => {
   const [finalSetup, setFinalSetup] = useState(null);
   const [overrideReason, setOverrideReason] = useState('');
   const [negotiatedPrices, setNegotiatedPrices] = useState({});
+  const [includedChoice, setIncludedChoice] = useState('');
   // Kanal yoneticisi altyapisi secimi (super_admin). '' = otomatik tespit.
   const [channelProvider, setChannelProvider] = useState('');
   const [chains, setChains] = useState([]);
@@ -292,7 +291,7 @@ const CreateTenantModal = ({ open, onOpenChange, onSuccess }) => {
 
   const handleSubmit = async () => {
     if (quote.pendingPricing.length > 0) {
-      setError('Seçilen İK / otopark modülleri için aylık tutar, kurulum tutarı ve fiyat gerekçesi girin');
+      setError('Seçilen İK, golf veya otopark modülleri için aylık tutar, kurulum tutarı ve fiyat gerekçesi girin');
       return;
     }
     if (quote.finalMonthly < 0 || quote.finalSetup < 0 || !Number.isFinite(quote.finalMonthly) || !Number.isFinite(quote.finalSetup)) {
@@ -312,7 +311,7 @@ const CreateTenantModal = ({ open, onOpenChange, onSuccess }) => {
       // Always send the explicit module map so backend uses operator's choices.
       payload.modules = modulesMap;
       payload.commercial_quote = {
-        pricing_version: '2026-08-23',
+        pricing_version: '2026-12-31',
         currency: 'EUR',
         plan_key: form.subscription_tier,
         plan_label: PLANS[form.subscription_tier]?.label || form.subscription_tier,
@@ -325,6 +324,7 @@ const CreateTenantModal = ({ open, onOpenChange, onSuccess }) => {
         override_reason: overrideReason.trim() || null,
         line_items: quote.lineItems,
         negotiated_addon_prices: quote.negotiatedPrices,
+        included_addon: quote.includedAddon,
       };
       payload.channel_manager_provider = channelProvider || null;
       payload.chain_mode = chainMode;
@@ -360,6 +360,7 @@ const CreateTenantModal = ({ open, onOpenChange, onSuccess }) => {
     setFinalSetup(null);
     setOverrideReason('');
     setNegotiatedPrices({});
+    setIncludedChoice('');
     setForm({
       property_name: '', property_type: '', email: '', password: '', name: '', phone: '',
       address: '', location: '', total_rooms: '', description: '', subscription_tier: 'basic', subscription_days: 30,
@@ -395,7 +396,9 @@ const CreateTenantModal = ({ open, onOpenChange, onSuccess }) => {
 
   const quote = useMemo(() => {
     const baseMonthly = PLANS[form.subscription_tier]?.monthlyPrice || 0;
-    const manualItems = NEGOTIATED_MODULES.filter((item) => modulesMap[item.key]);
+    const includedAddon = form.subscription_tier === 'professional' && modulesMap[includedChoice] ? includedChoice : null;
+    const isCovered = (item) => item.key === includedAddon || isModuleIncludedInPlan(item, form.subscription_tier);
+    const manualItems = NEGOTIATED_MODULES.filter((item) => modulesMap[item.key] && !isCovered(item));
     const pendingPricing = manualItems.filter((item) => {
       const price = negotiatedPrices[item.key];
       return !hasPrice(price?.monthly) || !hasPrice(price?.setup) || !price?.reason?.trim();
@@ -408,9 +411,9 @@ const CreateTenantModal = ({ open, onOpenChange, onSuccess }) => {
         reason: negotiatedPrices[item.key].reason.trim(),
       }]));
     const pricedItems = MODULE_GROUPS.flatMap((group) => group.items)
-      .filter((item) => (modulesMap[item.key] || (item.key === 'multi_property' && chainMode !== 'standalone')) && (item.monthly != null || resolvedPrices[item.key]))
+      .filter((item) => (modulesMap[item.key] || (item.key === 'multi_property' && chainMode !== 'standalone')) && (item.monthly != null || resolvedPrices[item.key] || (item.quoteRequired && isCovered(item))))
       .map((item) => {
-        const included = isModuleIncludedInPlan(item, form.subscription_tier);
+        const included = isCovered(item);
         const negotiated = resolvedPrices[item.key];
         return {
           module_key: item.key,
@@ -432,11 +435,12 @@ const CreateTenantModal = ({ open, onOpenChange, onSuccess }) => {
       finalSetup: resolvedSetup,
       isOverridden: resolvedMonthly !== listMonthly || resolvedSetup !== listSetup,
       lineItems: pricedItems,
+      includedAddon,
       manualItems, pendingPricing, negotiatedPrices: resolvedPrices,
       usageNotes: pricedItems.filter((item) => item.usage_note).map((item) => item.usage_note),
     };
   // planReady: isModuleIncludedInPlan reads the server catalogue loaded behind it.
-  }, [chainMode, finalMonthly, finalSetup, form.subscription_tier, modulesMap, negotiatedPrices, planReady]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [chainMode, finalMonthly, finalSetup, form.subscription_tier, includedChoice, modulesMap, negotiatedPrices, planReady]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const toggleExpandedModuleGroup = (groupId) => {
     setExpandedModuleGroups((current) => (
@@ -944,6 +948,19 @@ const CreateTenantModal = ({ open, onOpenChange, onSuccess }) => {
                   <h3 className="text-sm font-semibold text-slate-900">Ticari teklif özeti</h3>
                   <p className="mt-0.5 text-[11px] text-slate-500">Bu kayıt yalnızca teklif niteliğindedir; ödeme veya tahsilat başlatmaz.</p>
                 </div>
+                {form.subscription_tier === 'professional' && (
+                  <label className="block text-xs text-slate-700">Pakete dahil modül (bir tane)
+                    <select data-testid="included-addon" className="mt-1 w-full rounded-lg border bg-white px-3 py-2 text-sm" value={quote.includedAddon || ''}
+                      onChange={(event) => {
+                        const key = event.target.value;
+                        setIncludedChoice(key);
+                        if (key) setModuleOverrides((current) => ({ ...current, [key]: true }));
+                      }}>
+                      <option value="">Seçilmedi</option>
+                      {INCLUDED_CHOICES.map((item) => <option key={item.key} value={item.key}>{item.label}</option>)}
+                    </select>
+                  </label>
+                )}
                 {quote.manualItems.map((item) => (
                   <fieldset key={item.key} className="rounded-lg border border-amber-200 bg-amber-50 p-3 space-y-2" data-testid={`negotiated-quote-${item.key}`}>
                     <legend className="px-1 text-xs font-semibold text-slate-800">{item.label} — ayrı teklif</legend>

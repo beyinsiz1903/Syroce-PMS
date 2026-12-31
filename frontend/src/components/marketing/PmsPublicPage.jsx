@@ -14,7 +14,8 @@ const money = (value, english) => new Intl.NumberFormat(english ? 'en-IE' : 'tr-
 
 const planFit = (plan, english) => {
   if (!english) return plan.fit;
-  return Number.isFinite(plan.maxRooms) ? `Up to ${plan.maxRooms} rooms and ${plan.maxUsers} user accounts` : 'Large hotels and hotel groups';
+  if (!Number.isFinite(plan.maxRooms)) return 'Large hotels and hotel groups';
+  return `Up to ${plan.maxRooms} rooms and ${Number.isFinite(plan.maxUsers) ? plan.maxUsers : 'unlimited'} user accounts`;
 };
 
 const planName = (plan, english) => english ? ({ profesyonel: 'Professional', kurumsal: 'Enterprise' }[plan.id] || plan.name) : plan.name;
@@ -87,7 +88,7 @@ function Pricing({ english }) {
           </table>
           <p className="mt-4 leading-7 text-slate-300">
             31 Aralık 2026’da erişilen fiyat listelerine göre 21–30 odalı bir tesiste Syroce Basic hem aylık hem yıllık ödemede HMS’den daha düşük fiyatlıdır. Kanal yöneticisi, rezervasyon motoru ve KBS modülü Basic fiyatına dahildir.
-            Syroce Basic dört kullanıcı hesabına kadar destekler. 22 odalı bir tesiste iki resepsiyon, bir kat hizmetleri ve bir yönetici hesabıyla bu sınır dolabilir. HMS, kullanıcı başına ek ücret alınmadığını, kanal yöneticisi, online rezervasyon ve KBS’nin pakete dahil olduğunu açıklar. 20 oda ve altında HMS’nin yıllık fiyatı Syroce Basic’ten düşüktür.
+            Syroce Basic altı kullanıcı hesabına kadar destekler. HMS, kullanıcı başına ek ücret alınmadığını, kanal yöneticisi, online rezervasyon ve KBS’nin pakete dahil olduğunu açıklar. 20 oda ve altında HMS’nin yıllık fiyatı Syroce Basic’ten düşüktür. 15 odaya kadar Syroce Mini yıllık 290 €’dur, kanal yöneticisi bu fiyata dahil değildir.
             {' '}<a href="https://www.hms.gen.tr/fiyatlar" className={link}>HMS’nin yayımladığı fiyatlar</a>
           </p>
         </section>

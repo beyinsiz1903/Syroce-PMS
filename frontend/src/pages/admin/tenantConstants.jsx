@@ -16,7 +16,7 @@ export const PLANS = {
     icon: Home,
     description: '1-15 oda · pansiyon / butik',
     maxRooms: 15,
-    maxUsers: 2,
+    maxUsers: 3,
     price: '35€/ay',
     monthlyPrice: 35,
   },
@@ -29,7 +29,7 @@ export const PLANS = {
     icon: Building2,
     description: '16-30 oda · küçük şehir oteli',
     maxRooms: 30,
-    maxUsers: 4,
+    maxUsers: 6,
     price: '79€/ay',
     monthlyPrice: 79,
   },
@@ -42,9 +42,9 @@ export const PLANS = {
     icon: Zap,
     description: '31-80 oda · orta ölçekli otel',
     maxRooms: 80,
-    maxUsers: 15,
-    price: '299€/ay',
-    monthlyPrice: 299,
+    maxUsers: null,
+    price: '149€/ay',
+    monthlyPrice: 149,
   },
   enterprise: {
     key: 'enterprise',
@@ -125,7 +125,7 @@ export const MODULE_GROUPS = [
       { key: 'night_audit', label: 'Gece Denetimi (Tam)', hint: 'Gün sonu otomasyonu ve denetim izleri', tier: 'professional' },
       { key: 'invoices', label: 'Gelişmiş Fatura ve Finans', hint: 'E-fatura, alacak ve borç hesapları', tier: 'professional' },
       { key: 'rate_management', label: 'Fiyat ve Müsaitlik Yönetimi', hint: 'Fiyat planları, müsaitlik, konaklama kısıtları ve kanal dağıtımı', tier: 'professional' },
-      { key: 'booking_engine', label: 'Web Rezervasyon Motoru', hint: 'Otelin kendi sitesinden komisyonsuz doğrudan rezervasyon', tier: 'basic' },
+      { key: 'booking_engine', label: 'Web Rezervasyon Motoru', hint: 'Otelin kendi sitesinden komisyonsuz doğrudan rezervasyon', tier: 'mini' },
       { key: 'pos_basic', label: 'POS (Temel)', hint: 'Restoran/bar adisyon, folyo aktarımı', tier: 'professional' },
       { key: 'maintenance', label: 'Bakım Yönetimi', hint: 'Arıza takibi ve planlı bakım', tier: 'professional' },
     ],
@@ -285,9 +285,9 @@ export const MODULE_GROUPS = [
     icon: Sparkles,
     color: 'pink',
     items: [
-      { key: 'spa', label: 'Spa & Wellness', hint: 'Hizmet kataloğu, terapist & oda yönetimi, randevu defteri, folio entegrasyonu', tier: 'addon', addon: true, monthly: 39, setup: 99, alwaysPaid: true },
+      { key: 'spa', label: 'Spa & Wellness', hint: 'Hizmet kataloğu, terapist & oda yönetimi, randevu defteri, folio entegrasyonu', tier: 'addon', addon: true, monthly: 39, setup: 99 },
       { key: 'golf', label: 'Golf', hint: 'Saha ve tee-time rezervasyonları, oyuncular, turnuvalar, folio entegrasyonu', tier: 'addon', addon: true, quoteRequired: true },
-      { key: 'mice', label: 'MICE & Banquet', hint: 'Toplantı/balo salonları, catering menüleri, kurumsal CRM, etkinlik yönetimi', tier: 'addon', addon: true, monthly: 59, setup: 149, alwaysPaid: true },
+      { key: 'mice', label: 'MICE & Banquet', hint: 'Toplantı/balo salonları, catering menüleri, kurumsal CRM, etkinlik yönetimi', tier: 'addon', addon: true, monthly: 59, setup: 149 },
       { key: 'academy', label: 'Syroce Academy', hint: 'Departmana özel personel eğitimi, ders sonu sınav ve otomatik PDF sertifika', tier: 'addon', addon: true, monthly: 19, alwaysPaid: true },
       { key: 'contact_center', label: 'Syroce İletişim Merkezi', hint: 'Çok kanallı iletişim — WhatsApp, çağrı, web ve sosyal medya; tek gelen kutusu', tier: 'addon', addon: true, monthly: 89, setup: 199, alwaysPaid: true, usageNote: 'Telefon ve mesaj kullanımı ayrıca yansıtılır.' },
     ],
@@ -311,7 +311,7 @@ export const ROLE_LABELS = {
 // enforces. Before it has loaded nothing counts as included; screens that need
 // it wait for usePlanCatalog().ready.
 export const isModuleIncludedInPlan = (moduleItem, tenantTier) => {
-  // Paid add-ons are never "included" in any plan.
-  if (moduleItem.alwaysPaid || moduleItem.addon || moduleItem.tier === 'addon') return false;
+  // Usage-priced products are never "included" in any plan.
+  if (moduleItem.alwaysPaid) return false;
   return planIncludes(tenantTier, moduleItem.key);
 };

@@ -82,7 +82,7 @@ const guides = [
     title: 'Otel PMS seçimi ve veri geçişi',
     intro: 'PMS seçimini oda ve kullanıcı sayısı, iş akışları ve taşınacak kayıtlar üzerinden yapın.',
     sections: [
-      ['Tesise göre paket seçimi', 'Önce odayı ve vardiyalarda kullanılacak ayrı hesapları sayın. Örneğin 22 odalı, dört kullanıcılı tesiste Basic değerlendirilebilir. 80 odalı tesiste Profesyonel paketin 15 kullanıcı sınırını da hesaba katın. 500 odalı bir tesis için Kurumsal paketi, beklenen eşzamanlı kullanım ve entegrasyonlarla pilotta ölçün.'],
+      ['Tesise göre paket seçimi', 'Önce odayı ve vardiyalarda kullanılacak ayrı hesapları sayın. Örneğin 22 odalı, altı kullanıcılı tesiste Basic değerlendirilebilir. Profesyonel 80 odaya kadardır ve kullanıcı sınırı yoktur. 500 odalı bir tesis için Kurumsal paketi, beklenen eşzamanlı kullanım ve entegrasyonlarla pilotta ölçün.'],
       ['Toplam lisans maliyetini hesaplayın', 'Aylık bedeli, yıllık ödemeyi, kurulum ve taşımayı, eğitim kapsamını ve sağlayıcı maliyetlerini aynı döneme getirin. Varsayımsal bir örnekte aylık 100 € sabit ücret, %2 komisyonla aylık 5.000 € komisyona tabi rezervasyon tutarında eşitlenir. Sözleşmede komisyon matrahını ve iptallerin etkisini kontrol edin.'],
       ['Taşınacak veriyi sayın', 'Oda tipleri, ileri tarihli rezervasyonlar, mevcut misafirlerin açık hesapları ve depodaki ödeme kayıtları için ayrı dosya ve sahip belirleyin. Eski sistemdeki rezervasyon kimliğini mutabakat tamamlanana kadar saklayın. İlk pilotta örnek kayıtları tarihe, toplam tutara ve odaya göre karşılaştırın.'],
       ['Geçiş gününü prova edin', 'Taşıma kesim saatini belirleyin. Kesimden sonra hangi sistemin yeni rezervasyon alacağını yazılı hale getirin. Varış, iptal, POS aktarımı, KBS ve ilk gün sonunu örnek kayıtlarla tamamlayın. Devreye alma ölçütleri sağlanmazsa verinin hangi sistemden devam edeceğini önceden kararlaştırın.'],
@@ -246,8 +246,8 @@ export const resourcePages = [
     intro: 'Syroce PMS paketlerinin aylık ve yıllık liste fiyatlarını, oda ve kullanıcı sınırlarıyla birlikte karşılaştırın.',
     kind: 'pricing',
     sections: [
-      ['Paket kapsamı', 'Tesisinize uygun paketi seçerken oda sayısıyla birlikte kullanıcı hesaplarını, rezervasyon motorunu ve kullanacağınız departmanları kontrol edin. Basic pakette kanal yöneticisi ve rezervasyon motoru dahildir. Vergiler, kurulum, veri geçişi ve diğer sağlayıcı ücretleri teklif aşamasında netleşir.'],
-      ['8, 80 ve 500 oda örneği', '8 odalı ve iki kullanıcılı tesis için Mini, 80 oda ve 15 kullanıcıya kadar Profesyonel incelenebilir. 500 odalı tesis için Kurumsal paketin uygunluğunu gerçek iş yükü ve entegrasyonlarla pilotta değerlendirin.'],
+      ['Paket kapsamı', 'Tesisinize uygun paketi seçerken oda sayısıyla birlikte kullanıcı hesaplarını, rezervasyon motorunu ve kullanacağınız departmanları kontrol edin. Rezervasyon motoru bütün paketlerde, kanal yöneticisi Basic ve üzerinde dahildir. Vergiler, kurulum, veri geçişi ve diğer sağlayıcı ücretleri teklif aşamasında netleşir.'],
+      ['8, 80 ve 500 oda örneği', '8 odalı ve üç kullanıcılı tesis için Mini, 80 odaya kadar Profesyonel incelenebilir. 500 odalı tesis için Kurumsal paketin uygunluğunu gerçek iş yükü ve entegrasyonlarla pilotta değerlendirin.'],
     ],
   },
   {
@@ -258,8 +258,8 @@ export const resourcePages = [
     intro: 'Compare Syroce PMS monthly and annual catalogue prices alongside room and user limits.',
     kind: 'pricing',
     sections: [
-      ['What affects the total cost?', 'The Basic plan includes the channel manager and the booking engine. Allow for property setup, migration, taxes and other provider charges. Confirm room and user limits, required departments and integrations with the Syroce team.'],
-      ['8, 80 and 500-room examples', 'Mini is an option for eight rooms and two users. Professional supports up to 80 rooms and 15 users. For a 500-room property, assess Enterprise in a pilot with your expected usage and integrations.'],
+      ['What affects the total cost?', 'The booking engine is included in every plan, and the channel manager from Basic upwards. Allow for property setup, migration, taxes and other provider charges. Confirm room and user limits, required departments and integrations with the Syroce team.'],
+      ['8, 80 and 500-room examples', 'Mini is an option for eight rooms and three users. Professional supports up to 80 rooms with unlimited users. For a 500-room property, assess Enterprise in a pilot with your expected usage and integrations.'],
     ],
   },
   {
@@ -272,10 +272,10 @@ export const resourcePages = [
     sections: [
       ['Rezervasyon ve ön büro', 'Rezervasyon takvimi, varış, oda değişikliği, tahsilat ve çıkış işlemleri için ön büro rehberine bakın. Bir satış kanalı bağlıysa eşlemeyi ve iptal akışını ayrı test edin.'],
       ['Operasyon ve finans', 'Kat hizmetleri, teknik servis, restoran, stok ve satın alma için ilgili modülü açın. Oda hesabına işlenen kalemlerin gün sonu raporuna nasıl yansıdığını birlikte kontrol edin.'],
-      ['Golf', 'Sahaları, tee saatlerini, üye ve dış oyuncu ücretlerini, giriş yapmış grupların oyununu ve turnuva sonuçlarını takip edin. Tur tamamlandığında ücret konaklayan misafirin folyosuna işlenir. Ek modüldür, bedeli teklifte yazılır.'],
-      ['Spa ve wellness', 'Randevuyu terapistin vardiyası ve bakım odasıyla birlikte kontrol edin. Üyelik, hediye çeki ve ürün satışını aynı ekrandan yönetin, konaklayan misafirin ücretini folyoya işleyin. Ek modüldür, bedeli teklifte yazılır.'],
-      ['Ziyafet ve toplantı (MICE)', 'Salon takvimini, menüyü, oturma düzenini ve etkinlik formunu hazırlayın. Müşteri formu gönderdiğiniz bağlantıdan onaylar. Ön ödeme ve grup hesabı aynı etkinlikte izlenir. Ek modüldür, bedeli teklifte yazılır.'],
-      ['İnsan Kaynakları', 'Personel kaydını, vardiyayı, giriş çıkışı ve izin onaylarını tek yerde tutun. Ücret anlaşması girilen çalışan için bordro hesabı hazırlanır, muhasebeciniz kontrol eder. SGK bildirgesi sistemden gönderilmez, çalışma tablosu Excel olarak alınır. Ek modüldür, bedeli teklifte yazılır.'],
+      ['Golf', 'Sahaları, tee saatlerini, üye ve dış oyuncu ücretlerini, giriş yapmış grupların oyununu ve turnuva sonuçlarını takip edin. Tur tamamlandığında ücret konaklayan misafirin folyosuna işlenir. Kurumsal pakete dahildir, diğer paketlerde teklife eklenir.'],
+      ['Spa ve wellness', 'Randevuyu terapistin vardiyası ve bakım odasıyla birlikte kontrol edin. Üyelik, hediye çeki ve ürün satışını aynı ekrandan yönetin, konaklayan misafirin ücretini folyoya işleyin. Kurumsal pakete dahildir. Profesyonel pakette spa, ziyafet ve İnsan Kaynakları modüllerinden biri dahildir.'],
+      ['Ziyafet ve toplantı (MICE)', 'Salon takvimini, menüyü, oturma düzenini ve etkinlik formunu hazırlayın. Müşteri formu gönderdiğiniz bağlantıdan onaylar. Ön ödeme ve grup hesabı aynı etkinlikte izlenir. Kurumsal pakete dahildir. Profesyonel pakette spa, ziyafet ve İnsan Kaynakları modüllerinden biri dahildir.'],
+      ['İnsan Kaynakları', 'Personel kaydını, vardiyayı, giriş çıkışı ve izin onaylarını tek yerde tutun. Ücret anlaşması girilen çalışan için bordro hesabı hazırlanır, muhasebeciniz kontrol eder. SGK bildirgesi sistemden gönderilmez, çalışma tablosu Excel olarak alınır. Kurumsal pakete dahildir. Profesyonel pakette spa, ziyafet ve İnsan Kaynakları modüllerinden biri dahildir.'],
       ['Genel muhasebe', 'Hesap planı, fişler, mizan, gelir tablosu, bilanço ve cari hesaplar aynı bölümdedir. Muhasebe kurulumu tamamlandığında folyoya işlenen oda ve bölüm gelirleri gün sonunda fişe dönüşür. Profesyonel ve Kurumsal paketlerde yer alır.'],
     ],
   },
