@@ -243,6 +243,11 @@ async def resolve_laundry_tax_evidence(db, tenant_id, charges):
     return result
 
 
+def is_chain_transfer(row) -> bool:
+    """Guest money held by a sister hotel: settles the folio, is no receipt."""
+    return str(row.get("method") or "").strip().lower() == "chain_transfer"
+
+
 async def daily_sources(db, tenant_id, business_date):
     charges = await db.folio_charges.find({"tenant_id": tenant_id, "voided": {"$ne": True},
         **report_payment_period_match(business_date, business_date, date_fields=("date", "charge_date", "posted_at", "created_at"))}, {"_id": 0}).to_list(None)
@@ -266,7 +271,7 @@ async def daily_sources(db, tenant_id, business_date):
     charges = [r for r in charges if not r.get("deleted") and not r.get("voided")
         and str(r.get("charge_category") or r.get("category") or "").strip().lower() not in {"split_adjustment", "opening_balance"}
         and (minor(r.get("total", r.get("amount"))) or minor(r.get("tax_amount")) or is_full_comp_source(r))]
-    payments = [r for r in deduplicate_report_payments(payments) if (effective_collection(r) or (is_non_cash_adjustment(r) and effective_folio_payment(r)))
+    payments = [r for r in deduplicate_report_payments(payments) if (effective_collection(r) or ((is_non_cash_adjustment(r) or is_chain_transfer(r)) and effective_folio_payment(r)))
         and not ((r.get("mice_event_id") or r.get('source_spa_appointment_id')) and r.get("gl_journal_entry_id"))]
     security = await db.security_fund_operations.find({"tenant_id": tenant_id, "business_date": business_date}).to_list(None)
     fund_ids = sorted({r["fund_id"] for r in security})
@@ -309,6 +314,7 @@ def build_plan(charges, payments, mapping, valuation, security=()):
     rows, charge_groups, payment_groups = [], {}, {}
     payment_base_groups, adjustment_groups, fx_groups, full_comp_groups = {}, {}, {}, {}
     revenue_groups = {}
+    chain_groups = {}
     for kind, sources in (("charge", charges), ("payment", payments)):
         for source in sources:
             code = "TRY" if source["currency"] in {"TL", "TRL"} else source["currency"]
@@ -333,6 +339,13 @@ def build_plan(charges, payments, mapping, valuation, security=()):
                 row.update(kind="adjustment", amount_minor=value, payment_type=payment_type,
                     concession_id=source.get("concession_id"), charge_ids=sorted(source.get("charge_ids") or []))
                 adjustment_groups[code] = adjustment_groups.get(code, 0) + value
+                rows.append(row)
+                continue
+            if kind == "payment" and is_chain_transfer(source):
+                value = minor(effective_folio_payment(source))
+                account = mapping["chain_receivable_account_code" if value > 0 else "chain_payable_account_code"]
+                row.update(kind="chain_transfer", amount_minor=value)
+                chain_groups[(code, account)] = chain_groups.get((code, account), 0) + value
                 rows.append(row)
                 continue
             if kind == "charge":
@@ -473,6 +486,9 @@ def build_plan(charges, payments, mapping, valuation, security=()):
             line(valuation["realised_fx_accounts"][side], abs(fx), "TRY", "credit" if fx > 0 else "debit", "Gerçekleşen tahsilat kur farkı")
         payment_total += base_paid + fx
         payment_by_account[account] = payment_by_account.get(account, 0) + base_paid + fx
+    for (code, account), value in sorted(chain_groups.items()):
+        line(account, value, code, "debit", "Tesisler arası misafir tahsilatı")
+        line(mapping["receivable_account_code"], value, code, "credit", "Tesisler arası folyo mahsubu")
     # A fully waived source has no receivable, cash or output tax. Retain its
     # proven original NET as gross sales and a matching contra-sales entry so
     # the source report's concession remains auditable without taxing list price.

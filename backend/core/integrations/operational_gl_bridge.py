@@ -40,6 +40,9 @@ DEFAULT_MAPPING = {
     "accommodation_tax_account_code": None,
     "adjustment_account_code": None,
     "tip_account_code": None,
+    # Guest money one chain hotel holds for another (chain_transfer entries).
+    "chain_receivable_account_code": "136",
+    "chain_payable_account_code": "336",
 }
 
 
@@ -156,12 +159,15 @@ async def post_night_audit_daily_to_gl(
     if any(is_non_cash_adjustment(row) and effective_folio_payment(row)
            and not (row.get("mice_event_id") and row.get("gl_journal_entry_id")) for row in payments):
         raise SourceValuationRequired("Non-cash folio adjustments require the explicit source-valuation workflow")
+    chain_transfers = [row for row in deduplicate_report_payments(payments)
+                       if str(row.get("method") or "").lower() == "chain_transfer" and effective_folio_payment(row)]
     payments = [row for row in deduplicate_report_payments(payments)
                 if effective_collection(row) and not ((row.get("mice_event_id") or row.get('source_spa_appointment_id')) and row.get("gl_journal_entry_id"))]
     if hasattr(db, "security_fund_operations") and await db.security_fund_operations.find_one({"tenant_id": tenant_id, "business_date": business_date}):
         raise OperationalGLBridgeError("Security liability movements require the explicit source-valuation workflow")
     charges = await _require_try_source_rows(db, tenant_id, charges)
     payments = await _require_try_source_rows(db, tenant_id, payments)
+    chain_transfers = await _require_try_source_rows(db, tenant_id, chain_transfers)
 
     charge_total = sum((_minor(row.get("total", row.get("amount"))) for row in charges), 0)
     from core.integrations.operational_gl_valuation import (
@@ -229,6 +235,18 @@ async def post_night_audit_daily_to_gl(
             lines.append(_signed_line(account_code, amount_minor, "debit", "Günlük tahsilatlar"))
     if payment_total:
         lines.append(_signed_line(mapping["receivable_account_code"], payment_total, "credit", "Günlük folio tahsilat kapaması"))
+    # Positive: a sister hotel owes us for this stay. Negative: we hold its money.
+    receivable = sum(_minor(effective_folio_payment(row)) for row in chain_transfers if effective_folio_payment(row) > 0)
+    payable = -sum(_minor(effective_folio_payment(row)) for row in chain_transfers if effective_folio_payment(row) < 0)
+    for amount_minor, code, side, other in (
+        (receivable, mapping["chain_receivable_account_code"], "debit", "credit"),
+        (payable, mapping["chain_payable_account_code"], "credit", "debit"),
+    ):
+        if amount_minor:
+            if not await db.gl_accounts.find_one({"tenant_id": tenant_id, "code": code, "active": True}, {"_id": 1}):
+                raise SourceValuationRequired(f"Hesap planında tesisler arası mahsup hesabı gerekli: {code}")
+            lines.append(_signed_line(code, amount_minor, side, "Tesisler arası misafir tahsilatı"))
+            lines.append(_signed_line(mapping["receivable_account_code"], amount_minor, other, "Tesisler arası folio mahsubu"))
     if not lines:
         await db.night_audit_runs.update_one(
             {"tenant_id": tenant_id, "id": run_id},

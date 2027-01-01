@@ -413,14 +413,26 @@ async def api_reverse_transfer(
     return result
 
 
+async def _transfer_scope(current_user: User) -> tuple[set[str], bool]:
+    """Chain members plus whether the caller is the central office."""
+    try:
+        _, properties = await resolve_chain_properties(current_user, require_headquarters=True)
+        headquarters = True
+    except HTTPException as exc:
+        if exc.status_code != 403:
+            raise
+        _, properties = await resolve_chain_properties(current_user, require_headquarters=False)
+        headquarters = False
+    return {tenant_id_from_document(prop) for prop in properties if tenant_id_from_document(prop)}, headquarters
+
+
 @router.get("/multi-property/transfers")
 async def api_chain_transfers(
     limit: int = 100,
     current_user: User = Depends(get_current_user),
 ):
-    """Return the verified chain's reservation-transfer and settlement trail."""
-    _, properties = await resolve_chain_properties(current_user, require_headquarters=True)
-    allowed_ids = {tenant_id_from_document(prop) for prop in properties if tenant_id_from_document(prop)}
+    """Return the chain's transfer trail; a member hotel sees only its own."""
+    allowed_ids, is_headquarters = await _transfer_scope(current_user)
     safe_limit = max(1, min(limit, 500))
     sysdb = get_system_db()
     transfers = await (
@@ -428,6 +440,7 @@ async def api_chain_transfers(
             {
                 "source_property": {"$in": list(allowed_ids)},
                 "target_property": {"$in": list(allowed_ids)},
+                **({} if is_headquarters else {"$or": [{"source_property": current_user.tenant_id}, {"target_property": current_user.tenant_id}]}),
             },
             {"_id": 0, "original_booking": 0},
         )
@@ -453,8 +466,7 @@ async def api_reconcile_transfer_settlement(
     _perm=Depends(require_op("post_payment")),
 ):
     """Close a chain transfer payable/receivable with an auditable reference."""
-    _, properties = await resolve_chain_properties(current_user, require_headquarters=True)
-    allowed_ids = {tenant_id_from_document(prop) for prop in properties if tenant_id_from_document(prop)}
+    allowed_ids, is_headquarters = await _transfer_scope(current_user)
     sysdb = get_system_db()
     settlement = await sysdb.chain_transfer_settlements.find_one(
         {
@@ -466,6 +478,9 @@ async def api_reconcile_transfer_settlement(
     )
     if not settlement:
         raise HTTPException(status_code=404, detail="Zincir içi mahsuplaşma kaydı bulunamadı")
+    # Only the hotel owed the money, or the central office, may confirm receipt.
+    if not is_headquarters and settlement.get("target_property_id") != current_user.tenant_id:
+        raise HTTPException(status_code=403, detail="Mahsuplaşmayı yalnız alacaklı tesis veya zincir merkezi kapatabilir")
     if settlement.get("status") != "open":
         raise HTTPException(status_code=409, detail="Bu mahsuplaşma daha önce kapatılmış")
 

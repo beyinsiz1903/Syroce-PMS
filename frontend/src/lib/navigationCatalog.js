@@ -12,19 +12,31 @@ import {
 // Administrators always pass, as on the server.
 const HOTEL_MANAGERS = ['supervisor'];
 const MAINTENANCE_TEAM = ['supervisor', 'maintenance_technician'];
+const RECEPTION = ['supervisor', 'front_desk'];
 export const NAV_DATA_ACCESS = Object.freeze({
   agency_pending: HOTEL_MANAGERS,
   agency_readiness: HOTEL_MANAGERS,
   agency_requests: HOTEL_MANAGERS,
   agency_statements: HOTEL_MANAGERS,
-  block_management: 'view_financial_reports',
+  b2b_analytics: 'system_settings',
+  block_management: 'create_booking',
   deposit_tracking: 'view_folio',
   hurdle_rates: 'override_rate',
+  fnb_costing: HOTEL_MANAGERS,
+  hotel_network: ['supervisor', 'front_desk', 'sales', 'finance', 'revenue_manager'],
+  id_photo_admin: RECEPTION,
   id_photo_view_report: 'view_audit_log',
   long_stay: 'view_financial_reports',
   maintenance_assets: MAINTENANCE_TEAM,
   maintenance_plans: MAINTENANCE_TEAM,
+  // Reception and housekeeping report faults from their own screens.
+  maintenance_work_orders: MAINTENANCE_TEAM,
+  integration_hub: 'system_settings',
+  mevzuat_raporlari: 'system_settings',
   multi_property: 'system_settings',
+  onboarding_wizard: 'system_settings',
+  operational_events: ['supervisor', 'front_desk', 'housekeeping'],
+  pci_compliance: 'system_settings',
   recalled_messages_report: 'view_audit_log',
   report_scheduler: 'system_settings',
   room_map: 'checkin',

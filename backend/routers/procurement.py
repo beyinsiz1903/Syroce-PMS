@@ -18,6 +18,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, field_validator
+from pymongo.errors import DuplicateKeyError
 
 from cache_manager import cache as _cache
 from cache_manager import cached as _cached
@@ -32,6 +33,7 @@ from core.tenant_db import get_system_db
 from models.schemas import User
 from modules.pms_core.role_permission_service import (  # v76 Bug DL
     RolePermissionService,
+    require_any_op,
     require_op,
 )
 
@@ -65,9 +67,18 @@ async def _next_no(tenant_id: str, kind: str, prefix: str) -> str:
     """Atomic per-tenant counter: PRE-YYYY-####."""
     db = get_system_db()
     year = datetime.now(UTC).year
-    res = await db.proc_counters.find_one_and_update(
-        {"tenant_id": tenant_id, "kind": kind, "year": year}, {"$inc": {"seq": 1}, "$setOnInsert": {"tenant_id": tenant_id, "kind": kind, "year": year}}, upsert=True, return_document=True
-    )
+
+    async def bump(key: str):
+        return await db.proc_counters.find_one_and_update(
+            {"tenant_id": tenant_id, "kind": key, "year": year}, {"$inc": {"seq": 1}}, upsert=True, return_document=True
+        )
+
+    try:
+        res = await bump(kind)
+    except DuplicateKeyError:
+        # The unique index has no year, so last year's counter holds the plain
+        # key; every later year counts under its own key.
+        res = await bump(f"{kind}:{year}")
     seq = res.get("seq", 1) if res else 1
     return f"{prefix}-{year}-{seq:04d}"
 
@@ -107,6 +118,9 @@ async def create_supplier(
     await _ensure_indexes()
     db = get_system_db()
     doc = body.model_dump()
+    # The code is optional on the form but unique per hotel: two suppliers
+    # without one used to collide.
+    doc["code"] = (doc.get("code") or "").strip() or await _next_no(current_user.tenant_id, "supplier", "TED")
     doc.update(
         {
             "id": str(uuid.uuid4()),
@@ -147,7 +161,7 @@ async def list_suppliers(
     q: str | None = None,
     with_commitment: bool = False,
     current_user: User = Depends(get_current_user),
-    _perm=Depends(require_op("view_finance_reports")),  # v76 Bug DL: vendor cost data
+    _perm=Depends(require_any_op("view_finance_reports", "view_procurement")),  # v76 Bug DL: vendor cost data
 ):
     await _ensure_indexes()
     db = get_system_db()
@@ -190,6 +204,7 @@ async def update_supplier(
     if not before:
         raise HTTPException(404, "Tedarikçi bulunamadı")
     patch = body.model_dump()
+    patch["code"] = (patch.get("code") or "").strip() or before.get("code")
     patch["updated_at"] = datetime.now(UTC).isoformat()
     patch["updated_by"] = current_user.username
     await db.proc_suppliers.update_one({"id": supplier_id, "tenant_id": current_user.tenant_id}, {"$set": patch})
@@ -872,6 +887,36 @@ async def _grn_apply(db, tenant_id: str, po_id: str, body: GRNIn, username: str,
     return grn_doc, new_status, stock_increments
 
 
+async def _receive_stock(db, tenant_id: str, grn_doc: dict, po_id: str, increments: dict, username: str) -> dict:
+    """Add received goods to the stock card the order line was picked from.
+
+    Order lines come from the hotel stock list (``inventory_items``) or, for
+    linen and supplies, from ``housekeeping_inventory``. Returns only what was
+    really added, so the screen never reports stock that did not move.
+    """
+    added: dict[str, float] = {}
+    po = await db.proc_purchase_orders.find_one({"id": po_id, "tenant_id": tenant_id}, {"_id": 0, "lines": 1}) or {}
+    costs = {line.get("inventory_item_id"): float(line.get("unit_cost") or 0) for line in po.get("lines") or []}
+    for inv_id, qty in increments.items():
+        target = {"id": inv_id, "tenant_id": tenant_id}
+        linked = await db.housekeeping_inventory.update_one(
+            target, {"$inc": {"current_stock": qty}, "$set": {"last_restock_date": datetime.now(UTC)}})
+        if linked.matched_count:
+            added[inv_id] = qty
+            continue
+        stocked = await db.inventory_items.update_one(target, {"$inc": {"quantity": qty}})
+        if not stocked.matched_count:
+            continue
+        added[inv_id] = qty
+        await db.stock_movements.insert_one({
+            "id": str(uuid.uuid4()), "tenant_id": tenant_id, "item_id": inv_id, "movement_type": "in",
+            "quantity": qty, "unit_cost": costs.get(inv_id, 0.0), "reference": grn_doc.get("grn_no"),
+            "notes": f"Mal kabul ({grn_doc.get('po_no')})", "created_by": username,
+            "created_at": datetime.now(UTC).isoformat(),
+        })
+    return added
+
+
 @router.post("/purchase-orders/{po_id}/grn")
 async def create_grn(
     po_id: str,
@@ -909,11 +954,7 @@ async def create_grn(
         # Dev opt-in: best-effort non-tx fallback.
         grn_doc, new_status, stock_increments = await _grn_apply(db, tenant_id, po_id, body, current_user.username)
 
-    # Stock effect on housekeeping_inventory (if linked) — outside the
-    # transaction since housekeeping_inventory is a separate domain
-    # collection; per-doc $inc is itself atomic.
-    for inv_id, qty in stock_increments.items():
-        await db.housekeeping_inventory.update_one({"id": inv_id, "tenant_id": tenant_id}, {"$inc": {"current_stock": qty}, "$set": {"last_restock_date": datetime.now(UTC)}})
+    stock_increments = await _receive_stock(db, tenant_id, grn_doc, po_id, stock_increments, current_user.username)
 
     await log_audit_event(
         tenant_id=tenant_id,

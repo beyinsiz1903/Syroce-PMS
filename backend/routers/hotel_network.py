@@ -22,8 +22,15 @@ from core.security import get_current_user
 from core.tenant_currency import get_tenant_currency
 from core.tenant_db import get_system_db, tenant_context
 from models.schemas import User
+from modules.platform_scaling.property_prepayment import copy_guest_to_property, post_transfer_entry
+from modules.pms_core.role_permission_service import require_module_role, require_op
 
 router = APIRouter(prefix="/api/hotel-network", tags=["Hotel Network"])
+# Reception refers guests; only hotel management commits the hotel to another.
+_reception = [Depends(require_module_role("frontdesk"))]
+_management = [Depends(require_module_role("hotel_network_management"))]
+_viewers = [Depends(require_module_role("hotel_network"))]
+_cashier = [Depends(require_op("post_payment"))]
 logger = logging.getLogger(__name__)
 
 
@@ -127,6 +134,35 @@ def _financial_transfer_block_message(activity: list[str]) -> str:
     )
 
 
+async def _check_source_money(tenant_id: str, booking_id: str, collect_by: str) -> float:
+    """Return what the referring hotel already collected for this booking.
+
+    Posted charges or an invoice mean revenue was recognised there and must be
+    corrected first. Money already taken can only stay with the referring
+    hotel; choosing "referring hotel collects" requires that it has done so,
+    because its own reservation closes when the referral is accepted.
+    """
+    from modules.pms_core.reporting_financials import deduplicate_report_payments, effective_collection
+
+    activity = await _source_booking_financial_activity(tenant_id, booking_id)
+    if set(activity) - {"tahsilat"}:
+        raise HTTPException(409, _financial_transfer_block_message(activity))
+    with tenant_context(tenant_id):
+        booking = await db.bookings.find_one({"tenant_id": tenant_id, "id": booking_id}, {"_id": 0, "total_amount": 1, "currency": 1}) or {}
+        payments = await db.payments.find({"tenant_id": tenant_id, "booking_id": booking_id}, {"_id": 0}).to_list(None)
+    currency = str(booking.get("currency") or "TRY").upper()
+    if any(str(row.get("currency") or currency).upper() != currency for row in payments if effective_collection(row)):
+        raise HTTPException(409, "Tahsilatın para birimi rezervasyondan farklı; yönlendirmeden önce düzeltin")
+    collected = round(sum(effective_collection(row) for row in deduplicate_report_payments(payments)), 2)
+    if collect_by == "target_hotel":
+        if collected > 0 or activity:
+            raise HTTPException(409, "Bu rezervasyonun ödemesi sizde alınmış. Tahsilat için 'Yönlendiren tesis' seçin veya önce ödemeyi iade edin.")
+        return 0.0
+    if collected + 0.01 < float(booking.get("total_amount") or 0) or collected <= 0:
+        raise HTTPException(409, "Tahsilatı siz yapacaksanız önce rezervasyonun tamamını tahsil edin. Ödemeyi karşı tesis alacaksa 'Konaklayan tesis' seçin.")
+    return collected
+
+
 class NetworkContractCreate(BaseModel):
     partner_tenant_id: str = Field(..., min_length=1, max_length=128)
     valid_from: str
@@ -201,7 +237,7 @@ class SettlementDecision(BaseModel):
     note: str = Field(default="", max_length=1000)
 
 
-@router.post("/contracts")
+@router.post("/contracts", dependencies=_management)
 async def propose_contract(data: NetworkContractCreate, user: User = Depends(get_current_user)):
     tenant_id = _tenant(user)
     if data.partner_tenant_id == tenant_id:
@@ -231,7 +267,7 @@ async def propose_contract(data: NetworkContractCreate, user: User = Depends(get
     return {"ok": True, "contract": doc}
 
 
-@router.get("/contracts")
+@router.get("/contracts", dependencies=_viewers)
 async def list_contracts(user: User = Depends(get_current_user)):
     tenant_id = _tenant(user)
     sysdb = get_system_db()
@@ -245,7 +281,7 @@ async def list_contracts(user: User = Depends(get_current_user)):
     return {"contracts": rows}
 
 
-@router.get("/partners")
+@router.get("/partners", dependencies=_viewers)
 async def list_network_partners(query: str | None = Query(None, max_length=100), user: User = Depends(get_current_user)):
     """Return a minimal property directory for an explicit network contract."""
     tenant_id = _tenant(user)
@@ -271,7 +307,7 @@ async def list_network_partners(query: str | None = Query(None, max_length=100),
     return {"partners": partners}
 
 
-@router.post("/contracts/{contract_id}/decision")
+@router.post("/contracts/{contract_id}/decision", dependencies=_management)
 async def decide_contract(contract_id: str, data: ContractDecision, user: User = Depends(get_current_user)):
     tenant_id = _tenant(user)
     sysdb = get_system_db()
@@ -291,7 +327,7 @@ async def decide_contract(contract_id: str, data: ContractDecision, user: User =
     return {"ok": True, "status": status}
 
 
-@router.post("/listings")
+@router.post("/listings", dependencies=_management)
 async def create_listing(data: NetworkListingCreate, user: User = Depends(get_current_user)):
     tenant_id = _tenant(user)
     if datetime.fromisoformat(data.date_end) <= datetime.fromisoformat(data.date_start):
@@ -309,7 +345,7 @@ async def create_listing(data: NetworkListingCreate, user: User = Depends(get_cu
     return {"ok": True, "listing": doc}
 
 
-@router.get("/feed")
+@router.get("/feed", dependencies=_viewers)
 async def network_feed(
     check_in: str | None = Query(None), check_out: str | None = Query(None),
     room_type: str | None = Query(None), user: User = Depends(get_current_user),
@@ -341,7 +377,7 @@ async def network_feed(
     return {"listings": visible}
 
 
-@router.get("/listings/mine")
+@router.get("/listings/mine", dependencies=_viewers)
 async def my_listings(user: User = Depends(get_current_user)):
     tenant_id = _tenant(user)
     rows = await get_system_db().hotel_network_listings.find(
@@ -352,7 +388,7 @@ async def my_listings(user: User = Depends(get_current_user)):
     return {"listings": rows}
 
 
-@router.get("/booking-candidates")
+@router.get("/booking-candidates", dependencies=_viewers)
 async def booking_candidates(user: User = Depends(get_current_user)):
     """Reservations that can be transferred before check-in.
 
@@ -392,9 +428,18 @@ async def _create_target_booking(sysdb, request_doc: dict, actor_id: str) -> dic
     target_name = await _hotel_name(sysdb, target)
     source_name = await _hotel_name(sysdb, request_doc["source_tenant_id"])
     last_conflict = None
+    source_guest_id = None
+    if request_doc.get("source_booking_id"):
+        origin = await sysdb.bookings.find_one(
+            {"tenant_id": request_doc["source_tenant_id"], "id": request_doc["source_booking_id"]}, {"_id": 0, "guest_id": 1})
+        source_guest_id = (origin or {}).get("guest_id")
+    guest_id = await copy_guest_to_property(
+        sysdb, source_tenant_id=request_doc["source_tenant_id"], target_tenant_id=target, guest_id=source_guest_id,
+        fallback={"name": request_doc["guest_name"], "email": request_doc.get("guest_email"), "phone": request_doc.get("guest_phone")},
+    )
     for room in rooms:
         booking = {
-            "id": booking_id, "tenant_id": target, "room_id": room.get("id"),
+            "id": booking_id, "tenant_id": target, "room_id": room.get("id"), "guest_id": guest_id,
             "room_type": request_doc["room_type"], "guest_name": request_doc["guest_name"],
             "guest_email": request_doc.get("guest_email"), "guest_phone": request_doc.get("guest_phone", ""),
             "check_in": request_doc["check_in"] + "T14:00:00+00:00",
@@ -451,13 +496,12 @@ async def _accept_request(sysdb, request_doc: dict, actor_id: str) -> dict:
         raise HTTPException(409, "Talep başka bir işlem tarafından sonuçlandırıldı")
     listing_claimed = False
     target_booking = None
+    source_collected = 0.0
     try:
         if claimed.get("source_booking_id"):
-            activity = await _source_booking_financial_activity(
-                claimed["source_tenant_id"], claimed["source_booking_id"]
+            source_collected = await _check_source_money(
+                claimed["source_tenant_id"], claimed["source_booking_id"], claimed["collect_by"]
             )
-            if activity:
-                raise HTTPException(409, _financial_transfer_block_message(activity))
         listing = await sysdb.hotel_network_listings.find_one_and_update(
             {
                 "id": claimed["listing_id"], "status": "active",
@@ -471,6 +515,14 @@ async def _accept_request(sysdb, request_doc: dict, actor_id: str) -> dict:
         listing_claimed = True
         target_booking = await _create_target_booking(sysdb, claimed, actor_id)
         ledger = await _post_interhotel_ledger(sysdb, claimed, target_booking)
+        reference = ledger[0]["transfer_reference"]
+        if claimed["collect_by"] == "source_hotel":
+            # The guest pays the referring hotel, so this stay opens settled.
+            await post_transfer_entry(
+                sysdb, side="target", tenant_id=claimed["target_tenant_id"], booking=target_booking,
+                amount=claimed["total_amount"], currency=claimed.get("currency") or "TRY", reference_id=claimed["id"],
+                reference=reference, counterparty=await _hotel_name(sysdb, claimed["source_tenant_id"]), actor=actor_id,
+            )
         if claimed.get("source_booking_id"):
             with tenant_context(claimed["source_tenant_id"]):
                 source_result = await db.bookings.update_one(
@@ -491,6 +543,15 @@ async def _accept_request(sysdb, request_doc: dict, actor_id: str) -> dict:
                 )
             if source_result.modified_count != 1:
                 raise HTTPException(409, "Kaynak rezervasyon değişti; aktarım incelemeye alındı")
+            if source_collected:
+                with tenant_context(claimed["source_tenant_id"]):
+                    source_booking = await db.bookings.find_one(
+                        {"tenant_id": claimed["source_tenant_id"], "id": claimed["source_booking_id"]}, {"_id": 0})
+                await post_transfer_entry(
+                    sysdb, side="source", tenant_id=claimed["source_tenant_id"], booking=source_booking,
+                    amount=source_collected, currency=source_booking.get("currency") or "TRY", reference_id=claimed["id"],
+                    reference=reference, counterparty=await _hotel_name(sysdb, claimed["target_tenant_id"]), actor=actor_id,
+                )
         await sysdb.hotel_network_requests.update_one(
             {"id": claimed["id"], "status": "processing"},
             {"$set": {"status": "accepted", "target_booking_id": target_booking["id"], "transfer_reference": ledger[0]["transfer_reference"], "accepted_by": actor_id, "accepted_at": _now(), "updated_at": _now()}},
@@ -521,7 +582,7 @@ async def _accept_request(sysdb, request_doc: dict, actor_id: str) -> dict:
         raise
 
 
-@router.post("/requests")
+@router.post("/requests", dependencies=_reception)
 async def create_request(data: NetworkRequestCreate, user: User = Depends(get_current_user)):
     source = _tenant(user)
     sysdb = get_system_db()
@@ -551,9 +612,7 @@ async def create_request(data: NetworkRequestCreate, user: User = Depends(get_cu
             )
         if not source_booking:
             raise HTTPException(404, "Kaynak rezervasyon bulunamadı")
-        activity = await _source_booking_financial_activity(source, data.source_booking_id)
-        if activity:
-            raise HTTPException(409, _financial_transfer_block_message(activity))
+        await _check_source_money(source, data.source_booking_id, data.collect_by)
     nights = (datetime.fromisoformat(data.check_out) - datetime.fromisoformat(data.check_in)).days
     commission_pct = float((contract or {}).get("commission_pct", 0))
     request_fields = data.model_dump(exclude={"listing_id"})
@@ -598,7 +657,7 @@ async def create_request(data: NetworkRequestCreate, user: User = Depends(get_cu
     return {"ok": True, "status": "pending", "request": {k: v for k, v in doc.items() if k not in {"guest_email", "guest_phone"}}}
 
 
-@router.get("/requests")
+@router.get("/requests", dependencies=_viewers)
 async def list_requests(user: User = Depends(get_current_user)):
     tenant_id = _tenant(user)
     sysdb = get_system_db()
@@ -616,7 +675,7 @@ async def list_requests(user: User = Depends(get_current_user)):
     return {"requests": rows}
 
 
-@router.post("/requests/{request_id}/decision")
+@router.post("/requests/{request_id}/decision", dependencies=_reception)
 async def decide_request(request_id: str, data: NetworkRequestDecision, user: User = Depends(get_current_user)):
     tenant_id = _tenant(user)
     sysdb = get_system_db()
@@ -651,7 +710,7 @@ async def decide_request(request_id: str, data: NetworkRequestDecision, user: Us
     return await _accept_request(sysdb, request_doc, user.id)
 
 
-@router.get("/ledger")
+@router.get("/ledger", dependencies=_viewers)
 async def network_ledger(status: str | None = Query(None), user: User = Depends(get_current_user)):
     tenant_id = _tenant(user)
     query: dict = {"tenant_id": tenant_id}
@@ -687,7 +746,7 @@ async def network_ledger(status: str | None = Query(None), user: User = Depends(
     }
 
 
-@router.post("/ledger/{entry_id}/settlements")
+@router.post("/ledger/{entry_id}/settlements", dependencies=_cashier)
 async def request_settlement(entry_id: str, user: User = Depends(get_current_user)):
     """The owing property requests settlement; the counterparty must confirm."""
     tenant_id = _tenant(user)
@@ -709,7 +768,7 @@ async def request_settlement(entry_id: str, user: User = Depends(get_current_use
     return {"ok": True, "status": "settlement_pending"}
 
 
-@router.post("/ledger/{entry_id}/settlements/decision")
+@router.post("/ledger/{entry_id}/settlements/decision", dependencies=_cashier)
 async def decide_settlement(entry_id: str, data: SettlementDecision, user: User = Depends(get_current_user)):
     """Only the receivable property can close or return a settlement request."""
     tenant_id = _tenant(user)
@@ -733,7 +792,7 @@ async def decide_settlement(entry_id: str, data: SettlementDecision, user: User 
     return {"ok": True, "status": new_status}
 
 
-@router.get("/audit")
+@router.get("/audit", dependencies=_viewers)
 async def network_audit(limit: int = Query(50, ge=1, le=200), user: User = Depends(get_current_user)):
     tenant_id = _tenant(user)
     rows = await get_system_db().hotel_network_audit_logs.find(

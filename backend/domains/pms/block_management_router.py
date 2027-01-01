@@ -2,8 +2,8 @@
 Mevcut group_blocks koleksiyonu üzerine çalışır.
 
 Yetkilendirme:
-  - Listing/raporlar: require_op("view_finance_reports")
-  - Mutating (wash, create): require_op("post_charge")
+  - Listing/raporlar: finance or anyone who can book (sales, reception)
+  - Mutating (wash, create): require_op("create_booking")
 
 Cache:
   - /summary ve /cutoff-alerts → 60s TTL (cache_manager.cache).
@@ -26,7 +26,7 @@ from cache_manager import cache as _cache
 from core.security import get_current_user
 from core.tenant_db import get_system_db
 from models.schemas import User
-from modules.pms_core.role_permission_service import require_op
+from modules.pms_core.role_permission_service import require_any_op, require_op
 
 router = APIRouter(prefix="/api/block-mgmt", tags=["PMS / Block Management"])
 
@@ -86,7 +86,7 @@ class CreateBlockBody(BaseModel):
 async def cutoff_alerts(
     days_ahead: int = 7,
     user: User = Depends(get_current_user),
-    _perm=Depends(require_op("view_finance_reports")),
+    _perm=Depends(require_any_op("view_finance_reports", "create_booking")),
     _nocache: bool = Query(False, alias="nocache"),
 ):
     """Önümüzdeki N gün içinde cutoff'u dolacak gruplar.
@@ -144,7 +144,7 @@ async def wash_block(
     block_id: str,
     body: WashBody,
     user: User = Depends(get_current_user),
-    _perm=Depends(require_op("post_charge")),
+    _perm=Depends(require_op("create_booking")),
 ):
     """Grup bloğundan kullanılmayacağı anlaşılan odaları envantere geri verir.
 
@@ -201,7 +201,7 @@ async def wash_block(
 async def pickup_report(
     block_id: str,
     user: User = Depends(get_current_user),
-    _perm=Depends(require_op("view_finance_reports")),
+    _perm=Depends(require_any_op("view_finance_reports", "create_booking")),
 ):
     """Bir grubun günlük pickup eğrisi.
 
@@ -252,7 +252,7 @@ async def pickup_report(
 @router.get("/summary")
 async def summary(
     user: User = Depends(get_current_user),
-    _perm=Depends(require_op("view_finance_reports")),
+    _perm=Depends(require_any_op("view_finance_reports", "create_booking")),
     _nocache: bool = Query(False, alias="nocache"),
 ):
     """Tüm aktif grupların özet pickup/wash tablosu (60s cache)."""
@@ -296,7 +296,7 @@ async def summary(
 async def create_block(
     body: CreateBlockBody,
     user: User = Depends(get_current_user),
-    _perm=Depends(require_op("post_charge")),
+    _perm=Depends(require_op("create_booking")),
 ):
     """Yeni grup bloğu oluştur (BlockManagement sayfasından).
 

@@ -7,6 +7,7 @@ DEFAULT_CHART_OF_ACCOUNTS = (
     ("102", "Bankalar", "asset"),
     ("108", "Diğer Hazır Değerler (Kredi Kartı)", "asset"),
     ("120", "Alıcılar", "asset"),
+    ("136", "Diğer Çeşitli Alacaklar", "asset"),
     ("150", "İlk Madde ve Malzeme", "asset"),
     ("153", "Ticari Mallar", "asset"),
     ("191", "İndirilecek KDV", "asset"),
@@ -31,7 +32,7 @@ DEFAULT_CHART_OF_ACCOUNTS = (
     ("770", "Genel Yönetim Giderleri", "expense"),
 )
 
-DEFAULT_MONETARY_ACCOUNTS = {"102", "108", "120", "320", "335", "336"}
+DEFAULT_MONETARY_ACCOUNTS = {"102", "108", "120", "136", "320", "335", "336"}
 
 DEFAULT_PAYROLL_MAPPING = {
     "wage_expense_code": "770",

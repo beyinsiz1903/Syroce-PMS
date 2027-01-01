@@ -15,6 +15,17 @@ class _Cursor:
         return self.rows
 
 
+@pytest.fixture(autouse=True)
+def folio_side(monkeypatch):
+    """The folio postings have their own tests; here only who calls them."""
+    calls = SimpleNamespace(
+        post=AsyncMock(return_value={}), void=AsyncMock(return_value=0), guest=AsyncMock(return_value="guest-in-target"))
+    monkeypatch.setattr(service_module, "post_transfer_entry", calls.post)
+    monkeypatch.setattr(service_module, "void_transfer_entries", calls.void)
+    monkeypatch.setattr(service_module, "copy_guest_to_property", calls.guest)
+    return calls
+
+
 def _collection(*, find_one=None, find_rows=None, count=0, modified_count=1):
     return SimpleNamespace(
         find_one=AsyncMock(return_value=find_one),
@@ -140,7 +151,7 @@ async def test_chain_transfer_rejects_booking_with_financial_activity(monkeypatc
 
 
 @pytest.mark.asyncio
-async def test_chain_transfer_retains_prepayment_and_creates_two_sided_settlement(monkeypatch):
+async def test_chain_transfer_retains_prepayment_and_creates_two_sided_settlement(monkeypatch, folio_side):
     source_booking = {
         "id": "source-booking",
         "tenant_id": "denizli",
@@ -214,6 +225,10 @@ async def test_chain_transfer_retains_prepayment_and_creates_two_sided_settlemen
     }]
     target_payload = atomic_create.await_args.kwargs["booking_doc"]
     assert target_payload["transferred_prepayments"] == [{"currency": "TRY", "amount": 1000.0}]
+    assert target_payload["guest_id"] == "guest-in-target"
+    # The serving hotel credits the guest; the collecting hotel closes its side.
+    posted = [(c.kwargs["side"], c.kwargs["tenant_id"], c.kwargs["amount"]) for c in folio_side.post.await_args_list]
+    assert posted == [("target", "fethiye", 1000.0), ("source", "denizli", 1000.0)]
     assert target_payload["transfer_reference"] == result["transfer_reference"]
     assert fake_db.notifications.insert_one.await_count == 3
 
@@ -262,7 +277,7 @@ async def test_reconciliation_notifies_both_properties_with_transfer_reference(m
 
 
 @pytest.mark.asyncio
-async def test_transfer_reversal_restores_source_and_reverses_open_settlement(monkeypatch):
+async def test_transfer_reversal_restores_source_and_reverses_open_settlement(monkeypatch, folio_side):
     transfer = {
         "id": "transfer-1",
         "transfer_reference": "TRF-20261003-TRANSFER",
@@ -292,6 +307,7 @@ async def test_transfer_reversal_restores_source_and_reverses_open_settlement(mo
     bookings = _collection()
     bookings.find_one = AsyncMock(side_effect=[source_booking, target_booking])
     fake_db = SimpleNamespace(
+        payments=_collection(),
         reservation_transfers=_collection(find_one=transfer),
         bookings=bookings,
         chain_transfer_settlements=_collection(find_one={"id": "settlement-1", "transfer_id": "transfer-1", "status": "open"}),
@@ -350,6 +366,7 @@ async def test_transfer_reversal_is_blocked_after_finance_reconciliation(monkeyp
     bookings = _collection()
     bookings.find_one = AsyncMock(side_effect=[source_booking, target_booking])
     fake_db = SimpleNamespace(
+        payments=_collection(),
         reservation_transfers=_collection(find_one=transfer),
         bookings=bookings,
         chain_transfer_settlements=_collection(find_one={"id": "settlement-1", "transfer_id": "transfer-1", "status": "reconciled"}),

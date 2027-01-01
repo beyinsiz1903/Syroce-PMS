@@ -120,7 +120,8 @@ describe('menu entries follow the data the page needs', () => {
 
   it('keeps sales away from pages the server refuses', () => {
     const keys = keysFor('sales', ['view_bookings', 'create_booking', 'view_companies', 'create_company', 'edit_company', 'view_reports']);
-    for (const key of ['hurdle_rates', 'block_management', 'deposit_tracking', 'agency_statements', 'urgent_message_report', 'xchange']) expect(keys).not.toContain(key);
+    expect(keys).toContain('block_management');
+    for (const key of ['hurdle_rates', 'deposit_tracking', 'agency_statements', 'urgent_message_report', 'xchange']) expect(keys).not.toContain(key);
   });
 
   it('shows the room map to reception and agency work to supervisors', () => {

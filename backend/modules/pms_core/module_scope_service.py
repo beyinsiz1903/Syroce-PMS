@@ -180,6 +180,24 @@ def _is_fault_report(request: Request, current_user: Any) -> bool:
     return any(has_module_scope(current_user, scope) for scope in _FAULT_REPORT_SCOPES)
 
 
+# Stock cards and transfers keep their historical finance/POS addresses, but
+# they are the stock team's daily work.
+_STOCK_PATHS = (
+    "/api/accounting/inventory",
+    "/api/accounting/setup-kits",
+    "/api/pos/mobile/stock-levels",
+    "/api/pos/mobile/low-stock-alerts",
+)
+
+
+def _is_stock_request(request: Request, current_user: Any) -> bool:
+    """Routing exception only; each endpoint still checks its own operation."""
+    path = request.url.path.rstrip("/")
+    if not any(path == prefix or path.startswith(prefix + "/") for prefix in _STOCK_PATHS):
+        return False
+    return has_module_scope(current_user, "stock")
+
+
 def require_module_scope(scope: str, *, allow_hr_profile_read: bool = False):
     """Build a FastAPI dependency that enforces one module scope.
 
@@ -194,6 +212,8 @@ def require_module_scope(scope: str, *, allow_hr_profile_read: bool = False):
             if allow_hr_profile_read and normalized == "hr" and _is_hr_profile_read(request):
                 return current_user
             if normalized == "maintenance" and _is_fault_report(request, current_user):
+                return current_user
+            if normalized in {"finance", "pos"} and _is_stock_request(request, current_user):
                 return current_user
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,

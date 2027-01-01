@@ -93,8 +93,21 @@ def enforce_request_access(user, path, method):
         "/api/reservations/search": ("bookings", "calendar", "frontdesk", "cashier", "reports", "contact_center"),
         "/api/pms/guests": ("guests", "bookings", "calendar", "frontdesk"),
         "/api/pms/calendar/rates": ("calendar",),
+        # Moving a guest to a sister hotel starts from the reservation; each
+        # hotel's finance team follows its own settlements. The endpoints keep
+        # their own role and chain-membership checks.
+        "/api/platform/multi-property/search-availability": ("bookings", "calendar", "frontdesk"),
+        "/api/platform/multi-property/transfer-reservation": ("bookings", "calendar", "frontdesk"),
+        "/api/platform/multi-property/transfers": ("finance", "frontdesk", "multi_property"),
+        "/api/platform/multi-property/transfer-settlements": ("finance", "multi_property"),
         # Read-only room board; the reception mobile screen shows it too.
         "/api/housekeeping/room-status": ("housekeeping", "frontdesk", "rooms"),
+        # Stock cards live under the accounting address; the stock team works
+        # on them as well as finance.
+        "/api/accounting/inventory": ("stock", "finance"),
+        "/api/accounting/setup-kits": ("stock", "finance"),
+        "/api/pos/mobile/stock-levels": ("stock", "pos"),
+        "/api/pos/mobile/low-stock-alerts": ("stock", "pos"),
         "/api/folio": ("cashier", "invoice"),
         "/api/folios": ("cashier", "invoice"),
         "/api/pms/folios": ("cashier", "invoice"),

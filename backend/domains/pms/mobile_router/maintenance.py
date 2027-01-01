@@ -282,7 +282,7 @@ async def create_quick_issue_mobile(
 @router.get("/maintenance/mobile/sla-configurations")
 async def get_sla_configurations(
     credentials: HTTPAuthorizationCredentials = Depends(security),
-    _perm=Depends(require_module_role("maintenance")),
+    _perm=Depends(require_module_role("maintenance_field")),
 ):
     """Get SLA configurations for different priorities"""
     current_user = await get_current_user(credentials)

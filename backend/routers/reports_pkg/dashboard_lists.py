@@ -22,6 +22,7 @@ from models.schemas import User
 from modules.pms_core.report_money import currency_code, money, resolve_ledger_currencies, rounded
 from modules.pms_core.reporting_dates import date_period_match
 from modules.pms_core.reporting_financials import (
+    NON_CASH_PAYMENT_METHODS,
     REPORTING_CURRENCY,
     deduplicate_report_payments,
     effective_folio_payment,
@@ -76,7 +77,6 @@ logger = logging.getLogger(__name__)
 sub_router = APIRouter()
 
 
-NON_CASH_PAYMENT_METHODS = {"discount", "city_ledger", "complimentary", "correction", "ar"}
 IN_HOUSE_STATUSES = {"checked_in", "in_house", "checked_out"}
 ARRIVAL_STATUSES = {"confirmed", "guaranteed", "checked_in", "checked_out"}
 ROOM_CHARGE_CATEGORIES = {"room", "accommodation", "room_charge"}

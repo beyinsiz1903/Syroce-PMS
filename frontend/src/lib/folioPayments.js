@@ -1,6 +1,6 @@
 // Mirror reporting_financials.py: ledger settlement is not always collection.
 const invalid = new Set(['void', 'voided', 'failed', 'cancelled', 'canceled', 'rejected', 'pending', 'processing', 'initiated', 'authorized', 'expired', 'declined', 'requires_action']);
-const nonCash = new Set(['discount', 'city_ledger', 'direct_bill', 'complimentary', 'correction', 'ar', 'security_deposit_application', 'gift_card_redemption', 'wallet', 'loyalty_redemption', 'barter', 'write_off']);
+const nonCash = new Set(['discount', 'city_ledger', 'direct_bill', 'complimentary', 'correction', 'ar', 'security_deposit_application', 'gift_card_redemption', 'wallet', 'loyalty_redemption', 'barter', 'write_off', 'chain_transfer']);
 export const paymentMethod = row => String(row.payment_method || row.method || '').trim().toLowerCase();
 export const isEffectivePayment = row => !row.voided && !invalid.has(String(row.status || 'paid').trim().toLowerCase());
 export const isNonCashPayment = row => nonCash.has(paymentMethod(row));
@@ -29,6 +29,7 @@ export const folioPaymentLabel = row => ({
   security_deposit_application: 'Güvence mahsubu (yeni tahsilat değil)',
   gift_card_redemption: 'Hediye kartı mahsubu', wallet: 'Cüzdan mahsubu', loyalty_redemption: 'Sadakat puanı mahsubu',
   barter: 'Barter (tahsilat değil)', write_off: 'Alacaktan silme (tahsilat değil)',
+  chain_transfer: 'Tesisler arası mahsup (burada tahsil edilmedi)',
 }[paymentMethod(row)] || paymentMethod(row) || '—');
 
 const timelinePayment = event => ({ ...event, method: event.method || event.category,

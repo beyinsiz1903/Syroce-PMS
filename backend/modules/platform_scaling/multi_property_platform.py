@@ -20,6 +20,7 @@ from core.atomic_booking import (
 from core.room_auto_assignment import find_auto_assignment_candidates, normalize_room_type
 from core.tenant_db import get_system_db
 from models.schemas import User
+from modules.platform_scaling.property_prepayment import copy_guest_to_property, post_transfer_entry, void_transfer_entries
 from modules.pms_core.chain_access import resolve_chain_properties, tenant_id_from_document
 from security.encrypted_lookup import decrypt_booking_doc
 
@@ -40,10 +41,13 @@ def _money(value: object) -> Decimal:
 
 
 def _payment_totals(payments: list[dict], fallback_currency: str) -> dict[str, float]:
+    """Money the source hotel holds: receipts net of refunds, no failed rows."""
+    from modules.pms_core.reporting_financials import effective_collection
+
     totals: dict[str, Decimal] = {}
     for payment in payments:
         currency = str(payment.get("currency") or fallback_currency or "TRY").upper()
-        totals[currency] = totals.get(currency, Decimal("0.00")) + _money(payment.get("amount"))
+        totals[currency] = totals.get(currency, Decimal("0.00")) + _money(effective_collection(payment))
     return {
         currency: float(amount)
         for currency, amount in sorted(totals.items())
@@ -296,7 +300,7 @@ class CentralReservationService:
             "tenant_id": tenant_id,
             "$or": financial_scope,
             "voided": {"$ne": True},
-            "status": {"$nin": ["cancelled", "voided", "refunded", "reversed"]},
+            "status": {"$nin": ["cancelled", "voided", "reversed"]},
         }
         payment_count = await db.payments.count_documents(active_financial_query)
         charge_count = 0
@@ -306,7 +310,7 @@ class CentralReservationService:
         if payment_count:
             payments = await db.payments.find(
                 active_financial_query,
-                {"_id": 0, "id": 1, "amount": 1, "currency": 1, "method": 1, "reference": 1},
+                {"_id": 0, "id": 1, "amount": 1, "currency": 1, "method": 1, "payment_type": 1, "status": 1, "reference": 1},
             ).to_list(1000)
         payment_totals = _payment_totals(payments, str(booking.get("currency") or "TRY"))
 
@@ -331,6 +335,10 @@ class CentralReservationService:
                 "error": "Tahsilat kayıtlarının para birimi veya tutarı doğrulanamadı; transfer uygulanmadı.",
             }
 
+        booking_currency = str(booking.get("currency") or "TRY").upper()
+        if set(payment_totals) - {booking_currency}:
+            return {"success": False, "error": "Tahsilatın para birimi rezervasyondan farklı; transferden önce kaynak tesiste düzeltin."}
+
         requested_room_type = str(target_room_type or booking.get("room_type") or "").strip()
         room_query: dict[str, Any] = {
             "tenant_id": target_property_id,
@@ -352,6 +360,10 @@ class CentralReservationService:
         transfer_reference = f"TRF-{datetime.now(UTC):%Y%m%d}-{transfer_id[:8].upper()}"
         settlement_id = str(uuid.uuid4()) if payment_totals else None
         target_booking_id = str(uuid.uuid4())
+        target_guest_id = await copy_guest_to_property(
+            db, source_tenant_id=tenant_id, target_tenant_id=target_property_id, guest_id=booking.get("guest_id"),
+            fallback={"name": booking.get("guest_name"), "email": booking.get("guest_email"), "phone": booking.get("guest_phone")},
+        )
         now = datetime.now(UTC).isoformat()
         target_booking = None
         last_conflict: Exception | None = None
@@ -361,7 +373,7 @@ class CentralReservationService:
             "transferred_from", "transferred_to_tenant_id", "transferred_to_booking_id",
             "source_booking_id", "source_tenant_id", "source_property_id", "source_property_name",
             "transfer_financial_handling", "transfer_settlement_id", "transferred_prepayments",
-            "transfer_reference",
+            "transfer_reference", "paid_amount", "collected_amount", "balance", "payment_status",
         }
         booking_payload = {key: value for key, value in booking.items() if key not in excluded_fields}
         for room in rooms:
@@ -369,6 +381,7 @@ class CentralReservationService:
                 **booking_payload,
                 "id": target_booking_id,
                 "tenant_id": target_property_id,
+                "guest_id": target_guest_id,
                 "room_id": room.get("id"),
                 "room_number": room.get("room_number"),
                 "room_type": room.get("room_type") or requested_room_type,
@@ -423,6 +436,16 @@ class CentralReservationService:
             "settlement_status": "open" if payment_totals else "not_required",
             "original_booking": {k: v for k, v in booking.items() if k != "_id"},
         }
+        actor_name = getattr(current_user, "name", None) or current_user.id
+        prepaid = payment_totals.get(booking_currency, 0)
+        if prepaid:
+            # Before the source closes: the serving hotel must never open this
+            # stay with a balance the guest has already paid.
+            await post_transfer_entry(
+                db, side="target", tenant_id=target_property_id, booking=target_booking, amount=prepaid,
+                currency=booking_currency, reference_id=transfer_id, reference=transfer_reference,
+                counterparty=source_property_name, actor=actor_name,
+            )
         source_update = await db.bookings.update_one(
             {"id": booking_id, "tenant_id": tenant_id, "status": {"$in": ["pending", "confirmed", "guaranteed"]}},
             {
@@ -443,12 +466,19 @@ class CentralReservationService:
             },
         )
         if source_update.modified_count != 1:
+            await void_transfer_entries(db, transfer_id, reason="Aktarım tamamlanmadı", actor=actor_name)
             await db.bookings.delete_one({"id": target_booking_id, "tenant_id": target_property_id})
             await db.room_night_locks.delete_many({"booking_id": target_booking_id, "tenant_id": target_property_id})
             return {"success": False, "error": "Rezervasyon bu sırada değişti; tesis aktarımı uygulanmadı"}
 
         await db.room_night_locks.delete_many({"booking_id": booking_id, "tenant_id": tenant_id})
         await db.reservation_transfers.insert_one(transfer_record)
+        if prepaid:
+            await post_transfer_entry(
+                db, side="source", tenant_id=tenant_id, booking=booking, amount=prepaid,
+                currency=booking_currency, reference_id=transfer_id, reference=transfer_reference,
+                counterparty=target_property_name, actor=actor_name,
+            )
 
         if settlement_id:
             await db.chain_transfer_settlements.insert_one(
@@ -636,6 +666,13 @@ class CentralReservationService:
                 "error": "Giriş yapılmış, tamamlanmış veya değiştirilmiş transfer geri alınamaz",
             }
 
+        # Money the target hotel collected itself must be refunded there first.
+        if await db.payments.count_documents({
+            "tenant_id": target_tenant_id, "booking_id": target_booking_id,
+            "voided": {"$ne": True}, "method": {"$ne": "chain_transfer"},
+        }):
+            return {"success": False, "error": "Hedef tesis bu rezervasyona tahsilat girmiş; önce orada iade edilmeli"}
+
         settlement_id = transfer.get("settlement_id")
         settlement = None
         if settlement_id:
@@ -726,6 +763,7 @@ class CentralReservationService:
         await db.room_night_locks.delete_many(
             {"tenant_id": target_tenant_id, "booking_id": target_booking_id}
         )
+        await void_transfer_entries(db, transfer_id, reason=reason.strip(), actor=getattr(current_user, "name", None) or current_user.id)
         if settlement:
             await db.chain_transfer_settlements.update_one(
                 {"id": settlement_id, "status": "open"},
