@@ -32,7 +32,7 @@ async def seed_test_user():
         "name": "Infra Test Admin",
         "username": "demo",
         "hashed_password": hash_password("demo123"),
-        "role": "admin",
+        "role": "super_admin",
         "tenant_id": "test-tenant-123"
     }
     await _raw_db.users.update_one({"email": "infra-test@hotel.com"}, {"$set": test_user}, upsert=True)

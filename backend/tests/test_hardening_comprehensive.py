@@ -17,13 +17,13 @@ def auth_headers():
     try:
         resp = requests.post(
             f"{BASE_URL}/api/auth/login",
-            json={"email": "demo@hotel.com", "password": "demo123"},
+            json={"email": "platform@hotel.com", "password": "demo123"},
             timeout=5,
         )
     except (requests.exceptions.ConnectionError, requests.exceptions.Timeout) as e:
         pytest.skip(f"Backend not reachable at {BASE_URL}: {e}")
     if resp.status_code != 200:
-        pytest.skip("Authentication failed for demo@hotel.com")
+        pytest.skip("Authentication failed for platform@hotel.com")
     token = resp.json().get("access_token", "")
     return {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
 
