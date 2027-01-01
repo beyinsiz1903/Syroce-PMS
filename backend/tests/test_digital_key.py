@@ -102,6 +102,7 @@ class _FakeDB:
         self.guests = _Coll()
         self.bookings = _Coll()
         self.digital_keys = _Coll()
+        self.rooms = _Coll()
 
     def __getitem__(self, name):
         return getattr(self, name)
@@ -301,3 +302,21 @@ async def test_token_expiry_capped_at_72h_for_long_stay(_patch, monkeypatch):
     _seed_booking(_patch, check_out=_future(hours=240))
     await op.get_digital_key("B1", current_user=_guest_user())
     assert captured["hours"] == 72.0
+
+
+async def test_bare_departure_date_keeps_the_key_until_noon(_patch):
+    """Stays stored as bare dates used to raise (naive datetime) or expire at midnight."""
+    day = (datetime.now(UTC) + timedelta(days=1)).date()
+    _seed_guest(_patch)
+    _seed_booking(_patch, check_out=f"{day.isoformat()}T00:00:00")
+    out = await op.get_digital_key("B1", current_user=_guest_user())
+    assert out["expires_at"] == f"{day.isoformat()}T09:00:00+00:00"
+
+
+async def test_room_move_replaces_the_key(_patch):
+    _seed_guest(_patch)
+    _seed_booking(_patch)
+    first = await op.get_digital_key("B1", current_user=_guest_user())
+    _patch.bookings.docs[0]["room_number"] = "202"
+    second = await op.get_digital_key("B1", current_user=_guest_user())
+    assert (second["room_number"], second["key_id"] != first["key_id"]) == ("202", True)

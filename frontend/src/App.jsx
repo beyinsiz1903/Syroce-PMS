@@ -55,7 +55,8 @@ import {
 const Softphone = lazy(() => import("@/components/contact-center/Softphone"));
 
 // Misafir akışı için lazy yüklenen sayfa wrapper'ları
-const SelfCheckinPage = lazy(() => import("@/pages/SelfCheckin"));
+const GuestCheckin = lazy(() => import("@/pages/GuestCheckin"));
+const GuestAccess = lazy(() => import("@/pages/GuestAccess"));
 const DigitalKeyPage = lazy(() => import("@/pages/DigitalKey"));
 const SupplierAuthPage = lazy(() => import("@/pages/SupplierAuthPage"));
 // İletişim launcher'ları ilk ekranın kritik parçası değildir: bildirim ve
@@ -64,17 +65,6 @@ const SupplierAuthPage = lazy(() => import("@/pages/SupplierAuthPage"));
 // sonrası gereksiz modül/ikon indirmesini kritik ağ yolundan çıkarır.
 const InternalChatWidget = lazy(() => import("@/components/InternalChatWidget"));
 const CommunicationCenter = lazy(() => import("@/components/CommunicationCenter"));
-
-function SelfCheckinRoute() {
-  const { bookingId } = useParams();
-  const navigate = useNavigate();
-  return (
-    <SelfCheckinPage
-      bookingId={bookingId}
-      onComplete={() => navigate(`/guest/digital-key/${bookingId}`)}
-    />
-  );
-}
 
 function DigitalKeyRoute() {
   const { bookingId } = useParams();
@@ -556,9 +546,9 @@ function App() {
                   <Route path="/" element={<LandingPage />} />
                   <Route path="/privacy-policy" element={<PrivacyPolicy />} />
                   <Route path="/gizlilik" element={<PrivacyPolicy />} />
-                  {/* Misafir self-checkin / digital key akışı: GuestPortal'dan
+                  {/* Misafir online check-in / digital key akışı: GuestPortal'dan
                       yönlendirilir, kendi rezervasyonu için tam ekran sayfa. */}
-                  <Route path="/guest/checkin/:bookingId" element={<SelfCheckinRoute />} />
+                  <Route path="/guest/checkin/:bookingId" element={<GuestCheckin />} />
                   <Route path="/guest/digital-key/:bookingId" element={<DigitalKeyRoute />} />
                   <Route path="/guest-portal/*" element={<GuestPortal user={user} onLogout={handleLogout} />} />
                   <Route path="*" element={<Navigate to="/guest-portal" replace />} />
@@ -606,6 +596,7 @@ function App() {
                   {/* Auth */}
                   <Route path="/login" element={<Navigate to="/auth" replace />} />
                   <Route path="/auth" element={!isAuthenticated ? <AuthPage onLogin={handleLogin} /> : <PostAuthRedirect />} />
+                  <Route path="/misafir" element={!isAuthenticated ? <GuestAccess onLogin={handleLogin} /> : <PostAuthRedirect />} />
                   <Route path="/tedarikci/giris" element={<SupplierAuthPage />} />
                   <Route path="/" element={isAuthenticated ? <HomeDashboardRedirect /> : <LandingPage />} />
 

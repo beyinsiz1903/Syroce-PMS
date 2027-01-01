@@ -6,11 +6,11 @@ Extracted from legacy_routes.py — Phase B Domain Separation
 import logging
 import uuid
 from datetime import UTC, date, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials
 
-from core.business_date_transition_guard import enforce_business_date_transition
 from core.database import db
 from core.security import (
     generate_time_based_qr_token,
@@ -422,16 +422,7 @@ async def create_room_service_request(request: RoomServiceCreate, current_user: 
     if current_user.role != UserRole.GUEST:
         raise HTTPException(status_code=403, detail="Only guests can create room service requests")
 
-    booking = await db.bookings.find_one({"id": request.booking_id}, {"_id": 0})
-    if not booking:
-        raise HTTPException(status_code=404, detail="Booking not found")
-
-    # Dual-read ownership guard: id must match AND email (encrypted or plaintext).
-    from security.encrypted_lookup import build_guest_pii_query
-
-    guest = await db.guests.find_one({"id": booking["guest_id"], **build_guest_pii_query("email", current_user.email)}, {"_id": 0})
-    if not guest:
-        raise HTTPException(status_code=403, detail="This booking does not belong to you")
+    booking = await _resolve_guest_owned_booking(request.booking_id, current_user)
 
     room_service = RoomService(
         tenant_id=booking["tenant_id"], booking_id=request.booking_id, guest_id=booking["guest_id"], service_type=request.service_type, description=request.description, notes=request.notes
@@ -461,11 +452,28 @@ def _hotel_card(tenant: dict | None) -> dict | None:
 
 @router.get("/guest/hotels")
 async def browse_hotels(current_user: User = Depends(get_current_user)):
-    """The hotel of this account only; never the platform's customer list."""
-    if not current_user.tenant_id:
-        return []
-    tenant = await db.tenants.find_one({"id": current_user.tenant_id}, {"_id": 0})
-    return [_hotel_card(tenant)] if tenant else []
+    """The hotels this guest stayed at; never the platform's customer list."""
+    from core import guest_portal
+    from core.tenant_db import get_system_db
+
+    ids = [current_user.tenant_id] if current_user.tenant_id else []
+    if guest_portal.is_portal_guest(current_user):
+        ids = list({booking["tenant_id"] for booking in await guest_portal.stays(current_user.email)})
+    hotels = await get_system_db().tenants.find({"id": {"$in": ids}}, {"_id": 0}).to_list(100) if ids else []
+    return [_hotel_card(hotel) for hotel in hotels]
+
+
+@router.post("/guest/hotels/{hotel_id}/open")
+async def open_guest_hotel(hotel_id: str, current_user: User = Depends(get_current_user)):
+    """Look at another hotel the guest has a stay at."""
+    from core import guest_portal
+
+    if not guest_portal.is_portal_guest(current_user) or hotel_id not in {
+        booking["tenant_id"] for booking in await guest_portal.stays(current_user.email)
+    }:
+        raise HTTPException(status_code=404, detail="Bu otelde konaklamanız bulunamadı")
+    await guest_portal.open_hotel(current_user, hotel_id)
+    return {"hotel_id": hotel_id}
 
 
 # Continue in next message due to length...
@@ -683,67 +691,6 @@ async def get_guest_booking_detail(
     }
 
 
-@router.post("/guest/self-checkin/{booking_id}")
-async def guest_self_checkin(booking_id: str, checkin_data: dict = {}, current_user: User = Depends(get_current_user)):
-    """Complete self check-in process for guest"""
-    # Find booking by guest email (multi-tenant support)
-    from security.encrypted_lookup import build_guest_pii_query
-
-    guest_records = []
-    async for guest in db.guests.find({"tenant_id": current_user.tenant_id, **build_guest_pii_query("email", current_user.email)}):
-        guest_records.append(guest)
-
-    guest_ids = [g["id"] for g in guest_records]
-
-    booking = await db.bookings.find_one(
-        {
-            "id": booking_id,
-            "tenant_id": current_user.tenant_id,
-            "guest_id": {"$in": guest_ids},
-        }
-    )
-
-    if not booking:
-        raise HTTPException(status_code=404, detail="Booking not found")
-
-    try:
-        await enforce_business_date_transition(
-            db,
-            tenant_id=current_user.tenant_id,
-            booking=booking,
-            operation="check_in",
-            error_cls=ValueError,
-        )
-    except ValueError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
-
-    # Update booking status
-    await db.bookings.update_one(
-        {"id": booking_id, "tenant_id": current_user.tenant_id},
-        {"$set": {"status": "checked_in", "actual_check_in": datetime.now(UTC).isoformat(), "guest_info": checkin_data.get("guest_info"), "preferences": checkin_data.get("preferences")}},
-    )
-
-    # Update room status
-    if booking.get("room_id"):
-        await db.rooms.update_one(
-            {"id": booking["room_id"], "tenant_id": current_user.tenant_id},
-            {"$set": {"status": "occupied", "current_booking_id": booking_id}},
-        )
-
-    # Generate digital key (bound + signed token; mirrors the get/refresh path).
-    digital_key = _build_digital_key({**booking, "id": booking_id, "tenant_id": current_user.tenant_id})
-
-    await db.digital_keys.insert_one(digital_key)
-
-    return {
-        "message": "Check-in successful",
-        "booking_id": booking_id,
-        "room_number": booking.get("room_number"),
-        "digital_key": {"key_id": digital_key["key_id"], "expires_at": digital_key["expires_at"]},
-    }
-
-
-# ── Digital key helpers ───────────────────────────────────────────────────────
 def _parse_dt(value):
     """Best-effort parse of an ISO timestamp / datetime into an aware datetime."""
     if not value:
@@ -751,9 +698,27 @@ def _parse_dt(value):
     if isinstance(value, datetime):
         return value if value.tzinfo else value.replace(tzinfo=UTC)
     try:
-        return datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
     except (ValueError, TypeError):
         return None
+
+
+def _departure(booking: dict) -> datetime | None:
+    """When the key stops working. A stay stored with a bare date leaves at
+    noon local time; its midnight would lock the guest out the night before."""
+    moment = _parse_dt(booking.get("check_out"))
+    if moment and (moment.hour, moment.minute) == (0, 0):
+        return datetime(moment.year, moment.month, moment.day, 12, tzinfo=ZoneInfo("Europe/Istanbul")).astimezone(UTC)
+    return moment
+
+
+async def _own_guest_ids(current_user: User) -> list[str]:
+    from core.guest_portal import owned_guest_ids
+
+    if not current_user.tenant_id:
+        return []
+    return (await owned_guest_ids(current_user.email, current_user.tenant_id)).get(current_user.tenant_id, [])
 
 
 async def _resolve_guest_owned_booking(booking_id: str, current_user: User) -> dict:
@@ -791,7 +756,7 @@ def _key_is_usable(booking: dict) -> bool:
     """
     if booking.get("status") != "checked_in":
         return False
-    checkout = _parse_dt(booking.get("check_out"))
+    checkout = _departure(booking)
     if checkout and datetime.now(UTC) > checkout:
         return False
     return True
@@ -804,11 +769,22 @@ def _token_expiry_hours(booking: dict) -> float:
     past checkout, so we bind the token expiry to the time left until checkout
     (clamped to a 72h ceiling for very long stays, and a small positive floor).
     """
-    checkout = _parse_dt(booking.get("check_out"))
+    checkout = _departure(booking)
     if not checkout:
         return 72.0
     remaining = (checkout - datetime.now(UTC)).total_seconds() / 3600.0
     return max(0.1, min(72.0, remaining))
+
+
+async def _with_room_number(booking: dict) -> dict:
+    """Bookings name their room by id; the number may be missing or outdated."""
+    room = await db.rooms.find_one({"id": booking.get("room_id"), "tenant_id": booking.get("tenant_id")}, {"_id": 0, "room_number": 1})
+    return {**booking, "room_number": (room or {}).get("room_number") or booking.get("room_number")}
+
+
+def _key_is_outdated(key: dict, booking: dict) -> bool:
+    minted = _parse_dt(key.get("created_at"))
+    return key.get("room_number") != booking.get("room_number") or bool(minted and datetime.now(UTC) - minted > timedelta(hours=48))
 
 
 def _build_digital_key(booking: dict) -> dict:
@@ -829,7 +805,7 @@ def _build_digital_key(booking: dict) -> dict:
         "token": generate_time_based_qr_token(booking.get("id"), expiry_hours=_token_expiry_hours(booking)),
         "status": "active",
         "created_at": datetime.now(UTC).isoformat(),
-        "expires_at": booking.get("check_out"),
+        "expires_at": departure.isoformat() if (departure := _departure(booking)) else booking.get("check_out"),
         "last_used": None,
     }
 
@@ -849,7 +825,7 @@ def _key_response(key: dict) -> dict:
 @router.get("/guest/digital-key/{booking_id}")
 async def get_digital_key(booking_id: str, current_user: User = Depends(get_current_user)):
     """Get digital room key for guest (ownership + tenant + expiry enforced)."""
-    booking = await _resolve_guest_owned_booking(booking_id, current_user)
+    booking = await _with_room_number(await _resolve_guest_owned_booking(booking_id, current_user))
     tenant_id = booking.get("tenant_id")
 
     key = await db.digital_keys.find_one(
@@ -857,8 +833,9 @@ async def get_digital_key(booking_id: str, current_user: User = Depends(get_curr
         {"_id": 0},
     )
 
-    # Expire any stale active key once the stay has ended (checkout / cancel).
-    if key and not _key_is_usable(booking):
+    # Retire a key that no longer matches the stay: it has ended, the guest
+    # changed rooms, or the signed token is close to its 72-hour limit.
+    if key and (not _key_is_usable(booking) or _key_is_outdated(key, booking)):
         await db.digital_keys.update_many(
             {"booking_id": booking_id, "tenant_id": tenant_id, "status": "active"},
             {"$set": {"status": "expired"}},
@@ -885,7 +862,7 @@ async def get_digital_key(booking_id: str, current_user: User = Depends(get_curr
 @router.post("/guest/digital-key/{booking_id}/refresh")
 async def refresh_digital_key(booking_id: str, current_user: User = Depends(get_current_user)):
     """Refresh digital key (ownership + tenant enforced; refuses ended stays)."""
-    booking = await _resolve_guest_owned_booking(booking_id, current_user)
+    booking = await _with_room_number(await _resolve_guest_owned_booking(booking_id, current_user))
     tenant_id = booking.get("tenant_id")
 
     if not _key_is_usable(booking):
@@ -905,10 +882,13 @@ async def refresh_digital_key(booking_id: str, current_user: User = Depends(get_
 @router.get("/guest/upsell-offers/{booking_id}")
 async def get_upsell_offers_v2(booking_id: str, current_user: User = Depends(get_current_user)):
     """Get personalized upsell offers for guest"""
-    booking = await db.bookings.find_one(
-        {"id": booking_id, "tenant_id": current_user.tenant_id},
-        {"_id": 0, "currency": 1},
-    )
+    if current_user.role == UserRole.GUEST:
+        booking = await _resolve_guest_owned_booking(booking_id, current_user)
+    else:
+        booking = await db.bookings.find_one(
+            {"id": booking_id, "tenant_id": current_user.tenant_id},
+            {"_id": 0, "currency": 1},
+        )
     tenant_currency, _ = await get_tenant_currency(current_user.tenant_id)
     offer_currency = str((booking or {}).get("currency") or tenant_currency).upper()
     # Get AI predictions
@@ -924,20 +904,9 @@ async def get_upsell_offers_v2(booking_id: str, current_user: User = Depends(get
 
 @router.post("/guest/purchase-upsell/{booking_id}")
 async def purchase_upsell(booking_id: str, purchase_data: dict, current_user: User = Depends(get_current_user)):
-    """Purchase an upsell offer for guest"""
-    # Find booking by guest email (multi-tenant support)
-    from security.encrypted_lookup import build_guest_pii_query
-
-    guest_records = []
-    async for guest in db.guests.find({"tenant_id": current_user.tenant_id, **build_guest_pii_query("email", current_user.email)}):
-        guest_records.append(guest)
-
-    guest_ids = [g["id"] for g in guest_records]
-
-    booking = await db.bookings.find_one({"id": booking_id, "guest_id": {"$in": guest_ids}})
-
-    if not booking:
-        raise HTTPException(status_code=404, detail="Booking not found")
+    """The guest asks for an extra. Reception confirms it and posts the charge
+    with its tax; nothing reaches the folio from here."""
+    booking = await _resolve_guest_owned_booking(booking_id, current_user)
 
     offer_id = purchase_data.get("offer_id")
     offer = await db.upsell_products.find_one(
@@ -970,35 +939,33 @@ async def purchase_upsell(booking_id: str, purchase_data: dict, current_user: Us
         "amount": amount,
         "currency": currency,
         "purchased_at": datetime.now(UTC).isoformat(),
-        "status": "confirmed",
+        "status": "requested",
     }
 
     await db.purchased_upsells.insert_one(purchase)
 
-    # Post to folio if exists
-    folio = await db.folios.find_one({"booking_id": booking_id, "status": "open"})
-    if folio:
-        charge = {
-            "id": str(uuid.uuid4()),
-            "tenant_id": current_user.tenant_id,
-            "folio_id": folio["id"],
-            "charge_type": "upsell",
-            "description": f"Upsell: {offer.get('name') or offer.get('title') or purchase_data.get('offer_type')}",
-            "amount": amount,
-            "quantity": 1,
-            "total": amount,
-            "currency": currency,
-            "posted_at": datetime.now(UTC).isoformat(),
-            "voided": False,
-        }
-        await db.folio_charges.insert_one(charge)
+    await db.staff_tasks.insert_one({
+        "id": str(uuid.uuid4()),
+        "tenant_id": booking["tenant_id"],
+        "title": f"Misafir ek hizmet istiyor: {purchase['offer_name']}",
+        "description": f"{purchase['offer_name']} ({amount:.2f} {currency}). Uygunsa onaylayıp folyoya işleyin.",
+        "task_type": "guest_request",
+        "department": "frontdesk",
+        "priority": "normal",
+        "status": "pending",
+        "room_id": booking.get("room_id"),
+        "related_request_id": purchase["id"],
+        "created_at": purchase["purchased_at"],
+    })
 
-    return {"message": "Purchase successful", "purchase_id": purchase["id"]}
+    return {"message": "İsteğiniz otele iletildi", "purchase_id": purchase["id"]}
 
 
 @router.get("/guest/purchased-upsells/{booking_id}")
 async def get_purchased_upsells(booking_id: str, current_user: User = Depends(get_current_user)):
     """Get purchased upsells for a booking"""
+    if current_user.role == UserRole.GUEST:
+        await _resolve_guest_owned_booking(booking_id, current_user)
     items = await db.purchased_upsells.find({"booking_id": booking_id, "tenant_id": current_user.tenant_id}, {"_id": 0}).to_list(100)
 
     return {"items": items}
@@ -1465,11 +1432,12 @@ async def guest_request_cleaning(request: CleaningRequestCreate, current_user: U
     try:
         # Find booking - either by booking_id or current user's active booking
         if request.booking_id:
-            booking = await db.bookings.find_one({"id": request.booking_id, "tenant_id": current_user.tenant_id}, {"_id": 0})
+            booking = await _resolve_guest_owned_booking(request.booking_id, current_user)
         else:
-            booking = await db.bookings.find_one({"guest_id": current_user.id, "status": "checked_in", "tenant_id": current_user.tenant_id}, {"_id": 0})
+            booking = await db.bookings.find_one(
+                {"guest_id": {"$in": await _own_guest_ids(current_user)}, "status": "checked_in", "tenant_id": current_user.tenant_id}, {"_id": 0})
 
-        if not booking:
+        if not booking or booking.get("status") != "checked_in":
             raise HTTPException(status_code=404, detail="No active booking found")
 
         # Get room info
@@ -1539,7 +1507,7 @@ async def get_my_cleaning_requests(current_user: User = Depends(get_current_user
     Get current guest's cleaning requests
     """
     try:
-        requests = await db.cleaning_requests.find({"guest_id": current_user.id, "tenant_id": current_user.tenant_id}, {"_id": 0}).sort("requested_at", -1).limit(10).to_list(10)
+        requests = await db.cleaning_requests.find({"guest_id": {"$in": await _own_guest_ids(current_user)}, "tenant_id": current_user.tenant_id}, {"_id": 0}).sort("requested_at", -1).limit(10).to_list(10)
 
         return {
             "requests": requests,

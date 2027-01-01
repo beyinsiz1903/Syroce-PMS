@@ -202,7 +202,7 @@ const PREFIX_ROUTE_SCOPES = Object.freeze([
 const ROUTE_SCOPE_OVERRIDES = Object.freeze(Object.fromEntries([
   [['frontdesk'], [
     '/activities', '/arrival-list', '/departure-list', '/no-show-today',
-    '/online-checkin', '/online-checkin/:bookingId', '/guest/checkin/:bookingId', '/guest/digital-key/:bookingId',
+    '/online-checkin', '/online-checkin/:bookingId', '/guest/digital-key/:bookingId',
     '/guest/upsell/:bookingId', '/app/hotel-network', '/guest-journey',
     '/housekeeping-mobile-app', '/mobile', '/mobile/frontdesk', '/mobile/gm',
   ]],

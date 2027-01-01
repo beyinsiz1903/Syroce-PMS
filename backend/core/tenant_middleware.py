@@ -52,7 +52,6 @@ _PUBLIC_PREFIXES = (
 _AUTH_PATHS = (
     "/api/auth/login",
     "/api/auth/register",
-    "/api/auth/register-guest",
     "/api/setup/make-super-admin",
     "/api/auth/forgot-password",
     "/api/auth/reset-password",

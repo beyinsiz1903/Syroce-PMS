@@ -7,21 +7,18 @@ import uuid
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, HTTPException
-from fastapi.security import HTTPBearer
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from core.security import get_current_user  # v89 DW
 
 router = APIRouter(prefix="/api/guest/messages", tags=["guest-messaging"])
 
 _db = None
-_get_current_user = None
 
 
 def init_guest_messaging(db, get_current_user_dep):
-    global _db, _get_current_user
+    global _db
     _db = db
-    _get_current_user = get_current_user_dep
 
 
 def _is_guest_role(user) -> bool:
@@ -31,9 +28,82 @@ def _is_guest_role(user) -> bool:
     return role_s in ("guest", "guest_app")
 
 
+async def _guest_stays(user) -> list[dict]:
+    """Current stays of this guest at the hotel being viewed."""
+    from core.guest_portal import owned_guest_ids
+
+    if not user.tenant_id:
+        return []
+    ids = (await owned_guest_ids(user.email, user.tenant_id)).get(user.tenant_id, [])
+    return await _db.bookings.find(
+        {"tenant_id": user.tenant_id, "guest_id": {"$in": ids}, "status": "checked_in", "room_id": {"$nin": [None, ""]}}, {"_id": 0},
+    ).to_list(20) if ids else []
+
+
+async def _guest_conversations(user) -> list[dict]:
+    """The room conversation reception reads in its own inbox, as the guest sees it."""
+    from domains.guest.messaging import guest_requests as inbox
+
+    conversations = []
+    for stay in await _guest_stays(user):
+        rows = await inbox.raw_db[inbox.GR_COLL].find(
+            {"tenant_id": user.tenant_id, "room_id": stay["room_id"], "booking_id": stay["id"], "qr_guest_id": None},
+        ).sort("created_at", -1).to_list(200)
+        messages = [{
+            "id": row["id"],
+            "booking_id": stay["id"],
+            "room_number": row.get("room_number"),
+            "sender": row.get("sender_type"),
+            "sender_name": row.get("sender_name"),
+            "message": row.get("body"),
+            "message_type": row.get("category") or "general",
+            "read": row.get("sender_type") == "guest" or user.id in (row.get("read_by") or []),
+            "created_at": inbox._message_timestamp(row.get("created_at")),
+        } for row in rows]
+        conversations.append({
+            "booking_id": stay["id"],
+            "guest_name": user.name,
+            "guest_user_id": user.id,
+            "room_number": messages[0]["room_number"] if messages else None,
+            "messages": messages,
+            "unread_count": sum(not message["read"] for message in messages),
+            "last_message_at": messages[0]["created_at"] if messages else None,
+        })
+    return conversations
+
+
+async def _send_from_guest(user, req) -> dict:
+    from core.guest_property import room_property_id
+    from domains.guest.messaging import guest_requests as inbox
+
+    stays = await _guest_stays(user)
+    stay = next((row for row in stays if not req.booking_id or row["id"] == req.booking_id), None)
+    if not stay:
+        raise HTTPException(409, "Otele girişiniz yapıldıktan sonra mesaj gönderebilirsiniz")
+    room = await _db.rooms.find_one({"id": stay["room_id"], "tenant_id": user.tenant_id}, {"_id": 0}) or {}
+    saved = await inbox.add_guest_message(
+        tenant_id=user.tenant_id,
+        property_id=room_property_id(user.tenant_id, room, stay),
+        room_id=stay["room_id"],
+        room_number=room.get("room_number"),
+        sender_type="guest",
+        body=req.message,
+        booking_id=stay["id"],
+        sender_user_id=user.id,
+        sender_name=user.name,
+        category=req.message_type,
+    )
+    await inbox.emit_guest_requests_ping(user.tenant_id, stay["room_id"])
+    return {
+        "id": saved["id"], "booking_id": stay["id"], "room_number": saved["room_number"], "sender": "guest",
+        "sender_name": user.name, "message": saved["body"], "message_type": req.message_type, "read": False,
+        "created_at": inbox._message_timestamp(saved["created_at"]),
+    }
+
+
 class SendMessageRequest(BaseModel):
     booking_id: str | None = None
-    message: str
+    message: str = Field(min_length=1, max_length=2000)
     message_type: str | None = "general"  # general, request, complaint, feedback
 
 
@@ -42,16 +112,18 @@ class ReplyMessageRequest(BaseModel):
 
 
 @router.get("")
-async def get_guest_messages(booking_id: str | None = None, credentials=Depends(HTTPBearer())):
+async def get_guest_messages(booking_id: str | None = None, current_user=Depends(get_current_user)):
     """Misafirin mesajlarını listele."""
-    current_user = await _get_current_user(credentials)
-
     if _is_guest_role(current_user):
-        query_filter = {"tenant_id": current_user.tenant_id, "guest_user_id": current_user.id}
-    else:
-        query_filter = {"tenant_id": current_user.tenant_id}
-        if booking_id:
-            query_filter["booking_id"] = booking_id
+        own = [row for row in await _guest_conversations(current_user) if not booking_id or row["booking_id"] == booking_id]
+        return {
+            "conversations": own,
+            "total_messages": sum(len(row["messages"]) for row in own),
+            "unread_total": sum(row["unread_count"] for row in own),
+        }
+    query_filter = {"tenant_id": current_user.tenant_id}
+    if booking_id:
+        query_filter["booking_id"] = booking_id
 
     messages = await _db.guest_messages.find(query_filter, {"_id": 0}).sort("created_at", -1).to_list(200)
 
@@ -71,11 +143,7 @@ async def get_guest_messages(booking_id: str | None = None, credentials=Depends(
             }
         conversations[conv_key]["messages"].append(msg)
         # Unread = messages addressed TO the current viewer (opposite sender).
-        # Guest viewers count incoming staff messages; staff viewers count
-        # incoming guest messages.
-        viewer_is_guest = _is_guest_role(current_user)
-        incoming_sender = "staff" if viewer_is_guest else "guest"
-        if not msg.get("read") and msg.get("sender") == incoming_sender:
+        if not msg.get("read") and msg.get("sender") == "guest":
             conversations[conv_key]["unread_count"] += 1
 
     return {
@@ -88,43 +156,34 @@ async def get_guest_messages(booking_id: str | None = None, credentials=Depends(
 @router.post("")
 async def send_guest_message(
     req: SendMessageRequest,
-    credentials=Depends(HTTPBearer()),
-    _auth=Depends(get_current_user),  # v92.2 DW: auth-only (manual auth via _get_current_user)
+    current_user=Depends(get_current_user),
 ):
     """Misafir mesajı gönder."""
-    current_user = await _get_current_user(credentials)
-
-    # Determine sender type
     is_guest = _is_guest_role(current_user)
-
-    # Get guest info if staff is sending
-    guest_name = getattr(current_user, "name", "Misafir")
-    room_number = None
-
+    booking = None
     if req.booking_id:
         booking = await _db.bookings.find_one({"id": req.booking_id, "tenant_id": current_user.tenant_id}, {"_id": 0})
-        if booking:
-            guest_name = booking.get("guest_name", guest_name)
-            room_number = booking.get("room_number")
 
-    msg_doc = {
-        "id": str(uuid.uuid4()),
-        "tenant_id": current_user.tenant_id,
-        "booking_id": req.booking_id,
-        "guest_user_id": current_user.id if is_guest else None,
-        "guest_name": guest_name,
-        "room_number": room_number,
-        "sender": "guest" if is_guest else "staff",
-        "sender_name": getattr(current_user, "name", "Bilinmeyen"),
-        "sender_id": current_user.id,
-        "message": req.message,
-        "message_type": req.message_type,
-        "read": False,
-        "created_at": datetime.now(UTC).isoformat(),
-    }
-
-    await _db.guest_messages.insert_one(msg_doc)
-    msg_doc.pop("_id", None)
+    if is_guest:
+        msg_doc = await _send_from_guest(current_user, req)
+    else:
+        msg_doc = {
+            "id": str(uuid.uuid4()),
+            "tenant_id": current_user.tenant_id,
+            "booking_id": req.booking_id,
+            "guest_user_id": None,
+            "guest_name": (booking or {}).get("guest_name") or "Misafir",
+            "room_number": (booking or {}).get("room_number"),
+            "sender": "staff",
+            "sender_name": getattr(current_user, "name", "Bilinmeyen"),
+            "sender_id": current_user.id,
+            "message": req.message,
+            "message_type": req.message_type,
+            "read": False,
+            "created_at": datetime.now(UTC).isoformat(),
+        }
+        await _db.guest_messages.insert_one(msg_doc)
+        msg_doc.pop("_id", None)
 
     # V3 — Syroce mobil: surface the message as an OS-level push.
     #
@@ -194,17 +253,14 @@ async def send_guest_message(
 async def reply_to_message(
     message_id: str,
     req: ReplyMessageRequest,
-    credentials=Depends(HTTPBearer()),
-    _auth=Depends(get_current_user),  # v92.2 DW: auth-only (manual auth via _get_current_user)
+    current_user=Depends(get_current_user),
 ):
     """Mesaja yanıt ver."""
-    current_user = await _get_current_user(credentials)
-
+    if _is_guest_role(current_user):
+        raise HTTPException(403, "Yanıtınızı konuşmaya yeni mesaj olarak yazın")
     original = await _db.guest_messages.find_one({"id": message_id, "tenant_id": current_user.tenant_id}, {"_id": 0})
     if not original:
         raise HTTPException(status_code=404, detail="Mesaj bulunamadı")
-
-    is_guest = _is_guest_role(current_user)
 
     reply_doc = {
         "id": str(uuid.uuid4()),
@@ -213,7 +269,7 @@ async def reply_to_message(
         "guest_user_id": original.get("guest_user_id"),
         "guest_name": original.get("guest_name"),
         "room_number": original.get("room_number"),
-        "sender": "guest" if is_guest else "staff",
+        "sender": "staff",
         "sender_name": getattr(current_user, "name", "Bilinmeyen"),
         "sender_id": current_user.id,
         "message": req.message,
@@ -232,12 +288,11 @@ async def reply_to_message(
 @router.put("/{message_id}/read")
 async def mark_message_read(
     message_id: str,
-    credentials=Depends(HTTPBearer()),
-    _perm=Depends(get_current_user),  # v89 DW: auth-only
+    current_user=Depends(get_current_user),
 ):
     """Mesajı okundu olarak işaretle."""
-    current_user = await _get_current_user(credentials)
-
+    if _is_guest_role(current_user):
+        raise HTTPException(403, "Bu işlem personele açıktır")
     await _db.guest_messages.update_one({"id": message_id, "tenant_id": current_user.tenant_id}, {"$set": {"read": True, "read_at": datetime.now(UTC).isoformat()}})
     return {"message": "Okundu olarak işaretlendi"}
 
@@ -245,20 +300,23 @@ async def mark_message_read(
 @router.put("/mark-all-read")
 async def mark_all_read(
     booking_id: str | None = None,
-    credentials=Depends(HTTPBearer()),
-    _perm=Depends(get_current_user),  # v89 DW: auth-only
+    current_user=Depends(get_current_user),
 ):
     """Tüm mesajları okundu işaretle."""
-    current_user = await _get_current_user(credentials)
+    if _is_guest_role(current_user):
+        from domains.guest.messaging import guest_requests as inbox
 
+        stays = [row["id"] for row in await _guest_stays(current_user) if not booking_id or row["id"] == booking_id]
+        marked = await inbox.raw_db[inbox.GR_COLL].update_many(
+            {"tenant_id": current_user.tenant_id, "booking_id": {"$in": stays}, "qr_guest_id": None,
+             "sender_type": "staff", "read_by": {"$ne": current_user.id}},
+            {"$addToSet": {"read_by": current_user.id}},
+        )
+        return {"marked_read": marked.modified_count}
     query = {"tenant_id": current_user.tenant_id, "read": False}
     if booking_id:
         query["booking_id"] = booking_id
-    if _is_guest_role(current_user):
-        query["sender"] = "staff"
-        query["guest_user_id"] = current_user.id
-    else:
-        query["sender"] = "guest"
+    query["sender"] = "guest"
 
     result = await _db.guest_messages.update_many(query, {"$set": {"read": True, "read_at": datetime.now(UTC).isoformat()}})
 
@@ -266,16 +324,12 @@ async def mark_all_read(
 
 
 @router.get("/unread-count")
-async def get_unread_count(credentials=Depends(HTTPBearer())):
+async def get_unread_count(current_user=Depends(get_current_user)):
     """Okunmamış mesaj sayısı."""
-    current_user = await _get_current_user(credentials)
-
-    query = {"tenant_id": current_user.tenant_id, "read": False}
     if _is_guest_role(current_user):
-        query["sender"] = "staff"
-        query["guest_user_id"] = current_user.id
-    else:
-        query["sender"] = "guest"
+        return {"unread_count": sum(row["unread_count"] for row in await _guest_conversations(current_user))}
+    query = {"tenant_id": current_user.tenant_id, "read": False}
+    query["sender"] = "guest"
 
     count = await _db.guest_messages.count_documents(query)
     return {"unread_count": count}
