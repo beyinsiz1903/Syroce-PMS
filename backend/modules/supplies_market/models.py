@@ -105,7 +105,7 @@ class ProductBase(BaseModel):
     moq: int = Field(default=1, ge=1)  # minimum order quantity
     stock: int = Field(default=0, ge=0)
     is_active: bool = True
-    # Esnek fiyat & teslim & vade (Elektraweb tedarik portalı muadili)
+    # Esnek fiyat & teslim & vade
     price_tiers: list[PriceTier] = Field(default_factory=list)
     promotions: list[Promotion] = Field(default_factory=list)
     lead_time_days: int = Field(default=0, ge=0, le=365)  # ortalama teslim süresi

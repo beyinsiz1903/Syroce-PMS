@@ -2,7 +2,7 @@ import { planIncludes } from '@/lib/planCatalog';
 import { Home, Building2, Zap, Crown, Settings2, BarChart3, Bot, Users, Mail, Shield, Sparkles, BedDouble, PlugZap, FileText, TrendingUp, Smartphone, QrCode } from 'lucide-react';
 
 export const PLANS = {
-  // Mini — Elektraweb Mini muadili: pansiyon, butik otel, apart için
+  // Mini: pansiyon, butik otel, apart için
   // minimum çalışır PMS. Rezervasyon, folyo, basit fatura, gün sonu,
   // KBS polis bildirimi, sanal POS + ödeme linki ve 3 kanala kadar
   // OTA bağlantısı dahildir. Üst paketler bu özelliklerin tümünü +
@@ -79,7 +79,7 @@ export const MODULE_GROUPS = [
     title: 'Mini — Çekirdek PMS (Pansiyon / Butik)',
     icon: Home,
     color: 'teal',
-    description: 'Elektraweb Mini muadili: az odalı tesis için minimum çalışır PMS seti.',
+    description: 'Az odalı tesis için minimum çalışır PMS seti.',
     items: [
       { key: 'pms', label: 'PMS Çekirdek', hint: 'Rezervasyon, giriş/çıkış, konaklama ve oda blokajı', tier: 'mini' },
       { key: 'reservation_calendar', label: 'Rezervasyon Takvimi', hint: 'Sürükle-bırak destekli takvim görünümü', tier: 'mini' },

@@ -49,9 +49,6 @@ function PlanScope({ english }) {
 }
 
 function Pricing({ english }) {
-  const basic = plans.find(plan => plan.id === 'basic');
-  // HMS list prices, checked 31 December 2026.
-  const hms = [[88, 325], [100, 385], [112, 445]];
   return (
     <section className="mt-10" aria-labelledby="catalogue-prices">
       <h2 id="catalogue-prices" className="text-2xl font-semibold text-white">
@@ -77,34 +74,12 @@ function Pricing({ english }) {
         ))}
       </div>
       <PlanScope english={english} />
-      {!english && (
-        <section aria-labelledby="pricing-example" className="mt-8 max-w-3xl">
-          <h3 id="pricing-example" className="text-xl font-semibold text-white">30 odaya kadar lisans karşılaştırması</h3>
-          <table className="mt-4 w-full text-left text-sm sm:text-base">
-            <thead className="border-b border-white/10"><tr>
-              <th scope="col" className="p-2">Oda</th><th scope="col" className="p-2">Syroce Basic</th><th scope="col" className="p-2">HMS</th>
-            </tr></thead>
-            <tbody>
-              {basic.yearlyBands.map((band, position) => (
-                <tr key={band.to}><th scope="row" className="p-2 font-medium">{band.from}–{band.to}</th>
-                  <td className="p-2">{money(band.price)} yıllık, {money(basic.monthlyPrice)} aylık</td>
-                  <td className="p-2">{money(hms[position][1])} yıllık, {money(hms[position][0])} aylık</td></tr>
-              ))}
-            </tbody>
-          </table>
-          <p className="mt-4 leading-7 text-slate-300">
-            31 Aralık 2026’da erişilen fiyat listelerine göre 30 odaya kadar Syroce Basic hem aylık hem yıllık ödemede HMS’den daha düşük fiyatlıdır. Kanal yöneticisi, rezervasyon motoru ve KBS modülü Basic fiyatına dahildir.
-            Syroce Basic altı kullanıcı hesabına kadar destekler. HMS, kullanıcı başına ek ücret alınmadığını, kanal yöneticisi, online rezervasyon ve KBS’nin pakete dahil olduğunu açıklar. 15 odaya kadar Syroce Mini yıllık 290 €’dur, kanal yöneticisi bu fiyata dahil değildir.
-            {' '}<a href="https://www.hms.gen.tr/fiyatlar" className={link}>HMS’nin yayımladığı fiyatlar</a>
-          </p>
-        </section>
-      )}
     </section>
   );
 }
 
 export default function PmsPublicPage({ page }) {
-  const { locale, title, intro, sections, alternate, vendors, kind, screens = [], organization, planIds, day, limits, questions, integrationStatuses, comparisonSources } = page;
+  const { locale, title, intro, sections, alternate, kind, screens = [], organization, planIds, day, limits, questions, integrationStatuses } = page;
   const english = locale === 'en';
   const modules = moduleLinks(locale).filter(module => module.path !== page.path);
   const solutions = propertyPages.filter(solution => solution.locale === locale && solution.path !== page.path);
@@ -230,30 +205,6 @@ export default function PmsPublicPage({ page }) {
               ))}
             </ul>
           </section>
-        )}
-        {vendors && (
-          <section className="mt-10" aria-labelledby="vendor-comparison">
-            <h2 id="vendor-comparison" className="text-2xl font-semibold text-white">Ürün belgelerinde yer alan özellikler</h2>
-            <p className="mt-3 max-w-3xl leading-7 text-slate-300">Tablo yayımlanan kapsamı özetler. Paket, tesis, ülke ve sağlayıcı hesabı bazında kullanılabilirliği demo sırasında kontrol edin.</p>
-            <div className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-              {vendors.map(([vendor, desk, channels, finance, source]) => (
-                <article key={vendor} className="min-w-0 rounded-2xl border border-white/10 bg-[#0d1a2a] p-5">
-                  <h3 className="text-lg font-semibold text-white">{vendor}</h3>
-                  <dl className="mt-3 space-y-3 text-sm leading-6 text-slate-300">
-                    <div><dt className="font-semibold text-slate-100">Ön büro</dt><dd>{desk}</dd></div>
-                    <div><dt className="font-semibold text-slate-100">Satış kanalları</dt><dd>{channels}</dd></div>
-                    <div><dt className="font-semibold text-slate-100">Finans ve yerel işlemler</dt><dd>{finance}</dd></div>
-                  </dl>
-                  <a href={source} className={`${link} mt-4 inline-block text-sm`}>{vendor} ürün belgesi</a>
-                </article>
-              ))}
-            </div>
-          </section>
-        )}
-        {comparisonSources && (
-          <ul aria-label="Karşılaştırma kaynakları" className="mt-5 flex flex-wrap gap-x-5 gap-y-3">
-            {comparisonSources.map(([label, href]) => <li key={href}><a className={link} href={href}>{label}</a></li>)}
-          </ul>
         )}
         <section className="mt-10 border-t border-white/10 pt-6" aria-labelledby="pms-modules">
           <h2 id="pms-modules" className="text-xl font-semibold text-white">{english ? 'Explore Syroce modules' : 'Syroce modüllerini inceleyin'}</h2>

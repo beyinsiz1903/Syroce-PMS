@@ -2,7 +2,7 @@
 Subscription & Pricing Models
 Defines 4-tier subscription system: Mini, Basic, Professional, Enterprise.
 
-Mini, Elektraweb Mini muadili olarak küçük tesisler (1-15 oda) için
+Mini, küçük tesisler (1-15 oda) için
 minimum çalışır PMS paketidir; Basic, küçük şehir oteli için Mini'nin
 üstüne büyüyen paket; Professional ve Enterprise üst kademelerdir.
 """
@@ -77,7 +77,7 @@ class FeatureFlag(str, Enum):
     MARKETPLACE = "marketplace"  # Modül marketplace / eklenti mağazası
     AF_SADAKAT = "af_sadakat"  # Sadakat & misafir inbox entegrasyonu (Afsadakat)
 
-    # Mini-tier ek modülleri (Elektraweb Mini muadili — pansiyon/butik baseline)
+    # Mini-tier ek modülleri (pansiyon/butik baseline)
     FOLIO_BASIC = "folio_basic"  # basit folyo (split/route yok)
     NIGHT_AUDIT_BASIC = "night_audit_basic"  # tek-tıkla gün sonu
     CHANNEL_MANAGER_LITE = "channel_manager_lite"  # 3 kanal limiti
@@ -135,7 +135,7 @@ class SubscriptionPlan(BaseModel):
 
 PLAN_MODULE_DEFAULTS: dict[str, dict[str, bool]] = {
     # ──────────────────────────────────────────────────────────────
-    # MINI — Elektraweb Mini muadili; pansiyon / butik (1-15 oda)
+    # MINI: pansiyon / butik (1-15 oda)
     # Çekirdek PMS + basit folyo/fatura/gün sonu + Lite channel manager
     # (3 kanal) + sanal POS / ödeme linki + KBS polis bildirimi.
     # ──────────────────────────────────────────────────────────────
@@ -462,8 +462,8 @@ SUBSCRIPTION_PLANS: dict[SubscriptionTier, SubscriptionPlan] = {
         tier=SubscriptionTier.MINI,
         name="Mini",
         name_tr="Mini",
-        description="Minimum viable PMS for pensions / boutique stays (1-15 rooms) — Elektraweb Mini equivalent",
-        description_tr="Pansiyon / butik tesisler için minimum çalışır PMS (1-15 oda) — Elektraweb Mini muadili",
+        description="Minimum viable PMS for pensions / boutique stays (1-15 rooms)",
+        description_tr="Pansiyon / butik tesisler için minimum çalışır PMS (1-15 oda)",
         price_monthly=35.0,
         price_yearly=290.0,
         max_rooms=15,
