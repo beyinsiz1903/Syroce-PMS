@@ -50,7 +50,7 @@ const ReportsTab = () => {
       const [occRes, revRes, flashRes, fcRes, fc30Res, mktRes, hkRes, dsRes] = await Promise.all([safe(axios.get(`/reports/occupancy?start_date=${monthStart}&end_date=${monthEnd}${nc}`)), safe(axios.get(`/reports/revenue?start_date=${monthStart}&end_date=${monthEnd}${nc}`)), safe(axios.get(`/reports/daily-flash${ncQ}`)), safe(axios.get(`/reports/forecast?days=7${nc}`)), safe(axios.get(`/reports/forecast?days=30${nc}`)), safe(axios.get(`/reports/market-segment?start_date=${monthStart}&end_date=${monthEnd}${nc}`)), safe(axios.get(`/reports/housekeeping-efficiency?start_date=${monthStart}&end_date=${monthEnd}${nc}`)), safe(axios.get(`/reports/daily-summary${ncQ}`))]);
       if (request !== requestId.current) return;
       const names = ['Doluluk', 'Gelir', 'Günlük özet', '7 günlük tahmin', '30 günlük tahmin', 'Pazar segmenti', 'Kat hizmetleri', 'Günlük rapor'];
-      setReportErrors([occRes, revRes, flashRes, fcRes, fc30Res, mktRes, hkRes, dsRes].flatMap((result, index) => result.error ? [names[index]] : []));
+      setReportErrors([occRes, revRes, flashRes, fcRes, fc30Res, mktRes, hkRes, dsRes].flatMap((result, index) => result.error && result.error.response?.status !== 403 ? [names[index]] : []));
       setOccupancy(occRes.data);
       setRevenue(revRes.data);
       setDailyFlash(flashRes.data);

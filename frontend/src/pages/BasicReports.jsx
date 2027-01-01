@@ -1,3 +1,4 @@
+import { hasEffectivePermission } from '@/utils/moduleAccess';
 import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { reportPaymentMethodLabel } from '@/lib/reportPaymentLabels';
 import React, { lazy, Suspense, useState, useEffect, useCallback, useMemo, useRef } from 'react';
@@ -250,9 +251,16 @@ export const REPORT_MENU = [{
 const SELF_CONTAINED_SECTIONS = new Set([...CONTROL_REPORT_IDS, 'revenue', 'occupancy', 'flash_report', 'expenses', 'official', 'forecast_reports', 'trial_balance', 'gl_trial_balance', 'income_statement', 'balance_sheet', 'journal']);
 const ACCOUNTING_STATEMENT_SECTIONS = new Set(['gl_trial_balance', 'income_statement', 'balance_sheet', 'journal']);
 const POINT_IN_TIME_SECTIONS = new Set(['gl_trial_balance', 'balance_sheet']);
-const REPORT_SECTION_IDS = new Set(REPORT_MENU.filter(item => item.id).map(item => item.id));
 const TABLE_EXPORT_SECTIONS = new Set(['guests', 'inhouse', 'front_office', 'noshow', 'housekeeping', 'payments', 'cash_movements', 'rate_control', 'official', 'police']);
 const DAILY_REPORT_SECTIONS = new Set(['flash_report', 'inhouse', 'front_office', 'room_status', 'housekeeping', 'payments', 'front_cashier', 'cash_movements', 'rate_control', 'daily_analysis', 'official', 'police']);
+// The server answers these only to roles that may read financial reports.
+const FINANCIAL_SECTIONS = new Set([...CONTROL_REPORT_IDS, ...ACCOUNTING_STATEMENT_SECTIONS, 'revenue', 'expenses', 'trial_balance']);
+export const reportMenuFor = user => {
+  // Permissions arrive with /auth/me; do not shorten the menu before that.
+  if (!Array.isArray(user?.effective_permissions) || hasEffectivePermission(user, 'view_financial_reports')) return REPORT_MENU;
+  const allowed = REPORT_MENU.filter(item => !FINANCIAL_SECTIONS.has(item.id));
+  return allowed.filter((item, index) => item.type !== 'header' || (allowed[index + 1] && allowed[index + 1].type !== 'header'));
+};
 const BasicReports = ({
   user,
   tenant,
@@ -275,7 +283,8 @@ const BasicReports = ({
   const [exchangeRates, setExchangeRates] = useState({ TRY: 1, TL: 1 });
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedSection = searchParams.get('section') === 'occupancy' ? 'forecast_reports' : searchParams.get('section') || 'overview';
-  const urlSection = REPORT_SECTION_IDS.has(requestedSection) ? requestedSection : 'overview';
+  const reportMenu = useMemo(() => reportMenuFor(user), [user]);
+  const urlSection = reportMenu.some(item => item.id && item.id === requestedSection) ? requestedSection : 'overview';
   const [activeSection, setActiveSectionState] = useState(urlSection);
   // Keep tab state in sync with the URL so browser back/forward and external
   // navigations land on the right section (e.g. /app/cost-management redirect).
@@ -647,7 +656,7 @@ const BasicReports = ({
         return <OverviewSection data={data} s={s} pc={pc} periodMetrics={periodMetrics} roomStatusData={roomStatusData} reportPeriod={reportPeriod} />;
     }
   };
-  const currentMenuItem = REPORT_MENU.find(m => m.id === activeSection);
+  const currentMenuItem = reportMenu.find(m => m.id === activeSection);
   const periodLabel = POINT_IN_TIME_SECTIONS.has(activeSection) ? 'Tarih itibarıyla'
     : ['revenue', 'occupancy', 'expenses', 'forecast_reports'].includes(activeSection) ? 'Rapor içindeki seçim'
     : DAILY_REPORT_SECTIONS.has(activeSection) || activeSection === 'official'
@@ -655,8 +664,8 @@ const BasicReports = ({
     : reportPeriod === 'daily' ? 'Seçili gün' : 'Son 30 gün';
   const normalizedReportQuery = reportQuery.trim().toLocaleLowerCase('tr-TR');
   const visibleMenuItems = normalizedReportQuery
-    ? REPORT_MENU.filter(item => item.id && `${item.labelKey ? t(item.labelKey, item.label) : item.label} ${item.desc || ''}`.toLocaleLowerCase('tr-TR').includes(normalizedReportQuery))
-    : REPORT_MENU;
+    ? reportMenu.filter(item => item.id && `${item.labelKey ? t(item.labelKey, item.label) : item.label} ${item.desc || ''}`.toLocaleLowerCase('tr-TR').includes(normalizedReportQuery))
+    : reportMenu;
   return <>
       <div className="flex flex-col lg:flex-row min-h-[calc(100vh-64px)] bg-slate-50/70 print:block print:min-h-0 print:bg-white">
         <aside className="w-[288px] bg-white border-r border-slate-200 flex-shrink-0 hidden print:hidden lg:flex lg:flex-col" data-testid="reports-sidebar">
@@ -704,7 +713,7 @@ const BasicReports = ({
               <span className="text-sm font-bold text-gray-900">Rapor Merkezi</span>
             </div>
             <select value={activeSection} onChange={e => setActiveSection(e.target.value)} className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white" data-testid="mobile-report-selector">
-              {REPORT_MENU.filter(m => m.id).map(m => <option key={m.id} value={m.id}>{t(`cm.pages_BasicReports.${m.id === 'forecast_reports' ? 'occupancy_forecast' : m.id}`, m.label)}</option>)}
+              {reportMenu.filter(m => m.id).map(m => <option key={m.id} value={m.id}>{t(`cm.pages_BasicReports.${m.id === 'forecast_reports' ? 'occupancy_forecast' : m.id}`, m.label)}</option>)}
             </select>
             {showReportControls && <div className={`grid gap-2 mt-2 ${DAILY_REPORT_SECTIONS.has(activeSection) || POINT_IN_TIME_SECTIONS.has(activeSection) ? 'grid-cols-1' : 'grid-cols-2'}`}>
               {!DAILY_REPORT_SECTIONS.has(activeSection) && !POINT_IN_TIME_SECTIONS.has(activeSection) && <select className="border rounded-lg px-2 py-2 text-sm bg-white" value={reportPeriod} onChange={e => setReportPeriod(e.target.value)}>

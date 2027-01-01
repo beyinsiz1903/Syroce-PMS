@@ -111,7 +111,7 @@ const MobileDashboard = ({ user, onLogout }) => {
       nameEn: 'Security & IT',
       icon: Shield,
       color: 'bg-gray-700',
-      roles: ['ADMIN', 'SUPERVISOR', 'IT'],
+      roles: ['SUPER_ADMIN'],
       path: '/mobile/security'
     }
   ];

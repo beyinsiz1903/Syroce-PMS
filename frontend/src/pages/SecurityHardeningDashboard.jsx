@@ -1,3 +1,4 @@
+import { hasSuperAdminRole } from "@/utils/moduleAccess";
 import { useTranslation } from "react-i18next";
 import { useState, useEffect, useCallback, lazy, Suspense } from "react";
 import axios from "axios";
@@ -149,6 +150,8 @@ export default function SecurityHardeningDashboard({
 }) {
   // i18n hook reserved for future migration; explicit Turkish copy used today.
   const { t, i18n } = useTranslation();
+  // Servers and backups belong to the platform; the hotel has no data there.
+  const platformUser = hasSuperAdminRole(user);
   const [mainTab, setMainTab] = useState("security");
   const [secTab, setSecTab] = useState("isolation");
   // Track which lazy tabs the user has visited so we can keep them mounted
@@ -243,16 +246,16 @@ export default function SecurityHardeningDashboard({
 
       {/* Main Tab Switch: Security | PII | Infrastructure */}
       <Tabs value={mainTab} onValueChange={handleMainTab}>
-        <TabsList className="bg-slate-100 grid w-full grid-cols-3 max-w-xl" data-testid="main-tabs">
+        <TabsList className="bg-slate-100 flex w-full max-w-xl" data-testid="main-tabs">
           <TabsTrigger value="security" data-testid="main-tab-security" className="flex items-center gap-2">
             <Lock className="w-4 h-4" /> Güvenlik
           </TabsTrigger>
           <TabsTrigger value="pii" data-testid="main-tab-pii" className="flex items-center gap-2" onMouseEnter={prefetchPii} onFocus={prefetchPii}>
             <Eye className="w-4 h-4" /> PII Koruma
           </TabsTrigger>
-          <TabsTrigger value="infra" data-testid="main-tab-infra" className="flex items-center gap-2" onMouseEnter={prefetchInfra} onFocus={prefetchInfra}>
+          {platformUser && <TabsTrigger value="infra" data-testid="main-tab-infra" className="flex items-center gap-2" onMouseEnter={prefetchInfra} onFocus={prefetchInfra}>
             <Server className="w-4 h-4" /> Altyapı
-          </TabsTrigger>
+          </TabsTrigger>}
         </TabsList>
 
         {/* SECURITY TAB */}

@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
-import BasicReports, { REPORT_MENU } from '../BasicReports';
+import BasicReports, { REPORT_MENU, reportMenuFor } from '../BasicReports';
 import { REPORT_CONTRACTS } from '@/lib/reportContracts';
 
 const { fetchJson, get } = vi.hoisted(() => ({ fetchJson: vi.fn(), get: vi.fn() }));
@@ -265,5 +265,20 @@ describe('Complete active report workspace', () => {
     expect(csv).toContain('100');
     expect(within(screen.getByTestId('report-active-content')).getAllByRole('table')).toHaveLength(1);
     create.mockRestore(); revoke.mockRestore(); click.mockRestore();
+  });
+});
+
+describe('report menu by permission', () => {
+  const ids = user => reportMenuFor(user).filter(item => item.id).map(item => item.id);
+  it('leaves out financial reports the server would refuse', () => {
+    const night = { role: 'night_auditor', effective_permissions: ['view_reports'] };
+    expect(ids(night)).toEqual(expect.arrayContaining(['flash_report', 'payments', 'police']));
+    expect(ids(night)).not.toEqual(expect.arrayContaining(['trial_balance']));
+    expect(ids(night)).not.toContain('closing_ledger');
+    expect(reportMenuFor(night).some((item, index, all) => item.type === 'header' && (!all[index + 1] || all[index + 1].type === 'header'))).toBe(false);
+  });
+  it('keeps every report for finance and before permissions arrive', () => {
+    expect(reportMenuFor({ role: 'finance', effective_permissions: ['view_financial_reports'] })).toBe(REPORT_MENU);
+    expect(reportMenuFor({ role: 'finance' })).toBe(REPORT_MENU);
   });
 });

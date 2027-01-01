@@ -51,7 +51,8 @@ def test_agency_keeps_its_portal():
 
 def test_platform_screens_belong_to_the_platform(monkeypatch):
     for role in ("admin", "supervisor", "front_desk", "finance"):
-        assert refused(account(role, "h1"), "/api/deploy/rollback/evaluate"), role
+        for path in ("/api/deploy/rollback/evaluate", "/api/event-bus/publish"):
+            assert refused(account(role, "h1"), path, "POST"), (role, path)
     assert not refused(account("super_admin", "h1"), "/api/deploy/rollback/evaluate")
     monkeypatch.setattr(policy, "is_onprem", lambda: True)
     assert not refused(account("admin", "h1"), "/api/system/performance")

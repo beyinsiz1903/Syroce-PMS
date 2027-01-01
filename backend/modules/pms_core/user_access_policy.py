@@ -115,6 +115,8 @@ _GUEST_CLOSED = ("/api/guest/staff",)
 _PLATFORM_PATHS = (
     "/api/data-pipeline",
     "/api/deploy",
+    "/api/event-bus",
+    "/api/incidents",
     "/api/infra",
     "/api/lockdown",
     "/api/pilot",

@@ -30,15 +30,15 @@ export function executiveOpsRoutes({ p, pm, pa }) {
     { path: "/id-photo-view-report", ...p(IdPhotoViewReportPage, {}), wrapLayout: true, layoutModule: "id-photo-view-report" },
     { path: "/id-photo-admin", ...p(IdPhotoAdminPage, {}), wrapLayout: true, layoutModule: "id-photo-admin" },
     { path: "/admin/urgent-permissions", ...p(UrgentPermissionAdminPage, {}), wrapLayout: true, layoutModule: "urgent_permission_admin" },
-    { path: "/pilot-readiness", ...p(PilotReadinessPage, {}) },
-    { path: "/incident-dashboard", ...p(IncidentDashboardPage, {}) },
-    { path: "/golive-dashboard", ...p(GoLiveDashboardPage, {}) },
-    { path: "/production-rollout", ...p(ProductionRolloutPage, {}) },
-    { path: "/soak-test", ...p(SoakTestDashboard, {}) },
+    { path: "/pilot-readiness", ...pa(PilotReadinessPage, {}) },
+    { path: "/incident-dashboard", ...pa(IncidentDashboardPage, {}) },
+    { path: "/golive-dashboard", ...pa(GoLiveDashboardPage, {}) },
+    { path: "/production-rollout", ...pa(ProductionRolloutPage, {}) },
+    { path: "/soak-test", ...pa(SoakTestDashboard, {}) },
 
     // ── System Tools ───────────────────────────────────
     { path: "/system/performance", ...adminRoute(SystemPerformanceMonitor) },
-    { path: "/system/logs", ...p(LogViewer) },
-    { path: "/system/network", ...p(NetworkTestTools) },
+    { path: "/system/logs", ...pa(LogViewer) },
+    { path: "/system/network", ...pa(NetworkTestTools) },
   ];
 }
