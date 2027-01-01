@@ -15,7 +15,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from core.database import db
 from core.security import get_current_user, security
@@ -239,12 +239,13 @@ class LostFoundItemCreate(BaseModel):
 class MenuItemCreate(BaseModel):
     name: str
     category: str
-    price: float
+    price: float = Field(ge=0, le=10_000_000, allow_inf_nan=False)
     description: str | None = None
     cost: float | None = None
     available: bool = True
     image_url: str | None = None
-    tax_rate: float = 0.10  # KDV (varsayilan %10)
+    # Oran olarak: %10 → 0.10. 10 yazılırsa fiyat on bir katına çıkar.
+    tax_rate: float = Field(0.10, ge=0, le=1, allow_inf_nan=False)
     outlet_id: str | None = None
 
 

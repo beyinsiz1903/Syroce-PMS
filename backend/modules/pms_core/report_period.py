@@ -88,3 +88,12 @@ def instant_value(value) -> datetime | None:
     except (TypeError, ValueError):
         return None
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
+
+
+async def first_sellable_day(database, tenant_id: str) -> date:
+    """Earliest arrival a guest or agency may still book for this hotel.
+
+    Until the morning "tonight" still carries yesterday's date.
+    """
+    now = datetime.now(await hotel_zone(database, tenant_id))
+    return now.date() - timedelta(days=1 if now.hour < 6 else 0)

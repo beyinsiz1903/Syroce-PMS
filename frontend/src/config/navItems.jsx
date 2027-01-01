@@ -1116,6 +1116,16 @@ export const NAV_ITEMS = [
     navGroup: "fb",
   },
   {
+    key: "my_hr",
+    label: "İzin ve Avansım",
+    path: "/app/izin-avans",
+    moduleKey: "hr",
+    tier: "basic",
+    group: "operations",
+    navGroup: "operations",
+    navSection: "daily",
+  },
+  {
     key: "supply_requests",
     label: "Malzeme Talebi",
     path: "/app/malzeme-talebi",

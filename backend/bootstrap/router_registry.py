@@ -232,6 +232,7 @@ _EXTRACTED_ROUTERS: list[tuple[str, str, list[str], str | None, list | None]] = 
     ("routers.cross_property", "router", ["cross-property"], None, None),
     ("routers.procurement", "router", ["procurement"], None, None),
     ("routers.supply_requests", "router", ["procurement"], None, None),
+    ("routers.my_hr", "router", ["hr"], None, None),
     ("routers.integration_rollout", "router", ["integration-rollout"], None, None),
     ("routers.uploads", "router", ["uploads"], None, None),
     # Domain routers (Phase B extraction)

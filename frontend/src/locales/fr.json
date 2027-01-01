@@ -204,6 +204,7 @@
   },
   "navKeys": {
     "kitchen_display": "Écran de cuisine",
+    "my_hr": "Mes congés et avances",
     "supply_requests": "Demande de matériel",
     "dashboard": "Tableau de bord",
     "reservation_calendar": "Calendrier",

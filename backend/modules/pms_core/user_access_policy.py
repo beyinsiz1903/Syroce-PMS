@@ -144,6 +144,7 @@ def enforce_request_access(user, path, method):
         "/api/platform/multi-property/transfers": ("finance", "frontdesk", "multi_property"),
         "/api/platform/multi-property/transfer-settlements": ("finance", "multi_property"),
         # Read-only room board; the reception mobile screen shows it too.
+        "/api/housekeeping/mobile/room-tasks": ("housekeeping", "frontdesk", "rooms"),
         "/api/housekeeping/room-status": ("housekeeping", "frontdesk", "rooms"),
         # Stock cards live under the accounting address; the stock team works
         # on them as well as finance.

@@ -253,7 +253,10 @@ async def test_reconciliation_notifies_both_properties_with_transfer_reference(m
         reservation_transfers=_collection(),
         reservation_activity_log=_collection(),
         notifications=_collection(),
+        tenant_settings=_collection(),
     )
+    booked = AsyncMock(return_value={"source": {"status": "posted"}, "target": {"status": "skipped"}})
+    monkeypatch.setattr("core.integrations.operational_gl_bridge.post_chain_settlement_to_gl", booked)
     monkeypatch.setattr(router_module, "get_system_db", lambda: fake_db)
     monkeypatch.setattr(
         router_module,
@@ -269,6 +272,8 @@ async def test_reconciliation_notifies_both_properties_with_transfer_reference(m
     )
 
     assert result["transfer_reference"] == "TRF-20261002-TRANSFER"
+    assert result["gl"]["source"]["status"] == "posted"
+    assert booked.await_args.kwargs["reference"] == "DEC-100"
     assert fake_db.reservation_activity_log.insert_one.await_count == 2
     assert fake_db.notifications.insert_one.await_count == 2
     notifications = [call.args[0] for call in fake_db.notifications.insert_one.await_args_list]

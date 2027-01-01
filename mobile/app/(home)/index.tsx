@@ -1,3 +1,4 @@
+import { roleLabel } from '../../src/state/roleAccess';
 import React, { useCallback } from 'react';
 import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
@@ -126,6 +127,7 @@ export default function HubScreen() {
   const data = today.data;
   const displayName = user?.name || user?.username || user?.email || '—';
   const hotelName = data?.hotel_name ?? null;
+  const hotelFigures = data?.occupancy_pct !== undefined;
 
   const canApprove = approvalsAccess || allAccess;
   const pendingApprovals = data?.pending_approvals ?? 0;
@@ -257,7 +259,7 @@ export default function HubScreen() {
               marginTop: spacing.xs,
             }}
           >
-            {user?.role ? <Badge label={user.role} tone="primary" /> : null}
+            {user?.role ? <Badge label={roleLabel(user.role)} tone="primary" /> : null}
             {hotelName ? (
               <Muted numberOfLines={1} style={{ flexShrink: 1 }}>
                 {hotelName}
@@ -286,14 +288,18 @@ export default function HubScreen() {
           </Card>
         ) : (
           <>
+            {/* Otel geneli rakamları sunucu yalnız yetkili rollere yollar;
+                gelmeyen değer sıfır değildir, gösterilmez. */}
             <KpiRow>
-              <KpiCard
-                testID="hub-occupancy"
-                icon="bed"
-                label={tr.hub.occupancy}
-                value={`%${data?.occupancy_pct ?? 0}`}
-                tone={(data?.occupancy_pct ?? 0) > 0 ? 'info' : 'default'}
-              />
+              {hotelFigures ? (
+                <KpiCard
+                  testID="hub-occupancy"
+                  icon="bed"
+                  label={tr.hub.occupancy}
+                  value={`%${data?.occupancy_pct ?? 0}`}
+                  tone={(data?.occupancy_pct ?? 0) > 0 ? 'info' : 'default'}
+                />
+              ) : null}
               <KpiCard
                 testID="hub-open-tasks"
                 icon="list"
@@ -302,32 +308,36 @@ export default function HubScreen() {
                 tone={(data?.open_tasks ?? 0) > 0 ? 'info' : 'default'}
               />
             </KpiRow>
-            <KpiRow>
-              <KpiCard
-                testID="hub-checkins"
-                icon="log-in"
-                label={tr.hub.checkIns}
-                value={String(data?.check_ins ?? 0)}
-                tone={(data?.check_ins ?? 0) > 0 ? 'success' : 'default'}
-              />
-              <KpiCard
-                testID="hub-checkouts"
-                icon="log-out"
-                label={tr.hub.checkOuts}
-                value={String(data?.check_outs ?? 0)}
-                tone={(data?.check_outs ?? 0) > 0 ? 'warning' : 'default'}
-              />
-            </KpiRow>
-            <KpiRow>
-              <KpiCard
-                testID="hub-open-faults"
-                icon="construct"
-                label={tr.hub.openFaults}
-                value={String(data?.open_faults ?? 0)}
-                tone={(data?.open_faults ?? 0) > 0 ? 'danger' : 'default'}
-              />
-              <View style={{ flex: 1 }} />
-            </KpiRow>
+            {hotelFigures ? (
+              <>
+                <KpiRow>
+                  <KpiCard
+                    testID="hub-checkins"
+                    icon="log-in"
+                    label={tr.hub.checkIns}
+                    value={String(data?.check_ins ?? 0)}
+                    tone={(data?.check_ins ?? 0) > 0 ? 'success' : 'default'}
+                  />
+                  <KpiCard
+                    testID="hub-checkouts"
+                    icon="log-out"
+                    label={tr.hub.checkOuts}
+                    value={String(data?.check_outs ?? 0)}
+                    tone={(data?.check_outs ?? 0) > 0 ? 'warning' : 'default'}
+                  />
+                </KpiRow>
+                <KpiRow>
+                  <KpiCard
+                    testID="hub-open-faults"
+                    icon="construct"
+                    label={tr.hub.openFaults}
+                    value={String(data?.open_faults ?? 0)}
+                    tone={(data?.open_faults ?? 0) > 0 ? 'danger' : 'default'}
+                  />
+                  <View style={{ flex: 1 }} />
+                </KpiRow>
+              </>
+            ) : null}
           </>
         )}
 

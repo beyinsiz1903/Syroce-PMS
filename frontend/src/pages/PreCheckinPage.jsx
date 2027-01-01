@@ -46,7 +46,7 @@ export default function PreCheckinPage() {
     setInfo(null); setLoadErr(null); setConsent(false); setWhatsappConsent(false); setPhone(''); setDone(null);
     axios.get(`/quick-id/precheckin/${token}/info`)
       .then(r => { if (active) setInfo(r.data); })
-      .catch(e => { if (active) setLoadErr(e?.response?.data?.detail || 'QR kodu geçersiz veya süresi dolmuş'); });
+      .catch(e => { if (active) setLoadErr((e?.response?.status !== 422 && e?.response?.data?.detail) || 'QR kodu geçersiz veya süresi dolmuş'); });
     return () => { active = false; };
   }, [token]);
 

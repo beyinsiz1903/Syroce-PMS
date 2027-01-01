@@ -216,6 +216,15 @@ def _mask_hr_pii(
     return rec
 
 
+def _is_own_record(staff: dict, current_user: User) -> bool:
+    """The staff record belongs to this login: same id, linked user or e-mail."""
+    self_id = str(getattr(current_user, "id", "") or "")
+    if self_id and self_id in (str(staff.get("id") or ""), str(staff.get("user_id") or "")):
+        return True
+    self_email = str(getattr(current_user, "email", "") or "").strip().lower()
+    return bool(self_email) and self_email == str(staff.get("email") or "").strip().lower()
+
+
 def _authorize_staff_access(
     staff: dict | None,
     current_user: User,
@@ -245,12 +254,7 @@ def _authorize_staff_access(
     # Self-service (id veya e-posta eşleşmesi). `require_manage=True` olsa
     # bile kullanıcı KENDİ kaydına bakıyorsa erişim ALLOW — performans/maaş
     # gibi alanlarda da self bypass profil endpoint'iyle tutarlı.
-    self_id = str(getattr(current_user, "id", "") or "")
-    rec_id = str(staff.get("id") or "")
-    self_email = (str(getattr(current_user, "email", "") or "")).strip().lower()
-    rec_email = (str(staff.get("email") or "")).strip().lower()
-    is_self = bool((self_id and rec_id and self_id == rec_id) or (self_email and rec_email and self_email == rec_email))
-    if is_self:
+    if _is_own_record(staff, current_user):
         return
     if require_manage:
         raise HTTPException(status_code=403, detail="Yetkiniz yok (manage_hr gerekir).")
@@ -795,7 +799,7 @@ async def create_leave_request(
         raise HTTPException(status_code=404, detail="Personel bulunamadı veya bu tenant'a ait değil")
 
     # Self-leave kontrolü: HR yönetici izni olmayan kullanıcı sadece kendi adına talep edebilir
-    is_self = payload.staff_id == getattr(current_user, "id", None)
+    is_self = payload.staff_id == getattr(current_user, "id", None) or _is_own_record(staff, current_user)
     if not is_self:
         # HR yönetici yetkisi gereken roller: admin/supervisor/finance
         manager_roles = {"admin", "supervisor", "finance"}
@@ -1155,7 +1159,7 @@ async def _decide_leave_request(leave_id, payload, current_user, database):
             kind=f"leave_{new_status}",
             title=notif_title,
             body=(f"{leave.get('start_date')} → {leave.get('end_date')} • {_leave_days_text(total_days, chargeable_days)}" + (f" • Not: {payload.note}" if payload.note else "")),
-            link=f"/hr?tab=leave&id={leave_id}",
+            link="/app/izin-avans",
             ref_id=leave_id,
             database=database,
         )
@@ -4662,9 +4666,14 @@ async def get_leave_balance(
     if not staff:
         raise HTTPException(status_code=404, detail="Personel bulunamadı")
     _authorize_staff_access(staff, current_user)
+    return await _leave_balance_view(current_user.tenant_id, staff, yr)
+
+
+async def _leave_balance_view(tenant_id: str, staff: dict, yr: int) -> dict:
+    staff_id = staff["id"]
     balance = await db.leave_balances.find_one(
         {
-            "tenant_id": current_user.tenant_id,
+            "tenant_id": tenant_id,
             "staff_id": staff_id,
             "year": yr,
         },
@@ -4676,11 +4685,19 @@ async def get_leave_balance(
     annual_ent = entitlement["days"]
     rest_days = leave_rules.weekly_rest_days(staff)
     carry = balance.get("carry_over", 0) if balance else 0
+    carry_source = "entered" if balance else "none"
+    if balance is None and await db.leave_balances.find_one(
+        {"tenant_id": tenant_id, "staff_id": staff_id, "year": yr - 1}, {"_id": 1}
+    ):
+        # Unused annual leave is not lost at new year. Last year's balance was
+        # kept here, so its remainder carries until HR enters this year's.
+        carry = (await _leave_balance_view(tenant_id, staff, yr - 1))["annual"]["remaining"]
+        carry_source = "previous_year"
     sick_ent = balance.get("sick_entitlement", 5) if balance else 5
 
     approved = await db.leave_requests.find(
         {
-            "tenant_id": current_user.tenant_id,
+            "tenant_id": tenant_id,
             "staff_id": staff_id,
             "status": {"$in": ["approved", "hr_approved"]},
             "start_date": {"$lte": f"{yr}-12-31"},
@@ -4701,6 +4718,7 @@ async def get_leave_balance(
             "statutory_entitlement": entitlement["statutory"],
             "entitlement_source": entitlement["source"],
             "carry_over": carry,
+            "carry_over_source": carry_source,
             "total": total_annual,
             "used": used_annual,
             "remaining": max(0, total_annual - used_annual),
@@ -6116,7 +6134,7 @@ async def create_advance_request(
     if not staff:
         raise HTTPException(status_code=404, detail="Personel bulunamadı")
 
-    is_self = payload.staff_id == getattr(current_user, "id", None)
+    is_self = payload.staff_id == getattr(current_user, "id", None) or _is_own_record(staff, current_user)
     if not is_self and not _user_has_hr_op(current_user, "manage_hr"):
         raise HTTPException(status_code=403, detail="Başka personel adına talep edemezsiniz")
 
@@ -6227,7 +6245,7 @@ async def decide_advance_request(
         kind=f"advance_{update['status']}",
         title="Avans talebi sonucu",
         body=f"{req['request_month']} ayı için istediğiniz {req['amount']} {req['currency']} avans talebiniz {'onaylandı' if payload.action == 'approve' else 'reddedildi'}.",
-        link="/hr?tab=advances",
+        link="/app/izin-avans",
         ref_id=request_id,
     )
     return {"success": True}

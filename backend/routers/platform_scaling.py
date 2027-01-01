@@ -517,6 +517,16 @@ async def api_reconcile_transfer_settlement(
         {"$set": {"settlement_status": "reconciled", "updated_at": now}},
     )
 
+    gl = None
+    if req.method == "bank_transfer":
+        from core.integrations.operational_gl_bridge import post_chain_settlement_to_gl
+        from modules.pms_core.report_period import hotel_zone
+
+        zone = await hotel_zone(sysdb, settlement["target_property_id"])
+        gl = await post_chain_settlement_to_gl(
+            sysdb, settlement, reference=reconciliation["reference"], date=datetime.now(zone).date().isoformat(), actor=current_user.id)
+        await sysdb.chain_transfer_settlements.update_one({"id": settlement_id}, {"$set": {"gl": gl}})
+
     activity_details = {
         "settlement_id": settlement_id,
         "transfer_id": settlement.get("transfer_id"),
@@ -585,6 +595,7 @@ async def api_reconcile_transfer_settlement(
         "transfer_reference": transfer_reference,
         "status": "reconciled",
         "reconciliation": reconciliation,
+        "gl": gl,
     }
 
 

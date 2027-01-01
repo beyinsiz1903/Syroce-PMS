@@ -74,6 +74,19 @@ export function mobileOperationAllowed(user: ServerAccessContext | null | undefi
   return false;
 }
 
+const ROLE_LABELS: Record<string, string> = {
+  super_admin: 'Süper Yönetici', admin: 'Yönetici', supervisor: 'Süpervizör', front_desk: 'Resepsiyon',
+  night_auditor: 'Gece Denetçisi', housekeeping: 'Kat Hizmetleri', maintenance_technician: 'Teknisyen',
+  waiter: 'Garson / Restoran', kitchen: 'Mutfak', spa_staff: 'Spa', hr_manager: 'İnsan Kaynakları',
+  finance: 'Muhasebe', procurement: 'Satınalma', sales: 'Satış', revenue_manager: 'Gelir Müdürü',
+  call_center_agent: 'Çağrı Merkezi', staff: 'Personel', guest: 'Misafir', guest_app: 'Misafir',
+};
+
+/** The role as staff know it; never the internal key. */
+export function roleLabel(raw: string | undefined): string {
+  return ROLE_LABELS[(raw || '').trim().toLowerCase()] || 'Personel';
+}
+
 export function normalizeRole(raw: string | undefined): AppRole {
   if (!raw) return 'other';
   const r = raw.trim().toLowerCase();

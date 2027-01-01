@@ -14,6 +14,10 @@ from models.schemas import User
 
 logger = logging.getLogger(__name__)
 
+# Kurumsal is sold with every module included; these come in full, not as the
+# base edition other plans or a Basic SKU give.
+ENTERPRISE_FULL_MODULES = frozenset({"hr", "pos_fnb", "spa", "mice"})
+
 
 async def _module_enabled(tenant_id: str, module_key: str) -> bool:
     """Plan defaults + module flags + store subscription: the same decision
@@ -39,6 +43,14 @@ async def _is_development(tenant_id: str) -> bool:
     from core import subscriptions
 
     return is_development_tenant(await subscriptions._db().tenants.find_one({"id": tenant_id}, {"_id": 0, DEVELOPMENT_FIELD: 1}))
+
+
+async def _is_enterprise(tenant_id: str) -> bool:
+    from core import subscriptions
+    from core.helpers import tenant_plan_tier
+
+    tenant = await subscriptions._db().tenants.find_one({"id": tenant_id}, {"_id": 0, "subscription_tier": 1, "subscription_plan": 1, "plan": 1})
+    return bool(tenant) and tenant_plan_tier(tenant) == "enterprise"
 
 
 async def get_tenant_active_editions(tenant_id: str, module_key: str) -> list[str]:
@@ -75,6 +87,10 @@ async def get_tenant_active_editions(tenant_id: str, module_key: str) -> list[st
 
     # The development hotel tries every feature: always the full edition.
     if "pro" not in editions and await _is_development(tenant_id):
+        editions.append("pro")
+
+    if "pro" not in editions and module_key in ENTERPRISE_FULL_MODULES and await _is_enterprise(tenant_id) \
+            and await _module_enabled(tenant_id, module_key):
         editions.append("pro")
 
     # No edition subscription. Using the module is not owning Pro:

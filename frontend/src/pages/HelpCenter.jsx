@@ -17,7 +17,7 @@ const ICON_MAP = {
 // Minimal Markdown renderer — no external dep. Supports:
 // # ## ### headings, **bold**, *italic*, `code`, ``` blocks, lists,
 // links, paragraphs, horizontal rules, tables.
-function renderMarkdown(src) {
+export function renderMarkdown(src) {
   if (!src) return null;
   const escape = (s) => s
     .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -99,7 +99,11 @@ function renderMarkdown(src) {
     }
     if (ln.trim() === "") { i++; continue; }
     // paragraph (collect contiguous non-empty lines)
-    const buf = [];
+    // The first line always counts: one that only looks like a heading or list
+    // ("#etiket", "---", "3 gece") would otherwise never be consumed and the
+    // loop would freeze the browser tab.
+    const buf = [lines[i]];
+    i++;
     while (i < lines.length && lines[i].trim() !== ""
            && !/^[#`|]|^\s*[-*\d]\s+|^---+/.test(lines[i])) {
       buf.push(lines[i]); i++;
