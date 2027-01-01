@@ -16,7 +16,7 @@ from models.schemas import AuditLog, User
 # ================== PLAN & FEATURES ==================
 
 FEATURES_BY_PLAN: dict[str, dict[str, bool]] = {
-    # Mini — Elektraweb Mini muadili. 1-15 oda, butik/pansiyon hedefli;
+    # Mini: 1-15 oda, butik/pansiyon hedefli;
     # rezervasyon + check-in/out + folyo + basit fatura + gün sonu + KBS
     # polis bildirimi + sanal POS + sınırlı channel manager (3 kanal)
     # paketinin "minimum çalışır PMS" sürümü. Bu plan, eski
@@ -34,7 +34,7 @@ FEATURES_BY_PLAN: dict[str, dict[str, bool]] = {
         "core_housekeeping_basic": True,
         "core_basic_reporting": True,
         "core_mobile_view": True,
-        # Elektraweb Mini eşdeğeri ek modüller:
+        # Ek modüller:
         "mini_folio_basic": True,  # basit folyo (split/route yok)
         "mini_invoices_basic": True,  # PDF + e-arşiv
         "mini_night_audit_basic": True,  # tek-tıkla gün sonu
