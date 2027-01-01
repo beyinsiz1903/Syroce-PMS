@@ -57,7 +57,9 @@ describe('moduleAccess', () => {
 
   it('lets a front desk operator with POS scope open the kitchen display', () => {
     const path = '/kitchen-display';
-    expect(moduleScopesForPath(path)).toEqual(['pos']);
+    expect(moduleScopesForPath(path)).toEqual(['kitchen']);
+    expect(canAccessPath({ role: 'kitchen' }, path)).toBe(true);
+    expect(canAccessPath({ role: 'kitchen' }, '/pos')).toBe(false);
     expect(canAccessPath({ role: 'front_desk', module_scopes: ['pos'] }, path)).toBe(true);
     expect(canAccessPath({ role: 'front_desk', module_scopes: ['reports'] }, path)).toBe(false);
     expect(canAccessPath({ role: 'super_admin', module_scopes: [] }, path)).toBe(true);

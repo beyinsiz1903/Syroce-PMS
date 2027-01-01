@@ -172,14 +172,14 @@ class InvoiceStatusService:
                         "Outgoing invoice GL candidate registration failed error_type=%s",
                         type(exc).__name__,
                     )
-                await event_bus.publish("invoice.accepted", {"dispatch_id": record.id, "tenant_id": record.tenant_id})
+                await event_bus.publish(record.tenant_id, "invoice.accepted", {"dispatch_id": record.id, "tenant_id": record.tenant_id})
 
             elif outcome == ProviderInvoiceOutcome.REJECTED:
                 update_fields["state"] = InvoiceSyncState.REJECTED.value
                 update_fields["rejected_at"] = now
                 update_fields["next_status_check_at"] = None
                 await InvoiceStatusRepository.update_status_poll_result(record.tenant_id, record.id, worker_id, update_fields)
-                await event_bus.publish("invoice.rejected", {"dispatch_id": record.id, "tenant_id": record.tenant_id})
+                await event_bus.publish(record.tenant_id, "invoice.rejected", {"dispatch_id": record.id, "tenant_id": record.tenant_id})
 
             elif outcome == ProviderInvoiceOutcome.CANCELLED:
                 update_fields["state"] = InvoiceSyncState.CANCELLED.value
@@ -200,7 +200,7 @@ class InvoiceStatusService:
                         "Outgoing invoice GL cancellation handling failed error_type=%s",
                         type(exc).__name__,
                     )
-                await event_bus.publish("invoice.cancelled", {"dispatch_id": record.id, "tenant_id": record.tenant_id})
+                await event_bus.publish(record.tenant_id, "invoice.cancelled", {"dispatch_id": record.id, "tenant_id": record.tenant_id})
 
             elif outcome == ProviderInvoiceOutcome.UNKNOWN:
                 update_fields["reconciliation_required"] = True

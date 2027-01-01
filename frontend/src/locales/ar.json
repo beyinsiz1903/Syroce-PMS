@@ -203,6 +203,8 @@
     "messaging": "الرسائل"
   },
   "navKeys": {
+    "kitchen_display": "شاشة المطبخ",
+    "supply_requests": "طلب المواد",
     "dashboard": "لوحة التحكم",
     "reservation_calendar": "التقويم",
     "pms": "PMS",
@@ -1312,6 +1314,10 @@
     "emailNotifications": "إشعارات البريد الإلكتروني",
     "pushNotifications": "إشعارات الدفع",
     "roles": {
+      "waiter": "نادل / مطعم",
+      "kitchen": "المطبخ",
+      "spa_staff": "السبا",
+      "hr_manager": "الموارد البشرية",
       "maintenance_technician": "فني",
       "revenue_manager": "مدير الإيرادات",
       "admin": "مشرف",

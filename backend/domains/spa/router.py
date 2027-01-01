@@ -31,7 +31,7 @@ from core.booking_atomicity import (
 from core.entitlements.enforcement import get_tenant_limit, require_feature
 from core.entitlements.quota import QuotaExceededException, release_quota, reserve_quota
 from core.security import get_current_user
-from core.spa_mice_authz import require_catalog, require_finance, require_spa_ops
+from core.spa_mice_authz import require_catalog, require_spa_charge, require_spa_ops
 from core.tenant_db import get_system_db
 from domains.spa.finance import router as finance_router
 from models.schemas import User
@@ -234,12 +234,12 @@ async def create_therapist(
         doc.pop("_id", None)
 
         if lock_id:
-            await complete_idempotency(db, lock_id, doc)
+            await complete_idempotency(db, lock_id=lock_id, response_body=doc)
 
         return doc
     except Exception:
         if lock_id:
-            await release_idempotency(db, lock_id)
+            await release_idempotency(db, lock_id=lock_id)
         raise
 
 
@@ -341,12 +341,12 @@ async def create_room(
         doc.pop("_id", None)
 
         if lock_id:
-            await complete_idempotency(db, lock_id, doc)
+            await complete_idempotency(db, lock_id=lock_id, response_body=doc)
 
         return doc
     except Exception:
         if lock_id:
-            await release_idempotency(db, lock_id)
+            await release_idempotency(db, lock_id=lock_id)
         raise
 
 
@@ -745,7 +745,7 @@ async def change_status(
 ) -> dict:
     require_spa_ops(current_user)
     if body.status == "completed":
-        require_finance(current_user)  # folio-impacting transition
+        require_spa_charge(current_user)  # folio-impacting transition
     if body.status not in _SPA_TRANSITIONS:
         raise HTTPException(400, "Geçersiz durum")
     db = get_system_db()

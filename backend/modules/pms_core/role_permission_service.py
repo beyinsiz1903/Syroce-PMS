@@ -88,9 +88,9 @@ OPERATION_PERMISSIONS = {
     # ve `VIEW_FINANCIAL_REPORTS` perm'i ile geçer (Finance + super_admin).
     # `view_hr_payroll` bordro/maaş alanlarını görme yetkisi — VIEW_HR ile
     # PII maskeleme bypass'ı için (HR + Finance).
-    # Geriye-uyumluluk: view_hr ayrıca legacy VIEW_FINANCIAL_REPORTS perm'iyle
-    # de geçer — eski super_admin / executive rolleri için non-breaking.
-    "view_hr": [Permission.VIEW_HR, Permission.VIEW_FINANCIAL_REPORTS],
+    # HR records follow VIEW_HR alone. Requiring the financial-report right as
+    # well kept an HR-only account out of its own module.
+    "view_hr": [Permission.VIEW_HR],
     # manage_hr STRICT — VIEW_FINANCIAL_REPORTS alias YOK (Finance HR'a yazma
     # yapamasın). Sadece MANAGE_HR perm'i mutation'ı açar.
     "manage_hr": [Permission.MANAGE_HR],
@@ -150,19 +150,24 @@ MODULE_ROLES = {
         UserRole.SUPER_ADMIN,
     },
     # Hotel-to-hotel referrals: who sees the network and who may commit to it.
-    "hotel_network": {UserRole.FRONT_DESK, UserRole.SALES, UserRole.FINANCE, UserRole.REVENUE_MANAGER, UserRole.SUPERVISOR, UserRole.ADMIN, UserRole.SUPER_ADMIN},
+    "hotel_network": {UserRole.FRONT_DESK, UserRole.NIGHT_AUDITOR, UserRole.SALES, UserRole.FINANCE, UserRole.REVENUE_MANAGER, UserRole.SUPERVISOR, UserRole.ADMIN, UserRole.SUPER_ADMIN},
     "hotel_network_management": {UserRole.SALES, UserRole.SUPERVISOR, UserRole.ADMIN, UserRole.SUPER_ADMIN},
-    "frontdesk": {UserRole.FRONT_DESK, UserRole.SUPERVISOR, UserRole.ADMIN, UserRole.SUPER_ADMIN},
+    "frontdesk": {UserRole.FRONT_DESK, UserRole.NIGHT_AUDITOR, UserRole.SUPERVISOR, UserRole.ADMIN, UserRole.SUPER_ADMIN},
     # Reservation waitlist: same roles as its menu entry.
-    "pms": {UserRole.FRONT_DESK, UserRole.SUPERVISOR, UserRole.ADMIN, UserRole.SUPER_ADMIN},
+    "pms": {UserRole.FRONT_DESK, UserRole.NIGHT_AUDITOR, UserRole.SUPERVISOR, UserRole.ADMIN, UserRole.SUPER_ADMIN},
     # Sales CRM is a distinct workspace.  Its read models must be available to
     # the people who can manage sales records (sales and finance), rather than
     # being accidentally tied to a front-desk role.
     "sales": {UserRole.SALES, UserRole.FINANCE, UserRole.SUPERVISOR, UserRole.ADMIN, UserRole.SUPER_ADMIN},
-    "pos": {UserRole.FRONT_DESK, UserRole.SUPERVISOR, UserRole.ADMIN, UserRole.SUPER_ADMIN},
+    "pos": {UserRole.FRONT_DESK, UserRole.WAITER, UserRole.SUPERVISOR, UserRole.ADMIN, UserRole.SUPER_ADMIN},
+    # Kitchen screen and order preparation, without sales or payments.
+    "kitchen": {UserRole.FRONT_DESK, UserRole.WAITER, UserRole.KITCHEN, UserRole.SUPERVISOR, UserRole.ADMIN, UserRole.SUPER_ADMIN},
+    # Spa desk work that lives under the POS address.
+    "spa": {UserRole.FRONT_DESK, UserRole.SPA_STAFF, UserRole.SUPERVISOR, UserRole.ADMIN, UserRole.SUPER_ADMIN},
     "contact_center": {
         UserRole.CALL_CENTER_AGENT,
         UserRole.FRONT_DESK,
+        UserRole.NIGHT_AUDITOR,
         UserRole.SUPERVISOR,
         UserRole.ADMIN,
         UserRole.SUPER_ADMIN,
@@ -370,8 +375,11 @@ class RolePermissionService:
         if operation == "view_night_audit":
             return bool(owned_values & {Permission.RUN_NIGHT_AUDIT.value, Permission.VIEW_FINANCIAL_REPORTS.value})
         if operation == "view_business_date":
-            return bool(owned_values & {Permission.VIEW_BOOKINGS.value, Permission.RUN_NIGHT_AUDIT.value,
-                                       Permission.VIEW_FINANCIAL_REPORTS.value})
+            # A date, no figures. Every department works by it: restaurant
+            # bills, spa treatments and tasks are dated with the hotel's day.
+            return role_enum not in {UserRole.GUEST, UserRole.AGENCY_ADMIN, UserRole.AGENCY_AGENT}
+        if operation == "view_hr_payroll" and Permission.MANAGE_HR.value in owned_values:
+            return True  # The HR team prepares payroll without seeing hotel finances.
         # User needs ALL required permissions
         return all(perm.value in owned_values for perm in required_perms)
 

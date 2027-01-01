@@ -60,6 +60,48 @@ def can_access_page(user, key):
     return set(page["permissions"]).issubset(permissions) and (not page.get("any_permissions") or bool(permissions.intersection(page["any_permissions"])))
 
 
+# What the floor and kitchen teams may change. Everything else under the
+# restaurant addresses (menu prices, exchange rates, coupons, loyalty rules,
+# printers, recipes) is configuration and stays with management. New write
+# endpoints are therefore closed to them until listed here.
+_RESTAURANT_WRITES = {
+    "waiter": (
+        "/api/pos/v2/orders",
+        "/api/pos/v2/checkout",
+        "/api/pos/v2/tables",
+        "/api/pos/v2/tabs",
+        "/api/pos/tables",
+        "/api/pos/transaction",
+        "/api/pos/check-split",
+        "/api/pos/transfer-table",
+        "/api/pos/create-order",
+        "/api/pos/validate-room-charge",
+        "/api/pos/reservations",
+        "/api/pos/mobile/quick-order",
+        "/api/pos/mobile/order",
+        "/api/pos/kds",
+        "/api/pos/ext/shifts",
+        "/api/pos/ext/coupons/validate",
+        "/api/pos/ext/coupons/redeem",
+        "/api/pos/ext/loyalty/earn",
+        "/api/pos/ext/loyalty/redeem",
+        "/api/pos/ext/print/jobs",
+        "/api/fnb/kitchen-order",
+    ),
+    "kitchen": ("/api/fnb/kitchen-order", "/api/pos/kds"),
+}
+
+
+def _enforce_restaurant_writes(user, path, method):
+    allowed = _RESTAURANT_WRITES.get(getattr(user.role, "value", user.role))
+    if allowed is None or method.upper() in ("GET", "HEAD", "OPTIONS"):
+        return
+    if not path.startswith(("/api/pos/", "/api/fnb/")):
+        return
+    if not any(path == prefix or path.startswith(prefix + "/") for prefix in allowed):
+        raise HTTPException(403, "Bu işlem için yönetici yetkisi gerekir")
+
+
 def enforce_request_access(user, path, method):
     """Apply resource policy to authenticated requests (including cached routes).
 
@@ -70,6 +112,7 @@ def enforce_request_access(user, path, method):
     if user.role == UserRole.SUPER_ADMIN:
         return
     path = path.rstrip("/")
+    _enforce_restaurant_writes(user, path, method)
     if path in {"/api/night-audit/business-date", "/api/pms-core/night-audit/business-date"}:
         return  # Existing VIEW_BOOKINGS check is the authority for this metadata.
     if method == "GET" and path.startswith("/api/hr/staff/") and path.endswith("/profile"):
@@ -108,6 +151,13 @@ def enforce_request_access(user, path, method):
         "/api/accounting/setup-kits": ("stock", "finance"),
         "/api/pos/mobile/stock-levels": ("stock", "pos"),
         "/api/pos/mobile/low-stock-alerts": ("stock", "pos"),
+        "/api/fnb/kitchen-display": ("kitchen", "pos"),
+        "/api/fnb/kitchen-order": ("kitchen", "pos"),
+        "/api/pos/kds": ("kitchen", "pos"),
+        "/api/pos/spa": ("spa", "pos"),
+        # Spa treatments carry guest names and charge the room: the spa team,
+        # reception, cashier and finance, not every signed-in account.
+        "/api/spa": ("spa", "frontdesk", "cashier", "finance"),
         "/api/folio": ("cashier", "invoice"),
         "/api/folios": ("cashier", "invoice"),
         "/api/pms/folios": ("cashier", "invoice"),

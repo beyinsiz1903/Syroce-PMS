@@ -9,6 +9,13 @@ const ROLE_LABELS = {
   accounting: 'Muhasebe',
   agency_admin: 'Acente yöneticisi',
   agency_agent: 'Acente kullanıcısı',
+  maintenance_technician: 'Teknisyen',
+  revenue_manager: 'Gelir müdürü',
+  waiter: 'Garson / Restoran',
+  kitchen: 'Mutfak',
+  spa_staff: 'Spa',
+  hr_manager: 'İnsan kaynakları',
+  night_auditor: 'Gece denetçisi',
   staff: 'Personel',
 };
 

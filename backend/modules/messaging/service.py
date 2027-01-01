@@ -76,7 +76,7 @@ class MessagingService:
         return ProviderMode.LIVE
 
     async def _load_credentials(self, tenant_id: str, config: dict) -> dict:
-        """Load credentials, trying credential vault first then config.
+        """Load provider credentials from the messaging configuration.
 
         Bug #15 fix: credentials_encrypted'ta saklanan SMTP password / WhatsApp
         access_token / webhook_verify_token / app_secret artık envelope-encrypted
@@ -84,15 +84,6 @@ class MessagingService:
         """
         if "email_transport" in (config.get("credentials_encrypted") or {}):
             return _decrypt_provider_creds(config["credentials_encrypted"], config.get("provider_type", ""))
-        try:
-            from modules.security_hardening.credential_vault import credential_vault
-
-            vault_key = f"messaging_{config.get('provider_type')}_{tenant_id}"
-            creds = credential_vault.get_credential(vault_key)
-            if creds:
-                return creds
-        except Exception:
-            logger.warning("messaging: credential vault lookup failed; falling back to config", exc_info=True)
         return _decrypt_provider_creds(
             config.get("credentials_encrypted", {}) or {},
             config.get("provider_type", ""),

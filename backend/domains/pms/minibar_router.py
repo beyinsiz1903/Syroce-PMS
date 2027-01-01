@@ -44,6 +44,7 @@ _CONSUME_ROLES = {
     "admin",
     "supervisor",
     "front_desk",
+    "night_auditor",
     "housekeeping",
     "staff",
 }

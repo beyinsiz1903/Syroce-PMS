@@ -40,6 +40,9 @@ _STAFF_CHARGE_ROLES = (
     UserRole.ADMIN,
     UserRole.SUPERVISOR,
     UserRole.FRONT_DESK,
+    UserRole.NIGHT_AUDITOR,
+    UserRole.WAITER,
+    UserRole.SPA_STAFF,
     UserRole.STAFF,
 )
 

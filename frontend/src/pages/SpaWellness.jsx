@@ -70,8 +70,8 @@ const SpaWellness = ({ user, tenant, onLogout }) => {
   const tenantCurrency = tenant?.currency || cachedTenantCurrency();
   const money = (amount, currency = tenantCurrency) => formatCurrency(amount, currency);
   const { getLimit, hasFeature, hasModule, loading: entLoading, isSuperAdmin } = useEntitlements();
-  const canSettle = isSuperAdmin || ['super_admin', 'admin', 'supervisor', 'front_desk', 'finance'].includes(user?.role);
-  const canReschedule = isSuperAdmin || ['super_admin', 'admin', 'supervisor', 'front_desk', 'staff'].includes(user?.role);
+  const canSettle = isSuperAdmin || ['super_admin', 'admin', 'supervisor', 'front_desk', 'night_auditor', 'finance'].includes(user?.role);
+  const canReschedule = isSuperAdmin || ['super_admin', 'admin', 'supervisor', 'front_desk', 'night_auditor', 'spa_staff', 'staff'].includes(user?.role);
 
   const [services, setServices] = useState([]);
   const [therapists, setTherapists] = useState([]);

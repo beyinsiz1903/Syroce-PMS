@@ -63,6 +63,12 @@ STAFF_ROLE_WHITELIST: frozenset[str] = frozenset(
         "sales",
         "finance",
         "procurement",
+        "maintenance_technician",
+        "waiter",
+        "kitchen",
+        "spa_staff",
+        "hr_manager",
+        "night_auditor",
         "staff",
     }
 )
@@ -76,6 +82,12 @@ STAFF_ROLE_LABELS: dict[str, str] = {
     "sales": "Satış",
     "finance": "Finans",
     "procurement": "Satınalma",
+    "maintenance_technician": "Teknisyen",
+    "waiter": "Garson / Restoran",
+    "kitchen": "Mutfak",
+    "spa_staff": "Spa",
+    "hr_manager": "İnsan Kaynakları",
+    "night_auditor": "Gece Denetçisi",
     "staff": "Personel",
 }
 

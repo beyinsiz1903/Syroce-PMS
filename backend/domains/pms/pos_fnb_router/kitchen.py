@@ -470,7 +470,7 @@ router = APIRouter(prefix="/api", tags=["PMS / POS & F&B"], dependencies=[Depend
 async def get_kitchen_orders(
     status: str | None = None,
     current_user: User = Depends(get_current_user),
-    _perm=Depends(require_module_role("pos")),
+    _perm=Depends(require_module_role("kitchen")),
 ):
     statuses = status.split(",") if status else None
     orders = await _get_active_kitchen_orders(current_user.tenant_id, statuses=statuses)
@@ -553,7 +553,7 @@ async def _ensure_kitchen_idemp_index() -> bool:
 async def create_kitchen_order(
     order_data: dict,
     current_user: User = Depends(get_current_user),
-    _perm=Depends(require_module_role("pos")),
+    _perm=Depends(require_module_role("kitchen")),
 ):
     if not order_data.get("items"):
         raise HTTPException(status_code=400, detail="Order items required")
@@ -629,7 +629,7 @@ async def update_kitchen_order_status_v2(
     order_id: str,
     status: str,
     current_user: User = Depends(get_current_user),
-    _perm=Depends(require_module_role("pos")),
+    _perm=Depends(require_module_role("kitchen")),
 ):
     allowed_transitions = {
         "pending": {"pending", "preparing"},
@@ -681,7 +681,7 @@ async def update_kitchen_order_status_v2(
 async def complete_kitchen_order(
     order_id: str,
     current_user: User = Depends(get_current_user),
-    _perm=Depends(require_module_role("pos")),  # v99 DW
+    _perm=Depends(require_module_role("kitchen")),  # v99 DW
 ):
     # SECURITY: tenant_id filter is mandatory. Without it, any authenticated
     # user can mark another tenant's kitchen_order as ready (cross-tenant
@@ -730,7 +730,7 @@ async def update_kitchen_order_status(
     order_id: str,
     new_status: str,  # preparing, ready, served
     current_user: User = Depends(get_current_user),
-    _perm=Depends(require_module_role("pos")),  # v99 DW
+    _perm=Depends(require_module_role("kitchen")),  # v99 DW
 ):
     """Compatibility route with the same tenant and lifecycle guards."""
     await update_kitchen_order_status_v2(order_id, new_status, current_user, _perm)

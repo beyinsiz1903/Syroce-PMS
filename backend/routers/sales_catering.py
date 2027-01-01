@@ -321,12 +321,12 @@ async def transition_stage(
     try:
         await log_audit_event(
             current_user.tenant_id,
-            actor_user_id=getattr(current_user, "id", None) or "",
+            user_id=getattr(current_user, "id", None) or "",
             action=f"sales.opp.{payload.to_stage}",
             entity_type="mice_opportunity",
             entity_id=opp_id,
-            metadata={"from": o.get("stage"), "to": payload.to_stage, "reason": payload.reason},
-            severity="low",
+            details=f"Fırsat aşaması: {o.get('stage')} → {payload.to_stage}",
+            after_value={"from": o.get("stage"), "to": payload.to_stage, "reason": payload.reason},
         )
     except Exception:
         pass

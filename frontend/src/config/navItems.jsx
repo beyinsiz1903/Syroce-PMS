@@ -265,7 +265,7 @@ export const NAV_ITEMS = [
     group: "core",
     navGroup: "frontdesk",
     navSection: "reservations",
-    allowedRoles: ["admin", "super_admin", "supervisor", "front_desk"],
+    allowedRoles: ["admin", "super_admin", "supervisor", "front_desk", "night_auditor"],
   },
   {
     key: "agency_requests",
@@ -357,7 +357,7 @@ export const NAV_ITEMS = [
     group: "operations",
     navGroup: "operations",
     navSection: "wellness",
-    allowedRoles: ["admin", "super_admin", "supervisor", "front_desk", "staff"],
+    allowedRoles: ["admin", "super_admin", "supervisor", "front_desk", "night_auditor", "staff"],
   },
   {
     key: "shift_handover",
@@ -396,7 +396,7 @@ export const NAV_ITEMS = [
     tier: "basic",
     group: "operations",
     navGroup: "backoffice",
-    allowedRoles: ["admin", "super_admin", "supervisor", "front_desk", "finance"],
+    allowedRoles: ["admin", "super_admin", "supervisor", "front_desk", "night_auditor", "finance"],
   },
   {
     key: "sustainability_report",
@@ -470,7 +470,7 @@ export const NAV_ITEMS = [
     group: "operations",
     navGroup: "operations",
     navSection: "daily",
-    allowedRoles: ["admin", "super_admin", "supervisor", "front_desk", "housekeeping"],
+    allowedRoles: ["admin", "super_admin", "supervisor", "front_desk", "night_auditor", "housekeeping"],
   },
   {
     key: "connecting_rooms",
@@ -1105,6 +1105,25 @@ export const NAV_ITEMS = [
     group: "core",
     navGroup: "system",
     navSection: "integrations",
+  },
+  {
+    key: "kitchen_display",
+    label: "Mutfak Ekranı",
+    path: "/kitchen-display",
+    moduleKey: "pms",
+    tier: "basic",
+    group: "core",
+    navGroup: "fb",
+  },
+  {
+    key: "supply_requests",
+    label: "Malzeme Talebi",
+    path: "/app/malzeme-talebi",
+    moduleKey: "pms",
+    tier: "basic",
+    group: "operations",
+    navGroup: "operations",
+    navSection: "daily",
   },
   {
     key: "pos_dashboard",

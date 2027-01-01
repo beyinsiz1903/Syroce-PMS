@@ -52,6 +52,7 @@ _BOOK_ROLES = {
     "admin",
     "supervisor",
     "front_desk",
+    "night_auditor",
     "concierge",
     "staff",
 }

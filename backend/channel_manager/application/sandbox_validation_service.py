@@ -66,7 +66,7 @@ class SandboxValidationService:
             return self._report(
                 connector_id,
                 property_id,
-                checks=[self._check_result("authentication", False, error=str(e), blocker="Missing credentials")],
+                checks=[self._check_result("authentication", False, error=str(e), blocking_issue="Missing credentials")],
                 blocker_issues=["Missing or invalid credentials"],
             )
 

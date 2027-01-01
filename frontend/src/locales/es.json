@@ -203,6 +203,8 @@
     "messaging": "Mensajería"
   },
   "navKeys": {
+    "kitchen_display": "Pantalla de cocina",
+    "supply_requests": "Solicitud de material",
     "dashboard": "Panel",
     "reservation_calendar": "Calendario",
     "pms": "PMS",
@@ -1312,6 +1314,10 @@
     "emailNotifications": "Notificaciones por Correo",
     "pushNotifications": "Notificaciones Push",
     "roles": {
+      "waiter": "Camarero / Restaurante",
+      "kitchen": "Cocina",
+      "spa_staff": "Spa",
+      "hr_manager": "Recursos Humanos",
       "maintenance_technician": "Técnico",
       "revenue_manager": "Gerente de ingresos",
       "admin": "Administrador",

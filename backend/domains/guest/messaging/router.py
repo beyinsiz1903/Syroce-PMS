@@ -80,6 +80,12 @@ _ROLE_DEPARTMENT_MAPPING: dict[str, str] = {
     "super_admin": "Management",
     "owner": "Management",
     "sales": "Reception",
+    "night_auditor": "Reception",
+    "maintenance_technician": "Maintenance",
+    "waiter": "Restaurant",
+    "kitchen": "Restaurant",
+    "spa_staff": "Spa",
+    "hr_manager": "Human Resources",
 }
 
 

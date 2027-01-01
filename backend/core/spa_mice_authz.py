@@ -21,7 +21,7 @@ CATALOG_ROLES = {
 }
 
 # Day-to-day spa scheduling — front desk + spa staff can book.
-SPA_OPS_ROLES = CATALOG_ROLES | {UserRole.FRONT_DESK, UserRole.STAFF}
+SPA_OPS_ROLES = CATALOG_ROLES | {UserRole.FRONT_DESK, UserRole.STAFF, UserRole.SPA_STAFF, UserRole.NIGHT_AUDITOR}
 
 # Sales-driven MICE work.
 MICE_OPS_ROLES = CATALOG_ROLES | {UserRole.SALES}
@@ -31,8 +31,13 @@ MICE_OPS_ROLES = CATALOG_ROLES | {UserRole.SALES}
 # NOT here: a satınalma user must not post spa/mice folios.
 FINANCE_ROLES = CATALOG_ROLES | {
     UserRole.FRONT_DESK,
+    UserRole.NIGHT_AUDITOR,
     UserRole.FINANCE,
 }
+
+# Spa team finishes its own treatments and shop sales, which charge the room.
+# Collecting money against a treatment stays with FINANCE_ROLES.
+SPA_CHARGE_ROLES = FINANCE_ROLES | {UserRole.SPA_STAFF}
 
 # Procurement-pipeline state changes (PR/PO approve/reject, GRN, supplier
 # CRUD). Finance can also approve to keep small hotels operational where
@@ -76,6 +81,10 @@ def require_catalog(user: User) -> None:
 
 def require_spa_ops(user: User) -> None:
     require_roles(user, SPA_OPS_ROLES)
+
+
+def require_spa_charge(user: User) -> None:
+    require_roles(user, SPA_CHARGE_ROLES)
 
 
 def require_mice_ops(user: User) -> None:

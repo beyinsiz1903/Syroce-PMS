@@ -16,7 +16,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { IdCard } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
-const ALLOWED_ROLES = ['front_desk', 'frontdesk', 'supervisor', 'admin', 'super_admin'];
+const ALLOWED_ROLES = ['front_desk', 'frontdesk', 'night_auditor', 'supervisor', 'admin', 'super_admin'];
 
 export const ID_PHOTO_REASON_OPTIONS = [
   { value: 'police_check', label: 'Polis denetimi' },

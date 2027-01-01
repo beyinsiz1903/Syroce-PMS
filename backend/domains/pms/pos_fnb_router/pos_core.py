@@ -1195,7 +1195,7 @@ async def update_pos_table_status(
     table_id: str,
     new_status: str,
     current_user: User = Depends(get_current_user),
-    _perm=Depends(require_op("manage_sales")),
+    _perm=Depends(require_module_role("pos")),
 ):
     """Update a restaurant table state from the POS management screen."""
     allowed = {"available", "occupied", "reserved", "dirty"}

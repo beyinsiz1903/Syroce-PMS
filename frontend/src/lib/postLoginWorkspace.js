@@ -13,7 +13,11 @@ export async function resolvePostLoginDestination({ api, user, tenant, existingR
   if (!ADMIN_ROLES.has(role)) {
     // Missing entitlement data must not turn a role default into new access.
     if (!tenant?.modules) return null;
-    const items = accessibleNavigationItems({ user, tenant, hasModule: key => tenant.modules[key] === true });
+    // The session holds only the hotel's own switches; modules that come with
+    // the plan (HR, spa) are in the subscription the menu itself uses.
+    let modules = tenant.modules;
+    try { modules = (await api.get('/subscription/current')).data?.modules || modules; } catch { /* own switches */ }
+    const items = accessibleNavigationItems({ user, tenant, hasModule: key => modules[key] === true });
     return roleStartItems(user, items)[0]?.path || null;
   }
 

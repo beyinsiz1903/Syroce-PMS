@@ -85,9 +85,10 @@ ROLES_BY_TIER = {
     "mini": ["admin", "front_desk", "housekeeping"],
     "basic": ["admin", "front_desk", "housekeeping"],
     "professional": ["admin", "supervisor", "front_desk", "housekeeping", "finance", "procurement",
-                     "maintenance_technician", "staff"],
+                     "maintenance_technician", "waiter", "kitchen", "spa_staff", "hr_manager", "night_auditor", "staff"],
     "enterprise": ["admin", "supervisor", "front_desk", "housekeeping", "finance", "procurement", "sales",
-                   "maintenance_technician", "revenue_manager", "staff"],
+                   "maintenance_technician", "revenue_manager", "waiter", "kitchen", "spa_staff", "hr_manager",
+                   "night_auditor", "staff"],
 }
 
 
