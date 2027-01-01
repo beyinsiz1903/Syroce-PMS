@@ -96,7 +96,7 @@ async def test_successful_accepted(mock_event_bus, mock_client_cls, mock_repo, m
     updates = mock_repo.call_args[0][3]
     assert updates.get("state") == InvoiceSyncState.ACCEPTED.value
     assert updates.get("next_status_check_at") is None
-    mock_event_bus.publish.assert_called_once_with("invoice.accepted", {"dispatch_id": "sync-1", "tenant_id": "tenant-1"})
+    mock_event_bus.publish.assert_called_once_with("tenant-1", "invoice.accepted", {"dispatch_id": "sync-1", "tenant_id": "tenant-1"})
 
 @patch("core.integrations.invoice_status_service.NilveraHttpClient")
 async def test_api_error_404(mock_client_cls, mock_repo, mock_config):
