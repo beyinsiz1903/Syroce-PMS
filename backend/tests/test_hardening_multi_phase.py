@@ -283,33 +283,23 @@ class TestObservabilityRuntime:
 
 # ── Fixtures ────────────────────────────────────────────────────────
 
-@pytest.fixture(scope="module")
-def auth_token():
-    """Get authentication token using demo credentials"""
-    response = requests.post(f"{BASE_URL}/api/auth/login", json={
-        "email": "demo@hotel.com",
-        "password": "demo123"
-    })
+def _login(email):
+    response = requests.post(f"{BASE_URL}/api/auth/login", json={"email": email, "password": "demo123"})
     if response.status_code != 200:
         pytest.skip(f"Authentication failed: {response.text}")
-    data = response.json()
-    token = data.get("access_token")
+    token = response.json().get("access_token")
     if not token:
-        pytest.skip(f"No access_token in response: {data}")
+        pytest.skip(f"No access_token in response: {response.json()}")
     return token
+
+
+@pytest.fixture(scope="module")
+def auth_token():
+    """A hotel administrator."""
+    return _login("demo@hotel.com")
 
 
 @pytest.fixture(scope="module")
 def platform_token():
-    """Get authentication token using demo credentials"""
-    response = requests.post(f"{BASE_URL}/api/auth/login", json={
-        "email": "platform@hotel.com",
-        "password": "demo123"
-    })
-    if response.status_code != 200:
-        pytest.skip(f"Authentication failed: {response.text}")
-    data = response.json()
-    token = data.get("access_token")
-    if not token:
-        pytest.skip(f"No access_token in response: {data}")
-    return token
+    """Platform screens are closed to hotel administrators."""
+    return _login("platform@hotel.com")
