@@ -58,10 +58,11 @@ const COMMON_ROUTE_PATHS = new Set([
   '/dashboard-simple',
   '/app/profile',
   '/profile',
+  '/app/izin-avans', // Own leave and advance requests, not the HR module.
   '/app/malzeme-talebi', // Every department may ask for supplies.
 ]);
 
-const COMMON_NAV_KEYS = new Set(['dashboard', 'tenant_users', 'supply_requests']);
+const COMMON_NAV_KEYS = new Set(['dashboard', 'tenant_users', 'supply_requests', 'my_hr']);
 
 const EXACT_ROUTE_SCOPES = Object.freeze({
   '/app/pms': ['frontdesk'],

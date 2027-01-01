@@ -479,3 +479,45 @@ async def post_direct_pos_refund_to_gl(
         {"$set": {"gl_bridge_status": "posted", "gl_journal_entry_id": entry["id"], "gl_entry_no": entry.get("entry_no")}},
     )
     return {"status": "posted", "entry": entry}
+
+
+async def post_chain_settlement_to_gl(db, settlement: dict, *, reference: str, date: str, actor: str) -> dict:
+    """The bank transfer that closes guest money held for a sister hotel.
+
+    The paying hotel clears its debt (336) against the bank, the receiving
+    hotel its claim (136). Each hotel keeps its own books and mapping, so one
+    side may post while the other still has posting switched off.
+    """
+    from core.tenant_db import tenant_context
+
+    result = {}
+    lines = settlement.get("currency_lines") or []
+    total = sum(_minor(line.get("amount")) for line in lines if (line.get("currency") or "TRY").upper() in {"TRY", "TRL"})
+    foreign = any((line.get("currency") or "TRY").upper() not in {"TRY", "TRL"} for line in lines)
+    for side, other in (("source", "target"), ("target", "source")):
+        tenant_id = settlement[f"{side}_property_id"]
+        with tenant_context(tenant_id):
+            mapping = await get_operational_mapping(db, tenant_id)
+            if not mapping["enabled"]:
+                result[side] = {"status": "skipped"}
+                continue
+            if foreign or total <= 0:
+                # Never booked at an assumed exchange rate.
+                result[side] = {"status": "manual", "reason": "foreign_currency" if foreign else "no_amount"}
+                continue
+            bank, amount = mapping["bank_account_code"], _amount(total)
+            debit, credit = (mapping["chain_payable_account_code"], bank) if side == "source" else (bank, mapping["chain_receivable_account_code"])
+            memo = f"{settlement.get('transfer_reference') or settlement['id']} zincir mahsubu: {settlement.get(f'{other}_property_name') or 'karşı tesis'} ({reference})"
+            try:
+                entry = await post_journal_entry(
+                    db, tenant_id, date=date, memo=memo,
+                    lines=[{"account_code": debit, "debit": amount, "memo": memo}, {"account_code": credit, "credit": amount, "memo": memo}],
+                    source="chain_settlement", source_ref=settlement["id"], actor=actor,
+                    idempotency_key=f"chain-settlement:{settlement['id']}:{side}",
+                )
+                result[side] = {"status": "posted", "entry_id": entry["id"]}
+            except (GLPostingError, ValueError) as exc:
+                # A closed period or missing account: the hotels did settle, so
+                # the closure stands and finance sees what is left to book.
+                result[side] = {"status": "failed", "reason": str(exc)[:300]}
+    return result

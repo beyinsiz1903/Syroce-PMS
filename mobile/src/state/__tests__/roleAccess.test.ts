@@ -21,6 +21,7 @@ import {
   hasSpaAccess,
   isAllAccessRole,
   normalizeRole,
+  roleLabel,
 } from '../roleAccess';
 
 // ── normalizeRole: backend role string → app role group ─────────────────────
@@ -154,4 +155,10 @@ test('hasDepartmentAccess is false for roles with no department gate', () => {
   assert.equal(hasDepartmentAccess('guest'), false);
   assert.equal(hasDepartmentAccess('other'), false);
   assert.equal(hasDepartmentAccess(undefined), false);
+});
+
+test('roleLabel shows the department name, never the internal key', () => {
+  assert.equal(roleLabel('spa_staff'), 'Spa');
+  assert.equal(roleLabel('NIGHT_AUDITOR'), 'Gece Denetçisi');
+  assert.equal(roleLabel('something_new'), 'Personel');
 });

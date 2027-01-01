@@ -653,6 +653,9 @@ SENSITIVE_AUTH_USER = SlidingWindowThrottle(max_requests=5, window_seconds=900, 
 REGISTER_IP = SlidingWindowThrottle(max_requests=5, window_seconds=600)
 REGISTER_EMAIL = SlidingWindowThrottle(max_requests=1, window_seconds=600)
 
+# The hotel web page books without a login and each request holds a room.
+WBE_BOOKING_IP = SlidingWindowThrottle(max_requests=10, window_seconds=3600)
+
 # v54 (Bug CO) — `/auth/verify-email` accepts a 6-digit code with NO
 # attempt counter and NO per-email throttle. 1M code space + ~1000 req/s
 # = ~17min full sweep per pending verification window (15 min). Combined

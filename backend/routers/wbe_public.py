@@ -5,7 +5,7 @@ import uuid
 from datetime import UTC, date, datetime
 from html import escape
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from core.atomic_booking import BookingConflictError, create_booking_atomic, release_booking_nights
@@ -16,12 +16,15 @@ from core.stay_overlap import stay_overlap_filter
 from core.tenant_db import get_current_tenant_id, tenant_context
 from core.utils import generate_folio_number
 from models.schemas import Folio, FolioType
+from modules.pms_core.report_period import first_sellable_day
+from security.auth_throttle import WBE_BOOKING_IP, client_ip, enforce
 from security.guest_write import encrypt_guest_insert
 
 router = APIRouter(prefix="/api/wbe", tags=["WBE Public"])
 logger = logging.getLogger("routers.wbe_public")
 
 ACTIVE_STATUSES = ["confirmed", "guaranteed", "checked_in", "pending"]
+MAX_NIGHTS = 90
 UNSELLABLE_ROOM_STATUSES = {"maintenance", "out_of_order", "out_of_service", "blocked"}
 
 
@@ -84,6 +87,16 @@ def _stay_bounds(check_in: date, check_out: date) -> tuple[str, str, int]:
     if check_in >= check_out:
         raise HTTPException(status_code=400, detail="Çıkış tarihi giriş tarihinden sonra olmalıdır.")
     return f"{check_in.isoformat()}T00:00:00", f"{check_out.isoformat()}T00:00:00", (check_out - check_in).days
+
+
+async def _bookable_stay(tenant_id: str, check_in: date, check_out: date) -> tuple[str, str, int]:
+    """Stays the hotel can still sell: not in the past, not endless."""
+    start, end, nights = _stay_bounds(check_in, check_out)
+    if check_in < await first_sellable_day(db, tenant_id):
+        raise HTTPException(status_code=400, detail="Giriş tarihi geçmiş bir gün olamaz.")
+    if nights > MAX_NIGHTS:
+        raise HTTPException(status_code=400, detail=f"Web sayfasından en fazla {MAX_NIGHTS} gece rezervasyon yapılabilir.")
+    return start, end, nights
 
 
 async def _public_tenant(tenant_id: str) -> dict:
@@ -172,7 +185,7 @@ async def get_availability(
     tenant_id: str, check_in: date, check_out: date, adults: int = 1, children: int = 0,
     tenant: dict = Depends(_booking_page_tenant),
 ):
-    start, end, _nights = _stay_bounds(check_in, check_out)
+    start, end, _nights = await _bookable_stay(tenant_id, check_in, check_out)
     if adults < 1 or children < 0 or adults + children > 20:
         raise HTTPException(status_code=400, detail="Misafir sayısı geçersiz.")
     currency = tenant.get("currency") or "TRY"
@@ -211,9 +224,10 @@ async def get_availability(
 
 @router.post("/{tenant_id}/book", response_model=WBEBookingResponse)
 async def create_booking(
-    tenant_id: str, req: WBEBookingRequest, tenant: dict = Depends(_booking_page_tenant),
+    tenant_id: str, req: WBEBookingRequest, request: Request, tenant: dict = Depends(_booking_page_tenant),
 ):
-    start, end, _nights = _stay_bounds(req.check_in, req.check_out)
+    await enforce(WBE_BOOKING_IP, f"ip:{client_ip(request)}", "rezervasyon isteği")
+    start, end, _nights = await _bookable_stay(tenant_id, req.check_in, req.check_out)
     settings = await _revenue_settings(tenant_id)
     fallback_currency = tenant.get("currency") or "TRY"
     priced = []

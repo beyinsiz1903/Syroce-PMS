@@ -71,6 +71,8 @@ def wbe_client(monkeypatch):
         revenue_settings=FakeCollection(), hotel_settings=FakeCollection([{"tenant_id": "test_hotel", "currency": "TRY"}]),
     )
     monkeypatch.setattr(wbe, "db", fake_db)
+    monkeypatch.setattr(wbe, "first_sellable_day", AsyncMock(return_value=date(2026, 1, 1)))
+    monkeypatch.setattr(wbe, "enforce", AsyncMock())
     monkeypatch.setattr(wbe, "create_booking_atomic", AsyncMock())
     monkeypatch.setattr(wbe, "release_booking_nights", AsyncMock())
     monkeypatch.setattr(wbe, "generate_folio_number", AsyncMock(return_value="F-1"))

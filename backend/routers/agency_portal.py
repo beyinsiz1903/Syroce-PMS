@@ -47,6 +47,7 @@ from core.security import (
 from core.sellable_rooms import PHYSICAL_ROOM_FILTER
 from models.enums import UserRole
 from models.schemas import User
+from modules.pms_core.report_period import first_sellable_day
 from security.encrypted_lookup import build_user_email_query, decrypt_user_doc, encrypt_user_doc
 
 # Bug AI mirror — precomputed bcrypt hash so verify_password burns equal
@@ -1169,6 +1170,8 @@ async def agency_portal_create_reservation(
     nights = (co_date - ci_date).days
     if not await _legacy_active_contract(db, tenant_id, agency_id, data.check_in, data.check_out):
         raise HTTPException(403, 'Bu tarihler için geçerli acente sözleşmesi olmadan yeni rezervasyon oluşturulamaz')
+    if ci_date < await first_sellable_day(db, tenant_id):
+        raise HTTPException(400, "Giriş tarihi geçmiş bir gün olamaz")
 
     # Find an available room of the requested type
     rooms = await db.rooms.find({"tenant_id": tenant_id, "room_type": data.room_type_id, **PHYSICAL_ROOM_FILTER}, {"_id": 0}).to_list(500)

@@ -204,6 +204,7 @@
   },
   "navKeys": {
     "kitchen_display": "Pantalla de cocina",
+    "my_hr": "Mis permisos y anticipos",
     "supply_requests": "Solicitud de material",
     "dashboard": "Panel",
     "reservation_calendar": "Calendario",

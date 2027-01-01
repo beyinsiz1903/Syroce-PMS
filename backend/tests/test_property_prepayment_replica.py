@@ -143,3 +143,46 @@ def test_stock_exception_covers_stock_addresses_only():
 def test_every_hotel_network_endpoint_checks_the_role():
     for route in hotel_network.router.routes:
         assert route.dependencies, route.path
+
+
+async def _ledger(db, tenant, enabled=True):
+    for code, name, kind in (("102", "Bankalar", "asset"), ("136", "Alacak", "asset"), ("336", "Borç", "liability")):
+        await db.gl_accounts.insert_one({"id": f"{tenant}-{code}", "tenant_id": tenant, "code": code, "name": name, "type": kind, "active": True})
+    await db.gl_operational_mappings.insert_one({"tenant_id": tenant, "enabled": enabled})
+
+
+def _settlement(**extra):
+    return {"id": "s1", "transfer_reference": "TRF-1", "source_property_id": "A", "source_property_name": "Otel A",
+            "target_property_id": "B", "target_property_name": "Otel B", "currency_lines": [{"currency": "TRY", "amount": 6000}], **extra}
+
+
+@pytest.mark.asyncio
+async def test_bank_transfer_clears_the_debt_and_the_claim_once(db):
+    from core.integrations.operational_gl_bridge import post_chain_settlement_to_gl
+
+    await _ledger(db, "A")
+    await _ledger(db, "B")
+    for _ in range(2):
+        result = await post_chain_settlement_to_gl(db, _settlement(), reference="EFT-9", date=DAY, actor="u")
+        assert {side: row["status"] for side, row in result.items()} == {"source": "posted", "target": "posted"}
+    entries = {row["tenant_id"]: row async for row in db.gl_journal_entries.find({})}
+    assert await db.gl_journal_entries.count_documents({}) == 2
+
+    def booked(tenant):
+        return {line["account_code"]: (line.get("debit") or 0) - (line.get("credit") or 0) for line in entries[tenant]["lines"]}
+
+    assert booked("A") == {"336": 6000, "102": -6000}
+    assert booked("B") == {"102": 6000, "136": -6000}
+
+
+@pytest.mark.asyncio
+async def test_closure_is_never_booked_at_a_guessed_rate_or_into_closed_books(db):
+    from core.integrations.operational_gl_bridge import post_chain_settlement_to_gl
+
+    await _ledger(db, "A")
+    await _ledger(db, "B", enabled=False)
+    euro = _settlement(currency_lines=[{"currency": "EUR", "amount": 100}])
+    result = await post_chain_settlement_to_gl(db, euro, reference="EFT-9", date=DAY, actor="u")
+    assert (result["source"]["status"], result["target"]["status"]) == ("manual", "skipped")
+    assert await db.gl_journal_entries.count_documents({}) == 0
+

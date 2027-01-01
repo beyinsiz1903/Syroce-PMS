@@ -78,14 +78,15 @@ export type TodayDigest = {
   pending_approvals: number;
   tasks_preview: MyTask[];
   // HUB "Bugün" operasyon KPI'ları (Task #507) — backend gerçek veriden hesaplar.
-  occupancy_pct: number;
-  occupied_rooms: number;
-  total_rooms: number;
+  // Yalnız yönetici raporlarını görebilen rollere gelir.
+  occupancy_pct?: number;
+  occupied_rooms?: number;
+  total_rooms?: number;
   occupancy_basis?: 'current_room_state';
-  check_ins: number;
-  check_outs: number;
-  open_faults: number;
-  hotel_name: string | null;
+  check_ins?: number;
+  check_outs?: number;
+  open_faults?: number;
+  hotel_name?: string | null;
 };
 
 // GET /api/mobile/hub/today

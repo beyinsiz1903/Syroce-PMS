@@ -289,6 +289,7 @@ async def create_menu_item(
         "category": _POS_CATEGORY_ALIASES.get(request.category, request.category),
         "price": request.price,
         "unit_price": request.price,
+        "tax_rate": request.tax_rate,
         "cost": request.cost,
         "description": request.description,
         "status": "active",

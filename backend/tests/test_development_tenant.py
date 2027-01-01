@@ -122,7 +122,9 @@ async def test_server_gates_open_every_module_even_one_added_later(gates):
 async def test_development_hotel_gets_the_full_edition(gates):
     for key in ENTITLEMENT_REGISTRY:
         assert "pro" in await enforcement.get_tenant_active_editions("dev", key)
-        assert "pro" not in await enforcement.get_tenant_active_editions("real", key)
+    # A real Kurumsal hotel: full HR, POS, spa and MICE only while switched on.
+    for key, editions in {"pos_fnb": ["pro"], "mice": ["pro"], "spa": [], "hr": [], "housekeeping": ["basic"]}.items():
+        assert await enforcement.get_tenant_active_editions("real", key) == editions, key
 
 
 @pytest.mark.asyncio
@@ -363,3 +365,17 @@ def test_script_creates_a_development_hotel_only_when_asked(run, monkeypatch):
 def test_hotel_installer_never_uses_the_development_marker():
     installer = Path(__file__).resolve().parents[2] / "deploy" / "hotel-onprem" / "install.sh"
     assert "development" not in installer.read_text(encoding="utf-8")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("plan,editions", [
+    ({"subscription_tier": "enterprise"}, ["pro"]),
+    ({"subscription_tier": "ultra"}, ["pro"]),
+    ({"subscription_tier": "professional", "modules": {"spa": False}}, []),
+])
+async def test_only_the_enterprise_plan_brings_the_full_spa(monkeypatch, plan, editions):
+    fake = SimpleNamespace(tenants=_Coll([{"id": "h", **plan}]), tenant_subscriptions=_Coll())
+    monkeypatch.setattr(entitlement, "db", fake)
+    monkeypatch.setattr(enforcement, "db", fake)
+    monkeypatch.setattr(subscriptions, "_db", lambda: fake)
+    assert await enforcement.get_tenant_active_editions("h", "spa") == editions

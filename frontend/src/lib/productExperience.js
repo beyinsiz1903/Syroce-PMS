@@ -19,9 +19,10 @@ export function roleStartItems(user, items) {
             : roles.includes('night_auditor') ? ['pms', 'night_audit', 'reservation_calendar', 'cashier_workspace']
     : roles.some(r => ['finance', 'accounting', 'cashier'].includes(r)) ? ['cashier_workspace', 'invoices']
       : roles.some(r => ['waiter', 'fnb', 'restaurant', 'pos'].includes(r)) ? ['pos_dashboard'] : ['pms', 'reservation_calendar', 'shift_handover', 'tasks_workspace'];
-  // Everyone has the supply-request form, so it only follows a role's own work.
-  const hasOwnWork = items.some(item => item.path && item.key !== 'supply_requests' && (preferred.includes(item.key) || groups.includes(item.navGroup)));
-  return [...items].filter(item => item.path && (hasOwnWork || item.key !== 'supply_requests') && (preferred.includes(item.key) || groups.includes(item.navGroup)))
+  // Everyone has these forms, so they only follow a role's own work.
+  const SHARED = ['supply_requests', 'my_hr'];
+  const hasOwnWork = items.some(item => item.path && !SHARED.includes(item.key) && (preferred.includes(item.key) || groups.includes(item.navGroup)));
+  return [...items].filter(item => item.path && (hasOwnWork || !SHARED.includes(item.key)) && (preferred.includes(item.key) || groups.includes(item.navGroup)))
     .sort((a, b) => (preferred.indexOf(a.key) < 0 ? 99 : preferred.indexOf(a.key)) - (preferred.indexOf(b.key) < 0 ? 99 : preferred.indexOf(b.key)))
     .filter((item, index, all) => all.findIndex(other => other.path === item.path) === index).slice(0, 6);
 }

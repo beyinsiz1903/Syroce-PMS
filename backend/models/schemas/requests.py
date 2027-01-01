@@ -325,7 +325,8 @@ class CreateMenuItemRequest(BaseModel):
     outlet_id: str
     item_name: str
     category: str  # appetizer, main, dessert, beverage
-    price: float
+    price: float = Field(ge=0, le=10_000_000, allow_inf_nan=False)
+    tax_rate: float = Field(0.10, ge=0, le=1, allow_inf_nan=False)
     cost: float | None = None
     description: str | None = None
 

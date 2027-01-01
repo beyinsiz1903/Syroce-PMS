@@ -20,6 +20,7 @@ from pydantic import BaseModel
 from core.database import db
 from core.security import _is_super_admin, get_current_user, security
 from modules.pms_core.role_permission_service import (
+    require_any_module,
     require_module_role,  # v89 DW
 )
 from modules.pms_core.room_occupancy import set_cleaning_status
@@ -339,7 +340,7 @@ _DONE_TASK_STATUSES = {"completed", "done", "cancelled", "verified", "closed"}
 @router.get("/housekeeping/mobile/room-tasks")
 async def list_room_open_tasks(
     credentials: HTTPAuthorizationCredentials = Depends(security),
-    _perm=Depends(require_module_role("housekeeping")),  # v89 DW
+    _perm=Depends(require_any_module("housekeeping", "frontdesk")),  # v89 DW
 ):
     """Open housekeeping tasks for every room, so the room grid can badge each
     card with its open-task count and list the tasks on tap.

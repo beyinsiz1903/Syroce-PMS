@@ -58,6 +58,8 @@ def client(monkeypatch):
         hotel_settings=FakeCollection(),
     )
     monkeypatch.setattr(wbe, "db", fake_db)
+    monkeypatch.setattr(wbe, "first_sellable_day", AsyncMock(return_value=date(2026, 1, 1)))
+    monkeypatch.setattr(wbe, "enforce", AsyncMock())
     monkeypatch.setattr(wbe, "create_booking_atomic", AsyncMock())
     monkeypatch.setattr(wbe, "release_booking_nights", AsyncMock())
     monkeypatch.setattr(wbe, "generate_folio_number", AsyncMock(return_value="F-2026-0001"))
@@ -160,3 +162,19 @@ def test_no_receipt_when_folio_rolled_back(client):
         })
     wbe.send_email.assert_not_called()
     wbe.release_booking_nights.assert_awaited_once()
+
+
+@pytest.mark.parametrize("check_in,check_out,reason", [
+    ("2026-12-30", "2027-01-02", "geçmiş"),
+    ("2027-01-01", "2027-06-01", "en fazla"),
+])
+def test_past_and_endless_stays_are_refused(client, monkeypatch, check_in, check_out, reason):
+    http, store = client
+    monkeypatch.setattr(wbe, "first_sellable_day", AsyncMock(return_value=date(2027, 1, 1)))
+    assert http.get(f"/api/wbe/test_hotel/availability?check_in={check_in}&check_out={check_out}").status_code == 400
+    response = http.post("/api/wbe/test_hotel/book", json={
+        "room_type_id": "Standart", "check_in": check_in, "check_out": check_out,
+        "guest_name": "Demo Guest", "guest_email": "test@example.com", "guest_phone": "5550000000",
+    })
+    assert response.status_code == 400 and reason in response.json()["detail"]
+    assert not store.guests.inserted

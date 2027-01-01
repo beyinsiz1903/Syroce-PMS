@@ -1,3 +1,4 @@
+import { roleLabel } from '../../src/state/roleAccess';
 import React from 'react';
 import { ScrollView, View, Text } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -147,7 +148,7 @@ export default function ProfileScreen() {
               ) : null}
               {user?.role ? (
                 <View style={{ marginTop: spacing.xs }}>
-                  <Badge label={user.role} tone="primary" />
+                  <Badge label={roleLabel(user.role)} tone="primary" />
                 </View>
               ) : null}
             </View>

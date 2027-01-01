@@ -143,6 +143,8 @@ async def test_booking_passes_contract_policy_to_actual_pricer(monkeypatch, allo
     monkeypatch.setattr(portal, '_get_b2b_allotment', AsyncMock(return_value=None))
     monkeypatch.setattr(portal, '_get_b2b_price', AsyncMock(return_value=(1000, True)))
     monkeypatch.setattr(guest_write, 'encrypt_guest_insert', lambda doc: doc)
+    from datetime import date
+    monkeypatch.setattr(portal, 'first_sellable_day', AsyncMock(return_value=date(2027, 1, 1)))
     pricer = AsyncMock(side_effect=RuntimeError('pricing boundary reached'))
     monkeypatch.setattr(marketplace, '_marketplace_stay_price', pricer)
     data = portal.AgencyReservationCreate(room_type_id='s', rate_plan_code='BASE', idempotency_key='attempt',
@@ -150,6 +152,10 @@ async def test_booking_passes_contract_policy_to_actual_pricer(monkeypatch, allo
     with pytest.raises(RuntimeError, match='pricing boundary reached'):
         await portal.agency_portal_create_reservation(data, SimpleNamespace(tenant_id='t', agency_id='a'))
     assert pricer.call_args.kwargs['allow_base_rate_fallback'] is allowed
+    monkeypatch.setattr(portal, 'first_sellable_day', AsyncMock(return_value=date(2027, 1, 2)))
+    with pytest.raises(portal.HTTPException) as past:
+        await portal.agency_portal_create_reservation(data, SimpleNamespace(tenant_id='t', agency_id='a'))
+    assert past.value.status_code == 400
 
 
 @pytest.mark.asyncio

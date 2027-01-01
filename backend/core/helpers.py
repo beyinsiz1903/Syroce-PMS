@@ -326,6 +326,19 @@ MODULE_DEFAULTS: dict[str, bool] = {
 AGENCY_EXTRANET_MODULE = "agency_extranet"
 
 
+def tenant_plan_tier(tenant_doc: dict[str, Any]) -> str:
+    """Commercial tier of the hotel, old plan names included."""
+    # `pms_lite` predates the commercial tier names. It is a real, narrower
+    # plan, so its explicit plan must win over a legacy/default tier value.
+    plan = (tenant_doc.get("subscription_plan") or tenant_doc.get("plan") or "").lower()
+    tier = "pms_lite" if plan == "pms_lite" else (tenant_doc.get("subscription_tier") or "basic").lower()
+    if tier == "pro":
+        return "professional"
+    if tier == "ultra":
+        return "enterprise"
+    return tier
+
+
 def get_tenant_modules(tenant_doc: dict[str, Any]) -> dict[str, bool]:
     """Merge stored tenant modules with tier-based defaults."""
     from domains.admin.subscription_models import get_plan_default_modules
@@ -333,14 +346,7 @@ def get_tenant_modules(tenant_doc: dict[str, Any]) -> dict[str, bool]:
     if is_development_tenant(tenant_doc):
         return development_modules(tenant_doc)
 
-    # `pms_lite` predates the commercial tier names. It is a real, narrower
-    # plan, so its explicit plan must win over a legacy/default tier value.
-    plan = (tenant_doc.get("subscription_plan") or tenant_doc.get("plan") or "").lower()
-    tier = "pms_lite" if plan == "pms_lite" else (tenant_doc.get("subscription_tier") or "basic").lower()
-    if tier == "pro":
-        tier = "professional"
-    if tier == "ultra":
-        tier = "enterprise"
+    tier = tenant_plan_tier(tenant_doc)
     merged = get_plan_default_modules(tier)
     modules = tenant_doc.get("modules")
     if isinstance(modules, dict) and len(modules) > 0:
