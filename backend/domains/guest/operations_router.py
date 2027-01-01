@@ -364,7 +364,7 @@ async def get_guest_bookings_old(
         tenant = tenants_map.get(booking.get("tenant_id"))
         room = rooms_map.get(booking.get("room_id"))
 
-        booking_data = {**booking, "hotel": tenant, "room": room}
+        booking_data = {**booking, "hotel": _hotel_card(tenant), "room": room}
 
         checkout_date = datetime.fromisoformat(booking["check_out"].replace("Z", "+00:00")) if isinstance(booking["check_out"], str) else booking["check_out"]
 
@@ -411,7 +411,7 @@ async def get_guest_loyalty_old(
 
     for program in loyalty_programs:
         tenant = p_tenants_map.get(program.get("tenant_id"))
-        enriched_programs.append({**program, "hotel": tenant})
+        enriched_programs.append({**program, "hotel": _hotel_card(tenant)})
         total_points += program["points"]
 
     return {"loyalty_programs": enriched_programs, "total_points": total_points}
@@ -444,20 +444,28 @@ async def create_room_service_request(request: RoomServiceCreate, current_user: 
     return room_service
 
 
-# rbac-allow: cache-rbac — GUEST portal — oda servis isteği
 @router.get("/guest/room-service/{booking_id}")
-@cached(ttl=300, key_prefix="guest_room_service")  # Cache for 5 min
 async def get_room_service_requests(booking_id: str, current_user: User = Depends(get_current_user)):
-    services = await db.room_services.find({"booking_id": booking_id}, {"_id": 0}).to_list(1000)
-    return services
+    booking = await _resolve_guest_owned_booking(booking_id, current_user)
+    return await db.room_services.find({"booking_id": booking_id, "tenant_id": booking["tenant_id"]}, {"_id": 0}).to_list(1000)
 
 
-# rbac-allow: cache-rbac — GUEST portal — otel listesi
+# What a guest may know about a hotel. The tenant record also holds the plan,
+# module flags and account contacts.
+_HOTEL_CARD_FIELDS = ("id", "property_name", "hotel_name", "address", "location", "contact_phone", "amenities")
+
+
+def _hotel_card(tenant: dict | None) -> dict | None:
+    return {key: tenant.get(key) for key in _HOTEL_CARD_FIELDS} if tenant else None
+
+
 @router.get("/guest/hotels")
-@cached(ttl=600, key_prefix="guest_hotels")  # Cache for 10 min
 async def browse_hotels(current_user: User = Depends(get_current_user)):
-    hotels = await db.tenants.find({}, {"_id": 0}).to_list(1000)
-    return hotels
+    """The hotel of this account only; never the platform's customer list."""
+    if not current_user.tenant_id:
+        return []
+    tenant = await db.tenants.find_one({"id": current_user.tenant_id}, {"_id": 0})
+    return [_hotel_card(tenant)] if tenant else []
 
 
 # Continue in next message due to length...

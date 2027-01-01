@@ -650,11 +650,16 @@ async def get_current_user(
             user_doc["user_id"] = user_doc.get("id", user_id)
 
         current_user = User(**user_doc)
-        from modules.pms_core.user_access_policy import effective_permissions, enforce_request_access
+        from common.request_context import get_request_target
+        from modules.pms_core.user_access_policy import effective_permissions, enforce_identity_boundary, enforce_request_access
 
         current_user.effective_permissions = effective_permissions(current_user)
         if request is not None:
             enforce_request_access(current_user, request.url.path, request.method)
+        elif target := get_request_target():
+            # Endpoints that resolve the user by hand pass no Request; outsiders
+            # must not slip through them.
+            enforce_identity_boundary(current_user, *target)
         return current_user
     except jwt.ExpiredSignatureError:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token expired - please login again")

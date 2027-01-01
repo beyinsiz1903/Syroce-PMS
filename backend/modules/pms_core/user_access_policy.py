@@ -5,6 +5,7 @@ from pathlib import Path
 
 from fastapi import HTTPException
 
+from common.deployment import is_onprem
 from models.enums import UserRole
 
 CATALOG = json.loads(Path(__file__).with_name("user_access_catalog.json").read_text())
@@ -92,6 +93,68 @@ _RESTAURANT_WRITES = {
 }
 
 
+# Guests and agency users are not hotel staff. Anyone can open a guest account,
+# and hundreds of endpoints only ask for "a signed-in user", so these accounts
+# reach what is listed here and nothing else. New endpoints are closed to them.
+_OUTSIDER_PATHS = {
+    "guest": (
+        "/api/auth",
+        "/api/2fa",
+        "/api/guest",
+        "/api/checkin/online",
+        "/api/upsell/accept",
+        "/api/upsell/products",
+        "/api/notifications/push/register",
+        "/api/notifications/push/unregister",
+    ),
+    "agency_admin": ("/api/auth", "/api/2fa", "/api/agency-portal"),
+    "agency_agent": ("/api/auth", "/api/2fa", "/api/agency-portal"),
+}
+_GUEST_CLOSED = ("/api/guest/staff",)
+# Deployment, infrastructure and platform diagnostics: no department works there.
+_PLATFORM_PATHS = (
+    "/api/data-pipeline",
+    "/api/deploy",
+    "/api/infra",
+    "/api/lockdown",
+    "/api/pilot",
+    "/api/production",
+    "/api/production-golive",
+    "/api/runtime",
+    "/api/system",
+    "/api/system-health",
+    "/api/tenant-isolation",
+    "/api/validation",
+    "/api/wire-status",
+    "/api/workers",
+)
+
+
+def _under(path, prefixes):
+    return any(path == prefix or path.startswith(prefix + "/") for prefix in prefixes)
+
+
+def enforce_identity_boundary(user, path, method):
+    """Rules that hold for the kind of account, whatever the endpoint checks."""
+    role = getattr(user.role, "value", user.role)
+    if role == UserRole.SUPER_ADMIN.value:
+        return
+    path = path.rstrip("/")
+    allowed = _OUTSIDER_PATHS.get(role)
+    if allowed is not None:
+        if not _under(path, allowed) or (role == "guest" and _under(path, _GUEST_CLOSED)):
+            raise HTTPException(403, "Bu hesap bu işleme açık değil")
+        if role == "guest" and _under(path, ("/api/guest",)) and not user.tenant_id and not getattr(user, "email_verified", False):
+            # Stays are matched by e-mail: an unproven address could be anyone's.
+            raise HTTPException(403, "Rezervasyonlarınızı görmek için e-posta adresinizi doğrulayın")
+        return
+    if _under(path, _PLATFORM_PATHS) and not (role == UserRole.ADMIN.value and is_onprem()):
+        # Any visitor can sign up as the administrator of a new hotel; only a
+        # hotel running its own server administers the platform too.
+        raise HTTPException(403, "Bu ekran platform yöneticisine açıktır")
+    _enforce_restaurant_writes(user, path, method)
+
+
 def _enforce_restaurant_writes(user, path, method):
     allowed = _RESTAURANT_WRITES.get(getattr(user.role, "value", user.role))
     if allowed is None or method.upper() in ("GET", "HEAD", "OPTIONS"):
@@ -112,7 +175,7 @@ def enforce_request_access(user, path, method):
     if user.role == UserRole.SUPER_ADMIN:
         return
     path = path.rstrip("/")
-    _enforce_restaurant_writes(user, path, method)
+    enforce_identity_boundary(user, path, method)
     if path in {"/api/night-audit/business-date", "/api/pms-core/night-audit/business-date"}:
         return  # Existing VIEW_BOOKINGS check is the authority for this metadata.
     if method == "GET" and path.startswith("/api/hr/staff/") and path.endswith("/profile"):

@@ -17,6 +17,8 @@ from contextvars import ContextVar
 _ip_ctx: ContextVar[str | None] = ContextVar("audit_client_ip", default=None)
 _ua_ctx: ContextVar[str | None] = ContextVar("audit_user_agent", default=None)
 
+_target_ctx: ContextVar[tuple[str, str] | None] = ContextVar("request_target", default=None)
+
 # User-agent strings can be arbitrarily long; cap what we persist so a
 # crafted header can't bloat audit rows.
 _MAX_UA_LEN = 512
@@ -32,8 +34,18 @@ def set_request_context(ip: str | None, user_agent: str | None) -> None:
 
 def clear_request_context() -> None:
     """Clear the per-request context (called in middleware `finally`)."""
+    _target_ctx.set(None)
     _ip_ctx.set(None)
     _ua_ctx.set(None)
+
+
+def set_request_target(path: str, method: str) -> None:
+    """Remember where this request goes, for guards called without `Request`."""
+    _target_ctx.set((path, method))
+
+
+def get_request_target() -> tuple[str, str] | None:
+    return _target_ctx.get()
 
 
 def get_client_ip() -> str | None:

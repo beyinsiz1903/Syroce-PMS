@@ -22,6 +22,7 @@ from common.request_context import (
     clear_request_context,
     client_ip_from_headers,
     set_request_context,
+    set_request_target,
     user_agent_from_headers,
 )
 from core.tenant_db import clear_tenant_context, set_tenant_context
@@ -84,6 +85,7 @@ class TenantContextMiddleware:
             client_ip_from_headers(raw_headers, scope.get("client")),
             user_agent_from_headers(raw_headers),
         )
+        set_request_target(path, scope.get("method", "GET"))
 
         # Skip tenant scoping for public/auth endpoints, but keep the request
         # context set above so any audit write there still records IP/device.
