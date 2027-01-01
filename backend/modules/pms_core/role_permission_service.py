@@ -149,6 +149,9 @@ MODULE_ROLES = {
         UserRole.ADMIN,
         UserRole.SUPER_ADMIN,
     },
+    # Hotel-to-hotel referrals: who sees the network and who may commit to it.
+    "hotel_network": {UserRole.FRONT_DESK, UserRole.SALES, UserRole.FINANCE, UserRole.REVENUE_MANAGER, UserRole.SUPERVISOR, UserRole.ADMIN, UserRole.SUPER_ADMIN},
+    "hotel_network_management": {UserRole.SALES, UserRole.SUPERVISOR, UserRole.ADMIN, UserRole.SUPER_ADMIN},
     "frontdesk": {UserRole.FRONT_DESK, UserRole.SUPERVISOR, UserRole.ADMIN, UserRole.SUPER_ADMIN},
     # Reservation waitlist: same roles as its menu entry.
     "pms": {UserRole.FRONT_DESK, UserRole.SUPERVISOR, UserRole.ADMIN, UserRole.SUPER_ADMIN},

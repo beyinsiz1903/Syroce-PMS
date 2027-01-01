@@ -8,7 +8,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException
 from core.database import db
 from core.security import get_current_user
 from models.schemas import User
-from modules.pms_core.role_permission_service import require_op  # v94 DW
+from modules.pms_core.role_permission_service import require_any_op, require_op  # v94 DW
 
 api_router = APIRouter(prefix="/api")
 
@@ -211,7 +211,7 @@ async def create_inventory_item(
     notes: str | None = None,
     is_consumable: bool = True,
     current_user: User = Depends(get_current_user),
-    _perm=Depends(require_op("view_finance_reports")),  # v94 DW
+    _perm=Depends(require_any_op("view_finance_reports", "manage_procurement")),  # v94 DW
 ):
     if quantity < 0:
         raise HTTPException(status_code=422, detail="quantity must be >= 0")
@@ -246,7 +246,7 @@ async def update_inventory_item(
     item_id: str,
     payload: dict[str, Any] = Body(...),
     current_user: User = Depends(get_current_user),
-    _perm=Depends(require_op("view_finance_reports")),  # v94 DW
+    _perm=Depends(require_any_op("view_finance_reports", "manage_procurement")),  # v94 DW
 ):
     """Belirli alanları güncelle (örn. is_consumable, reorder_level, unit_cost, notes)."""
     allowed = {"is_consumable", "reorder_level", "unit_cost", "notes", "location", "supplier_id", "category", "name", "sku", "unit"}
@@ -283,7 +283,7 @@ async def create_stock_movement(
     reference: str | None = None,
     notes: str | None = None,
     current_user: User = Depends(get_current_user),
-    _perm=Depends(require_op("view_finance_reports")),  # v94 DW
+    _perm=Depends(require_any_op("view_finance_reports", "manage_procurement")),  # v94 DW
 ):
     # Task #209 — Negative stock guard (P0 financial integrity).
     # Atomic conditional update prevents qty < 0; tenant-scoped filter
@@ -354,7 +354,7 @@ async def list_setup_kits(current_user: User = Depends(get_current_user)):
 async def create_setup_kit(
     payload: dict[str, Any] = Body(...),
     current_user: User = Depends(get_current_user),
-    _perm=Depends(require_op("view_finance_reports")),  # v94 DW
+    _perm=Depends(require_any_op("view_finance_reports", "manage_procurement")),  # v94 DW
 ):
     name = (payload.get("name") or "").strip()
     if len(name) < 2:
@@ -399,7 +399,7 @@ async def create_setup_kit(
 async def delete_setup_kit(
     kit_id: str,
     current_user: User = Depends(get_current_user),
-    _perm=Depends(require_op("view_finance_reports")),  # v94 DW
+    _perm=Depends(require_any_op("view_finance_reports", "manage_procurement")),  # v94 DW
 ):
     r = await db.setup_kits.delete_one({"id": kit_id, "tenant_id": current_user.tenant_id})
     if not r.deleted_count:
@@ -412,7 +412,7 @@ async def apply_setup_kit(
     kit_id: str,
     payload: dict[str, Any] = Body(...),
     current_user: User = Depends(get_current_user),
-    _perm=Depends(require_op("view_finance_reports")),  # v94 DW
+    _perm=Depends(require_any_op("view_finance_reports", "manage_procurement")),  # v94 DW
 ):
     import math
 

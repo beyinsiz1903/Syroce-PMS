@@ -76,7 +76,7 @@ describe('GeneralLedgerModule period action dialogs', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Kapat ve Onayla' }));
 
     await waitFor(() => expect(axios.post).toHaveBeenCalledWith(GL_ENDPOINTS.closeYear, {
-      fiscal_year: 2026,
+      fiscal_year: new Date().getFullYear(),
       reason: 'Test yıl sonu kapanışı',
     }));
   // Same full-ledger mount as the period-close flow above; it needs the same bounded budget.

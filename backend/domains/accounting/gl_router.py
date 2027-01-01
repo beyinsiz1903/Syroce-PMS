@@ -727,7 +727,7 @@ async def initialize_chart_of_accounts(current_user: User = Depends(get_current_
     bridge_enabled = False
     if await db.gl_operational_mappings.find_one({"tenant_id": tenant_id}, {"_id": 1}) is None:
         try:
-            await update_operational_gl_mapping(OperationalMappingIn(enabled=True), current_user=current_user)
+            await update_operational_gl_mapping(OperationalMappingIn(enabled=True, accommodation_tax_account_code="360"), current_user=current_user)
             bridge_enabled = True
         except HTTPException as exc:
             if exc.status_code != 409:
@@ -2016,7 +2016,11 @@ async def update_operational_gl_mapping(
     _require_role(current_user, _GL_ROLES)
     tenant_id = _tenant_of(current_user)
     effective = {**await get_operational_mapping(db, tenant_id), **payload.model_dump(exclude_unset=True)}
-    account_codes = {value.strip() for key, value in effective.items() if key.endswith("_account_code") and value}
+    # Needed only by hotels that move guests between chain properties; the
+    # night audit asks for these accounts when such a transfer is posted.
+    chain_keys = {"chain_receivable_account_code", "chain_payable_account_code"}
+    account_codes = {value.strip() for key, value in effective.items()
+                     if key.endswith("_account_code") and key not in chain_keys and value}
     accounts = await db.gl_accounts.find(
         {"tenant_id": tenant_id, "active": True, "code": {"$in": sorted(account_codes)}},
         {"_id": 0, "code": 1, "type": 1, "normal_balance": 1},
@@ -3136,7 +3140,7 @@ async def initialize_accounting_setup(current_user: User = Depends(get_current_u
     # like any saved mapping. A mapping the accountant already saved (on or
     # off) is left exactly as it is.
     if await db.gl_operational_mappings.find_one({"tenant_id": tenant_id}, {"_id": 1}) is None:
-        await update_operational_gl_mapping(OperationalMappingIn(enabled=True), current_user=current_user)
+        await update_operational_gl_mapping(OperationalMappingIn(enabled=True, accommodation_tax_account_code="360"), current_user=current_user)
     return await _accounting_setup_state(tenant_id)
 
 

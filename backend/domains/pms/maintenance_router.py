@@ -486,7 +486,7 @@ async def get_repeat_issues(
     days: int = 90,
     min_occurrences: int = 3,
     current_user: User = Depends(get_current_user),
-    _perm=Depends(require_module_role("housekeeping")),
+    _perm=Depends(require_any_module("housekeeping", "maintenance_field")),
 ):
     """
     Detect repeat issues
@@ -551,7 +551,7 @@ async def get_repeat_issues(
 async def get_maintenance_sla(
     days: int = 30,
     current_user: User = Depends(get_current_user),
-    _perm=Depends(require_module_role("housekeeping")),
+    _perm=Depends(require_any_module("housekeeping", "maintenance_field")),
 ):
     """
     SLA measurement for maintenance

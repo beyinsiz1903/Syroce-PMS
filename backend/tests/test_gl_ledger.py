@@ -406,11 +406,11 @@ async def test_initialize_chart_of_accounts_is_tenant_scoped_and_idempotent(_pat
     first = await gl.initialize_chart_of_accounts(current_user=_user("finance"))
     second = await gl.initialize_chart_of_accounts(current_user=_user("finance"))
 
-    assert first == {"created": 26, "total": 26, "payroll_mapping_created": True, "operational_bridge_enabled": True}
-    assert second == {"created": 0, "total": 26, "payroll_mapping_created": False, "operational_bridge_enabled": False}
+    assert first == {"created": 27, "total": 27, "payroll_mapping_created": True, "operational_bridge_enabled": True}
+    assert second == {"created": 0, "total": 27, "payroll_mapping_created": False, "operational_bridge_enabled": False}
     bridge = _patch.gl_operational_mappings.docs
     assert len(bridge) == 1 and bridge[0]["enabled"] is True and bridge[0]["revenue_account_code"] == "600"
-    assert len(_patch.gl_accounts.docs) == 26
+    assert len(_patch.gl_accounts.docs) == 27
     assert next(row for row in _patch.gl_accounts.docs if row["code"] == "257")["normal_balance"] == "credit"
     assert next(row for row in _patch.gl_accounts.docs if row["code"] == "591")["normal_balance"] == "debit"
     assert next(row for row in _patch.gl_accounts.docs if row["code"] == "102")["monetary"] is True

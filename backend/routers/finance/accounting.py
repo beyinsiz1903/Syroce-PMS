@@ -38,7 +38,7 @@ from modules.folio.services.folio_balance_read_service import FolioBalanceReadSe
 from modules.folio.services.open_folio_service import OpenFolioService
 from modules.pms_core.receivable_reporting import outstanding_invoice, report_day
 from modules.pms_core.report_money import add_amount, currency_code, money, rounded, rounded_totals, single_amount
-from modules.pms_core.role_permission_service import require_op
+from modules.pms_core.role_permission_service import require_any_op, require_op
 from shared_kernel.invoice_guards import ensure_booking_invoiceable, is_status_invoiceable
 
 try:
@@ -873,7 +873,7 @@ async def update_expense(
 async def create_inventory_item(
     payload: InventoryItemCreateRequest,
     current_user: User = Depends(get_current_user),
-    _perm=Depends(require_op("view_finance_reports")),  # v94 DW
+    _perm=Depends(require_any_op("view_finance_reports", "manage_procurement")),  # v94 DW
 ):
     tenant_currency, _ = await get_tenant_currency(current_user.tenant_id)
     currency = _accounting_currency(payload.currency, tenant_currency)
@@ -930,7 +930,7 @@ async def create_stock_movement(
     reference: str | None = None,
     notes: str | None = None,
     current_user: User = Depends(get_current_user),
-    _perm=Depends(require_op("view_finance_reports")),  # v94 DW
+    _perm=Depends(require_any_op("view_finance_reports", "manage_procurement")),  # v94 DW
 ):
     # Task #209 — Negative stock guard (P0 financial integrity).
     # Atomic conditional update prevents qty < 0; tenant-scoped filter
@@ -992,7 +992,7 @@ async def create_stock_movement(
 async def transfer_stock_between_warehouses(
     payload: StockTransferRequest,
     current_user: User = Depends(get_current_user),
-    _perm=Depends(require_op("view_finance_reports")),
+    _perm=Depends(require_any_op("view_finance_reports", "manage_procurement")),
 ):
     # Task #20 — Warehouse-to-warehouse atomic transfer.
     # Each inventory item row represents stock at a specific location/warehouse
@@ -1129,7 +1129,7 @@ async def transfer_stock_between_warehouses(
 async def transfer_stock_bulk(
     payload: BulkStockTransferRequest,
     current_user: User = Depends(get_current_user),
-    _perm=Depends(require_op("view_finance_reports")),
+    _perm=Depends(require_any_op("view_finance_reports", "manage_procurement")),
 ):
     # Task #74 — Multi-line warehouse transfer document.
     # All lines share a single `transfer_id` so finance can reconcile the
@@ -1322,7 +1322,7 @@ async def get_transfer_history(
     end_date: str | None = None,
     limit: int = 500,
     current_user: User = Depends(get_current_user),
-    _perm=Depends(require_op("view_finance_reports")),
+    _perm=Depends(require_any_op("view_finance_reports", "view_procurement")),
 ):
     # Task #62 — Transfer history report for finance reconciliation.
     # Each warehouse transfer writes paired stock_movements rows tagged with
