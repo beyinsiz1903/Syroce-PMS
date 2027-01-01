@@ -169,17 +169,17 @@ class TestChannelManagerHardening:
 class TestWorkersHardening:
     """Worker/Queue hardening API tests (Phase D)"""
     
-    def test_queues_health(self, auth_token):
+    def test_queues_health(self, platform_token):
         """GET /api/workers/queues/health - returns health, pending, processing, stuck, saturation_pct"""
-        headers = {"Authorization": f"Bearer {auth_token}"}
+        headers = {"Authorization": f"Bearer {platform_token}"}
         response = requests.get(f"{BASE_URL}/api/workers/queues/health", headers=headers)
         assert response.status_code == 200, f"Queues health failed: {response.text}"
         data = response.json()
         print(f"✅ Queues health: {list(data.keys()) if isinstance(data, dict) else 'response'}")
     
-    def test_stuck_tasks(self, auth_token):
+    def test_stuck_tasks(self, platform_token):
         """GET /api/workers/tasks/stuck - returns stuck_tasks list, count"""
-        headers = {"Authorization": f"Bearer {auth_token}"}
+        headers = {"Authorization": f"Bearer {platform_token}"}
         response = requests.get(f"{BASE_URL}/api/workers/tasks/stuck", headers=headers)
         assert response.status_code == 200, f"Stuck tasks failed: {response.text}"
         data = response.json()
@@ -187,18 +187,18 @@ class TestWorkersHardening:
         assert "count" in data, f"No 'count' key: {data}"
         print(f"✅ Stuck tasks: count={data['count']}")
     
-    def test_task_failures(self, auth_token):
+    def test_task_failures(self, platform_token):
         """GET /api/workers/tasks/failures - returns failures list, stats"""
-        headers = {"Authorization": f"Bearer {auth_token}"}
+        headers = {"Authorization": f"Bearer {platform_token}"}
         response = requests.get(f"{BASE_URL}/api/workers/tasks/failures", headers=headers)
         assert response.status_code == 200, f"Task failures failed: {response.text}"
         data = response.json()
         assert "failures" in data or "stats" in data, f"Missing expected keys: {data}"
         print(f"✅ Task failures: {list(data.keys())}")
     
-    def test_retries_summary(self, auth_token):
+    def test_retries_summary(self, platform_token):
         """GET /api/workers/retries/summary - returns period, status_counts, by_type"""
-        headers = {"Authorization": f"Bearer {auth_token}"}
+        headers = {"Authorization": f"Bearer {platform_token}"}
         response = requests.get(f"{BASE_URL}/api/workers/retries/summary", headers=headers)
         assert response.status_code == 200, f"Retries summary failed: {response.text}"
         data = response.json()
@@ -288,6 +288,22 @@ def auth_token():
     """Get authentication token using demo credentials"""
     response = requests.post(f"{BASE_URL}/api/auth/login", json={
         "email": "demo@hotel.com",
+        "password": "demo123"
+    })
+    if response.status_code != 200:
+        pytest.skip(f"Authentication failed: {response.text}")
+    data = response.json()
+    token = data.get("access_token")
+    if not token:
+        pytest.skip(f"No access_token in response: {data}")
+    return token
+
+
+@pytest.fixture(scope="module")
+def platform_token():
+    """Get authentication token using demo credentials"""
+    response = requests.post(f"{BASE_URL}/api/auth/login", json={
+        "email": "platform@hotel.com",
         "password": "demo123"
     })
     if response.status_code != 200:

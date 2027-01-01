@@ -9,7 +9,7 @@ async def test_reproduce_cockpit_401():
         # 1. Login to get token
         login_resp = await client.post(
             "/api/auth/login",
-            json={"email": "demo@hotel.com", "password": "demo123"}
+            json={"email": "platform@hotel.com", "password": "demo123"}
         )
         assert login_resp.status_code == 200, f"Login failed: {login_resp.status_code} {login_resp.text}"
         token = login_resp.json()["access_token"]

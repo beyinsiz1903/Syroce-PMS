@@ -32,6 +32,9 @@ HOTEL_ID = "100001"
 DEMO_EMAIL = "demo@syroce.com"
 DEMO_USERNAME = "demo"
 E2E_EMAIL = "demo@hotel.com"
+# Platform screens are closed to hotel administrators, so the suites that read
+# them sign in with this account. Created in CI databases only.
+PLATFORM_EMAIL = "platform@hotel.com"
 DEMO_PASSWORD = os.environ.get("DEMO_PASSWORD")
 DEMO_HOTEL_NAME = "Syroce Demo Hotel"
 
@@ -101,7 +104,10 @@ async def seed() -> None:
         })
         log.info("created tenant hotel_id=%s id=%s", HOTEL_ID, tenant_id)
 
-    for email, username in ((DEMO_EMAIL, DEMO_USERNAME), (E2E_EMAIL, "demo_hotel")):
+    accounts = [(DEMO_EMAIL, DEMO_USERNAME, "admin"), (E2E_EMAIL, "demo_hotel", "admin")]
+    if os.environ.get("CI") == "true":
+        accounts.append((PLATFORM_EMAIL, "platform_ci", "super_admin"))
+    for email, username, role in accounts:
         existing = await db.users.find_one({"tenant_id": tenant_id, "email": email})
         if existing:
             log.info("demo user exists email=%s id=%s", email, existing.get("id"))
@@ -114,7 +120,7 @@ async def seed() -> None:
             "email": email,
             "username": username,
             "name": "Demo Admin",
-            "role": "admin",
+            "role": role,
             "phone": "+905551234567",
             "is_active": True,
             "active": True,

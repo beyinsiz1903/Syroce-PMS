@@ -384,7 +384,7 @@ class TestAllAPIs:
         from httpx import AsyncClient, ASGITransport
         from server import app
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
-            login = await c.post("/api/auth/login", json={"email": "demo@hotel.com", "password": "demo123"})
+            login = await c.post("/api/auth/login", json={"email": "platform@hotel.com", "password": "demo123"})
             assert login.status_code == 200, f"Login failed: {login.text}"
             token = login.json()["access_token"]
             h = {"Authorization": f"Bearer {token}"}
