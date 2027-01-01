@@ -13,7 +13,7 @@ from models.enums import UserRole
 async def world(monkeypatch):
     uri = os.environ.get("POS_TEST_MONGO_URI")
     if not uri:
-        pytest.skip("POS_TEST_MONGO_URI not set")
+        pytest.fail("POS_TEST_MONGO_URI (local replica set) is required")
     client = AsyncIOMotorClient(uri)
     name = f"supply_{uuid.uuid4().hex[:10]}"
     db = client[name]
