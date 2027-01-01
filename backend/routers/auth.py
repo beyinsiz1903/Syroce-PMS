@@ -39,7 +39,6 @@ from core.tenant_db import clear_tenant_context, get_system_db, set_tenant_conte
 from domains.admin.property_profiles import with_resolved_nav
 from models.enums import UserRole
 from models.schemas import (
-    GuestRegister,
     NotificationPreferences,
     Tenant,
     TenantRegister,
@@ -372,8 +371,7 @@ def _build_token_response(user: User, tenant, response: Response = None) -> Toke
 async def register_tenant(data: TenantRegister, request: Request, response: Response):
     # Self-servis tenant kaydi fail-closed: yalnizca SELF_REGISTRATION_ENABLED
     # acikca etkinlestirildiginde calisir. Varsayilan KAPALI — pilotta yeni
-    # tesis onboarding'i super_admin/seed uzerinden yapilir. (register-guest
-    # bu kapidan etkilenmez.)
+    # tesis onboarding'i super_admin/seed uzerinden yapilir.
     import os as _os
 
     if (_os.environ.get("SELF_REGISTRATION_ENABLED") or "").strip().lower() not in ("1", "true", "yes", "on"):
@@ -441,35 +439,10 @@ async def register_tenant(data: TenantRegister, request: Request, response: Resp
     return _build_token_response(user, tenant, response)
 
 
-@router.post("/auth/register-guest", response_model=TokenResponse)
-async def register_guest(data: GuestRegister, request: Request, response: Response):
-    # v54 (Bug CO): per-IP and per-email throttle (see register_tenant).
-    from security.auth_throttle import (
-        REGISTER_EMAIL,
-        REGISTER_IP,
-        client_ip,
-        enforce,
-        normalize_identity,
-    )
-
-    await enforce(REGISTER_IP, f"ip:{client_ip(request)}", "kayıt isteği")
-    await enforce(REGISTER_EMAIL, f"em:{normalize_identity(data.email)}", "kayıt isteği")
-
-    existing = await db.users.find_one(build_user_email_query(data.email))
-    if existing:
-        raise HTTPException(status_code=400, detail="Kayıt işlemi başarısız. Lütfen bilgilerinizi kontrol edip tekrar deneyin.")
-
-    user = User(tenant_id=None, email=data.email, name=data.name, role=UserRole.GUEST, phone=data.phone)
-    user_dict = user.model_dump()
-    user_dict["hashed_password"] = hash_password(data.password)
-    user_dict["created_at"] = user_dict["created_at"].isoformat()
-    user_dict = encrypt_user_doc(user_dict)
-    await db.users.insert_one(user_dict)
-
-    prefs = NotificationPreferences(user_id=user.id)
-    await db.notification_preferences.insert_one(prefs.model_dump())
-
-    return _build_token_response(user, None, response)
+def _unproven_guest(user_doc: dict | None) -> bool:
+    """A guest account opened with an address nobody proved. It must not keep
+    the address from its real owner, who can still prove it and take over."""
+    return bool(user_doc) and user_doc.get("role") == "guest" and not user_doc.get("tenant_id") and not user_doc.get("email_verified")
 
 
 def _is_marketplace_identity(user_doc: dict) -> bool:
@@ -1820,6 +1793,8 @@ async def request_verification_code(data: EmailVerificationRequest, request: Req
     await enforce(REGISTER_EMAIL, f"em:{normalize_identity(data.email)}", "kayıt isteği")
 
     existing = await db.users.find_one(build_user_email_query(data.email))
+    if _unproven_guest(existing):
+        existing = None
 
     import asyncio as _asyncio
     import logging as _logging
@@ -1918,7 +1893,10 @@ async def verify_email_and_register(data: VerifyCodeRequest, request: Request, r
 
     # E-posta zaten kullanılmış mı kontrol et (tekrar)
     existing = await db.users.find_one(build_user_email_query(data.email))
-    if existing:
+    if _unproven_guest(existing):
+        await db.users.delete_one({"id": existing["id"], "role": "guest", "email_verified": {"$ne": True}})
+        invalidate_user_doc_cache(existing["id"])
+    elif existing:
         raise HTTPException(status_code=400, detail="Bu e-posta adresi zaten kayıtlı")
 
     # Kullanıcı tipine göre kayıt

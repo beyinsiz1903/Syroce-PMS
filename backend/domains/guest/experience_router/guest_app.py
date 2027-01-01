@@ -12,8 +12,9 @@ Guest CRM, upsell AI, messaging, feedback/reviews, guest mobile app.
 import logging
 import uuid
 from datetime import UTC, datetime, timedelta
+from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Depends, HTTPException, Query, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field, field_validator
 
 from core.database import db
@@ -154,24 +155,28 @@ router = APIRouter(prefix="/api", tags=["guest-experience"])
 # ── GET /guest/bookings ──
 @router.get("/guest/bookings")
 async def get_guest_bookings(current_user: User = Depends(get_current_user)):
-    """Get guest's bookings across ALL hotels (multi-tenant support)"""
-    # Find ALL guest records across all tenants with this email
-    # Dual-read: encrypted _hash_email OR legacy plaintext; tenant-scoped (IDOR).
-    from security.encrypted_lookup import build_guest_pii_query
+    """The guest's stays. A proven address sees every hotel it stayed at; an
+    account a hotel opened itself sees that hotel only."""
+    from core import guest_portal
+    from core.tenant_db import get_system_db
+    from security.encrypted_lookup import decrypt_guest_doc
 
-    guest_records = []
-    async for guest in db.guests.find({"tenant_id": current_user.tenant_id, **build_guest_pii_query("email", current_user.email)}):
-        guest_records.append(guest)
+    lookup = db
+    if guest_portal.is_portal_guest(current_user):
+        lookup = get_system_db()
+        bookings_list = await guest_portal.stays(current_user.email)
+        hotels = {b["tenant_id"] for b in bookings_list}
+        if hotels and current_user.tenant_id not in hotels:
+            await guest_portal.open_hotel(current_user, guest_portal.preferred_hotel(bookings_list))
+    elif current_user.tenant_id:
+        owned = await guest_portal.owned_guest_ids(current_user.email, current_user.tenant_id)
+        ids = owned.get(current_user.tenant_id, [])
+        bookings_list = await db.bookings.find(
+            {"tenant_id": current_user.tenant_id, "guest_id": {"$in": ids}}).sort("check_in", -1).to_list(500) if ids else []
+    else:
+        bookings_list = []
 
-    guest_ids = [g["id"] for g in guest_records]
-
-    if not guest_ids:
-        # No guest records found, return empty
-        return {"active_bookings": [], "past_bookings": []}
-
-    # Get ALL bookings across all tenants for these guest IDs — N+1 fix: bulk fetch
     all_bookings = []
-    bookings_list = await db.bookings.find({"guest_id": {"$in": guest_ids}}).sort("check_in", -1).to_list(5000)
     b_room_ids = list({b.get("room_id") for b in bookings_list if b.get("room_id")})
     b_guest_ids = list({b.get("guest_id") for b in bookings_list if b.get("guest_id")})
     b_tenant_ids = list({b.get("tenant_id") for b in bookings_list if b.get("tenant_id")})
@@ -179,13 +184,13 @@ async def get_guest_bookings(current_user: User = Depends(get_current_user)):
     guests_map: dict = {}
     tenants_map: dict = {}
     if b_room_ids:
-        async for r in db.rooms.find({"id": {"$in": b_room_ids}}):
+        async for r in lookup.rooms.find({"id": {"$in": b_room_ids}, "tenant_id": {"$in": b_tenant_ids}}):
             rooms_map[r["id"]] = r
     if b_guest_ids:
-        async for g in db.guests.find({"id": {"$in": b_guest_ids}}):
-            guests_map[g["id"]] = g
+        async for g in lookup.guests.find({"id": {"$in": b_guest_ids}, "tenant_id": {"$in": b_tenant_ids}}):
+            guests_map[g["id"]] = decrypt_guest_doc(g)
     if b_tenant_ids:
-        async for t in db.tenants.find({"id": {"$in": b_tenant_ids}}):
+        async for t in lookup.tenants.find({"id": {"$in": b_tenant_ids}}):
             tenants_map[t["id"]] = t
 
     for booking in bookings_list:
@@ -211,24 +216,26 @@ async def get_guest_bookings(current_user: User = Depends(get_current_user)):
         booking_data = {
             "id": booking.get("id"),
             "tenant_id": booking.get("tenant_id"),
-            "confirmation_number": booking.get("confirmation_number", booking.get("id")[:8].upper()),
+            "confirmation_number": booking.get("confirmation_number") or booking["id"][:8].upper(),
             "check_in": booking.get("check_in"),
             "check_out": booking.get("check_out"),
             "status": booking.get("status"),
-            "guests_count": booking.get("adults", 1) + booking.get("children", 0),
+            "guests_count": (booking.get("adults") or 1) + (booking.get("children") or 0),
             "total_amount": booking.get("total_amount", 0),
             "currency": booking.get("currency"),
             "guest_name": guest.get("name") if guest else current_user.name,
             "qr_code_data": booking.get("qr_code_data"),
-            "can_checkin": booking.get("status") == "confirmed" and check_in_dt and check_in_dt <= now_utc,
-            "can_communicate": booking.get("status") in ["confirmed", "checked_in"],
+            "online_checkin_completed": bool(booking.get("online_checkin_completed")),
+            "can_checkin": booking.get("status") in ("confirmed", "guaranteed") and check_in_dt and check_in_dt <= now_utc,
+            "can_communicate": booking.get("status") == "checked_in" and bool(booking.get("room_id")),
             "can_order_services": booking.get("status") == "checked_in",
             # Nested hotel data for frontend
             "hotel": {
                 "id": tenant.get("id") if tenant else None,
                 "property_name": tenant.get("property_name", "Hotel") if tenant else "Hotel",
                 "hotel_name": tenant.get("hotel_name", tenant.get("property_name", "Hotel")) if tenant else "Hotel",
-                "address": tenant.get("address", "City Center") if tenant else "City Center",
+                "address": (tenant.get("address") or "") if tenant else "",
+                "phone": (tenant.get("contact_phone") or tenant.get("phone") or "") if tenant else "",
             },
             # Nested room data for frontend
             "room": {
@@ -240,31 +247,18 @@ async def get_guest_bookings(current_user: User = Depends(get_current_user)):
 
         all_bookings.append(booking_data)
 
-    # Separate active and past
-    now = datetime.now(UTC)
+    # A stay stays current through its departure day, and for as long as the
+    # guest is in house. Cancelled and no-show bookings belong to the history.
+    today = datetime.now(UTC).date().isoformat()
     active_bookings = []
     past_bookings = []
-
     for b in all_bookings:
-        try:
-            # Parse checkout date and make it timezone aware if needed
-            checkout_dt = datetime.fromisoformat(b["check_out"])
-            if checkout_dt.tzinfo is None:
-                checkout_dt = checkout_dt.replace(tzinfo=UTC)
-
-            # Categorize booking
-            if b["status"] in ["confirmed", "checked_in", "guaranteed"] and checkout_dt >= now:
-                active_bookings.append(b)
-            elif b["status"] == "checked_out" or (checkout_dt < now and b["status"] not in ["checked_in", "confirmed", "guaranteed"]):
-                past_bookings.append(b)
-        except Exception:
-            # If date parsing fails, default to past booking
-            if b["status"] == "checked_out":
-                past_bookings.append(b)
-            else:
-                active_bookings.append(b)
+        open_stay = b["status"] in ("confirmed", "guaranteed") and str(b["check_out"] or "")[:10] >= today
+        (active_bookings if b["status"] == "checked_in" or open_stay else past_bookings).append(b)
+    active_bookings.sort(key=lambda b: str(b["check_in"] or ""))
 
     return {
+        "hotel_id": current_user.tenant_id,
         "active_bookings": active_bookings,
         "past_bookings": past_bookings[:10],  # Last 10
     }
@@ -273,7 +267,7 @@ async def get_guest_bookings(current_user: User = Depends(get_current_user)):
 # ── GET /guest/loyalty ──
 @router.get("/guest/loyalty")
 async def get_guest_loyalty(current_user: User = Depends(get_current_user)):
-    """Get guest loyalty information across ALL hotels (multi-tenant support)"""
+    """The guest's loyalty standing at the hotel being viewed."""
     # Find ALL guest records across all tenants with this email
     # Dual-read: encrypted _hash_email OR legacy plaintext; tenant-scoped (IDOR).
     from security.encrypted_lookup import build_guest_pii_query
@@ -293,9 +287,9 @@ async def get_guest_loyalty(current_user: User = Depends(get_current_user)):
     l_tenants_map: dict = {}
     benefits_map: dict = {}
     if g_tenant_ids:
-        async for t in db.tenants.find({"id": {"$in": g_tenant_ids}}):
+        async for t in db.tenants.find({"id": {"$in": g_tenant_ids}}, {"_id": 0}):
             l_tenants_map[t["id"]] = t
-        async for b in db.loyalty_benefits.find({"tenant_id": {"$in": g_tenant_ids}}):
+        async for b in db.loyalty_benefits.find({"tenant_id": current_user.tenant_id}, {"_id": 0}):
             benefits_map[(b.get("tenant_id"), b.get("tier"))] = b
 
     for guest in guest_records:
@@ -323,7 +317,7 @@ async def get_guest_loyalty(current_user: User = Depends(get_current_user)):
 
         # Get recent point transactions for this hotel
         transactions = []
-        async for txn in db.loyalty_transactions.find({"tenant_id": guest.get("tenant_id"), "guest_id": guest.get("id")}).sort("created_at", -1).limit(5):
+        async for txn in db.loyalty_transactions.find({"tenant_id": guest.get("tenant_id"), "guest_id": guest.get("id")}, {"_id": 0}).sort("created_at", -1).limit(5):
             transactions.append(txn)
 
         loyalty_programs.append(
@@ -922,65 +916,63 @@ async def ws_staff_room_service_orders(websocket: WebSocket):
         await order_stream.disconnect_staff(websocket, tenant_id)
 
 
+_REQUEST_DEPARTMENTS = {"housekeeping": "housekeeping", "maintenance": "engineering", "concierge": "frontdesk", "other": "frontdesk"}
+_REQUEST_TITLES = {"housekeeping": "Kat hizmeti", "maintenance": "Arıza", "concierge": "Concierge", "other": "Diğer"}
+
+
 # ── POST /guest/request ──
 @router.post("/guest/request")
 async def create_guest_request(
     booking_id: str,
-    request_type: str,  # housekeeping, maintenance, concierge, other
-    description: str,
-    priority: str = "normal",  # low, normal, high, urgent
+    request_type: Literal["housekeeping", "maintenance", "concierge", "other"],
+    description: str = Query(min_length=2, max_length=1000),
+    priority: Literal["low", "normal", "high", "urgent"] = "normal",
     current_user: User = Depends(get_current_user),
 ):
-    """Create guest request"""
-    # Verify booking
+    """A request from an in-house guest; it lands on the department's task list."""
     booking = await db.bookings.find_one({"id": booking_id, "tenant_id": current_user.tenant_id, "status": "checked_in"})
-
     if not booking:
-        raise HTTPException(status_code=404, detail="Active booking not found")
-
+        raise HTTPException(status_code=409, detail="Otele girişiniz yapıldıktan sonra talep gönderebilirsiniz")
     await _assert_guest_owns_booking(booking, current_user)
 
+    room = await db.rooms.find_one({"id": booking.get("room_id"), "tenant_id": current_user.tenant_id}, {"_id": 0, "room_number": 1}) or {}
+    now = datetime.now(UTC).isoformat()
     request = {
         "id": str(uuid.uuid4()),
         "tenant_id": current_user.tenant_id,
         "booking_id": booking_id,
         "room_id": booking.get("room_id"),
-        "guest_id": current_user.id,
+        "room_number": room.get("room_number"),
+        "guest_id": booking.get("guest_id"),
         "request_type": request_type,
         "description": description,
         "priority": priority,
-        "status": "pending",  # pending, in_progress, completed, cancelled
-        "created_at": datetime.now(UTC).isoformat(),
+        "status": "pending",
+        "created_at": now,
         "resolved_at": None,
     }
-
-    await db.guest_requests.insert_one(request)
-
-    # Create task for appropriate department
-    department_map = {"housekeeping": "housekeeping", "maintenance": "engineering", "concierge": "concierge", "other": "front_desk"}
-
-    task = {
+    await db.guest_requests.insert_one(dict(request))
+    await db.staff_tasks.insert_one({
         "id": str(uuid.uuid4()),
         "tenant_id": current_user.tenant_id,
-        "title": f"Guest Request: {request_type}",
+        "title": f"Misafir talebi: {_REQUEST_TITLES[request_type]}",
         "description": description,
-        "department": department_map.get(request_type, "front_desk"),
+        "task_type": "guest_request",
+        "department": _REQUEST_DEPARTMENTS[request_type],
         "priority": priority,
         "status": "pending",
         "room_id": booking.get("room_id"),
+        "room_number": room.get("room_number"),
         "related_request_id": request["id"],
-        "created_at": datetime.now(UTC).isoformat(),
-    }
-
-    await db.staff_tasks.insert_one(task)
-
-    return {"success": True, "request_id": request["id"], "message": "Request submitted successfully"}
+        "created_at": now,
+    })
+    return {"success": True, "request_id": request["id"], "message": "Talebiniz otele iletildi"}
 
 
 # ── GET /guest/requests/{booking_id} ──
 @router.get("/guest/requests/{booking_id}")
 async def get_guest_requests(booking_id: str, current_user: User = Depends(get_current_user)):
-    """Get guest requests for a booking"""
+    """The guest's requests, with the state the department gave them."""
     booking = await db.bookings.find_one(
         {"id": booking_id, "tenant_id": current_user.tenant_id},
         {"_id": 0, "id": 1, "guest_id": 1},
@@ -989,10 +981,18 @@ async def get_guest_requests(booking_id: str, current_user: User = Depends(get_c
         raise HTTPException(status_code=404, detail="Booking not found")
     await _assert_guest_owns_booking(booking, current_user)
 
-    requests = []
-    async for req in db.guest_requests.find({"tenant_id": current_user.tenant_id, "booking_id": booking_id}).sort("created_at", -1):
-        requests.append(req)
-
+    requests = await db.guest_requests.find(
+        {"tenant_id": current_user.tenant_id, "booking_id": booking_id}, {"_id": 0},
+    ).sort("created_at", -1).to_list(100)
+    states = {
+        task["related_request_id"]: task.get("status")
+        async for task in db.staff_tasks.find(
+            {"tenant_id": current_user.tenant_id, "related_request_id": {"$in": [r["id"] for r in requests if r.get("id")]}},
+            {"_id": 0, "related_request_id": 1, "status": 1},
+        )
+    }
+    for request in requests:
+        request["status"] = states.get(request.get("id")) or request.get("status")
     return {"requests": requests}
 
 
@@ -1070,53 +1070,3 @@ async def update_guest_profile(profile_data: dict, current_user: User = Depends(
     await db.guests.update_one({"id": guest["id"]}, {"$set": update_data})
 
     return {"success": True, "message": "Profile updated"}
-
-
-# ── POST /guest/web-checkin/{booking_id} ──
-@router.post("/guest/web-checkin/{booking_id}")
-async def web_checkin(booking_id: str, current_user: User = Depends(get_current_user)):
-    """Perform web check-in"""
-    booking = await db.bookings.find_one({"id": booking_id, "tenant_id": current_user.tenant_id, "status": "confirmed"})
-
-    if not booking:
-        raise HTTPException(status_code=404, detail="Booking not found or already checked in")
-
-    await _assert_guest_owns_booking(booking, current_user)
-
-    # Check if check-in date is today or past
-    check_in_date = datetime.fromisoformat(booking["check_in"])
-    if check_in_date.date() > datetime.now(UTC).date():
-        raise HTTPException(status_code=400, detail="Cannot check in before check-in date")
-
-    # Update booking status to web_checked_in
-    await db.bookings.update_one({"id": booking_id}, {"$set": {"status": "web_checked_in", "web_checkin_at": datetime.now(UTC).isoformat()}})
-
-    # Generate digital key QR code
-    digital_key = {
-        "booking_id": booking_id,
-        "room_id": booking.get("room_id"),
-        "valid_from": datetime.now(UTC).isoformat(),
-        "valid_until": booking["check_out"],
-        "key_code": str(uuid.uuid4())[:8].upper(),
-    }
-
-    room_ready = False
-    room_status: str | None = None
-    room_id = booking.get("room_id")
-    if room_id:
-        room_doc = await db.rooms.find_one({"id": room_id, "tenant_id": current_user.tenant_id}, {"status": 1, "housekeeping_status": 1})
-        if room_doc:
-            room_status = (room_doc.get("status") or room_doc.get("housekeeping_status") or "").lower()
-            room_ready = room_status in {"clean", "inspected", "ready", "vacant_clean", "available"}
-
-    return {
-        "success": True,
-        "message": "Web check-in completed",
-        "digital_key": digital_key,
-        "qr_code_data": booking.get("qr_code_data"),
-        "room_ready": room_ready,
-        "room_status": room_status,
-        "instructions": (
-            "Show this QR code at the front desk or use it with smart lock" if room_ready else "Odanız hazırlanıyor, lobide bekleyebilir veya odanız hazır olduğunda bildirim alabilirsiniz."
-        ),
-    }

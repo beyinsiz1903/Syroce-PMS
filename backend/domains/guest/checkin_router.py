@@ -17,6 +17,7 @@ from fastapi.responses import Response
 
 from core.audit import log_audit_event
 from core.database import db
+from core.guest_portal import GUEST_ROLES, owned_guest_ids
 from core.security import get_current_user
 from domains.guest.checkin_id_photo_storage import load_id_photo, save_id_photo
 from models.schemas import User
@@ -74,7 +75,7 @@ def _allow_frontdesk_or_guest(current_user: User = Depends(get_current_user)) ->
     """Allow staff with frontdesk module access OR a guest_app user (own check-in)."""
     role = getattr(current_user.role, "value", str(current_user.role))
     allowed = {getattr(r, "value", str(r)) for r in MODULE_ROLES.get("frontdesk", set())}
-    allowed.add("guest_app")
+    allowed.update(GUEST_ROLES)
     if role not in allowed:
         from core.security import _is_super_admin
 
@@ -90,14 +91,9 @@ async def _assert_booking_accessible(booking_id: str, current_user: User) -> dic
         raise HTTPException(status_code=404, detail="Rezervasyon bulunamadi")
 
     role = getattr(current_user.role, "value", str(current_user.role))
-    if role == "guest_app":
-        from security.encrypted_lookup import build_guest_pii_query
-
-        guest_doc = await db.guests.find_one(
-            {"tenant_id": current_user.tenant_id, **build_guest_pii_query("email", current_user.email)},
-            {"_id": 0, "id": 1},
-        )
-        if not guest_doc or booking.get("guest_id") != guest_doc.get("id"):
+    if role in GUEST_ROLES:
+        owned = await owned_guest_ids(current_user.email, current_user.tenant_id)
+        if booking.get("guest_id") not in owned.get(current_user.tenant_id, []):
             raise HTTPException(status_code=403, detail="Bu rezervasyon size ait değil")
     return booking
 
@@ -186,7 +182,9 @@ async def submit_online_checkin(
     # Guest-app callers must satisfy the digital-signature contract and the
     # 06:00-on-check-in-day eligibility gate (mirror of the mobile UI rule).
     role = getattr(current_user.role, "value", str(current_user.role))
-    if role == "guest_app":
+    if role in GUEST_ROLES:
+        if booking.get("status") not in ("confirmed", "guaranteed"):
+            raise HTTPException(status_code=409, detail="Bu rezervasyon online check-in için uygun değil")
         # Digital-signature contract: explicit consent + either a drawn
         # signature (sanitized SVG) or a typed full name (accessibility
         # fallback). Booking ownership is already enforced by
@@ -340,8 +338,10 @@ async def submit_online_checkin(
         },
     )
 
+    # Sample offers below carry fixed prices, not the hotel's own; a guest must
+    # not be shown a price the hotel never set.
     upsell_offers = []
-    current_room = await db.rooms.find_one({"id": booking["room_id"], "tenant_id": current_user.tenant_id}, {"_id": 0})
+    current_room = None if role in GUEST_ROLES else await db.rooms.find_one({"id": booking["room_id"], "tenant_id": current_user.tenant_id}, {"_id": 0})
     if current_room and current_room["room_type"] == "Standard":
         upsell_offers.append(
             {
@@ -355,7 +355,7 @@ async def submit_online_checkin(
             }
         )
 
-    if request.estimated_arrival_time:
+    if request.estimated_arrival_time and role not in GUEST_ROLES:
         try:
             arrival_hour = int(request.estimated_arrival_time.split(":")[0])
             if arrival_hour < 14:
@@ -947,7 +947,7 @@ async def accept_upsell_offer(
         from core.guest_service_folio import accept_upsell
         from core.spa_mice_authz import require_finance
 
-        if getattr(current_user.role, "value", str(current_user.role)) != "guest_app":
+        if getattr(current_user.role, "value", str(current_user.role)) not in GUEST_ROLES:
             require_finance(current_user)
         posted = await accept_upsell(db, current_user.tenant_id, offer_id, current_user.id)
         return {"success": True, "message": posted["message"], "charge_added": True,

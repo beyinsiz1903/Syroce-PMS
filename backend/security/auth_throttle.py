@@ -639,7 +639,7 @@ TWOFA_VERIFY_USER = SlidingWindowThrottle(max_requests=15, window_seconds=60, al
 # plenty for a legitimate user yet kills credential dictionary attacks.
 SENSITIVE_AUTH_USER = SlidingWindowThrottle(max_requests=5, window_seconds=900, always_on=True)
 
-# v54 (Bug CO) — `/auth/register`, `/auth/register-guest`,
+# v54 (Bug CO) — `/auth/register`,
 # `/auth/request-verification` previously had ZERO throttle, enabling:
 #   - unbounded tenant creation (Mongo storage abuse, hotel_id namespace
 #     exhaustion via `_generate_unique_hotel_id` collision pressure),

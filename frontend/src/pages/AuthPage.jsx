@@ -1,6 +1,6 @@
 import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
@@ -405,7 +405,8 @@ const AuthPage = ({ onLogin }) => {
                         aria-label="Şifre"
                       />
                     </div>
-                    <div className="flex justify-end">
+                    <div className="flex flex-wrap justify-between gap-2">
+                      <Link to="/misafir" className={linkClass}>Otel misafiri misiniz?</Link>
                       <button
                         type="button"
                         onClick={() => setShowForgotPassword(true)}

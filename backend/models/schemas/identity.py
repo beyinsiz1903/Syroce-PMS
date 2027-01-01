@@ -192,13 +192,6 @@ class CommercialQuote(BaseModel):
 TenantRegister.model_rebuild()
 
 
-class GuestRegister(BaseModel):
-    email: EmailStr
-    password: str
-    name: str
-    phone: str
-
-
 class UserLogin(BaseModel):
     """Hotel staff login. Either (hotel_id + username) or legacy email is accepted."""
 

@@ -660,6 +660,12 @@ async def get_current_user(
             # Endpoints that resolve the user by hand pass no Request; outsiders
             # must not slip through them.
             enforce_identity_boundary(current_user, *target)
+        if user_doc.get("portal_hotel_id"):
+            from core.guest_portal import scope_to_portal_hotel
+
+            target = (request.url.path,) if request is not None else get_request_target()
+            if target:
+                scope_to_portal_hotel(current_user, user_doc, target[0])
         return current_user
     except jwt.ExpiredSignatureError:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token expired - please login again")

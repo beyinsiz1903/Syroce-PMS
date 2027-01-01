@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
+import axios from 'axios';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -7,7 +8,6 @@ import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { toast } from 'sonner';
 import { MessageCircle, Send, User, Hotel, Clock, Check, CheckCheck, Loader2, ArrowLeft, Tag } from 'lucide-react';
-const API = "";
 const TYPE_LABELS = {
   general: {
     tr: 'Genel',
@@ -62,53 +62,34 @@ const GuestMessaging = ({
   }, [selectedConv]);
   const fetchMessages = async () => {
     try {
-      const url = bookingId ? `/api/guest/messages?booking_id=${bookingId}` : `/api/guest/messages`;
-      const res = await fetch(url, {
-        headers: {},
-        credentials: "include"
-      });
-      if (!res.ok) return;
-      const data = await res.json();
+      const { data } = await axios.get('/guest/messages', { params: { booking_id: bookingId } });
       setConversations(data.conversations || []);
       setUnreadCount(data.unread_total || 0);
 
-      // Auto-select if only one conversation or bookingId provided
-      if (data.conversations?.length === 1 && !selectedConv) {
-        setSelectedConv(data.conversations[0]);
-      }
+      // Keep the open conversation in step with each poll, so replies appear.
+      const rows = data.conversations || [];
+      setSelectedConv(open => open
+        ? rows.find(row => row.booking_id === open.booking_id) || open
+        : rows.length === 1 ? rows[0] : null);
     } catch {/* silent */} finally {
       setLoading(false);
     }
   };
   const fetchUnreadCount = async () => {
     try {
-      const res = await fetch(`/api/guest/messages/unread-count`, {
-        credentials: "include",
-        headers: {}
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setUnreadCount(data.unread_count || 0);
-      }
+      const { data } = await axios.get('/guest/messages/unread-count');
+      setUnreadCount(data.unread_count || 0);
     } catch {/* silent */}
   };
   const sendMessage = async () => {
     if (!newMessage.trim()) return;
     setSending(true);
     try {
-      const res = await fetch(`/api/guest/messages`, {
-        credentials: "include",
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
+      await axios.post('/guest/messages', {
           booking_id: bookingId || selectedConv?.booking_id,
           message: newMessage,
           message_type: messageType
-        })
-      });
-      if (!res.ok) throw new Error();
+        });
       setNewMessage('');
       toast.success(t('guestPortal.sent') || 'Gönderildi');
       fetchMessages();
@@ -120,11 +101,7 @@ const GuestMessaging = ({
   };
   const markAllRead = async () => {
     try {
-      await fetch(`/api/guest/messages/mark-all-read${bookingId ? `?booking_id=${bookingId}` : ''}`, {
-        credentials: "include",
-        method: 'PUT',
-        headers: {}
-      });
+      await axios.put('/guest/messages/mark-all-read', null, { params: { booking_id: bookingId } });
       fetchMessages();
     } catch {/* silent */}
   };
