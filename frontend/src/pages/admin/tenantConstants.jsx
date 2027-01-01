@@ -304,6 +304,11 @@ export const ROLE_LABELS = {
   sales: 'Satış',
   maintenance_technician: 'Teknisyen',
   revenue_manager: 'Gelir Müdürü',
+  waiter: 'Garson / Restoran',
+  kitchen: 'Mutfak',
+  spa_staff: 'Spa',
+  hr_manager: 'İnsan Kaynakları',
+  night_auditor: 'Gece Denetçisi',
   staff: 'Personel',
 };
 

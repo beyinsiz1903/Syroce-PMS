@@ -1953,6 +1953,7 @@ async def kbs_queue_requeue(
             tenant_id,
             job_id=job_id,
             booking_id=job.get("booking_id", ""),
+            action=job.get("action", ""),
         )
     except Exception:  # noqa: BLE001
         pass

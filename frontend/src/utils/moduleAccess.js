@@ -16,6 +16,8 @@ export const MODULE_SCOPES = Object.freeze([
   'maintenance',
   'multi_property',
   'pos',
+  'kitchen',
+  'spa',
   'procurement',
   'reports',
   'sales',
@@ -37,12 +39,17 @@ const ROLE_DEFAULT_MODULE_SCOPES = Object.freeze({
   // Finance consumes finalized payroll and its accounting export. Backend
   // already grants VIEW_HR (read-only); keep the route gate aligned so the
   // payroll screen is reachable while manage_hr mutations remain forbidden.
-  finance: ['cashier', 'finance', 'hr', 'invoice', 'reports', 'night_audit'],
+  finance: ['cashier', 'finance', 'hr', 'invoice', 'procurement', 'reports', 'night_audit'],
   procurement: ['procurement', 'stock'],
   staff: [],
   call_center_agent: ['contact_center'],
   maintenance_technician: ['maintenance', 'tasks'],
   revenue_manager: ['channel_manager', 'reports'],
+  waiter: ['pos', 'tasks'],
+  kitchen: ['kitchen', 'tasks'],
+  spa_staff: ['spa', 'tasks'],
+  hr_manager: ['hr', 'tasks'],
+  night_auditor: ['frontdesk', 'cashier', 'night_audit', 'reports', 'contact_center'],
 });
 
 const COMMON_ROUTE_PATHS = new Set([
@@ -51,9 +58,10 @@ const COMMON_ROUTE_PATHS = new Set([
   '/dashboard-simple',
   '/app/profile',
   '/profile',
+  '/app/malzeme-talebi', // Every department may ask for supplies.
 ]);
 
-const COMMON_NAV_KEYS = new Set(['dashboard', 'tenant_users']);
+const COMMON_NAV_KEYS = new Set(['dashboard', 'tenant_users', 'supply_requests']);
 
 const EXACT_ROUTE_SCOPES = Object.freeze({
   '/app/pms': ['frontdesk'],
@@ -205,8 +213,8 @@ const ROUTE_SCOPE_OVERRIDES = Object.freeze(Object.fromEntries([
   [['invoice'], ['/app/konaklama-vergisi']],
   [['stock'], ['/mobile/inventory']],
   [['pos'], [
-    '/fnb-complete', '/fnb/beo-generator', '/kitchen-display', '/catering',
-    '/spa-dining-packages', '/spa-wellness', '/app/room-requests',
+    '/fnb-complete', '/fnb/beo-generator', '/catering',
+    '/spa-dining-packages', '/app/room-requests',
     '/mobile/fnb', '/mobile/order-tracking',
   ]],
   [['sales'], [
@@ -327,6 +335,8 @@ const NAV_KEY_SCOPES = Object.freeze({
   no_show_analytics: ['reports'],
   sustainability_report: ['reports'],
   pos_dashboard: ['pos'],
+  kitchen_display: ['kitchen', 'pos'],
+  spa_wellness: ['spa', 'frontdesk'],
   hr_hub: ['hr'],
   sales: ['sales'],
   sales_crm: ['sales'],
@@ -507,6 +517,8 @@ export function accessPageForPath(path = '') {
 // user_access_policy istisnasıyla aynı kural (arıza bildir/izle).
 const SHARED_PAGE_PATHS = Object.freeze({
   '/maintenance/work-orders': ['maintenance', 'frontdesk', 'housekeeping'],
+  '/kitchen-display': ['kitchen', 'pos'],
+  '/spa-wellness': ['spa', 'frontdesk'],
 });
 
 export function canAccessPage(user, page) {

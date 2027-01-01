@@ -203,6 +203,8 @@
     "messaging": "Сообщения"
   },
   "navKeys": {
+    "kitchen_display": "Экран кухни",
+    "supply_requests": "Заявка на материалы",
     "dashboard": "Панель",
     "reservation_calendar": "Календарь",
     "pms": "PMS",
@@ -1312,6 +1314,10 @@
     "emailNotifications": "Уведомления по эл. почте",
     "pushNotifications": "Push-уведомления",
     "roles": {
+      "waiter": "Официант / Ресторан",
+      "kitchen": "Кухня",
+      "spa_staff": "Спа",
+      "hr_manager": "Отдел кадров",
       "maintenance_technician": "Техник",
       "revenue_manager": "Менеджер по доходам",
       "admin": "Администратор",

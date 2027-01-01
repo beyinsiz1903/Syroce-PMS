@@ -73,6 +73,9 @@ _ROOM_SERVICE_STAFF_ROLES = (
     UserRole.ADMIN,
     UserRole.SUPERVISOR,
     UserRole.FRONT_DESK,
+    UserRole.NIGHT_AUDITOR,
+    UserRole.WAITER,
+    UserRole.KITCHEN,
     UserRole.HOUSEKEEPING,
     UserRole.STAFF,
 )

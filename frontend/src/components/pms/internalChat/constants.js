@@ -23,6 +23,8 @@ export const ROLE_LABELS = {
 export const STAFF_ROLES = new Set([
   'super_admin', 'admin', 'supervisor',
   'front_desk', 'housekeeping', 'maintenance', 'finance', 'sales',
+  'maintenance_technician', 'revenue_manager', 'procurement',
+  'waiter', 'kitchen', 'spa_staff', 'hr_manager', 'night_auditor',
 ]);
 
 // Department filter options for the conversations list. Each entry maps a
@@ -30,9 +32,12 @@ export const STAFF_ROLES = new Set([
 // `value: 'all'` is the no-op default that keeps every conversation visible.
 export const CONVERSATION_DEPARTMENT_FILTERS = [
   { value: 'all', label: 'Tümü', roles: null },
-  { value: 'front_desk', label: 'Ön Büro', roles: ['front_desk'] },
+  { value: 'front_desk', label: 'Ön Büro', roles: ['front_desk', 'night_auditor'] },
   { value: 'housekeeping', label: 'HK', roles: ['housekeeping'] },
-  { value: 'maintenance', label: 'Teknik', roles: ['maintenance'] },
+  { value: 'maintenance', label: 'Teknik', roles: ['maintenance', 'maintenance_technician'] },
+  { value: 'restaurant', label: 'Restoran', roles: ['waiter', 'kitchen'] },
+  { value: 'spa', label: 'Spa', roles: ['spa_staff'] },
+  { value: 'hr', label: 'İK', roles: ['hr_manager'] },
   { value: 'finance', label: 'Muhasebe', roles: ['finance'] },
   { value: 'management', label: 'Yönetim', roles: ['super_admin', 'admin', 'supervisor'] },
 ];

@@ -19,8 +19,8 @@ from modules.pms_core.role_permission_service import require_role as _require_ro
 
 # v67 Bug DD: frontdesk/* endpoint'lerinde RBAC eksikti — HK kullanıcı guest PII (search-bookings),
 # müsaitlik (available-rooms), oda atama (assign-room) erişebiliyordu. Front office personeline kısıtla.
-_FD_READ = Depends(_require_role("super_admin", "admin", "supervisor", "front_desk"))
-_FD_WRITE = Depends(_require_role("super_admin", "admin", "front_desk"))
+_FD_READ = Depends(_require_role("super_admin", "admin", "supervisor", "front_desk", "night_auditor"))
+_FD_WRITE = Depends(_require_role("super_admin", "admin", "front_desk", "night_auditor"))
 
 try:
     from routers.pms_availability import check_room_availability

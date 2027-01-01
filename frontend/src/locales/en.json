@@ -790,6 +790,8 @@
     "messaging": "Messaging"
   },
   "navKeys": {
+    "kitchen_display": "Kitchen Display",
+    "supply_requests": "Supply Requests",
     "dashboard": "Dashboard",
     "reservation_calendar": "Calendar",
     "reservation_waitlist": "Reservation Waitlist",
@@ -2194,6 +2196,10 @@
     "emailNotifications": "Email Notifications",
     "pushNotifications": "Push Notifications",
     "roles": {
+      "waiter": "Waiter / Restaurant",
+      "kitchen": "Kitchen",
+      "spa_staff": "Spa",
+      "hr_manager": "Human Resources",
       "maintenance_technician": "Technician",
       "revenue_manager": "Revenue Manager",
       "admin": "Admin",

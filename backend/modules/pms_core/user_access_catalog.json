@@ -14,6 +14,8 @@
     "hr": "İnsan kaynakları",
     "maintenance": "Teknik servis",
     "pos": "POS",
+    "kitchen": "Mutfak",
+    "spa": "Spa",
     "tasks": "Görevler",
     "contact_center": "İletişim merkezi",
     "multi_property": "Zincir otel yönetimi"
@@ -119,7 +121,10 @@
         "/api/pms-core/night-audit"
       ],
       "permissions": [],
-      "any_permissions": ["run_night_audit", "view_financial_reports"]
+      "any_permissions": [
+        "run_night_audit",
+        "view_financial_reports"
+      ]
     },
     {
       "key": "housekeeping",
@@ -313,6 +318,28 @@
       ],
       "api_prefixes": [
         "/api/pos"
+      ],
+      "permissions": []
+    },
+    {
+      "key": "kitchen",
+      "label": "Mutfak ekranı",
+      "module": "kitchen",
+      "paths": [
+        "/kitchen-display"
+      ],
+      "api_prefixes": [],
+      "permissions": []
+    },
+    {
+      "key": "spa",
+      "label": "Spa",
+      "module": "spa",
+      "paths": [
+        "/spa-wellness"
+      ],
+      "api_prefixes": [
+        "/api/spa"
       ],
       "permissions": []
     },

@@ -837,6 +837,8 @@
     "messaging": "Mesajlaşma"
   },
   "navKeys": {
+    "kitchen_display": "Mutfak Ekranı",
+    "supply_requests": "Malzeme Talebi",
     "dashboard": "Kontrol Paneli",
     "reservation_calendar": "Takvim",
     "reservation_waitlist": "Rezervasyon Bekleme Listesi",
@@ -2242,6 +2244,10 @@
     "emailNotifications": "E-posta Bildirimleri",
     "pushNotifications": "Push Bildirimleri",
     "roles": {
+      "waiter": "Garson / Restoran",
+      "kitchen": "Mutfak",
+      "spa_staff": "Spa",
+      "hr_manager": "İnsan Kaynakları",
       "maintenance_technician": "Teknisyen",
       "revenue_manager": "Gelir Müdürü",
       "admin": "Yönetici",

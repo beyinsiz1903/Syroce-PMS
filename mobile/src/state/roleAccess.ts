@@ -68,16 +68,16 @@ export function mobileOperationAllowed(user: ServerAccessContext | null | undefi
   const role = user.role?.trim().toLowerCase();
   if (role === 'admin' || role === 'supervisor') return true;
   if (permission === 'assign_task') return role === 'housekeeping';
-  if (permission === 'update_room_status') return ['housekeeping', 'front_desk'].includes(role || '');
-  if (permission === 'post_payment') return ['finance', 'front_desk'].includes(role || '');
-  if (['edit_booking', 'create_booking', 'checkin', 'checkout'].includes(permission)) return role === 'front_desk';
+  if (permission === 'update_room_status') return ['housekeeping', 'front_desk', 'night_auditor'].includes(role || '');
+  if (permission === 'post_payment') return ['finance', 'front_desk', 'night_auditor'].includes(role || '');
+  if (['edit_booking', 'create_booking', 'checkin', 'checkout'].includes(permission)) return role === 'front_desk' || role === 'night_auditor';
   return false;
 }
 
 export function normalizeRole(raw: string | undefined): AppRole {
   if (!raw) return 'other';
   const r = raw.trim().toLowerCase();
-  if (['front_desk', 'reception', 'frontdesk', 'receptionist'].includes(r)) return 'front_desk';
+  if (['front_desk', 'reception', 'frontdesk', 'receptionist', 'night_auditor'].includes(r)) return 'front_desk';
   if (['housekeeping', 'housekeeper', 'hk'].includes(r)) return 'housekeeping';
   if (['gm', 'general_manager', 'manager', 'owner', 'super_admin', 'admin'].includes(r)) return 'gm';
   if (['guest', 'guest_app'].includes(r)) return 'guest_app';
@@ -117,7 +117,7 @@ export function canViewFinanceReports(raw: string | undefined): boolean {
 // navigation/affordances only — the backend still enforces every write. We
 // derive from the RAW role because `normalizeRole` collapses several roles
 // (e.g. super_admin → gm) and would otherwise lose the distinction.
-const SPA_OPS_ROLES = ['super_admin', 'admin', 'supervisor', 'front_desk', 'staff'];
+const SPA_OPS_ROLES = ['super_admin', 'admin', 'supervisor', 'front_desk', 'night_auditor', 'spa_staff', 'staff'];
 const MICE_OPS_ROLES = ['super_admin', 'admin', 'supervisor', 'sales'];
 // Mirrors backend MODULE_ROLES["housekeeping"] plus "maintenance_field" in role_permission_service.py —
 // the roles that pass require_module("housekeeping") for the maintenance
@@ -129,7 +129,7 @@ const MAINTENANCE_OPS_ROLES = ['super_admin', 'admin', 'supervisor', 'housekeepi
 // POS/F&B order open/close, table transfer and folio-post writes. Cosmetic
 // gating only; the backend still enforces every write. Derived from the RAW
 // role because `normalizeRole` collapses several roles (e.g. super_admin → gm).
-const POS_OPS_ROLES = ['super_admin', 'admin', 'supervisor', 'front_desk'];
+const POS_OPS_ROLES = ['super_admin', 'admin', 'supervisor', 'front_desk', 'waiter'];
 
 export function hasSpaAccess(raw: string | undefined): boolean {
   if (!raw) return false;

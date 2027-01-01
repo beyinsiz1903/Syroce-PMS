@@ -46,7 +46,7 @@ export const roomsFromResponse = (data) => {
 };
 
 const CATALOG_ROLES = new Set(['admin', 'super_admin', 'supervisor']);
-const CONSUME_ROLES = new Set([...CATALOG_ROLES, 'front_desk', 'housekeeping', 'staff']);
+const CONSUME_ROLES = new Set([...CATALOG_ROLES, 'front_desk', 'night_auditor', 'housekeeping', 'staff']);
 
 export const minibarCapabilities = (user) => ({
   canManageCatalog: Boolean(user?.is_super_admin) || CATALOG_ROLES.has(user?.role),

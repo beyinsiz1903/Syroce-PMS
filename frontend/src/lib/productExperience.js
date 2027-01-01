@@ -6,14 +6,22 @@ export function roleStartItems(user, items) {
   const granted = effectiveModuleScopes(user);
   const scopes = granted.includes('*') ? [] : granted;
   const roles = [user?.role, ...(user?.roles || []), ...(scopes.length <= 2 ? scopes : [])];
-  const groups = roles.includes('housekeeping') ? ['operations']
+  const groups = roles.some(r => ['housekeeping', 'spa_staff', 'maintenance_technician'].includes(r)) ? ['operations']
+    : roles.includes('hr_manager') ? ['backoffice', 'operations']
     : roles.some(r => ['finance', 'accounting', 'cashier'].includes(r)) ? ['backoffice', 'reports']
-      : roles.some(r => ['waiter', 'fnb', 'restaurant', 'pos'].includes(r)) ? ['fb']
+      : roles.some(r => ['waiter', 'kitchen', 'fnb', 'restaurant', 'pos'].includes(r)) ? ['fb', 'operations']
         : roles.includes('sales') ? ['sales', 'guest'] : ['frontdesk', 'operations', 'guest'];
   const preferred = roles.includes('housekeeping') ? ['housekeeping_status', 'tasks_workspace']
+    : roles.includes('kitchen') ? ['kitchen_display', 'tasks_workspace', 'supply_requests']
+      : roles.includes('spa_staff') ? ['spa_wellness', 'tasks_workspace', 'supply_requests']
+        : roles.includes('maintenance_technician') ? ['maintenance_work_orders', 'tasks_workspace']
+          : roles.includes('hr_manager') ? ['hr_hub', 'tasks_workspace']
+            : roles.includes('night_auditor') ? ['pms', 'night_audit', 'reservation_calendar', 'cashier_workspace']
     : roles.some(r => ['finance', 'accounting', 'cashier'].includes(r)) ? ['cashier_workspace', 'invoices']
       : roles.some(r => ['waiter', 'fnb', 'restaurant', 'pos'].includes(r)) ? ['pos_dashboard'] : ['pms', 'reservation_calendar', 'shift_handover', 'tasks_workspace'];
-  return [...items].filter(item => item.path && (preferred.includes(item.key) || groups.includes(item.navGroup)))
+  // Everyone has the supply-request form, so it only follows a role's own work.
+  const hasOwnWork = items.some(item => item.path && item.key !== 'supply_requests' && (preferred.includes(item.key) || groups.includes(item.navGroup)));
+  return [...items].filter(item => item.path && (hasOwnWork || item.key !== 'supply_requests') && (preferred.includes(item.key) || groups.includes(item.navGroup)))
     .sort((a, b) => (preferred.indexOf(a.key) < 0 ? 99 : preferred.indexOf(a.key)) - (preferred.indexOf(b.key) < 0 ? 99 : preferred.indexOf(b.key)))
     .filter((item, index, all) => all.findIndex(other => other.path === item.path) === index).slice(0, 6);
 }

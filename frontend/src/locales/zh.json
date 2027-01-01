@@ -203,6 +203,8 @@
     "messaging": "消息"
   },
   "navKeys": {
+    "kitchen_display": "厨房显示屏",
+    "supply_requests": "物料申请",
     "dashboard": "仪表板",
     "reservation_calendar": "日历",
     "pms": "PMS",
@@ -1312,6 +1314,10 @@
     "emailNotifications": "邮件通知",
     "pushNotifications": "推送通知",
     "roles": {
+      "waiter": "服务员 / 餐厅",
+      "kitchen": "厨房",
+      "spa_staff": "水疗",
+      "hr_manager": "人力资源",
       "maintenance_technician": "技术员",
       "revenue_manager": "收益经理",
       "admin": "管理员",

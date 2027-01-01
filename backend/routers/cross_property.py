@@ -590,18 +590,19 @@ async def merge_guest_profiles(
     try:
         await log_audit_event(
             current_user.tenant_id,
-            actor_user_id=getattr(current_user, "id", None) or "",
+            user_id=getattr(current_user, "id", None) or "",
             action="cross_property.guest_merge",
             entity_type="guest",
             entity_id=primary_id,
-            metadata={
+            details="Misafir profili birleştirildi",
+            after_value={
                 "duplicate_id": payload.target_guest_id,
                 "primary_tenant": primary_tenant,
                 "duplicate_tenant": dup_tenant,
                 "bookings_repointed": booking_res.modified_count,
                 "folios_repointed": folio_res.modified_count,
             },
-            severity="medium",
+            severity="warning",
         )
     except Exception:
         pass
@@ -756,12 +757,13 @@ async def undo_guest_profile_merge(
     try:
         await log_audit_event(
             current_user.tenant_id,
-            actor_user_id=getattr(current_user, "id", None) or "",
+            user_id=getattr(current_user, "id", None) or "",
             action="cross_property.guest_merge_undone",
             entity_type="guest",
             entity_id=primary_id,
-            metadata={"merge_id": merge_id, "restored_guest_id": duplicate_id},
-            severity="medium",
+            details="Misafir profili birleştirmesi geri alındı",
+            after_value={"merge_id": merge_id, "restored_guest_id": duplicate_id},
+            severity="warning",
         )
     except Exception:
         pass

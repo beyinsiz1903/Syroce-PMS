@@ -1284,7 +1284,7 @@ async def _notify_hr_managers(
             "tenant_id": tenant_id,
             "is_active": True,
             "$or": [
-                {"role": {"$in": ["super_admin", "admin", "supervisor", "finance"]}},
+                {"role": {"$in": ["super_admin", "admin", "supervisor", "finance", "hr_manager"]}},
                 {"granted_permissions": "manage_hr"},
             ],
         },
@@ -3329,7 +3329,7 @@ async def create_job_posting(
     # finance/çalışan oturumlarından korur.
     if payload.request_type == "public_posting":
         role = (getattr(current_user, "role", None) or "").lower()
-        if role not in {"admin", "supervisor", "finance"}:
+        if role not in {"admin", "supervisor", "finance", "hr_manager"}:
             raise HTTPException(status_code=403, detail="Doğrudan ilan yayınlamak için HR yöneticisi yetkisi gerekir")
         initial_status = "active"
     else:
@@ -6137,10 +6137,11 @@ async def create_advance_request(
     if not _user_has_hr_op(current_user, "manage_hr"):
         await _notify_hr_managers(
             current_user.tenant_id,
-            title="Yeni Avans Talebi",
-            message=f"{staff.get('first_name')} {staff.get('last_name')} personelinden {payload.amount} {payload.currency} tutarında avans talebi geldi.",
-            actor_id=current_user.id,
-            link=f"/hr/advances?id={doc['id']}",
+            kind="advance_request",
+            title="Yeni avans talebi",
+            body=f"{staff.get('name') or 'Personel'} {payload.amount} {payload.currency} avans istedi.",
+            link="/hr?tab=advances",
+            ref_id=doc["id"],
         )
     return {"success": True, "id": doc["id"]}
 
@@ -6173,14 +6174,18 @@ async def list_advance_requests(
                 "as": "_staff",
             }
         },
-        {"$unwind": {"path": "$_staff", "preserveNullAndEmptyArrays": True}},
+        # Most staff are HR records without a login; the rest come from users.
         {
-            "$addFields": {
-                "staff_name": {"$concat": [{"$ifNull": ["$_staff.first_name", ""]}, " ", {"$ifNull": ["$_staff.last_name", ""]}]},
-                "staff_department": "$_staff.department",
+            "$lookup": {
+                "from": "staff_members",
+                "localField": "staff_id",
+                "foreignField": "id",
+                "as": "_member",
             }
         },
-        {"$project": {"_staff": 0, "_id": 0}},
+        {"$addFields": {"_staff": {"$ifNull": [{"$first": "$_member"}, {"$first": "$_staff"}]}}},
+        {"$addFields": {"staff_name": {"$ifNull": ["$_staff.name", "Personel"]}, "staff_department": "$_staff.department"}},
+        {"$project": {"_staff": 0, "_member": 0, "_id": 0}},
         {"$sort": {"created_at": -1}},
     ]
     items = await db.hr_advances.aggregate(pipeline).to_list(1000)
@@ -6212,14 +6217,18 @@ async def decide_advance_request(
         "decided_by": current_user.id,
         "decided_at": datetime.now(UTC).isoformat(),
     }
-    await db.hr_advances.update_one({"_id": req["_id"]}, {"$set": update})
+    decided = await db.hr_advances.update_one({"_id": req["_id"], "status": "pending"}, {"$set": update})
+    if not decided.modified_count:
+        raise HTTPException(status_code=409, detail="Talep başka biri tarafından yanıtlandı; listeyi yenileyin")
 
     await _notify_user(
-        req["staff_id"],
-        title="Avans Talebi Sonucu",
-        message=f"{req['request_month']} ayı için istediğiniz {req['amount']} {req['currency']} avans talebiniz {'onaylandı' if payload.action == 'approve' else 'reddedildi'}.",
-        actor_id=current_user.id,
-        link="/hr",
+        current_user.tenant_id,
+        user_id=req.get("created_by") or req["staff_id"],
+        kind=f"advance_{update['status']}",
+        title="Avans talebi sonucu",
+        body=f"{req['request_month']} ayı için istediğiniz {req['amount']} {req['currency']} avans talebiniz {'onaylandı' if payload.action == 'approve' else 'reddedildi'}.",
+        link="/hr?tab=advances",
+        ref_id=request_id,
     )
     return {"success": True}
 

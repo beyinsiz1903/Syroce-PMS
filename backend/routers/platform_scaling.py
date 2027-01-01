@@ -132,6 +132,13 @@ CHAIN_TEAM_ROLES = {
     UserRole.FINANCE,
     UserRole.PROCUREMENT,
     UserRole.SALES,
+    UserRole.MAINTENANCE_TECHNICIAN,
+    UserRole.REVENUE_MANAGER,
+    UserRole.WAITER,
+    UserRole.KITCHEN,
+    UserRole.SPA_STAFF,
+    UserRole.HR_MANAGER,
+    UserRole.NIGHT_AUDITOR,
     UserRole.STAFF,
 }
 

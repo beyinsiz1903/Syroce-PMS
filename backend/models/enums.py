@@ -25,6 +25,11 @@ class UserRole(str, Enum):
     CALL_CENTER_AGENT = "call_center_agent"  # Çağrı merkezi temsilcisi (Contact Center)
     MAINTENANCE_TECHNICIAN = "maintenance_technician"  # Teknisyen: iş emirleri, planlı bakım, yedek parça
     REVENUE_MANAGER = "revenue_manager"  # Gelir müdürü: fiyat, kanal fiyatları, gelir raporları
+    WAITER = "waiter"  # Garson: masa, adisyon, tahsilat, restoran rezervasyonu
+    KITCHEN = "kitchen"  # Mutfak: mutfak ekranı, sipariş hazırlama
+    SPA_STAFF = "spa_staff"  # Spa: randevu, terapist takvimi, spa satışı
+    HR_MANAGER = "hr_manager"  # İnsan kaynakları: personel, vardiya, izin, bordro
+    NIGHT_AUDITOR = "night_auditor"  # Gece denetçisi: gece resepsiyonu, gün sonu, raporlar
 
 
 class Permission(str, Enum):
@@ -527,6 +532,8 @@ ROLE_PERMISSIONS = {
         Permission.VIEW_HR,
         Permission.MANAGE_HR,
         Permission.RUN_NIGHT_AUDIT,
+        # Departman taleplerini görür ve onaylar (PROCUREMENT_ROLES içinde).
+        Permission.VIEW_PROCUREMENT,
         # Contact Center: supervisor konuşmaları görür ve yönetir.
         Permission.VIEW_CONTACT_CENTER,
         Permission.MANAGE_CONTACT_CENTER,
@@ -566,6 +573,8 @@ ROLE_PERMISSIONS = {
         Permission.VIEW_REPORTS,
         Permission.VIEW_FINANCIAL_REPORTS,
         Permission.EXPORT_DATA,
+        # Tedarikçi faturasını sipariş ve mal kabulle eşleştirip muhasebeleştirir.
+        Permission.VIEW_PROCUREMENT,
         # v2 HR: Finance rolü bordro/maaş raporlarını görür (VIEW_HR), ama
         # MANAGE_HR'a sahip değil — personel/dept master data CRUD kapalı.
         Permission.VIEW_HR,
@@ -592,6 +601,34 @@ ROLE_PERMISSIONS = {
         Permission.VIEW_REPORTS,
         Permission.VIEW_FINANCIAL_REPORTS,
         Permission.EXPORT_DATA,
+    ],
+    # Restoran, mutfak ve spa kendi çalışma alanlarının rol listeleriyle
+    # (MODULE_ROLES, SPA_OPS_ROLES) açılır. Folyo, ödeme ve fiyat izni yoktur;
+    # adisyon iptali, iade ve indirim yöneticide kalır.
+    UserRole.WAITER: [],
+    UserRole.KITCHEN: [],
+    UserRole.SPA_STAFF: [],
+    # İK personel kaydı, izin ve bordroyu yönetir; misafir ve kasa verisi görmez.
+    UserRole.HR_MANAGER: [Permission.VIEW_HR, Permission.MANAGE_HR],
+    # Gece denetçisi geceleri resepsiyonu da yürütür, günü kapatır ve raporları
+    # kontrol eder. Oda fiyatını değiştiremez, ücret ve ödeme iptal edemez.
+    UserRole.NIGHT_AUDITOR: [
+        Permission.VIEW_BOOKINGS,
+        Permission.CREATE_BOOKING,
+        Permission.EDIT_BOOKING,
+        Permission.CHECKIN,
+        Permission.CHECKOUT,
+        Permission.VIEW_FOLIO,
+        Permission.POST_CHARGE,
+        Permission.POST_PAYMENT,
+        Permission.CLOSE_FOLIO,
+        Permission.VIEW_COMPANIES,
+        Permission.VIEW_HK_BOARD,
+        Permission.UPDATE_ROOM_STATUS,
+        Permission.VIEW_REPORTS,
+        Permission.RUN_NIGHT_AUDIT,
+        Permission.VIEW_CONTACT_CENTER,
+        Permission.MANAGE_CONTACT_CENTER,
     ],
     UserRole.CALL_CENTER_AGENT: [
         # Çağrı merkezi temsilcisi: konuşmaları görür/yönetir + rezervasyon arar.

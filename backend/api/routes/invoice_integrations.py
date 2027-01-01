@@ -115,6 +115,7 @@ async def reconcile_invoice_status(req: ReconcileInvoiceStatusRequest, dispatch_
         raise HTTPException(status_code=409, detail="Failed to reconcile record. It may have been updated concurrently.")
 
     await event_bus.publish(
+        user.tenant_id,
         "invoice_status.reconciled",
         {"dispatch_id": dispatch_id, "tenant_id": user.tenant_id, "actor": str(user.id), "previous_state": record.state.value, "new_state": target_state.value, "reason": record.reconciliation_reason},
     )

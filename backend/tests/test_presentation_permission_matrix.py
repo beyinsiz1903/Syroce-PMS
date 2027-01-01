@@ -11,15 +11,15 @@ from modules.pms_core.role_permission_service import RolePermissionService, requ
 MANAGERS = {'admin', 'super_admin', 'supervisor'}
 ADMINS = {'admin', 'super_admin'}
 OPERATIONS = {
-    'create_booking': MANAGERS | {'front_desk', 'sales'},
-    'checkin': MANAGERS | {'front_desk'},
-    'checkout': MANAGERS | {'front_desk'},
-    'room_move': MANAGERS | {'front_desk'},
-    'post_charge': MANAGERS | {'front_desk', 'finance'},
-    'post_payment': MANAGERS | {'front_desk', 'finance'},
+    'create_booking': MANAGERS | {'front_desk', 'night_auditor', 'sales'},
+    'checkin': MANAGERS | {'front_desk', 'night_auditor'},
+    'checkout': MANAGERS | {'front_desk', 'night_auditor'},
+    'room_move': MANAGERS | {'front_desk', 'night_auditor'},
+    'post_charge': MANAGERS | {'front_desk', 'night_auditor', 'finance'},
+    'post_payment': MANAGERS | {'front_desk', 'night_auditor', 'finance'},
     'void_charge': ADMINS | {'finance'},
     'split_folio': ADMINS,
-    'view_reports': MANAGERS | {'front_desk', 'finance', 'sales', 'procurement', 'revenue_manager'},
+    'view_reports': MANAGERS | {'front_desk', 'night_auditor', 'finance', 'sales', 'procurement', 'revenue_manager'},
     'view_finance_reports': MANAGERS | {'finance', 'revenue_manager'},
     'manage_pos_settings': ADMINS,
 }
@@ -42,7 +42,7 @@ async def test_all_roles_on_financial_operational_and_report_dependencies(role, 
 @pytest.mark.parametrize('role', list(UserRole))
 async def test_pos_module_role_boundary(role):
     actor = SimpleNamespace(role=role, is_super_admin=False, roles=[])
-    if role.value in MANAGERS | {'front_desk'}:
+    if role.value in MANAGERS | {'front_desk', 'waiter'}:
         await require_module_role('pos')(actor)
     else:
         with pytest.raises(HTTPException) as error:
@@ -52,8 +52,8 @@ async def test_pos_module_role_boundary(role):
 
 @pytest.mark.parametrize('role', list(UserRole))
 @pytest.mark.parametrize('guard,allowed', [
-    (require_catalog, MANAGERS), (require_spa_ops, MANAGERS | {'front_desk', 'staff'}),
-    (require_finance, MANAGERS | {'front_desk', 'finance'}),
+    (require_catalog, MANAGERS), (require_spa_ops, MANAGERS | {'front_desk', 'night_auditor', 'spa_staff', 'staff'}),
+    (require_finance, MANAGERS | {'front_desk', 'night_auditor', 'finance'}),
 ])
 def test_spa_catalog_scheduling_and_folio_posting_are_distinct(role, guard, allowed):
     actor = SimpleNamespace(role=role, is_super_admin=False, roles=[])

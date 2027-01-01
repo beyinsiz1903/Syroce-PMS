@@ -15,7 +15,7 @@ from core.booking_atomicity import with_resource_locks
 from core.department_folio import money, post_source_charge
 from core.integrations.inclusive_vat import inclusive_line
 from core.security import get_current_user
-from core.spa_mice_authz import require_catalog, require_finance
+from core.spa_mice_authz import require_catalog, require_spa_charge
 from core.tenant_db import get_system_db
 from models.schemas import User
 
@@ -128,7 +128,7 @@ async def adjust_stock(product_id: str, body: StockIn, current_user: User = Depe
 
 @router.get("/sales")
 async def list_sales(business_date: str | None = None, current_user: User = Depends(get_current_user)) -> dict:
-    require_finance(current_user)
+    require_spa_charge(current_user)
     db = get_system_db()
     query = {"tenant_id": current_user.tenant_id, **({"business_date": business_date} if business_date else {})}
     rows = await db.spa_retail_sales.find(query, {"_id": 0}).sort("created_at", -1).to_list(500)
@@ -137,7 +137,7 @@ async def list_sales(business_date: str | None = None, current_user: User = Depe
 
 @router.post("/sales", status_code=201)
 async def create_sale(body: SaleIn, current_user: User = Depends(get_current_user)) -> dict:
-    require_finance(current_user)
+    require_spa_charge(current_user)
     if bool(body.reservation_id) != bool(body.folio_id):
         raise HTTPException(422, "Oda hesabı için rezervasyon ve folyo birlikte seçilmeli")
     db = get_system_db()

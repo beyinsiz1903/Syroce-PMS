@@ -251,9 +251,10 @@ async def create_property(
             tenant_id=current_user.tenant_id,
             user_id=current_user.id,
             action="property_added",
-            resource_type="tenant",
-            resource_id=new_tid,
-            details={
+            entity_type="tenant",
+            entity_id=new_tid,
+            details="Zincir tesis kaydı",
+            after_value={
                 "chain_id": chain_id,
                 "new_chain": new_chain,
                 "property_name": payload.property_name,
@@ -301,9 +302,10 @@ async def update_property(
             tenant_id=current_user.tenant_id,
             user_id=current_user.id,
             action="property_updated",
-            resource_type="tenant",
-            resource_id=tenant_id,
-            details={"fields": list(updates.keys())},
+            entity_type="tenant",
+            entity_id=tenant_id,
+            details="Zincir tesis kaydı",
+            after_value={"fields": list(updates.keys())},
         )
     except Exception:
         pass
@@ -352,8 +354,9 @@ async def archive_property(
             tenant_id=current_user.tenant_id,
             user_id=current_user.id,
             action="property_archived",
-            resource_type="tenant",
-            resource_id=tenant_id,
+            entity_type="tenant",
+            entity_id=tenant_id,
+            details="Zincir tesis kaydı",
         )
     except Exception:
         pass
@@ -386,8 +389,9 @@ async def restore_property(
             tenant_id=current_user.tenant_id,
             user_id=current_user.id,
             action="property_restored",
-            resource_type="tenant",
-            resource_id=tenant_id,
+            entity_type="tenant",
+            entity_id=tenant_id,
+            details="Zincir tesis kaydı",
         )
     except Exception:
         pass

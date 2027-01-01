@@ -16,6 +16,11 @@ export const ROLES_BY_TIER = {
     { value: "finance", label: "Muhasebe", description: "Fatura, ödeme, finansal raporlar" },
     { value: "procurement", label: "Satınalma", description: "Tedarikçi, satınalma talebi/siparişi, mal kabul" },
     { value: "maintenance_technician", label: "Teknisyen", description: "İş emirleri, planlı bakım, yedek parça" },
+    { value: "waiter", label: "Garson / Restoran", description: "Masa, adisyon, tahsilat, restoran rezervasyonu" },
+    { value: "kitchen", label: "Mutfak", description: "Mutfak ekranı ve sipariş hazırlama" },
+    { value: "spa_staff", label: "Spa", description: "Spa randevuları, üyelikler, spa satışı" },
+    { value: "hr_manager", label: "İnsan Kaynakları", description: "Personel, vardiya, izin ve bordro" },
+    { value: "night_auditor", label: "Gece Denetçisi", description: "Gece resepsiyonu, gün sonu ve raporlar" },
     { value: "staff", label: "Personel", description: "Kullanıcıya özel erişim" },
   ],
   enterprise: [
@@ -28,7 +33,12 @@ export const ROLES_BY_TIER = {
     { value: "sales", label: "Satış", description: "Kurumsal satış, grup rezervasyon" },
     { value: "maintenance_technician", label: "Teknisyen", description: "İş emirleri, planlı bakım, yedek parça" },
     { value: "revenue_manager", label: "Gelir Müdürü", description: "Fiyatlar, kanal fiyatları, gelir raporları" },
-    { value: "staff", label: "Personel", description: "Teknik, restoran, spa vb. departmanlar için kullanıcıya özel erişim" },
+    { value: "waiter", label: "Garson / Restoran", description: "Masa, adisyon, tahsilat, restoran rezervasyonu" },
+    { value: "kitchen", label: "Mutfak", description: "Mutfak ekranı ve sipariş hazırlama" },
+    { value: "spa_staff", label: "Spa", description: "Spa randevuları, üyelikler, spa satışı" },
+    { value: "hr_manager", label: "İnsan Kaynakları", description: "Personel, vardiya, izin ve bordro" },
+    { value: "night_auditor", label: "Gece Denetçisi", description: "Gece resepsiyonu, gün sonu ve raporlar" },
+    { value: "staff", label: "Personel", description: "Diğer departmanlar için kullanıcıya özel erişim" },
   ],
 };
 

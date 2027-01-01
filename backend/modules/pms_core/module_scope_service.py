@@ -31,12 +31,14 @@ MODULE_SCOPES = frozenset(
         "housekeeping",
         "hr",
         "invoice",
+        "kitchen",
         "maintenance",
         "multi_property",
         "pos",
         "procurement",
         "reports",
         "sales",
+        "spa",
         "stock",
         "tasks",
         "night_audit",
@@ -54,12 +56,17 @@ ROLE_DEFAULT_MODULE_SCOPES: dict[str, frozenset[str]] = {
     "sales": frozenset({"sales", "reports"}),
     # Finance consumes finalized payroll and its accounting export. HR write
     # operations remain protected independently by manage_hr.
-    "finance": frozenset({"cashier", "finance", "hr", "invoice", "reports", "night_audit"}),
+    "finance": frozenset({"cashier", "finance", "hr", "invoice", "procurement", "reports", "night_audit"}),
     "procurement": frozenset({"procurement", "stock"}),
     "staff": frozenset(),
     "call_center_agent": frozenset({"contact_center"}),
     "maintenance_technician": frozenset({"maintenance", "tasks"}),
     "revenue_manager": frozenset({"channel_manager", "reports"}),
+    "waiter": frozenset({"pos", "tasks"}),
+    "kitchen": frozenset({"kitchen", "tasks"}),
+    "spa_staff": frozenset({"spa", "tasks"}),
+    "hr_manager": frozenset({"hr", "tasks"}),
+    "night_auditor": frozenset({"frontdesk", "cashier", "night_audit", "reports", "contact_center"}),
 }
 
 _SCOPE_PATTERN = re.compile(r"^[a-z][a-z0-9_]{1,63}$")
@@ -198,6 +205,20 @@ def _is_stock_request(request: Request, current_user: Any) -> bool:
     return has_module_scope(current_user, "stock")
 
 
+# Kitchen and spa work is served from restaurant addresses. These teams reach
+# exactly these paths; sales, payments and the rest of POS stay closed.
+_KITCHEN_PATHS = ("/api/fnb/kitchen-display", "/api/fnb/kitchen-order", "/api/pos/kds")
+_SPA_PATHS = ("/api/pos/spa",)
+
+
+def _is_pos_neighbour(request: Request, current_user: Any) -> bool:
+    path = request.url.path.rstrip("/")
+    for scope, prefixes in (("kitchen", _KITCHEN_PATHS), ("spa", _SPA_PATHS)):
+        if any(path == prefix or path.startswith(prefix + "/") for prefix in prefixes) and has_module_scope(current_user, scope):
+            return True
+    return False
+
+
 def require_module_scope(scope: str, *, allow_hr_profile_read: bool = False):
     """Build a FastAPI dependency that enforces one module scope.
 
@@ -214,6 +235,8 @@ def require_module_scope(scope: str, *, allow_hr_profile_read: bool = False):
             if normalized == "maintenance" and _is_fault_report(request, current_user):
                 return current_user
             if normalized in {"finance", "pos"} and _is_stock_request(request, current_user):
+                return current_user
+            if normalized == "pos" and _is_pos_neighbour(request, current_user):
                 return current_user
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,

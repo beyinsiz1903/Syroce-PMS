@@ -42,4 +42,15 @@ describe('resolvePostLoginDestination', () => {
 
     await expect(resolvePostLoginDestination({ api, user: chainAdmin })).resolves.toBe('/app/onboarding');
   });
+
+  it.each([
+    ['spa_staff', [], '/spa-wellness'],
+    ['hr_manager', ['view_hr', 'manage_hr'], '/hr'],
+    ['waiter', [], '/pos'],
+    ['kitchen', [], '/kitchen-display'],
+  ])('opens the department workspace for %s from the plan modules', async (role, effective_permissions, path) => {
+    const api = { get: vi.fn().mockResolvedValue({ data: { modules: { pms: true, spa: true, hr: true } } }) };
+    const user = { role, tenant_id: 'h', effective_permissions };
+    await expect(resolvePostLoginDestination({ api, user, tenant: { modules: { pms: true } } })).resolves.toBe(path);
+  });
 });

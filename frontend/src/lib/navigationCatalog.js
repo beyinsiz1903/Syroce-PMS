@@ -12,7 +12,7 @@ import {
 // Administrators always pass, as on the server.
 const HOTEL_MANAGERS = ['supervisor'];
 const MAINTENANCE_TEAM = ['supervisor', 'maintenance_technician'];
-const RECEPTION = ['supervisor', 'front_desk'];
+const RECEPTION = ['supervisor', 'front_desk', 'night_auditor'];
 export const NAV_DATA_ACCESS = Object.freeze({
   agency_pending: HOTEL_MANAGERS,
   agency_readiness: HOTEL_MANAGERS,
@@ -23,7 +23,7 @@ export const NAV_DATA_ACCESS = Object.freeze({
   deposit_tracking: 'view_folio',
   hurdle_rates: 'override_rate',
   fnb_costing: HOTEL_MANAGERS,
-  hotel_network: ['supervisor', 'front_desk', 'sales', 'finance', 'revenue_manager'],
+  hotel_network: ['supervisor', 'front_desk', 'night_auditor', 'sales', 'finance', 'revenue_manager'],
   id_photo_admin: RECEPTION,
   id_photo_view_report: 'view_audit_log',
   long_stay: 'view_financial_reports',
@@ -35,7 +35,7 @@ export const NAV_DATA_ACCESS = Object.freeze({
   mevzuat_raporlari: 'system_settings',
   multi_property: 'system_settings',
   onboarding_wizard: 'system_settings',
-  operational_events: ['supervisor', 'front_desk', 'housekeeping'],
+  operational_events: ['supervisor', 'front_desk', 'night_auditor', 'housekeeping'],
   pci_compliance: 'system_settings',
   recalled_messages_report: 'view_audit_log',
   report_scheduler: 'system_settings',
