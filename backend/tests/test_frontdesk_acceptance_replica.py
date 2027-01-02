@@ -283,6 +283,11 @@ async def test_early_checkout_posts_prepaid_first_night_on_business_day(acceptan
         "folio_id": "synthetic-folio", "amount": payment_amount, "currency": "TRY", "status": "paid", "voided": False,
     })
 
+    await a.db.room_night_locks.insert_one({
+        "tenant_id": "qa", "room_id": "synthetic-room", "night_date": "2026-11-19",
+        "booking_id": "synthetic-stay", "lock_type": "booking",
+    })
+
     url = "/api/pms/reservations/synthetic-stay/checkout?auto_close_folios=true"
     if expected_status == 200:
         result = await a.api.post(url)
@@ -297,6 +302,8 @@ async def test_early_checkout_posts_prepaid_first_night_on_business_day(acceptan
         assert result.json()["total_balance"] == 0
         assert (final_booking["status"], final_booking["early_checkout"]) == ("checked_out", True)
         assert final_booking["checked_out_business_date"] == "2026-11-19"
+        # Channel stock counts these locks: the unused nights must be sellable again.
+        assert not await a.db.room_night_locks.count_documents({"booking_id": "synthetic-stay"})
         assert (folio["status"], folio["balance"]) == ("closed", 0)
         charge = await a.db.folio_charges.find_one({"booking_id": "synthetic-stay"})
         assert (charge["business_date"], charge["total"], charge["currency"]) == ("2026-11-19", 1500, "TRY")

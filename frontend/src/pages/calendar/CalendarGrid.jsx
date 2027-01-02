@@ -3,7 +3,7 @@ import { Calendar as CalendarIcon, Plus, ChevronDown, ChevronRight, Wrench, Exte
 import {
   toDateStringUTC, checkoutAfterCalendarNight, isBookingOnDate, isBookingStart, isWeekend, isToday, isPastDate,
   formatDateWithDay, getBookingForRoomOnDate, getRoomBlockForDate,
-  isBlockStart, calculateBlockSpan, calculateBookingSpan,
+  isBlockStart, calculateBlockSpan, calculateBookingSpan, leftOnArrivalDay, roomReleaseDate,
   getSourceColor,
   getUnassignedBookingsForType, computeUnassignedLanes,
   getUnassignedUrgency,
@@ -58,7 +58,7 @@ export const getReservationCardPresentation = (booking) => {
       ? 'Çıkış yapıldı · oda boş'
       : 'Giriş bekliyor';
   const stayRange = `${formatCardDate(booking?.check_in)} – ${formatCardDate(booking?.check_out)}`;
-  const checkoutAvailability = `Çıkış günü (${formatCardDate(booking?.check_out)}) oda yeniden satılabilir`;
+  const checkoutAvailability = `Çıkış günü (${formatCardDate(roomReleaseDate(booking))}) oda yeniden satılabilir`;
 
   return {
     guestName,
@@ -311,8 +311,8 @@ const CalendarGrid = ({
     for (const b of bookings) {
       if (!b.room_id || b.status === 'cancelled' || b.status === 'no_show') continue;
       const ci = toDateStringUTC(b.check_in);
-      const co = toDateStringUTC(b.check_out);
-      if (!(ci < rangeEndStr && co > rangeStartStr)) continue; // görünür aralıkla kesişmiyor
+      const co = roomReleaseDate(b);
+      if (!(ci < rangeEndStr && (co > rangeStartStr || (leftOnArrivalDay(b) && co === rangeStartStr)))) continue; // görünür aralıkla kesişmiyor
       let arr = map.get(b.room_id);
       if (!arr) { arr = []; map.set(b.room_id, arr); }
       arr.push(b);
@@ -828,7 +828,7 @@ const CalendarGrid = ({
                               çakışanlar asla üst üste binmez */}
                           {roomBookings.map((booking) => {
                             const checkInStr = toDateStringUTC(booking.check_in);
-                            const checkOutStr = toDateStringUTC(booking.check_out);
+                            const checkOutStr = roomReleaseDate(booking);
                             let startIdx = dateRange.findIndex(d => toDateStringUTC(d) === checkInStr);
                             // Görünür aralıktan önce başlayıp aralık içine taşan rezervasyonu
                             // ilk kolona kenetle (eskiden böyleleri hiç görünmüyordu).
@@ -901,7 +901,7 @@ const CalendarGrid = ({
                                 style={{
                                   left: `${startIdx * CELL_W + 2}px`,
                                   top: `${lane * LANE_BAR_H + 2}px`,
-                                  width: `${previewSpan * CELL_W - 4}px`,
+                                  width: `${(leftOnArrivalDay(booking) ? 0.5 : previewSpan) * CELL_W - 4}px`,
                                   height: `${BOOKING_H}px`,
                                   backgroundColor: cardSurface.background,
                                   borderColor: `${cardSurface.border}55`,

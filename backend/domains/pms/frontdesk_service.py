@@ -443,6 +443,9 @@ class FrontdeskService:
             {"id": booking_id, "tenant_id": ctx.tenant_id},
             {"$set": departure},
         )
+        # Channel availability counts room-night locks, so the nights an early
+        # departure no longer uses must go back on sale with the room.
+        await self._db.room_night_locks.delete_many({"tenant_id": ctx.tenant_id, "booking_id": booking_id})
         await vacate_room(
             self._db,
             ctx.tenant_id,

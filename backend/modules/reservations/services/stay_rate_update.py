@@ -12,10 +12,9 @@ from core.reservation_mutability import reservation_is_historical
 
 
 def parse_stay_rates(payload, user):
-    from routers.reservation_detail import DailyRateUpdate, _enforce_perm, _ensure_hotel_context
+    from routers.reservation_detail import DailyRateUpdate, _ensure_hotel_context
 
     _ensure_hotel_context(user)
-    _enforce_perm(user, "override_rate")
     if set(payload) - {"check_in", "check_out", "total_amount", "stay_rates"} or not ({"check_in", "check_out"} & set(payload) and "total_amount" in payload):
         raise HTTPException(422, "Konaklama tarihlerini ve günlük fiyatları birlikte gönderin")
     try:

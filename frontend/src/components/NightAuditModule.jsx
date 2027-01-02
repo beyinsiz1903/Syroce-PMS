@@ -7,7 +7,7 @@ import { Badge } from './ui/badge';
 import { Input } from './ui/input';
 import { Moon, PlayCircle, CheckCircle, AlertTriangle, Clock, TrendingUp, Calendar } from 'lucide-react';
 
-import { alertDialog } from '@/lib/dialogs';
+import { alertDialog, confirmDialog } from '@/lib/dialogs';
 import { useTranslation } from 'react-i18next';
 import { cachedTenantCurrency, formatCurrency } from '@/lib/currency';
 import { formatCurrencyBreakdown } from '@/lib/reportCurrency';
@@ -106,6 +106,10 @@ const NightAuditModule = () => {
   };
 
   const handleNoShowHandling = async () => {
+    const confirmed = await confirmDialog({
+      message: `${auditDate} tarihinde gelmesi beklenen ve girişi yapılmamış bütün rezervasyonlar "gelmedi" olarak işlenecek ve odaları yeniden satışa açılacak. Devam edilsin mi?`,
+    });
+    if (!confirmed) return;
     setRunningStep('noShow');
     try {
       const res = await axios.post('/night-audit/no-show-handling', null, {
@@ -328,6 +332,9 @@ const NightAuditModule = () => {
                   <span className="font-medium">{t('cm.components_NightAuditModule.sonuc_5e347')}</span>{' '}
                   {noShowResult.no_shows_processed} rezervasyon, toplam{' '}
                   {formatCurrencyBreakdown(noShowResult.total_no_show_charges_by_currency, noShowResult.total_no_show_charges, noShowResult.currency || cachedTenantCurrency())}
+                  {noShowResult.failed?.length > 0 && (
+                    <div className="text-red-600">{noShowResult.failed.length} rezervasyon işlenemedi; tek tek kontrol edin.</div>
+                  )}
                 </div>
               )}
             </div>
