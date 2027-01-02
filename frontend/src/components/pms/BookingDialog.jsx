@@ -381,7 +381,7 @@ const BookingDialog = ({
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <Label className="text-xs">{t("experience.booking.room", "Oda")} *</Label>
-                  <Select value={bookableIds.has(room.room_id) ? room.room_id : ''} onValueChange={v => updateMultiRoomField(index, 'room_id', v, bookableRooms.find(item => item.id === v))} disabled={!availabilityReady || submitting}>
+                  <Select value={room.room_id} onValueChange={v => updateMultiRoomField(index, 'room_id', v, bookableRooms.find(item => item.id === v))} disabled={!availabilityReady || submitting}>
                     <SelectTrigger aria-label={`${t('experience.booking.room', 'Oda')} ${index + 1}`}><SelectValue placeholder={t('experience.booking.selectRoom', "Oda seçin")} /></SelectTrigger>
                     <SelectContent>
                       {bookableRooms.map(r => <SelectItem key={r.id} value={r.id} disabled={selectedRoomIds.some((id, other) => other !== index && id === r.id)}>

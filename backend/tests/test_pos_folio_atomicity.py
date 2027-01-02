@@ -434,10 +434,10 @@ async def test_async_consumer_applies_charges_and_recalcs_balance(_patch, monkey
     applied = await _drain_posted(_patch, monkeypatch)
     assert applied == 2
 
-    # m1: 100 net -> total 118 ; m2: 50 net -> total 59 ; balance = 177,
+    # m1: 100 net -> total 110 ; m2: 50 net -> total 55 ; balance = 165,
     # recalculated from the ledger by the consumer (never $inc).
     folio = await _patch.folios.find_one({"id": "F1", "tenant_id": "tenant-A"})
-    assert folio["balance"] == pytest.approx(177.0)
+    assert folio["balance"] == pytest.approx(165.0)
     assert len(_patch.folio_charges.docs) == 2
     assert {c["business_date"] for c in _patch.folio_charges.docs} == {"2026-09-23"}
 
@@ -457,9 +457,9 @@ async def test_consumer_redelivery_does_not_double_post(_patch, monkeypatch):
 
     # m1 x1 (line 0) + m2 x2 (line 1) = 2 charge lines, NOT doubled.
     assert len(_patch.folio_charges.docs) == 2
-    # 118 (m1) + 2*59 (m2) = 236 ; recalc-from-ledger stays correct on replay.
+    # 110 (m1) + 2*55 (m2) = 220 ; recalc-from-ledger stays correct on replay.
     folio = await _patch.folios.find_one({"id": "F1", "tenant_id": "tenant-A"})
-    assert folio["balance"] == pytest.approx(236.0)
+    assert folio["balance"] == pytest.approx(220.0)
 
 
 async def test_no_key_creates_two_orders_and_two_intents(_patch):
@@ -563,7 +563,7 @@ async def test_legacy_room_post_carries_vat_not_city_tax_and_currency(_patch):
     result = await pos_core.create_pos_order(data=_req([('m1', 1)], idem='VAT-CURRENCY'), credentials=None)
     charge = _posted_events(_patch)[0]['payload']['charges'][0]
     assert charge['amount'] == charge['subtotal'] == 100
-    assert charge['vat_amount'] == 18 and charge['tax_amount'] == 0 and charge['total'] == 118
+    assert charge['vat_amount'] == 10 and charge['tax_amount'] == 0 and charge['total'] == 110
     assert charge['currency'] == result['order']['currency'] == 'TRY'
     assert charge['pos_financial_version'] == 2
     assert charge['business_date'] == '2026-09-23'

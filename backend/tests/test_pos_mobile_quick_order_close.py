@@ -191,8 +191,8 @@ def _seeded_db():
     )
 
 
-# subtotal 200 (100 * 2) → tax 36 (18%) → grand_total 236
-_EXPECTED_GRAND_TOTAL = 236.0
+# subtotal 200 (100 * 2) → tax 20 (10%, the default rate) → grand_total 220
+_EXPECTED_GRAND_TOTAL = 220.0
 
 
 async def test_quick_order_then_close_cash_collects_grand_total(monkeypatch):

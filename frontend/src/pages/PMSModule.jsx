@@ -967,6 +967,8 @@ const PMSModule = ({ user, tenant, onLogout }) => {
           .catch(() => false);
         if (roomsLeft) {
           setAvailabilityVersion((version) => version + 1);
+          const soldRoom = conflict.conflictWindow?.room_id;
+          setMultiRoomBooking((rows) => rows.map((row) => (row.room_id === soldRoom ? { ...row, room_id: '' } : row)));
           toast.error('Seçtiğiniz oda bu arada doldu. Listeden başka bir oda seçin.');
           return;
         }
