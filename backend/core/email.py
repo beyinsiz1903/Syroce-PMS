@@ -12,7 +12,8 @@ import re
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_FROM = os.environ.get("RESEND_FROM", "Syroce <onboarding@resend.dev>")
+# Resend's own onboarding address reaches nobody but the account owner.
+DEFAULT_FROM = os.environ.get("RESEND_FROM") or "Syroce <noreply@syroce.com>"
 
 # Lightweight RFC-5322-ish guard: catches the common cases (empty string,
 # missing @, whitespace, no TLD, "Name <addr>" with bad addr) BEFORE we hit
@@ -54,6 +55,11 @@ def _provider() -> str:
     if p == "ses" and os.environ.get("AWS_ACCESS_KEY_ID") and os.environ.get("AWS_SECRET_ACCESS_KEY"):
         return "ses"
     return "resend"
+
+
+def provider_ready() -> bool:
+    """Whether a message can leave this server at all."""
+    return _is_valid_sender(DEFAULT_FROM) and (_provider() == "ses" or bool(os.environ.get("RESEND_API_KEY", "").strip()))
 
 
 async def _send_via_ses(*, to: str, subject: str, html: str, text: str | None, sender: str, reply_to: str | None, sensitive: bool = False) -> dict:

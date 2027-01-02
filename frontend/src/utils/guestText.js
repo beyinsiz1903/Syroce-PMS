@@ -6,7 +6,7 @@ const TEXT = {
   portalTitle: ['Misafir portalı', 'Guest portal'],
   loginHint: ['Rezervasyonlarınızı görmek için giriş yapın.', 'Sign in to see your bookings.'],
   signupHint: ['Rezervasyonunuzda kullandığınız e-posta adresiyle kaydolun.', 'Sign up with the e-mail address on your booking.'],
-  codeHint: ['E-posta adresinize gönderdiğimiz 6 haneli kodu yazın. Kod 15 dakika geçerlidir.', 'Enter the 6-digit code we e-mailed you. It is valid for 15 minutes.'],
+  codeHint: ['E-posta adresinize gönderdiğimiz 6 haneli kodu yazın. Kod 15 dakika geçerlidir. Gelmediyse gereksiz (spam) klasörüne de bakın.', 'Enter the 6-digit code we e-mailed you. It is valid for 15 minutes. If it has not arrived, check your spam folder.'],
   name: ['Ad soyad', 'Full name'],
   email: ['E-posta', 'E-mail'],
   phoneOptional: ['Telefon (isteğe bağlı)', 'Phone (optional)'],
