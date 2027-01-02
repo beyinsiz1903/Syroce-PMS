@@ -1,3 +1,4 @@
+import { lacksPermission } from '@/utils/moduleAccess';
 import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import SupplierInvoiceMatch from '@/components/SupplierInvoiceMatch';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -609,7 +610,7 @@ const ProcurementPage = ({
           <TabsTrigger value="summary"><ClipboardList className="w-4 h-4 mr-1" />{t('procurement.tabs.prs')}</TabsTrigger>
           <TabsTrigger value="pos"><Package className="w-4 h-4 mr-1" />{t('procurement.tabs.pos')}</TabsTrigger>
           <TabsTrigger value="suppliers"><Truck className="w-4 h-4 mr-1" />{t('procurement.tabs.suppliers')}</TabsTrigger>
-          <TabsTrigger value="credit"><TrendingUp className="w-4 h-4 mr-1" />{t('procurement.tabs.credit')}</TabsTrigger>
+          {!lacksPermission(user, 'view_financial_reports') && <TabsTrigger value="credit"><TrendingUp className="w-4 h-4 mr-1" />{t('procurement.tabs.credit')}</TabsTrigger>}
           <TabsTrigger value="b2b"><FileCheck2 className="w-4 h-4 mr-1" />B2B Otomatik Sipariş</TabsTrigger>
         </TabsList>
 

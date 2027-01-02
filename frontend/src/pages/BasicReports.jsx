@@ -1,4 +1,4 @@
-import { hasEffectivePermission } from '@/utils/moduleAccess';
+import { hasModuleAccess, lacksPermission } from '@/utils/moduleAccess';
 import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { reportPaymentMethodLabel } from '@/lib/reportPaymentLabels';
 import React, { lazy, Suspense, useState, useEffect, useCallback, useMemo, useRef } from 'react';
@@ -255,10 +255,14 @@ const TABLE_EXPORT_SECTIONS = new Set(['guests', 'inhouse', 'front_office', 'nos
 const DAILY_REPORT_SECTIONS = new Set(['flash_report', 'inhouse', 'front_office', 'room_status', 'housekeeping', 'payments', 'front_cashier', 'cash_movements', 'rate_control', 'daily_analysis', 'official', 'police']);
 // The server answers these only to roles that may read financial reports.
 const FINANCIAL_SECTIONS = new Set([...CONTROL_REPORT_IDS, ...ACCOUNTING_STATEMENT_SECTIONS, 'revenue', 'expenses', 'trial_balance']);
+// The ledger and its expense entries belong to the finance workspace.
+const LEDGER_SECTIONS = new Set([...ACCOUNTING_STATEMENT_SECTIONS, 'expenses']);
 export const reportMenuFor = user => {
   // Permissions arrive with /auth/me; do not shorten the menu before that.
-  if (!Array.isArray(user?.effective_permissions) || hasEffectivePermission(user, 'view_financial_reports')) return REPORT_MENU;
-  const allowed = REPORT_MENU.filter(item => !FINANCIAL_SECTIONS.has(item.id));
+  const hidden = lacksPermission(user, 'view_financial_reports') ? FINANCIAL_SECTIONS
+    : Array.isArray(user?.effective_permissions) && !hasModuleAccess(user, 'finance') ? LEDGER_SECTIONS : null;
+  if (!hidden) return REPORT_MENU;
+  const allowed = REPORT_MENU.filter(item => !hidden.has(item.id));
   return allowed.filter((item, index) => item.type !== 'header' || (allowed[index + 1] && allowed[index + 1].type !== 'header'));
 };
 const BasicReports = ({

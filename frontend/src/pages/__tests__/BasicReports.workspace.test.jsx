@@ -277,8 +277,13 @@ describe('report menu by permission', () => {
     expect(ids(night)).not.toContain('closing_ledger');
     expect(reportMenuFor(night).some((item, index, all) => item.type === 'header' && (!all[index + 1] || all[index + 1].type === 'header'))).toBe(false);
   });
+  it('leaves the ledger to the finance workspace', () => {
+    const revenue = { role: 'revenue_manager', module_scopes: ['reports', 'channel_manager'], effective_permissions: ['view_reports', 'view_financial_reports'] };
+    expect(ids(revenue)).toEqual(expect.arrayContaining(['revenue', 'trial_balance', 'closing_ledger']));
+    for (const id of ['gl_trial_balance', 'journal', 'balance_sheet', 'expenses']) expect(ids(revenue)).not.toContain(id);
+  });
   it('keeps every report for finance and before permissions arrive', () => {
-    expect(reportMenuFor({ role: 'finance', effective_permissions: ['view_financial_reports'] })).toBe(REPORT_MENU);
+    expect(reportMenuFor({ role: 'finance', module_scopes: ['finance', 'reports'], effective_permissions: ['view_financial_reports'] })).toBe(REPORT_MENU);
     expect(reportMenuFor({ role: 'finance' })).toBe(REPORT_MENU);
   });
 });

@@ -367,16 +367,29 @@
         "/app/channels",
         "/cm-dashboard",
         "/mapping-manager",
-        "/unified-rate-manager",
         "/channel-connections"
       ],
       "api_prefixes": [
         "/api/channel-manager",
-        "/api/channel-connections",
-        "/api/unified-rate-manager"
+        "/api/channel-connections"
       ],
       "permissions": [
         "system_settings"
+      ]
+    },
+    {
+      "key": "rate_manager",
+      "label": "Fiyat yönetimi",
+      "module": "channel_manager",
+      "paths": [
+        "/unified-rate-manager"
+      ],
+      "api_prefixes": [
+        "/api/channel-manager/unified-rate-manager",
+        "/api/unified-rate-manager"
+      ],
+      "permissions": [
+        "override_rate"
       ]
     },
     {

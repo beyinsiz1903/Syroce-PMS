@@ -1,3 +1,4 @@
+import { lacksPermission } from '@/utils/moduleAccess';
 import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import { useTranslation } from 'react-i18next';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
@@ -51,7 +52,8 @@ const STATUS_BADGE = {
 };
 const POLL_INTERVAL_MS = 3000;
 const POLL_MAX_MS = 60000;
-export default function MLSchedulerDashboard() {
+export default function MLSchedulerDashboard({ user }) {
+  const canRun = !lacksPermission(user, 'system_settings');
   const {
     t
   } = useTranslation();
@@ -244,7 +246,7 @@ export default function MLSchedulerDashboard() {
                   <strong>{s.last_run_at ? new Date(s.last_run_at).toLocaleString('tr-TR') : 'Hiç'}</strong>
                 </div>
               </div>
-              <div className="flex gap-2">
+              {canRun && <div className="flex gap-2">
                 <Button data-testid={`trigger-${s.model_type}`} size="sm" className="flex-1" disabled={!!triggering[s.model_type]} onClick={() => trigger(s.model_type)}>
                   {triggering[s.model_type] ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <Play className="h-4 w-4 mr-1" />}
                   {triggering[s.model_type] ? 'Çalışıyor…' : 'Çalıştır'}
@@ -252,7 +254,7 @@ export default function MLSchedulerDashboard() {
                 <Button size="sm" variant="outline" onClick={() => toggleSchedule(s.model_type, s.enabled)}>
                   {s.enabled ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
                 </Button>
-              </div>
+              </div>}
             </CardContent>
           </Card>)}
         {schedules.length === 0 && <Card><CardContent className="py-8 text-center text-sm text-slate-500">

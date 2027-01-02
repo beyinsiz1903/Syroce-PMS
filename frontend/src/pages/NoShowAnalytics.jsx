@@ -1,3 +1,4 @@
+import { lacksPermission } from '@/utils/moduleAccess';
 import { interfaceLabel } from '@/utils/interfaceLabel';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import axios from 'axios';
@@ -472,7 +473,7 @@ const OverbookingHeatmapTab = ({ period }) => {
 /* ─────────────────────────────────────────────────────────
    TAB 3: Rule Engine (LIGHT)
    ───────────────────────────────────────────────────────── */
-const RuleEngineTab = () => {
+const RuleEngineTab = ({ canManage }) => {
   const { t, i18n } = useTranslation();
   const [rules, setRules] = useState([]);
   const [history, setHistory] = useState([]);
@@ -580,14 +581,14 @@ const RuleEngineTab = () => {
       </div>
 
       {/* Actions */}
-      <div className="flex items-center gap-3 flex-wrap">
+      {canManage && <div className="flex items-center gap-3 flex-wrap">
         <Button variant="outline" size="sm" onClick={() => setShowForm(!showForm)} data-testid="add-rule-btn">
           <Plus className="w-4 h-4 mr-1" /> {t('cm.pages_NoShowAnalytics.kural_ekle')}
         </Button>
         <Button variant="default" size="sm" onClick={evaluate} disabled={evaluating} data-testid="evaluate-btn">
           <RefreshCw className={`w-4 h-4 mr-1 ${evaluating ? 'animate-spin' : ''}`} /> {t('cm.pages_NoShowAnalytics.kurallari_degerlendir')}
         </Button>
-      </div>
+      </div>}
 
       {/* New rule form */}
       {showForm && (
@@ -643,7 +644,7 @@ const RuleEngineTab = () => {
             <div className="space-y-2">
               {rules.map((r, i) => (
                 <div key={r.id} className={`flex items-center gap-3 p-3 rounded-lg border ${r.is_active ? 'bg-white' : 'bg-gray-50 opacity-60'}`} data-testid={`rule-row-${i}`}>
-                  <button onClick={() => toggleRule(r.id)} className="flex-shrink-0" data-testid={`toggle-rule-${i}`}>
+                  <button disabled={!canManage} onClick={() => toggleRule(r.id)} className="flex-shrink-0" data-testid={`toggle-rule-${i}`}>
                     {r.is_active ? <ToggleRight className="w-6 h-6 text-emerald-500" /> : <ToggleLeft className="w-6 h-6 text-gray-400" />}
                   </button>
                   <div className="flex-1 min-w-0">
@@ -654,9 +655,9 @@ const RuleEngineTab = () => {
                     <p className="text-xs text-gray-500">{r.trigger_count || 0}x tetiklendi</p>
                     {r.last_triggered && <p className="text-[10px] text-gray-400">Son: {r.last_triggered.slice(0, 10)}</p>}
                   </div>
-                  <button onClick={() => deleteRule(r.id)} className="text-red-400 hover:text-red-600" data-testid={`delete-rule-${i}`}>
+                  {canManage && <button onClick={() => deleteRule(r.id)} className="text-red-400 hover:text-red-600" data-testid={`delete-rule-${i}`}>
                     <Trash2 className="w-4 h-4" />
-                  </button>
+                  </button>}
                 </div>
               ))}
             </div>
@@ -1008,7 +1009,7 @@ const NoShowAnalytics = ({ user, tenant, onLogout, embedded = false }) => {
         {/* Tab Content */}
         {activeTab === 'channel' && <ChannelLossTab period={period} />}
         {activeTab === 'heatmap' && <OverbookingHeatmapTab period={period} />}
-        {activeTab === 'rules' && <RuleEngineTab />}
+        {activeTab === 'rules' && <RuleEngineTab canManage={!lacksPermission(user, 'system_settings')} />}
         {activeTab === 'prediction' && <PredictionTab />}
       </div>
     </MaybeLayout>

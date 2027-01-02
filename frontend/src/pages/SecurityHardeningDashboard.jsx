@@ -1,4 +1,4 @@
-import { hasSuperAdminRole } from "@/utils/moduleAccess";
+import { hasSuperAdminRole, lacksPermission } from "@/utils/moduleAccess";
 import { useTranslation } from "react-i18next";
 import { useState, useEffect, useCallback, lazy, Suspense } from "react";
 import axios from "axios";
@@ -250,9 +250,9 @@ export default function SecurityHardeningDashboard({
           <TabsTrigger value="security" data-testid="main-tab-security" className="flex items-center gap-2">
             <Lock className="w-4 h-4" /> Güvenlik
           </TabsTrigger>
-          <TabsTrigger value="pii" data-testid="main-tab-pii" className="flex items-center gap-2" onMouseEnter={prefetchPii} onFocus={prefetchPii}>
+          {!lacksPermission(user, 'system_settings') && <TabsTrigger value="pii" data-testid="main-tab-pii" className="flex items-center gap-2" onMouseEnter={prefetchPii} onFocus={prefetchPii}>
             <Eye className="w-4 h-4" /> PII Koruma
-          </TabsTrigger>
+          </TabsTrigger>}
           {platformUser && <TabsTrigger value="infra" data-testid="main-tab-infra" className="flex items-center gap-2" onMouseEnter={prefetchInfra} onFocus={prefetchInfra}>
             <Server className="w-4 h-4" /> Altyapı
           </TabsTrigger>}

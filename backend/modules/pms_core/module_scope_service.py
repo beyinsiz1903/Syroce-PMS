@@ -219,6 +219,23 @@ def _is_pos_neighbour(request: Request, current_user: Any) -> bool:
     return False
 
 
+def _is_folio_report(request: Request, user: Any) -> bool:
+    """Revenue totals share the folio address but belong to reporting; the
+    endpoint itself asks for the financial report permission."""
+    path = getattr(getattr(request, "url", None), "path", "")
+    return request.method == "GET" and path.startswith("/api/folio/reports/") and has_module_scope(user, "reports")
+
+
+def _is_occupancy_rule_read(request: Request, user: Any) -> bool:
+    """The booking form prices adults and children by these rules."""
+    path = getattr(getattr(request, "url", None), "path", "")
+    return (
+        request.method == "GET"
+        and path == "/api/channel-manager/unified-rate-manager/pricing-settings"
+        and has_module_scope(user, "frontdesk")
+    )
+
+
 def require_module_scope(scope: str, *, allow_hr_profile_read: bool = False):
     """Build a FastAPI dependency that enforces one module scope.
 
@@ -233,6 +250,10 @@ def require_module_scope(scope: str, *, allow_hr_profile_read: bool = False):
             if allow_hr_profile_read and normalized == "hr" and _is_hr_profile_read(request):
                 return current_user
             if normalized == "maintenance" and _is_fault_report(request, current_user):
+                return current_user
+            if normalized == "channel_manager" and _is_occupancy_rule_read(request, current_user):
+                return current_user
+            if normalized == "cashier" and _is_folio_report(request, current_user):
                 return current_user
             if normalized in {"finance", "pos"} and _is_stock_request(request, current_user):
                 return current_user

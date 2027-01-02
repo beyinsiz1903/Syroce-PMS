@@ -189,8 +189,15 @@ def enforce_request_access(user, path, method):
         if any(can_access_page(user, key) for key in ("maintenance", "frontdesk", "housekeeping")):
             return
         raise HTTPException(403, "PAGE_ACCESS_DENIED")
+    if method.upper() == "GET" and path == "/api/channel-manager/unified-rate-manager/pricing-settings":
+        # The booking form prices adults and children by these rules. Without
+        # them reception quoted the base rate for every party size.
+        if any(can_access_page(user, key) for key in ("rate_manager", "bookings", "calendar", "frontdesk")):
+            return
+        raise HTTPException(403, "PAGE_ACCESS_DENIED")
     shared = {
-        "/api/pms/rooms": ("rooms", "calendar", "bookings", "frontdesk", "housekeeping"),
+        # Pricing works on the hotel's room types, read from the same list.
+        "/api/pms/rooms": ("rooms", "calendar", "bookings", "frontdesk", "housekeeping", "rate_manager"),
         "/api/pms/room-blocks": ("rooms", "calendar", "housekeeping"),
         "/api/pms/bookings": ("bookings", "calendar", "frontdesk", "cashier", "reports"),
         # Reservation detail and search carry guest identity, contact and folio
@@ -224,7 +231,12 @@ def enforce_request_access(user, path, method):
         # Spa treatments carry guest names and charge the room: the spa team,
         # reception, cashier and finance, not every signed-in account.
         "/api/spa": ("spa", "frontdesk", "cashier", "finance"),
+        # Channel bookings waiting for a room are assigned by reception; each
+        # endpoint asks for the edit-booking permission.
+        "/api/channel-manager/conflict-queue": ("channel_manager", "calendar", "bookings", "frontdesk"),
         "/api/folio": ("cashier", "invoice"),
+        # Totals only; the endpoint asks for the financial report permission.
+        "/api/folio/reports": ("cashier", "invoice", "reports"),
         "/api/folios": ("cashier", "invoice"),
         "/api/pms/folios": ("cashier", "invoice"),
     }
