@@ -831,7 +831,7 @@ async def _execute_schedule(schedule: dict, triggered_by: str = "system", histor
             attachments.append((f"{schedule['report_type']}_{date_tag}.pdf", "application/pdf", pdf_bytes))
 
         production = email_service.mode == "production"
-        smtp_ready = production and email_service.smtp_username and email_service.smtp_password
+        smtp_ready = email_service.can_send
         # In production a missing SMTP login is a failed delivery, never a
         # "simulation": nothing reached the recipient (report audit 2026-10-19).
         smtp_missing = production and not smtp_ready
@@ -867,7 +867,7 @@ async def _execute_schedule(schedule: dict, triggered_by: str = "system", histor
         mock_count = sum(item["status"] == "mock" for item in states)
         status = "partial" if failed and sent_count else "failed" if failed else "mock" if mock_count else "sent"
         if failed and smtp_missing:
-            error_msg = f"E-posta sunucusu (SMTP) kullanıcı adı/parolası yapılandırılmamış; rapor gönderilmedi. Alıcılar: {', '.join(failed)}"
+            error_msg = f"E-posta gönderimi (Resend veya SMTP) yapılandırılmamış; rapor gönderilmedi. Alıcılar: {', '.join(failed)}"
         else:
             error_msg = None
         error_msg = error_msg or (f"Gönderilemeyen alıcılar: {', '.join(failed)}" if failed else None) or (

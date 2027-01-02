@@ -1,15 +1,16 @@
-"""
-Email Service - AWS SES SMTP Implementation
-Gerçek e-posta gönderimi için AWS SES kullanır
+"""Account and report e-mails.
+
+Resend (``core.email``) is the platform's mail provider; an install that sets
+SMTP_USERNAME/SMTP_PASSWORD sends through that server instead.
 """
 
+import asyncio
 import logging
 
 logger = logging.getLogger(__name__)
 import os
-import random
+import secrets
 import smtplib
-from datetime import datetime
 from email import encoders
 from email.mime.application import MIMEApplication
 from email.mime.base import MIMEBase
@@ -37,14 +38,39 @@ class EmailService:
         if self.mode == "production" and self.smtp_username:
             logger.info(f"✅ AWS SES configured: {self.smtp_host}:{self.smtp_port}")
 
+    @property
+    def smtp_ready(self) -> bool:
+        return bool(self.smtp_username and self.smtp_password)
+
+    @property
+    def can_send(self) -> bool:
+        from core.email import provider_ready
+
+        return self.mode == "production" and (self.smtp_ready or provider_ready())
+
+    async def _deliver(self, to_email: str, subject: str, html: str, text: str) -> bool:
+        """Report the truth: a message nobody received is not a success. Codes
+        are never written to the log."""
+        if not self.can_send:
+            logger.warning("[email] no mail provider configured; %r was not sent", subject)
+            return False
+        sent = await asyncio.to_thread(self._send_email_smtp, to_email, subject, html, text)
+        if not sent:
+            logger.warning("[email] provider refused %r", subject)
+        return sent
+
+    def _send_via_provider(self, to_email: str, subject: str, html: str, text: str, attachments: list | None) -> bool:
+        from core.email import send_email
+
+        files = [{"filename": name, "content_type": mime, "content": content} for name, mime, content in attachments or []]
+        return bool(asyncio.run(send_email(to_email, subject, html, text=text, attachments=files or None, sensitive=True)).get("sent"))
+
     def generate_verification_code(self) -> str:
         """6 haneli onay kodu oluştur"""
-        return str(random.randint(100000, 999999))
+        return str(100000 + secrets.randbelow(900000))
 
     def generate_reset_token(self) -> str:
         """Şifre sıfırlama token'ı oluştur"""
-        import secrets
-
         return secrets.token_urlsafe(32)
 
     def _create_verification_email_html(self, code: str, name: str = None) -> str:
@@ -87,7 +113,7 @@ class EmailService:
                     <p class="warning">🔒 Bu kodu kimseyle paylaşmayın.</p>
                 </div>
                 <div class="footer">
-                    <p>© 2025 Syroce - Otel Yönetim Sistemi</p>
+                    <p>© Syroce - Otel Yönetim Sistemi</p>
                     <p>Bu e-postayı siz talep etmediniz mi? Güvenle görmezden gelebilirsiniz.</p>
                 </div>
             </div>
@@ -137,7 +163,7 @@ class EmailService:
                     Güvenle bu e-postayı görmezden gelebilirsiniz. Şifreniz değişmeyecektir.</p>
                 </div>
                 <div class="footer">
-                    <p>© 2025 Syroce - Otel Yönetim Sistemi</p>
+                    <p>© Syroce - Otel Yönetim Sistemi</p>
                     <p>Güvenlik nedenleriyle bu bağlantı kısa sürede sona erecektir.</p>
                 </div>
             </div>
@@ -200,7 +226,7 @@ class EmailService:
                     <p>Herhangi bir sorunuz olursa, destek ekibimiz size yardımcı olmaktan mutluluk duyar.</p>
                 </div>
                 <div class="footer">
-                    <p>© 2025 Syroce - Otel Yönetim Sistemi</p>
+                    <p>© Syroce - Otel Yönetim Sistemi</p>
                     <p>Destek: info@syroce.com</p>
                 </div>
             </div>
@@ -220,6 +246,8 @@ class EmailService:
 
         attachments: optional list of (filename: str, mime_type: str, content_bytes: bytes).
         """
+        if not self.smtp_ready:
+            return self._send_via_provider(to_email, subject, html_content, text_content, attachments)
         try:
             # If attachments are present, use mixed root with alternative inside
             if attachments:
@@ -285,25 +313,10 @@ Doğrulama kodunuz: {code}
 Bu kod 15 dakika geçerlidir.
 Bu kodu kimseyle paylaşmayın.
 
-© 2025 Syroce - Otel Yönetim Sistemi
+© Syroce - Otel Yönetim Sistemi
         """
 
-        if self.mode == "production" and self.smtp_username and self.smtp_password:
-            # Send real email via AWS SES
-            return self._send_email_smtp(email, subject, html_content, text_content)
-        else:
-            # Mock mode - print to console
-            logger.info("\n" + "=" * 60)
-            logger.info("📧 E-POSTA DOĞRULAMA KODU")
-            logger.info("=" * 60)
-            logger.info(f"Alıcı: {email}")
-            if name:
-                logger.info(f"İsim: {name}")
-            logger.info(f"Kod: {code}")
-            logger.info("Geçerlilik: 15 dakika")
-            logger.info(f"Gönderim Zamanı: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
-            logger.info("=" * 60 + "\n")
-            return True
+        return await self._deliver(email, subject, html_content, text_content)
 
     async def send_password_reset_code(self, email: str, code: str, name: str = None) -> bool:
         """Şifre sıfırlama kodu gönder"""
@@ -321,25 +334,10 @@ Bu kodu kimseyle paylaşmayın.
 
 Bu talebi siz yapmadınız mı? Güvenle bu e-postayı görmezden gelebilirsiniz.
 
-© 2025 Syroce - Otel Yönetim Sistemi
+© Syroce - Otel Yönetim Sistemi
         """
 
-        if self.mode == "production" and self.smtp_username and self.smtp_password:
-            # Send real email via AWS SES
-            return self._send_email_smtp(email, subject, html_content, text_content)
-        else:
-            # Mock mode - print to console
-            logger.info("\n" + "=" * 60)
-            logger.info("🔐 ŞİFRE SIFIRLAMA KODU")
-            logger.info("=" * 60)
-            logger.info(f"Alıcı: {email}")
-            if name:
-                logger.info(f"İsim: {name}")
-            logger.info(f"Kod: {code}")
-            logger.info("Geçerlilik: 15 dakika")
-            logger.info(f"Gönderim Zamanı: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
-            logger.info("=" * 60 + "\n")
-            return True
+        return await self._deliver(email, subject, html_content, text_content)
 
     async def send_welcome_email(self, email: str, name: str) -> bool:
         """Hoşgeldin e-postası gönder"""
@@ -352,24 +350,11 @@ Syroce ailesine hoş geldiniz! Hesabınız başarıyla oluşturuldu.
 
 Artık otel yönetim sisteminizi kullanmaya başlayabilirsiniz.
 
-© 2025 Syroce - Otel Yönetim Sistemi
+© Syroce - Otel Yönetim Sistemi
 Destek: info@syroce.com
         """
 
-        if self.mode == "production" and self.smtp_username and self.smtp_password:
-            # Send real email via AWS SES
-            return self._send_email_smtp(email, subject, html_content, text_content)
-        else:
-            # Mock mode - print to console
-            logger.info("\n" + "=" * 60)
-            logger.info("🎉 HOŞGELDİN E-POSTASI")
-            logger.info("=" * 60)
-            logger.info(f"Alıcı: {email}")
-            logger.info(f"İsim: {name}")
-            logger.info("Mesaj: Hesabınız başarıyla oluşturuldu!")
-            logger.info(f"Gönderim Zamanı: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
-            logger.info("=" * 60 + "\n")
-            return True
+        return await self._deliver(email, subject, html_content, text_content)
 
 
 # Global email service instance

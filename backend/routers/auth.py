@@ -1781,6 +1781,9 @@ async def request_verification_code(data: EmailVerificationRequest, request: Req
       * background tasks make existing/new branches indistinguishable in
         request latency.
     """
+    # Same answer for every address, so it says nothing about who has an account.
+    from infra.production_config import is_production_env
+    from modules.messaging.email_service import email_service
     from security.auth_throttle import (
         REGISTER_EMAIL,
         REGISTER_IP,
@@ -1788,6 +1791,9 @@ async def request_verification_code(data: EmailVerificationRequest, request: Req
         enforce,
         normalize_identity,
     )
+
+    if is_production_env() and not email_service.can_send:
+        raise HTTPException(status_code=503, detail="Şu anda doğrulama e-postası gönderilemiyor. Lütfen daha sonra tekrar deneyin.")
 
     await enforce(REGISTER_IP, f"ip:{client_ip(request)}", "kayıt isteği")
     await enforce(REGISTER_EMAIL, f"em:{normalize_identity(data.email)}", "kayıt isteği")
@@ -1820,8 +1826,6 @@ async def request_verification_code(data: EmailVerificationRequest, request: Req
 
     async def _bg_new_signup():
         try:
-            from modules.messaging.email_service import email_service
-
             code = email_service.generate_verification_code()
             verification_doc = {
                 "email": data.email,
