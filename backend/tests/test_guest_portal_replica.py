@@ -1,5 +1,6 @@
 """A self-registered guest finds their own stays, in every hotel, and nobody else's."""
 
+import asyncio
 import os
 from types import SimpleNamespace
 from uuid import uuid4
@@ -145,11 +146,53 @@ async def test_messages_meet_reception_in_its_own_inbox(db, monkeypatch):
 async def test_an_extra_is_requested_not_charged(db):
     await db.bookings.update_one({"id": "late"}, {"$set": {"status": "checked_in"}})
     await db.folios.insert_one({"id": "f1", "tenant_id": "a", "booking_id": "late", "status": "open"})
-    await db.upsell_products.insert_one({"id": "p1", "tenant_id": "a", "name": "Geç çıkış", "price": 50, "currency": "EUR"})
+    await db.upsell_products.insert_one({"id": "p1", "tenant_id": "a", "name": "Geç çıkış", "price": 50, "currency": "TRY"})
     await operations_router.purchase_upsell("late", {"offer_id": "p1"}, guest_user(tenant_id="a"))
     assert await db.folio_charges.count_documents({}) == 0
     assert (await db.purchased_upsells.find_one({}))["status"] == "requested"
-    assert "50.00 EUR" in (await db.staff_tasks.find_one({}))["description"]
+    assert "50.00 TRY" in (await db.staff_tasks.find_one({}))["description"]
+
+
+async def test_reception_answers_an_extra_and_the_guest_sees_it(db, monkeypatch):
+    from domains.guest.experience_router import upsell
+
+    def currency(*_a, **_k):
+        return _value(("TRY", "tenant"))
+
+    monkeypatch.setattr(upsell, "db", db)
+    monkeypatch.setattr(upsell, "get_tenant_currency", currency)
+    monkeypatch.setattr(operations_router, "get_tenant_currency", currency)
+    monkeypatch.setattr(upsell, "create_audit_log", lambda **_k: _value(None))
+    desk = SimpleNamespace(id="s1", email="s@example.com", tenant_id="a", role=UserRole.FRONT_DESK)
+    guest = guest_user(tenant_id="a")
+    form = {"name": "Transfer", "price": 1200, "tax_rate": 0.1, "category": "transfer"}
+    for wrong in ({"price": 0}, {"price": 1.234}, {"tax_rate": 20}, {"category": "room"}, {"name": " "}):
+        with pytest.raises(ValueError):
+            upsell.ExtraService(**{**form, **wrong})
+    extra = await upsell.create_extra_service(upsell.ExtraService(**form), desk, None)
+    await db.upsell_products.insert_one({"id": "eur", "tenant_id": "a", "name": "Euro", "price": 5, "currency": "EUR"})
+    assert [o["id"] for o in (await operations_router.get_upsell_offers_v2("late", guest))["offers"]] == [extra["id"]]
+    with pytest.raises(HTTPException) as ended:
+        await operations_router.purchase_upsell("past", {"offer_id": extra["id"]}, guest)
+    assert ended.value.status_code == 409
+
+    # A double tap is one request; reception sees it with its tax and group.
+    await asyncio.gather(*(operations_router.purchase_upsell("late", {"offer_id": extra["id"]}, guest) for _ in range(5)))
+    [offer] = await db.upsell_offers.find({}).to_list(10)
+    assert (offer["price"], offer["tax_rate"], offer["service_category"], offer["room_number"]) == (1200, 0.1, "transfer", "101")
+    await upsell.update_upsell_offer(offer["id"], "rejected", desk, None)
+    assert (await db.staff_tasks.find_one({}))["status"] == "completed"
+    assert [i["status"] for i in (await operations_router.get_purchased_upsells("late", guest))["items"]] == ["rejected"]
+
+    # After an answer the guest may ask again; a withdrawn service cannot be asked for.
+    await operations_router.purchase_upsell("late", {"offer_id": extra["id"]}, guest)
+    assert await db.upsell_offers.count_documents({"status": "pending"}) == 1
+    await upsell.update_extra_service(extra["id"], upsell.ExtraService(**form, is_active=False), desk, None)
+    assert (await operations_router.get_upsell_offers_v2("late", guest))["offers"] == []
+
+
+async def _value(value):
+    return value
 
 
 async def test_loyalty_opens_for_the_hotel_being_viewed(db):

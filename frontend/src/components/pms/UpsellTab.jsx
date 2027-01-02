@@ -11,6 +11,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Label } from '@/components/ui/label';
 import { TrendingUp, Search, CheckCircle, XCircle, RefreshCw, Sparkles, ArrowUpRight, Clock, Car, LogIn, LogOut, Gift, BedDouble, BarChart3, DollarSign, Target, Percent, Building2, Settings as SettingsIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import GuestExtraRequests from './GuestExtraRequests';
+import ExtraServicesDialog from './ExtraServicesDialog';
 import { cachedTenantCurrency, currencySymbol, formatCurrency } from '@/lib/currency';
 const PRICE_FIELDS = [{
   key: 'late_checkout',
@@ -61,6 +63,11 @@ const TYPE_LABELS = {
     icon: Gift,
     color: 'bg-emerald-100 text-emerald-800'
   },
+  guest_request: {
+    label: 'Misafir isteği',
+    icon: Gift,
+    color: 'bg-amber-100 text-amber-800'
+  },
   custom: {
     label: 'Özel teklif',
     icon: Gift,
@@ -107,6 +114,7 @@ const UpsellTab = ({
   const [selectedBooking, setSelectedBooking] = useState(null);
   const [offers, setOffers] = useState([]);
   const [allOffers, setAllOffers] = useState([]);
+  const [servicesOpen, setServicesOpen] = useState(false);
   const [offerSummary, setOfferSummary] = useState(null);
   const [revenueInsights, setRevenueInsights] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -254,7 +262,7 @@ const UpsellTab = ({
     try {
       const existing = allOffers.filter(o => o.booking_id === id);
       // Süresi dolmuş teklifler kabul edilemez; geriye yalnız onlar kaldıysa yenisi üretilir.
-      if (existing.some(o => !isExpired(o))) {
+      if (existing.some(o => !isExpired(o) && o.source !== 'guest')) {
         if (selectionRequestRef.current === requestId) setOffers(existing);
         return;
       }
@@ -316,7 +324,10 @@ const UpsellTab = ({
       {(kpis?.unknown_currency_count > 0 || kpis?.limit_reached || upsellSummary?.limit_reached) && <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">Analiz kapsamını kontrol edin: para birimi eksik rezervasyonlar tutarlara katılmaz; sorgu sınırına ulaşan sonuçlar tüm kayıtları kapsamaz.</p>}
       <div className="flex justify-between items-center">
         <h2 className="text-2xl font-semibold">Upsell & Gelir Optimizasyonu</h2>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" size="sm" onClick={() => setServicesOpen(true)} data-testid="btn-extra-services">
+            <Gift className="w-4 h-4 mr-2" /> Ek hizmetler
+          </Button>
           <Button variant="outline" size="sm" onClick={openSettings} data-testid="btn-upsell-settings">
             <SettingsIcon className="w-4 h-4 mr-2" /> {t('cm.components_pms_UpsellTab.fiyat_ayarlari')}
           </Button>
@@ -328,6 +339,10 @@ const UpsellTab = ({
           </Button>
         </div>
       </div>
+
+      <ExtraServicesDialog open={servicesOpen} onOpenChange={setServicesOpen} />
+
+      <GuestExtraRequests onAnswered={() => { loadAllOffers(); loadInsights(); }} />
 
       <Dialog open={settingsOpen} onOpenChange={closeSettings}>
         <DialogContent className="sm:max-w-md">

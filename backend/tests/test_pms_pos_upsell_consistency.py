@@ -119,7 +119,7 @@ async def test_accepted_upsell_delegates_to_atomic_source_handoff(monkeypatch):
     })
     charges = _Collection(None)
     folios = _Collection({"id": "folio-1"})
-    fake_db = SimpleNamespace(upsell_offers=offers, folio_charges=charges, folios=folios)
+    fake_db = SimpleNamespace(upsell_offers=offers, folio_charges=charges, folios=folios, staff_tasks=AsyncMock())
     monkeypatch.setattr(upsell, "db", fake_db)
 
     handoff = AsyncMock(return_value={"status": "accepted", "folio_charge_id": "canonical"})

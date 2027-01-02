@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials
+from pymongo.errors import DuplicateKeyError
 
 from core.database import db
 from core.security import (
@@ -21,6 +22,7 @@ from core.tenant_currency import get_tenant_currency
 from models.enums import UserRole
 from models.schemas import LoyaltyProgram, LoyaltyProgramCreate, LoyaltyTransaction, LoyaltyTransactionCreate, RoomService, RoomServiceCreate, User
 from modules.guest_journey import feedback_reporting_service as feedback_report
+from modules.pms_core.revenue_categories import LABELS
 from modules.pms_core.role_permission_service import (
     require_module_role,  # v100 DW
     require_op,  # v96 DW
@@ -891,15 +893,32 @@ async def get_upsell_offers_v2(booking_id: str, current_user: User = Depends(get
         )
     tenant_currency, _ = await get_tenant_currency(current_user.tenant_id)
     offer_currency = str((booking or {}).get("currency") or tenant_currency).upper()
+    # A charge must be in the folio's currency, so other prices are not offered.
+    products = await db.upsell_products.find(
+        {"tenant_id": current_user.tenant_id, "is_active": {"$ne": False}}, {"_id": 0}).sort("name", 1).to_list(200)
+    products = [p for p in products if str(p.get("currency") or tenant_currency).upper() == offer_currency]
+    for product in products:
+        product["currency"] = offer_currency
     # Get AI predictions
     predictions = await db.ai_upsell_predictions.find({"booking_id": booking_id, "tenant_id": current_user.tenant_id}, {"_id": 0}).sort("confidence", -1).limit(10).to_list(10)
     for prediction in predictions:
         prediction["currency"] = str(prediction.get("currency") or offer_currency).upper()
 
     # Get already purchased items — Bug DZ: tenant scoping
-    purchased = await db.purchased_upsells.find({"booking_id": booking_id, "tenant_id": current_user.tenant_id}, {"_id": 0}).to_list(100)
+    purchased = await _requested_extras(booking_id, current_user.tenant_id)
 
-    return {"offers": predictions, "purchased": purchased}
+    return {"offers": products + predictions, "purchased": purchased}
+
+
+async def _requested_extras(booking_id: str, tenant_id: str) -> list[dict]:
+    """What the guest asked for, with reception's answer."""
+    items = await db.purchased_upsells.find({"booking_id": booking_id, "tenant_id": tenant_id}, {"_id": 0}).sort("purchased_at", -1).to_list(100)
+    answers = {o["id"]: o["status"] async for o in db.upsell_offers.find(
+        {"tenant_id": tenant_id, "id": {"$in": [i["id"] for i in items]}}, {"_id": 0, "id": 1, "status": 1})}
+    for item in items:
+        answer = answers.get(item["id"])
+        item["status"] = answer if answer in ("accepted", "rejected") else "requested"
+    return items
 
 
 @router.post("/guest/purchase-upsell/{booking_id}")
@@ -907,6 +926,8 @@ async def purchase_upsell(booking_id: str, purchase_data: dict, current_user: Us
     """The guest asks for an extra. Reception confirms it and posts the charge
     with its tax; nothing reaches the folio from here."""
     booking = await _resolve_guest_owned_booking(booking_id, current_user)
+    if booking.get("status") not in ("confirmed", "guaranteed", "checked_in"):
+        raise HTTPException(status_code=409, detail="Bu konaklama için ek hizmet istenemez")
 
     offer_id = purchase_data.get("offer_id")
     offer = await db.upsell_products.find_one(
@@ -919,19 +940,30 @@ async def purchase_upsell(booking_id: str, purchase_data: dict, current_user: Us
             {"_id": 0},
         )
     if not offer:
-        raise HTTPException(status_code=404, detail="Upsell offer not found")
+        raise HTTPException(status_code=404, detail="Ek hizmet bulunamadı")
     try:
         amount = float(offer.get("price", offer.get("amount")))
     except (TypeError, ValueError):
-        raise HTTPException(status_code=422, detail="Upsell offer price is invalid")
+        raise HTTPException(status_code=422, detail="Ek hizmetin fiyatı geçersiz")
     if amount < 0:
-        raise HTTPException(status_code=422, detail="Upsell offer price is invalid")
+        raise HTTPException(status_code=422, detail="Ek hizmetin fiyatı geçersiz")
     amount = round(amount, 2)
     tenant_currency, _ = await get_tenant_currency(current_user.tenant_id)
     currency = str(offer.get("currency") or booking.get("currency") or tenant_currency).upper()
 
+    earlier = await _requested_extras(booking_id, current_user.tenant_id)
+    same = [item for item in earlier if item["offer_id"] == offer_id]
+    waiting = next((item for item in same if item["status"] == "requested"), None)
+    if waiting:
+        return {"message": "İsteğiniz otele iletildi", "purchase_id": waiting["id"]}
+    if currency != str(booking.get("currency") or tenant_currency).upper():
+        raise HTTPException(status_code=409, detail="Bu hizmetin para birimi rezervasyonunuzdan farklı; lütfen otele yazın")
+
+    # A double tap computes the same id, so only one request is kept.
+    request_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"syroce:guest-extra:{booking['tenant_id']}:{booking_id}:{offer_id}:{len(same)}"))
     purchase = {
-        "id": str(uuid.uuid4()),
+        "_id": request_id,
+        "id": request_id,
         "tenant_id": booking.get("tenant_id"),
         "booking_id": booking_id,
         "offer_id": offer_id,
@@ -942,18 +974,45 @@ async def purchase_upsell(booking_id: str, purchase_data: dict, current_user: Us
         "status": "requested",
     }
 
-    await db.purchased_upsells.insert_one(purchase)
+    try:
+        await db.purchased_upsells.insert_one(purchase)
+    except DuplicateKeyError:
+        return {"message": "İsteğiniz otele iletildi", "purchase_id": request_id}
+
+    room = await db.rooms.find_one({"id": booking.get("room_id"), "tenant_id": booking["tenant_id"]}, {"_id": 0, "room_number": 1}) or {}
+    # Reception answers it on the offers screen, where accepting posts the charge.
+    await db.upsell_offers.insert_one({
+        "id": request_id,
+        "tenant_id": booking["tenant_id"],
+        "guest_id": booking.get("guest_id"),
+        "guest_name": booking.get("guest_name") or current_user.name,
+        "room_number": room.get("room_number"),
+        "booking_id": booking_id,
+        "type": "guest_request",
+        "target_item": purchase["offer_name"],
+        "price": amount,
+        "currency": currency,
+        "tax_rate": offer.get("tax_rate"),
+        "service_category": offer.get("category") if offer.get("category") in LABELS else None,
+        "confidence": 1.0,
+        "reason": "Misafir portaldan istedi",
+        "valid_until": str(booking.get("check_out") or "")[:10] or None,
+        "status": "pending",
+        "created_at": purchase["purchased_at"],
+        "source": "guest",
+    })
 
     await db.staff_tasks.insert_one({
         "id": str(uuid.uuid4()),
         "tenant_id": booking["tenant_id"],
         "title": f"Misafir ek hizmet istiyor: {purchase['offer_name']}",
-        "description": f"{purchase['offer_name']} ({amount:.2f} {currency}). Uygunsa onaylayıp folyoya işleyin.",
+        "description": f"{purchase['offer_name']} ({amount:.2f} {currency}). Ön büro ekranındaki Misafir istekleri bölümünden yanıtlayın.",
         "task_type": "guest_request",
         "department": "frontdesk",
         "priority": "normal",
         "status": "pending",
         "room_id": booking.get("room_id"),
+        "room_number": room.get("room_number"),
         "related_request_id": purchase["id"],
         "created_at": purchase["purchased_at"],
     })
@@ -966,9 +1025,7 @@ async def get_purchased_upsells(booking_id: str, current_user: User = Depends(ge
     """Get purchased upsells for a booking"""
     if current_user.role == UserRole.GUEST:
         await _resolve_guest_owned_booking(booking_id, current_user)
-    items = await db.purchased_upsells.find({"booking_id": booking_id, "tenant_id": current_user.tenant_id}, {"_id": 0}).to_list(100)
-
-    return {"items": items}
+    return {"items": await _requested_extras(booking_id, current_user.tenant_id)}
 
 
 # rbac-allow: cache-rbac — GUEST portal — guest profili

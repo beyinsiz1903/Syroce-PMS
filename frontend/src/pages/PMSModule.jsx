@@ -30,6 +30,7 @@ const BookingsTab = lazy(() => import('@/components/pms/BookingsTab'));
 const RoomsTab = lazy(() => import('@/components/pms/RoomsTab'));
 const GuestsTab = lazy(() => import('@/components/pms/GuestsTab'));
 const CashierTab = lazy(() => import('@/components/pms/CashierTab'));
+const GuestExtraRequests = lazy(() => import('@/components/pms/GuestExtraRequests'));
 const UpsellTab = lazy(() => import('@/components/pms/UpsellTab'));
 const ReportsTab = lazy(() => import('@/components/pms/ReportsTab'));
 const FlashReportContent = lazy(() => import('@/components/pms/FlashReportContent'));
@@ -110,7 +111,8 @@ const PMSModule = ({ user, tenant, onLogout }) => {
     'core_small_hotel';
   const isLite = plan === 'pms_lite';
   const canCreateBooking = hasEffectivePermission(user, 'create_booking');
-  const canViewBookings = hasEffectivePermission(user, 'view_bookings') && canAccessPmsTab(user, 'bookings');
+  const canViewBookings = hasEffectivePermission(user, 'view_bookings') 
+    && (canAccessPmsTab(user, 'bookings') || canAccessPmsTab(user, 'upsell'));
 
   const { data: setup } = useSetupStatus({ enabled: isLite });
   const roomsCount = setup?.rooms_count ?? 0;
@@ -1229,6 +1231,7 @@ const PMSModule = ({ user, tenant, onLogout }) => {
               + forceMount" modeli ziyaret edilmiş tüm panelleri arka planda
               canlı tuttuğu için tab geçişi yavaşlıyordu. */}
           {validTabKeys.has(activeTab) && <Suspense fallback={<div className="p-6 text-sm text-slate-500">Yükleniyor…</div>}>
+          {activeTab === 'frontdesk' && <div className="mt-4"><GuestExtraRequests /></div>}
           {activeTab === 'frontdesk' && (
             <FrontdeskTab user={user} t={t} arrivals={arrivals} departures={departures} inhouse={inhouse} bookings={bookings} rooms={rooms} guests={guests} businessDate={businessDate} aiPrediction={aiPrediction} aiPatterns={aiPatterns} handleCheckIn={handleCheckIn} handleCheckOut={handleCheckOut} loadFolio={loadFolio} loadFrontDeskData={loadFrontDeskData} loadData={loadData} loading={fdLoading} error={fdError} tenant={tenant} setReservationDetailId={setReservationDetailId} />
           )}

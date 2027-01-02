@@ -57,6 +57,7 @@ const Softphone = lazy(() => import("@/components/contact-center/Softphone"));
 // Misafir akışı için lazy yüklenen sayfa wrapper'ları
 const GuestCheckin = lazy(() => import("@/pages/GuestCheckin"));
 const GuestAccess = lazy(() => import("@/pages/GuestAccess"));
+const UpsellStore = lazy(() => import("@/pages/UpsellStore"));
 const DigitalKeyPage = lazy(() => import("@/pages/DigitalKey"));
 const SupplierAuthPage = lazy(() => import("@/pages/SupplierAuthPage"));
 // İletişim launcher'ları ilk ekranın kritik parçası değildir: bildirim ve
@@ -550,6 +551,7 @@ function App() {
                       yönlendirilir, kendi rezervasyonu için tam ekran sayfa. */}
                   <Route path="/guest/checkin/:bookingId" element={<GuestCheckin />} />
                   <Route path="/guest/digital-key/:bookingId" element={<DigitalKeyRoute />} />
+                  <Route path="/guest/upsell/:bookingId" element={<UpsellStore />} />
                   <Route path="/guest-portal/*" element={<GuestPortal user={user} onLogout={handleLogout} />} />
                   <Route path="*" element={<Navigate to="/guest-portal" replace />} />
                 </Routes>
