@@ -74,7 +74,7 @@ class MiniBarUpdate(BaseModel):
 
 # rbac-allow: cache-rbac — oda detayları (notes/mini-bar/maintenance) tüm operasyonel rolelere açık (FO/HK/manager/admin)
 @router.get("/rooms/{room_id}/details-enhanced")
-@cached(ttl=180, key_prefix="room_details_enhanced")  # Cache for 3 min
+@cached(ttl=3, key_prefix="room_details_enhanced")  # shared by a burst of screens; desk staff must see the last sale
 async def get_room_details_enhanced(room_id: str, current_user: User = Depends(get_current_user)):
     """
     Get enhanced room details including:

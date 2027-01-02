@@ -18,6 +18,7 @@ import { useTranslation } from 'react-i18next';
 import { findOccupancyRule } from '@/utils/occupancyPricing';
 import { cachedTenantCurrency, formatCurrency } from '@/lib/currency';
 const BookingDialog = ({
+  availabilityVersion = 0,
   open,
   onClose,
   guests,
@@ -98,7 +99,7 @@ const BookingDialog = ({
       })
       .catch(() => { if (active) setAvailability({ key: availabilityKey, status: 'error', rooms: [] }); });
     return () => { active = false; controller.abort(); };
-  }, [open, newBooking.check_in, newBooking.check_out, availabilityKey, availabilityRetry]);
+  }, [open, newBooking.check_in, newBooking.check_out, availabilityKey, availabilityRetry, availabilityVersion]);
   const availabilityReady = open && availability.key === availabilityKey && availability.status === 'ready';
   const bookableRooms = availabilityReady ? availability.rooms : [];
   const bookableIds = new Set(bookableRooms.map(room => room.id));
@@ -380,7 +381,7 @@ const BookingDialog = ({
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <Label className="text-xs">{t("experience.booking.room", "Oda")} *</Label>
-                  <Select value={room.room_id} onValueChange={v => updateMultiRoomField(index, 'room_id', v, bookableRooms.find(item => item.id === v))} disabled={!availabilityReady || submitting}>
+                  <Select value={bookableIds.has(room.room_id) ? room.room_id : ''} onValueChange={v => updateMultiRoomField(index, 'room_id', v, bookableRooms.find(item => item.id === v))} disabled={!availabilityReady || submitting}>
                     <SelectTrigger aria-label={`${t('experience.booking.room', 'Oda')} ${index + 1}`}><SelectValue placeholder={t('experience.booking.selectRoom', "Oda seçin")} /></SelectTrigger>
                     <SelectContent>
                       {bookableRooms.map(r => <SelectItem key={r.id} value={r.id} disabled={selectedRoomIds.some((id, other) => other !== index && id === r.id)}>

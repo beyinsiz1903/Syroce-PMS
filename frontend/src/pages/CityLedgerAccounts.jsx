@@ -340,7 +340,7 @@ const CityLedgerAccounts = ({ user, tenant, onLogout }) => {
       }
     } catch (error) {
       console.error('Failed to create city ledger account:', error);
-      toast.error('Hesap oluşturulurken hata oluştu');
+      toast.error(displayErrorMessage(error.response?.data?.detail || 'Hesap oluşturulurken hata oluştu'));
     } finally {
       setCreatingAccount(false);
     }

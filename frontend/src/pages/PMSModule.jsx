@@ -382,6 +382,7 @@ const PMSModule = ({ user, tenant, onLogout }) => {
     billing_contact_person: '', override_reason: '', currency: cachedTenantCurrency()
   });
 
+  const [availabilityVersion, setAvailabilityVersion] = useState(0);
   const [multiRoomBooking, setMultiRoomBooking] = useState([
     { room_id: '', adults: 1, children: 0, children_ages: [], total_amount: 0, base_rate: 0, rate_plan: '', package_code: null }
   ]);
@@ -958,6 +959,18 @@ const PMSModule = ({ user, tenant, onLogout }) => {
       const conflict = parseBookingConflict(error);
       const errorText = String(error?.response?.data?.detail?.message || error?.response?.data?.detail || '').toLocaleLowerCase('tr-TR');
       const availabilityFailure = Boolean(conflict) || error?.response?.status === 409 || /(müsait|uygun oda|availability|overbook|çakış)/.test(errorText);
+      // Someone else may have just sold this room while others are still free:
+      // the waiting list is only for a hotel that is really full.
+      if (conflict) {
+        const roomsLeft = await axios.get('/pms/rooms/availability', { params: { check_in: newBooking.check_in, check_out: newBooking.check_out } })
+          .then(({ data }) => Array.isArray(data) && data.some((room) => room.available === true && !room.is_virtual && !multiRoomBooking.some((row) => row.room_id === room.id)))
+          .catch(() => false);
+        if (roomsLeft) {
+          setAvailabilityVersion((version) => version + 1);
+          toast.error('Seçtiğiniz oda bu arada doldu. Listeden başka bir oda seçin.');
+          return;
+        }
+      }
       if (availabilityFailure) {
         const selectedRoom = rooms.find((room) => room.id === multiRoomBooking[0]?.room_id);
         saveReservationWaitlistDraft({
@@ -1269,7 +1282,7 @@ const PMSModule = ({ user, tenant, onLogout }) => {
             open prop her zaman gerçek koşulu yansıtır → modal davranışı korunur. */}
         {visitedDialogs.has('booking') && (
           <Suspense fallback={null}>
-            <BookingDialog open={openDialog === 'booking'} onClose={() => { setBookingChildDialog(null); setOpenDialog(null); }} guests={guests} rooms={rooms} companies={companies} ratePlans={ratePlans} packages={packages} newBooking={newBooking} setNewBooking={setNewBooking} multiRoomBooking={multiRoomBooking} occupancyPricingRules={occupancyPricingRules} handleCreateBooking={handleCreateBooking} handleCompanySelect={handleCompanySelect} handleContractedRateSelect={handleContractedRateSelect} handleChildrenChange={handleChildrenChange} handleChildAgeChange={handleChildAgeChange} addRoomToMultiBooking={addRoomToMultiBooking} removeRoomFromMultiBooking={removeRoomFromMultiBooking} updateMultiRoomField={updateMultiRoomField} updateMultiRoomChildrenAges={updateMultiRoomChildrenAges} updateMultiRoomChildAge={updateMultiRoomChildAge} isLite={isLite} setOpenDialog={(name) => (name === 'guest' || name === 'company' ? setBookingChildDialog(name) : setOpenDialog(name))} />
+            <BookingDialog availabilityVersion={availabilityVersion} open={openDialog === 'booking'} onClose={() => { setBookingChildDialog(null); setOpenDialog(null); }} guests={guests} rooms={rooms} companies={companies} ratePlans={ratePlans} packages={packages} newBooking={newBooking} setNewBooking={setNewBooking} multiRoomBooking={multiRoomBooking} occupancyPricingRules={occupancyPricingRules} handleCreateBooking={handleCreateBooking} handleCompanySelect={handleCompanySelect} handleContractedRateSelect={handleContractedRateSelect} handleChildrenChange={handleChildrenChange} handleChildAgeChange={handleChildAgeChange} addRoomToMultiBooking={addRoomToMultiBooking} removeRoomFromMultiBooking={removeRoomFromMultiBooking} updateMultiRoomField={updateMultiRoomField} updateMultiRoomChildrenAges={updateMultiRoomChildrenAges} updateMultiRoomChildAge={updateMultiRoomChildAge} isLite={isLite} setOpenDialog={(name) => (name === 'guest' || name === 'company' ? setBookingChildDialog(name) : setOpenDialog(name))} />
           </Suspense>
         )}
         <CompanyDialog open={openDialog === 'company' || (openDialog === 'booking' && bookingChildDialog === 'company')} onClose={() => { if (openDialog === 'booking') setBookingChildDialog(null); else setOpenDialog(null); }} newCompany={newCompany} setNewCompany={setNewCompany} onSubmit={handleCreateCompany} />

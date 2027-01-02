@@ -42,7 +42,7 @@ async def available_rooms(
     cursor = db.bookings.find(
         {
             "tenant_id": tenant_id,
-            "status": {"$in": ["confirmed", "guaranteed", "checked_in", "in_house"]},
+            "status": {"$in": ["pending", "confirmed", "guaranteed", "checked_in", "in_house"]},
             "check_in": {"$lt": end_s},
             "check_out": {"$gt": today_s},
         },

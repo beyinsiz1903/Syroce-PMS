@@ -728,7 +728,7 @@ const IntegrationHub = ({ user, tenant, onLogout }) => {
                     />
                   </div>
                   <Button data-testid="create-connector-submit" className="w-full bg-blue-600 hover:bg-blue-700" onClick={handleCreateConnector}>
-                    Connector Oluştur
+                    Bağlantı Oluştur
                   </Button>
                 </>
               )}

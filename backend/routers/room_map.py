@@ -73,7 +73,7 @@ async def get_map(
     bookings_cursor = db.bookings.find(
         {
             "tenant_id": tenant_id,
-            "status": {"$in": ["confirmed", "guaranteed", "checked_in", "in_house"]},
+            "status": {"$in": ["pending", "confirmed", "guaranteed", "checked_in", "in_house"]},
             "check_in": {"$lt": next_day},
             "check_out": {"$gt": bd},
         },
@@ -174,7 +174,7 @@ async def assign(
             "tenant_id": tenant_id,
             "room_id": payload.room_id,
             "id": {"$ne": payload.booking_id},
-            "status": {"$in": ["confirmed", "guaranteed", "checked_in", "in_house"]},
+            "status": {"$in": ["pending", "confirmed", "guaranteed", "checked_in", "in_house"]},
             "check_in": {"$lt": co},
             "check_out": {"$gt": ci},
         }

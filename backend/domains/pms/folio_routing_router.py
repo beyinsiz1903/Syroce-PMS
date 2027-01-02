@@ -55,6 +55,8 @@ class RoutingInstruction(RoutingInstructionCreate):
     created_by: str
     created_at: str
     active: bool = True
+    source_label: str | None = None
+    dest_label: str | None = None
 
 
 _INDEXES_INITIALIZED = False
@@ -89,9 +91,21 @@ async def list_routing(
     if folio_id:
         q["$or"] = [{"source_folio_id": folio_id}, {"dest_folio_id": folio_id}]
     docs = await db.folio_routing.find(q).sort("created_at", -1).to_list(500)
+    ids = {d[key] for d in docs for key in ("source_folio_id", "dest_folio_id")}
+    numbers = {row["id"]: row.get("folio_number") async for row in db.folios.find(
+        {"tenant_id": user.tenant_id, "id": {"$in": list(ids)}}, {"_id": 0, "id": 1, "folio_number": 1})} if ids else {}
     for d in docs:
         d.pop("_id", None)
+        d.update(source_label=numbers.get(d["source_folio_id"]), dest_label=numbers.get(d["dest_folio_id"]))
     return docs
+
+
+async def _find_folio(db, tenant_id: str, value: str) -> dict | None:
+    """People know the printed folio number; other screens send the record id."""
+    for key in ("_id", "id", "folio_number"):
+        if folio := await db.folios.find_one({key: value, "tenant_id": tenant_id}):
+            return folio
+    return None
 
 
 @router.post("", response_model=RoutingInstruction, status_code=201)
@@ -99,12 +113,13 @@ async def create_routing(body: RoutingInstructionCreate, user: User = Depends(ge
                          _perm=Depends(require_op("transfer_folio"))):
     await _ensure_indexes()
     db = get_system_db()
-    if body.source_folio_id == body.dest_folio_id:
-        raise HTTPException(400, "Kaynak ve hedef folio aynı olamaz")
-    src = await db.folios.find_one({"_id": body.source_folio_id, "tenant_id": user.tenant_id}) or await db.folios.find_one({"id": body.source_folio_id, "tenant_id": user.tenant_id})
-    dst = await db.folios.find_one({"_id": body.dest_folio_id, "tenant_id": user.tenant_id}) or await db.folios.find_one({"id": body.dest_folio_id, "tenant_id": user.tenant_id})
+    src = await _find_folio(db, user.tenant_id, body.source_folio_id)
+    dst = await _find_folio(db, user.tenant_id, body.dest_folio_id)
     if not src or not dst:
-        raise HTTPException(404, "Folio bulunamadı")
+        raise HTTPException(404, f"{'Kaynak' if not src else 'Hedef'} folyo bulunamadı. Folyo numarasını kontrol edin.")
+    body.source_folio_id, body.dest_folio_id = src.get("id") or body.source_folio_id, dst.get("id") or body.dest_folio_id
+    if body.source_folio_id == body.dest_folio_id:
+        raise HTTPException(400, "Kaynak ve hedef folyo aynı olamaz")
     if src.get("status") != "open" or dst.get("status") != "open":
         raise HTTPException(409, "Yalnız açık folyolar arasında kural oluşturulabilir")
     if not src.get("booking_id") or src.get("booking_id") != dst.get("booking_id"):

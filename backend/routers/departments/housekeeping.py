@@ -224,7 +224,7 @@ async def complete_cleaning_timer(
 
 # ── GET /housekeeping/active-timers ──
 @router.get("/housekeeping/active-timers")
-@cached(ttl=60, key_prefix="hk_active_timers")  # Cache for 1 min
+@cached(ttl=3, key_prefix="hk_active_timers")  # shared by a burst of screens; desk staff must see the last sale
 async def get_active_cleaning_timers(current_user: User = Depends(get_current_user)):
     """Get all active cleaning timers"""
     tasks = await db.housekeeping_tasks.find({"tenant_id": current_user.tenant_id, "status": "in_progress"}).to_list(100)

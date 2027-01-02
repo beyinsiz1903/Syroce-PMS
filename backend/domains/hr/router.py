@@ -4880,9 +4880,7 @@ async def _acquire_shift_lock_interval(
                         f"Bu personelin {shift_date} tarihinde "
                         f"{conflicting.get('start_time')}-"
                         f"{conflicting.get('end_time')} saatleri arası "
-                        f"başka bir vardiyası var "
-                        f"(id={conflicting.get('shift_id')}). Çakışan "
-                        f"vardiya oluşturulamaz."
+                        f"başka bir vardiyası var. Çakışan vardiya oluşturulamaz."
                     ),
                 )
             # Overlap yok → creation race'iydi, retry.

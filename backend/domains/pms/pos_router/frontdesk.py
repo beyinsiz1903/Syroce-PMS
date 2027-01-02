@@ -262,7 +262,7 @@ router = APIRouter(prefix="/api", tags=["pos-fnb"])
 
 # ── GET /frontdesk/rooms-with-filters ──
 @router.get("/frontdesk/rooms-with-filters")
-@cached(ttl=180, key_prefix="frontdesk_rooms_filtered")  # Cache for 3 min
+@cached(ttl=3, key_prefix="frontdesk_rooms_filtered")  # shared by a burst of screens; desk staff must see the last sale
 async def get_rooms_with_filters(
     bed_type: str | None = None,
     floor: int | None = None,
@@ -300,7 +300,7 @@ async def get_rooms_with_filters(
 
 # ── GET /frontoffice/mobile/available-rooms ──
 @router.get("/frontoffice/mobile/available-rooms")
-@cached(ttl=120, key_prefix="mobile_available_rooms")  # Cache for 2 min
+@cached(ttl=3, key_prefix="mobile_available_rooms")  # shared by a burst of screens; desk staff must see the last sale
 async def get_available_rooms_mobile(
     check_in: str | None = None,
     check_out: str | None = None,
@@ -329,7 +329,7 @@ async def get_available_rooms_mobile(
             {
                 "tenant_id": current_user.tenant_id,
                 "room_id": room.get("id"),
-                "status": {"$in": ["confirmed", "guaranteed", "checked_in"]},
+                "status": {"$in": ["pending", "confirmed", "guaranteed", "checked_in"]},
                 "$or": [{"check_in": {"$lte": check_out}, "check_out": {"$gte": check_in}}],
             }
         )

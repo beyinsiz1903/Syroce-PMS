@@ -194,7 +194,7 @@ async def pull_reservations_from_booking(
 # 3. Housekeeping Mobile
 # rbac-allow: cache-rbac — HK rooms operasyonel (HK/FO/manager)
 @router.get("/housekeeping/rooms")
-@cached(ttl=120, key_prefix="housekeeping_rooms_list")
+@cached(ttl=3, key_prefix="housekeeping_rooms_list")  # shared by a burst of screens; desk staff must see the last sale
 async def get_housekeeping_rooms(status: str = None, current_user: User = Depends(get_current_user)):
     query = {"tenant_id": current_user.tenant_id}
     if status:

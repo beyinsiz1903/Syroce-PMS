@@ -298,7 +298,7 @@ def _resolve_availability_window(booking: dict, requested_check_in=None, request
 
 
 @router.get("/bookings/{booking_id}/available-rooms")
-@cached(ttl=120, key_prefix="booking_available_rooms")  # Cache for 2 min
+@cached(ttl=3, key_prefix="booking_available_rooms")  # shared by a burst of screens; desk staff must see the last sale
 async def get_available_rooms_for_booking(
     booking_id: str,
     check_in: str | None = None,
@@ -333,7 +333,7 @@ async def get_available_rooms_for_booking(
         {
             "tenant_id": current_user.tenant_id,
             "id": {"$ne": booking_id},
-            "status": {"$in": ["confirmed", "guaranteed", "checked_in"]},
+            "status": {"$in": ["pending", "confirmed", "guaranteed", "checked_in"]},
             # Half-open interval overlap: [existing_in, existing_out) intersects
             # [requested_in, requested_out).  Equality at the boundary is free,
             # so a room checking out today can receive a new arrival today.

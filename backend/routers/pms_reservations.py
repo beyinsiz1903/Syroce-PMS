@@ -135,7 +135,7 @@ async def get_reservation_details_enhanced(booking_id: str, current_user: User =
 
 
 @router.get("/reservations/double-booking-check")
-@cached(ttl=60, key_prefix="double_booking_check")  # v95 — 60s cache (front-desk operasyonel, kısa TTL)
+@cached(ttl=3, key_prefix="double_booking_check")  # shared by a burst of screens; desk staff must see the last sale
 async def check_double_booking_conflicts(date: str | None = None, current_user: User = Depends(get_current_user)):
     """
     Double-booking conflict detection engine

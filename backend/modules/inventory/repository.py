@@ -22,7 +22,7 @@ class InventoryRepository:
         return await db.bookings.find(
             {
                 "tenant_id": tenant_id,
-                "status": {"$in": ["confirmed", "checked_in", "guaranteed"]},
+                "status": {"$in": ["pending", "confirmed", "checked_in", "guaranteed"]},
                 **stay_overlap_filter(check_in, check_out),
             },
             {"_id": 0},
@@ -72,7 +72,7 @@ class InventoryRepository:
             {
                 "tenant_id": tenant_id,
                 "room_id": room_id,
-                "status": {"$in": ["confirmed", "guaranteed", "checked_in"]},
+                "status": {"$in": ["pending", "confirmed", "guaranteed", "checked_in"]},
                 "check_in": {"$lt": end_date or "9999-12-31"},
                 "check_out": {"$gt": start_date},
             },
