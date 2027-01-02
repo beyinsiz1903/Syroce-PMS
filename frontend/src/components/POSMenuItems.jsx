@@ -371,7 +371,7 @@ const POSMenuItems = ({ outletId, onItemSelect, allowEdit = true }) => {
             const price   = Number(item.price ?? item.unit_price ?? 0);
             const cost    = Number(item.cost  || 0);
             const margin  = price > 0 ? ((price - cost) / price * 100) : 0;
-            const taxPct  = Math.round(Number(item.tax_rate || 0.10) * 100);
+            const taxPct  = Math.round(Number(item.tax_rate ?? 0.10) * 100);
             const catCls  = CATEGORY_COLORS[item.category] || 'bg-gray-50 border-gray-200 text-gray-600';
 
             return (

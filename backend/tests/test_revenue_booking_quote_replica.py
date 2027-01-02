@@ -140,6 +140,8 @@ async def test_multi_room_path_retains_confirmed_plan_and_folio_currency(pricing
     assert response.status_code == 200, response.text
     booking = response.json()[0]
     assert booking['currency'] == 'USD' and booking['revenue_quote_snapshot'] == result
+    # A reservation entered by reception is a sale: arrivals and no-show lists skip "pending".
+    assert booking['status'] == 'confirmed'
     folio = await a.db.folios.find_one({'booking_id': booking['id']})
     assert folio['currency'] == 'USD'
     replay = await api.post('/api/pms/bookings/multi-room', json=body, headers={'Idempotency-Key': 'quote-multi'})

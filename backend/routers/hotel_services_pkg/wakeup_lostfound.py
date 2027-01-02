@@ -89,11 +89,15 @@ async def create_wake_up_call(
     """Create a new wake-up call."""
     _ensure_hotel_context(current_user)
     tid = current_user.tenant_id
+    room_number = data.room_number.strip()
+    # A mistyped room means nobody is woken up.
+    if not await db.rooms.find_one({"tenant_id": tid, "room_number": room_number, "deleted_at": None}, {"_id": 1}):
+        raise HTTPException(status_code=404, detail=f"{room_number} numaralı oda bulunamadı")
 
     call = {
         "id": str(uuid.uuid4()),
         "tenant_id": tid,
-        "room_number": data.room_number,
+        "room_number": room_number,
         "guest_name": data.guest_name,
         "booking_id": data.booking_id,
         "wake_time": data.wake_time,

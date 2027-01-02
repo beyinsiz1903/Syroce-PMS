@@ -1159,7 +1159,9 @@ async def create_multi_room_booking(
                 "market_segment": getattr(payload.market_segment, "value", payload.market_segment) if payload.market_segment else None,
                 "cancellation_policy": getattr(payload.cancellation_policy, "value", payload.cancellation_policy) if payload.cancellation_policy else None,
                 "group_booking_id": group_id,
-                "status": "pending",
+                # Reception entered it, so it is a sale like one from the calendar;
+                # arrivals, no-show and occupancy lists skip "pending" requests.
+                "status": "confirmed",
                 "qr_code": qr_code,
                 "qr_code_data": qr_token,
                 "created_at": datetime.utcnow().isoformat(),

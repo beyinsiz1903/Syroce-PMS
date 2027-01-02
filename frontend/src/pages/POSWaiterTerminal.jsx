@@ -33,7 +33,7 @@ export const normalizeWaiterMenuItems = list => list
     ...item,
     item_name: item.item_name || item.name || '',
     unit_price: Number(item.unit_price ?? item.price ?? 0),
-    tax_rate: Number(item.tax_rate ?? 0.18),
+    tax_rate: Number(item.tax_rate ?? 0.10),
   }));
 
 export const posErrorMessage = (error, fallback) => {

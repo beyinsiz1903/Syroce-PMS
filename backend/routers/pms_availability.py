@@ -74,7 +74,7 @@ async def get_calendar_rates(
 
 # rbac-allow: cache-rbac — operasyonel oda müsaitliği tüm rolelere açık (sat-bil + servis koordinasyon)
 @router.get("/pms/rooms/availability")
-@cached(ttl=120, key_prefix="rooms_availability")  # Cache for 2 min
+@cached(ttl=3, key_prefix="rooms_availability")  # shared by a burst of screens; desk staff must see the last sale
 async def check_room_availability(request: Request, check_in: str | None = None, check_out: str | None = None, room_type: str | None = None, current_user: User = Depends(get_current_user)):
     """Check room availability including blocks"""
     # Tur 3: defaults — today / today+1 when omitted
@@ -125,7 +125,7 @@ async def _legacy_check_room_availability(
 
     rooms = await db.rooms.find(query, {"_id": 0}).to_list(1000)
     bookings = await db.bookings.find(
-        {"tenant_id": tenant_id, "status": {"$in": ["confirmed", "checked_in", "guaranteed"]}, "check_in": {"$lt": check_out}, "check_out": {"$gt": check_in}}, {"_id": 0}
+        {"tenant_id": tenant_id, "status": {"$in": ["pending", "confirmed", "checked_in", "guaranteed"]}, "check_in": {"$lt": check_out}, "check_out": {"$gt": check_in}}, {"_id": 0}
     ).to_list(1000)
     blocks = await db.room_blocks.find(
         {"tenant_id": tenant_id, "status": "active", "start_date": {"$lt": check_out}, "$or": [{"end_date": {"$gt": check_in}}, {"end_date": None}]}, {"_id": 0}

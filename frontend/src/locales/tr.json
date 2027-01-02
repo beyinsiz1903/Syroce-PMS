@@ -7812,7 +7812,7 @@
       "folio_yonlendirme_kurallari": "Folio Yönlendirme Kuralları",
       "bir_oda_folio_sundaki_belirli_ucretleri_": "Bir oda folio'sundaki belirli ücretleri (oda, kahvaltı, vergi…) otomatik\n        olarak şirket / master folioya yönlendirin.",
       "yeni_kural": "Yeni Kural",
-      "hedef_folio_id_sirket_master": "Hedef folio ID (şirket / master)",
+      "hedef_folio_id_sirket_master": "Folyo numarası (şirket / ana hesap)",
       "ucret_kodlari_virgulle_bos_tum_room_tax_": "Ücret kodları (virgülle, boş = TÜM): ROOM,TAX,BREAKFAST",
       "kural_ekle": "Kural Ekle",
       "yukleniyor": "Yükleniyor…",

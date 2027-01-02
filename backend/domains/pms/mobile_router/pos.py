@@ -174,7 +174,7 @@ async def create_quick_order_mobile(
         if not item_name or item_price is None or float(item_price) < 0:
             raise HTTPException(status_code=422, detail="Menü ürünü fiyat/ad sözleşmesi geçersiz")
         item_price = float(item_price)
-        item_tax_rate = float(menu_item.get("tax_rate", 0.18) or 0)
+        item_tax_rate = float(menu_item.get("tax_rate", 0.10) or 0)
         if not 0 <= item_tax_rate <= 1:
             raise HTTPException(status_code=422, detail="Geçersiz KDV oranı")
         item_total = item_price * quantity

@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { PageHeader } from "@/components/ui/page-header";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
+import { errorMessage } from "@/utils/errorMessage";
 import { confirmDialog, alertDialog } from '@/lib/dialogs';
 import { useTranslation } from 'react-i18next';
 export default function FolioRoutingPage() {
@@ -29,7 +30,7 @@ export default function FolioRoutingPage() {
       setRules(data || []);
       setErr("");
     } catch (e) {
-      setErr(e?.response?.data?.detail || "Yüklenemedi");
+      setErr(errorMessage(e?.response?.data?.detail || "Yüklenemedi"));
     } finally {
       setLoading(false);
     }
@@ -49,7 +50,7 @@ export default function FolioRoutingPage() {
       setForm({ source_folio_id: "", dest_folio_id: "", charge_codes: "", note: "" });
       load();
     } catch (e) {
-      setErr(e?.response?.data?.detail || "Kayıt başarısız");
+      setErr(errorMessage(e?.response?.data?.detail || "Kayıt başarısız"));
     }
   };
 
@@ -64,12 +65,12 @@ export default function FolioRoutingPage() {
       const { data } = await api.post(`/folio-routing/apply/${folio_id}`);
       await alertDialog({ message: `Uygulandı: ${data.moved} ücret taşındı (${data.rules} kural)` });
     } catch (e) {
-      await alertDialog({ message: e?.response?.data?.detail || "Uygulanamadı" });
+      await alertDialog({ message: errorMessage(e?.response?.data?.detail || "Uygulanamadı") });
     }
   };
 
   const fields = [
-    { name: "source_folio_id", label: "Kaynak folyo", placeholder: "Kaynak folio ID (oda misafiri)", required: true },
+    { name: "source_folio_id", label: "Kaynak folyo", placeholder: "Folyo numarası (oda misafiri)", required: true },
     { name: "dest_folio_id", label: "Hedef folyo", placeholder: t('cm.pages_FolioRoutingPage.hedef_folio_id_sirket_master'), required: true },
     { name: "charge_codes", label: t('cm.pages_FolioRoutingPage.ucret_kodlari'), placeholder: t('cm.pages_FolioRoutingPage.ucret_kodlari_virgulle_bos_tum_room_tax_') },
     { name: "note", label: "Not", placeholder: "Not (opsiyonel)" },
@@ -143,8 +144,8 @@ export default function FolioRoutingPage() {
               <TableBody>
                 {rules.map(rule => (
                   <TableRow key={rule.id}>
-                    <TableCell className="min-w-28 max-w-[17rem] break-all font-mono text-xs">{rule.source_folio_id}</TableCell>
-                    <TableCell className="min-w-28 max-w-[17rem] break-all font-mono text-xs">{rule.dest_folio_id}</TableCell>
+                    <TableCell className="min-w-28 max-w-[17rem] break-all font-mono text-xs">{rule.source_label || rule.source_folio_id}</TableCell>
+                    <TableCell className="min-w-28 max-w-[17rem] break-all font-mono text-xs">{rule.dest_label || rule.dest_folio_id}</TableCell>
                     <TableCell>{(rule.charge_codes || []).join(", ") || "TÜM"}</TableCell>
                     <TableCell className="max-w-48 break-words text-muted-foreground">{rule.note || "-"}</TableCell>
                     <TableCell>

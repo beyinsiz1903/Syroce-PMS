@@ -18,6 +18,7 @@ import { useTranslation } from 'react-i18next';
 import { findOccupancyRule } from '@/utils/occupancyPricing';
 import { cachedTenantCurrency, formatCurrency } from '@/lib/currency';
 const BookingDialog = ({
+  availabilityVersion = 0,
   open,
   onClose,
   guests,
@@ -98,7 +99,7 @@ const BookingDialog = ({
       })
       .catch(() => { if (active) setAvailability({ key: availabilityKey, status: 'error', rooms: [] }); });
     return () => { active = false; controller.abort(); };
-  }, [open, newBooking.check_in, newBooking.check_out, availabilityKey, availabilityRetry]);
+  }, [open, newBooking.check_in, newBooking.check_out, availabilityKey, availabilityRetry, availabilityVersion]);
   const availabilityReady = open && availability.key === availabilityKey && availability.status === 'ready';
   const bookableRooms = availabilityReady ? availability.rooms : [];
   const bookableIds = new Set(bookableRooms.map(room => room.id));

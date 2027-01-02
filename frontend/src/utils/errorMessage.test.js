@@ -9,6 +9,12 @@ describe('displayed API errors', () => {
     expect(errorMessage(detail, 'en')).toBe('Field required');
   });
 
+  it('drops the technical prefix of validation reasons', () => {
+    expect(errorMessage('Value error, Kaynak/hedef veya tarih aralığı geçersiz', 'tr')).toBe('Kaynak/hedef veya tarih aralığı geçersiz');
+    expect(errorMessage([{ loc: ['body'], msg: 'Value error, customer_tax_number must be 10 digits (VKN) or 11 digits (TCKN)' }], 'tr'))
+      .toBe('Vergi numarası 10, T.C. kimlik numarası 11 haneli olmalıdır.');
+  });
+
   it('translates display prefixes, constraints and HTTP errors', () => {
     expect(errorMessage('İşlem Hatası: Room not found', 'tr')).toBe('İşlem tamamlanamadı. Oda bulunamadı.');
     expect(errorMessage('Input should be greater than or equal to 15', 'tr')).toContain('en az 15');

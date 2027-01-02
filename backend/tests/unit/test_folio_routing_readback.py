@@ -35,8 +35,15 @@ async def test_used_rule_can_be_listed_without_exposing_storage_metadata(monkeyp
         async def to_list(self, _limit):
             return [deepcopy(stored)]
 
+    class Folios:
+        def find(self, *_args):
+            return self
+
+        async def __aiter__(self):
+            yield {'id': 'source', 'folio_number': 'F-1'}
+
     monkeypatch.setattr(api, '_ensure_indexes', AsyncMock())
-    monkeypatch.setattr(api, 'get_system_db', lambda: SimpleNamespace(folio_routing=Collection()))
+    monkeypatch.setattr(api, 'get_system_db', lambda: SimpleNamespace(folio_routing=Collection(), folios=Folios()))
     app = FastAPI()
 
     @app.get('/routing', response_model=list[api.RoutingInstruction])
@@ -47,6 +54,7 @@ async def test_used_rule_can_be_listed_without_exposing_storage_metadata(monkeyp
         response = await client.get('/routing')
     assert response.status_code == 200, response.text
     row = response.json()[0]
+    assert row['source_label'] == 'F-1' and row['dest_label'] is None
     assert row['id'] == 'rule' and row['apply_to_future'] is True
     assert row['charge_codes'] == ['LAUNDRY']
     assert 'posting_revision' not in row and 'internal_storage_marker' not in row

@@ -238,7 +238,7 @@ async def get_hk_occupancy(current_user: User = Depends(get_current_user),
 
 # rbac-allow: cache-rbac — operasyonel oda görevleri tüm rolelere açık (FO koordinasyon, sales availability)
 @router.get("/housekeeping/tasks")
-@cached(ttl=120, key_prefix="housekeeping_tasks")  # Cache for 2 minutes
+@cached(ttl=3, key_prefix="housekeeping_tasks")  # shared by a burst of screens; desk staff must see the last sale
 async def get_housekeeping_tasks(status: str | None = None, current_user: User = Depends(get_current_user)):
     query = {"tenant_id": current_user.tenant_id}
     if status:
@@ -517,7 +517,7 @@ async def _physical_room_board(tenant_id: str) -> dict:
 
 # rbac-allow: cache-rbac — oda durumu tablosu tüm rolelere açık (cross-departman koordinasyon)
 @router.get("/housekeeping/room-status")
-@cached(ttl=60, key_prefix="housekeeping_room_status")  # Cache for 1 minute (real-time data)
+@cached(ttl=3, key_prefix="housekeeping_room_status")  # shared by a burst of screens; desk staff must see the last sale
 async def get_room_status_board(current_user: User = Depends(get_current_user)):
     """Physical operational inventory, using the same scope as occupancy reports."""
     return await _physical_room_board(current_user.tenant_id)

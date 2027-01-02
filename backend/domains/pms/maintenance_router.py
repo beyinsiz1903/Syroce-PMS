@@ -665,7 +665,7 @@ async def create_or_update_part(
 
 # rbac-allow: cache-rbac — maintenance tasks operasyonel cross-role
 @router.get("/maintenance/tasks")
-@cached(ttl=180, key_prefix="maintenance_tasks")  # Cache for 3 min
+@cached(ttl=3, key_prefix="maintenance_tasks")  # shared by a burst of screens; desk staff must see the last sale
 async def get_maintenance_tasks(
     current_user: User = Depends(get_current_user),
     _perm=Depends(require_any_module("housekeeping", "maintenance_field")),

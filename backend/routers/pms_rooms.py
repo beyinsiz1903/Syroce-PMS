@@ -732,7 +732,7 @@ async def bulk_delete_rooms(
         {
             "tenant_id": current_user.tenant_id,
             "room_id": {"$in": room_ids},
-            "status": {"$in": ["confirmed", "checked_in"]},
+            "status": {"$in": ["pending", "confirmed", "checked_in"]},
             "is_active": True,
         },
         {"_id": 0, "room_id": 1},

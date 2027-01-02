@@ -34,6 +34,10 @@ const reasons = new Map(Object.entries({
   'Input should be a valid integer': 'Bir tam sayı girin.',
   'Input should be a valid number': 'Geçerli bir sayı girin.',
   'Input should be a valid string': 'Bir metin girin.',
+  'customer_tax_number must be 10 digits (VKN) or 11 digits (TCKN)': 'Vergi numarası 10, T.C. kimlik numarası 11 haneli olmalıdır.',
+  'A connector for this provider already exists on this property': 'Bu kanal için tesiste zaten bir bağlantı var.',
+  'Invalid credit limit or payment terms': 'Kredi limiti ve vade sayı olmalıdır.',
+  'Account name and company name are required': 'Hesap adı ve şirket adı zorunludur.',
   'Input should be a valid boolean': 'Evet veya hayır seçin.',
 }));
 
@@ -42,7 +46,9 @@ const fieldNames = {
   room_id: 'Oda', guest_id: 'Misafir', booking_id: 'Rezervasyon', currency: 'Para birimi',
 };
 
-function translateReason(message) {
+function translateReason(raw) {
+  // Validation reasons arrive with a technical prefix.
+  const message = raw.replace(/^Value error, /, '');
   const known = reasons.get(message.trim());
   if (known) return known;
   const http = message.match(/^Request failed with status code (\d{3})$/);

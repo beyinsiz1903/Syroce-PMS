@@ -278,3 +278,28 @@ async def test_cap_keeps_whole_overshoot_on_source_and_recognizes_extra_charges(
     second = {**charge, "id": "second", "business_date": "2026-10-27"}
     assert bool(await resolve(a, second)) is routes_next_day
     assert (await a.db.folio_charges.find_one({"id": "second"}))["total"] == 15
+
+
+async def test_rule_can_be_created_with_the_printed_folio_number(acceptance, monkeypatch):
+    from types import SimpleNamespace
+
+    from domains.pms import folio_routing_router as routing
+
+    a = acceptance
+    await setup(a)
+    await a.db.folio_routing.delete_many({})
+    await a.db.folios.update_one({'id': 'synthetic-folio'}, {'$set': {'folio_number': 'F-2026-00001', 'status': 'open', 'currency': 'USD'}})
+    await a.db.folios.update_one({'id': 'company-window'}, {'$set': {'folio_number': 'F-2026-00002'}})
+    monkeypatch.setattr(routing, 'get_system_db', lambda: a.db)
+    user = SimpleNamespace(tenant_id='qa', email='qa@example.com')
+    body = routing.RoutingInstructionCreate(source_folio_id='F-2026-00001', dest_folio_id='F-2026-00002')
+    created = await routing.create_routing(body, user, None)
+    assert (created['source_folio_id'], created['dest_folio_id']) == ('synthetic-folio', 'company-window')
+    row, = await routing.list_routing(None, user, None)
+    assert (row['source_label'], row['dest_label']) == ('F-2026-00001', 'F-2026-00002')
+    with pytest.raises(HTTPException) as same:
+        await routing.create_routing(routing.RoutingInstructionCreate(source_folio_id='F-2026-00001', dest_folio_id='synthetic-folio'), user, None)
+    assert same.value.status_code == 400
+    with pytest.raises(HTTPException) as missing:
+        await routing.create_routing(routing.RoutingInstructionCreate(source_folio_id='F-2026-00001', dest_folio_id='F-9'), user, None)
+    assert missing.value.status_code == 404

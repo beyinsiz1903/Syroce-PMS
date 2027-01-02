@@ -492,7 +492,7 @@ class POSOrderItem(BaseModel):
     quantity: int
     unit_price: float
     total_price: float
-    tax_rate: float = 0.18
+    tax_rate: float = 0.10
 
 
 class POSOrderItemRequest(BaseModel):
@@ -1541,7 +1541,7 @@ async def create_pos_order(
             category_enum = POSCategory(category)
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=f"Geçersiz POS kategorisi: {category}") from exc
-        line_tax_rate = float(menu_item.get("tax_rate", 0.18) or 0)
+        line_tax_rate = float(menu_item.get("tax_rate", 0.10) or 0)
         if not 0 <= line_tax_rate <= 1:
             raise HTTPException(status_code=422, detail="Geçersiz KDV oranı")
         total_price = round(float(unit_price) * quantity, 2)
