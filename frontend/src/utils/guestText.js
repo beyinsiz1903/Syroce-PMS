@@ -79,6 +79,15 @@ const TEXT = {
   state_in_progress: ['İlgileniliyor', 'In progress'],
   state_completed: ['Tamamlandı', 'Done'],
   state_cancelled: ['İptal edildi', 'Cancelled'],
+  extras: ['Ek hizmetler', 'Extras'],
+  extrasHint: ['İstediğiniz hizmeti seçin. Otel onayladığında ücreti oda hesabınıza eklenir.', 'Choose what you would like. The price is added to your room bill once the hotel confirms.'],
+  extrasNone: ['Şu anda sunulan ek hizmet yok.', 'No extras are available right now.'],
+  extrasFailed: ['Ek hizmetler yüklenemedi.', 'Extras could not be loaded.'],
+  extraAsk: ['Otelden iste', 'Request from the hotel'],
+  extraWaiting: ['Otelin yanıtı bekleniyor', 'Waiting for the hotel'],
+  extra_requested: ['Yanıt bekleniyor', 'Waiting'],
+  extra_accepted: ['Onaylandı', 'Confirmed'],
+  extra_rejected: ['Karşılanamadı', 'Not available'],
 };
 
 export const guestText = (key, language = 'tr') => {

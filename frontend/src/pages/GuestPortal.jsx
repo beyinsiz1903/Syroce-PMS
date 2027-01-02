@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import axios from 'axios';
 import { toast } from 'sonner';
-import { Award, CheckCircle, Hotel, LogOut, MapPin, MessageCircle, Phone, QrCode, Send } from 'lucide-react';
+import { Award, CheckCircle, Hotel, LogOut, MapPin, MessageCircle, Phone, QrCode, Send, Sparkles } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -142,6 +142,7 @@ const GuestPortal = ({ user, onLogout }) => {
             <Button onClick={act(booking, () => navigate(`/guest/checkin/${booking.id}`))}>{g('online')}</Button>}
           {inHouse && <Button onClick={act(booking, () => navigate(`/guest/digital-key/${booking.id}`))}><QrCode className="mr-2 h-4 w-4" />{g('key')}</Button>}
           {inHouse && <Button variant="outline" onClick={act(booking, () => setPanel({ kind: 'ask', booking }))}><Send className="mr-2 h-4 w-4" />{g('ask')}</Button>}
+          {(inHouse || arriving) && <Button variant="outline" onClick={act(booking, () => navigate(`/guest/upsell/${booking.id}`))}><Sparkles className="mr-2 h-4 w-4" />{g('extras')}</Button>}
           {booking.can_communicate && <Button variant="outline" onClick={act(booking, () => setPanel({ kind: 'message', booking }))}><MessageCircle className="mr-2 h-4 w-4" />{g('message')}</Button>}
         </div>
         {arriving && booking.online_checkin_completed && <p className="flex items-center gap-2 text-sm text-muted-foreground"><CheckCircle className="h-4 w-4" />{g('onlineDone')}</p>}

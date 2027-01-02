@@ -16,6 +16,7 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel, Field, field_validator
 from pymongo.errors import DuplicateKeyError
 
 from core.business_date_service import load_hotel_clock
@@ -83,6 +84,9 @@ _MANUAL_UPSELL_TYPES = {
     "champagne",
     "custom",
 }
+
+
+EXTRA_CATEGORIES = ("food", "beverage", "alcohol", "minibar", "spa", "laundry", "concierge", "transfer", "activity", "parking", "other")
 
 
 def _offer_expired(offer: dict, clock) -> bool:
@@ -503,6 +507,24 @@ async def create_upsell_offer(
         raise
 
 
+async def _close_guest_task(tenant_id, offer_id):
+    """The guest's request is answered; take it off reception's task list."""
+    await db.staff_tasks.update_many(
+        {"tenant_id": tenant_id, "related_request_id": offer_id, "status": {"$ne": "completed"}},
+        {"$set": {"status": "completed", "completed_at": datetime.now(UTC).isoformat()}},
+    )
+
+
+@router.get("/ai/upsell/guest-requests")
+async def list_guest_extra_requests(current_user: User = Depends(get_current_user), _perm=Depends(require_op("manage_sales"))):
+    """Extras guests asked for in the portal and still wait to hear about."""
+    rows = await db.upsell_offers.find({"tenant_id": current_user.tenant_id, "source": "guest", "status": "pending"}, {"_id": 0}).sort("created_at", 1).to_list(200)
+    if not rows:
+        return {"requests": []}
+    clock = await load_hotel_clock(db, current_user.tenant_id)
+    return {"requests": [row for row in rows if not _offer_expired(row, clock)]}
+
+
 # ── GET /ai/upsell/offers ──
 @router.get("/ai/upsell/offers")
 async def list_upsell_offers(status: str | None = None, current_user: User = Depends(get_current_user)):
@@ -625,6 +647,79 @@ async def update_upsell_settings(
     }
 
 
+class ExtraService(BaseModel):
+    """Something the hotel sells on top of the room; guests ask for it in the portal."""
+
+    name: str = Field(min_length=2, max_length=80)
+    name_en: str = Field("", max_length=80)
+    description: str = Field("", max_length=500)
+    description_en: str = Field("", max_length=500)
+    price: float
+    tax_rate: float = Field(ge=0, le=1)
+    category: str = "other"
+    is_active: bool = True
+
+    @field_validator("name", "name_en", "description", "description_en", mode="before")
+    @classmethod
+    def _trim(cls, value):
+        return value.strip() if isinstance(value, str) else value
+
+    @field_validator("price", mode="before")
+    @classmethod
+    def _price(cls, value):
+        price = _upsell_price(value)
+        if price <= 0:
+            raise ValueError("Fiyat sıfırdan büyük olmalıdır")
+        return price
+
+    @field_validator("category")
+    @classmethod
+    def _category(cls, value):
+        if value not in EXTRA_CATEGORIES:
+            raise ValueError("Geçersiz gelir grubu")
+        return value
+
+
+# ── Extra services the hotel defines ──
+@router.get("/ai/upsell/products")
+async def list_extra_services(current_user: User = Depends(get_current_user), _perm=Depends(require_op("manage_sales"))):
+    from modules.pms_core.revenue_categories import LABELS
+
+    currency, _ = await get_tenant_currency(current_user.tenant_id)
+    rows = await db.upsell_products.find({"tenant_id": current_user.tenant_id}, {"_id": 0}).sort("name", 1).to_list(200)
+    return {"products": rows, "currency": currency, "categories": [{"value": key, "label": LABELS[key]} for key in EXTRA_CATEGORIES]}
+
+
+@router.post("/ai/upsell/products")
+async def create_extra_service(payload: ExtraService, current_user: User = Depends(get_current_user), _perm=Depends(require_op("manage_sales"))):
+    if await db.upsell_products.count_documents({"tenant_id": current_user.tenant_id}) >= 200:
+        raise HTTPException(409, "En fazla 200 ek hizmet tanımlanabilir")
+    return await _save_extra_service(str(uuid.uuid4()), payload, current_user, created=True)
+
+
+@router.put("/ai/upsell/products/{product_id}")
+async def update_extra_service(product_id: str, payload: ExtraService, current_user: User = Depends(get_current_user), _perm=Depends(require_op("manage_sales"))):
+    return await _save_extra_service(product_id, payload, current_user, created=False)
+
+
+async def _save_extra_service(product_id, payload, user, *, created):
+    # Requests already sent keep the price the guest saw; only new ones use this.
+    key = {"tenant_id": user.tenant_id, "id": product_id}
+    currency, _ = await get_tenant_currency(user.tenant_id)
+    now = datetime.now(UTC).isoformat()
+    row = {**payload.model_dump(), "currency": currency, "updated_at": now, "updated_by": user.id}
+    if created:
+        await db.upsell_products.insert_one({**key, **row, "created_at": now})
+    elif (await db.upsell_products.update_one(key, {"$set": row})).matched_count != 1:
+        raise HTTPException(404, "Ek hizmet bulunamadı")
+    try:
+        await create_audit_log(tenant_id=user.tenant_id, user=user, action="create_extra_service" if created else "update_extra_service",
+            entity_type="upsell_products", entity_id=product_id, changes=payload.model_dump())
+    except Exception as exc:  # audit failure must not block the save
+        logging.warning("Audit log failed for extra service: %s", exc)
+    return {**key, **row}
+
+
 # ── PUT /ai/upsell/offers/{offer_id} ──
 @router.put("/ai/upsell/offers/{offer_id}")
 async def update_upsell_offer(
@@ -641,7 +736,9 @@ async def update_upsell_offer(
         from core.spa_mice_authz import require_finance
 
         require_finance(current_user)
-        return await accept_upsell(db, current_user.tenant_id, offer_id, current_user.id)
+        result = await accept_upsell(db, current_user.tenant_id, offer_id, current_user.id)
+        await _close_guest_task(current_user.tenant_id, offer_id)
+        return result
 
     offer = await db.upsell_offers.find_one({"id": offer_id, "tenant_id": current_user.tenant_id})
     if not offer:
@@ -655,6 +752,7 @@ async def update_upsell_offer(
     changed = await db.upsell_offers.update_one({"id": offer_id, "tenant_id": current_user.tenant_id, "status": "pending"}, {"$set": update_data})
     if changed.matched_count != 1:
         raise HTTPException(409, "Teklif eşzamanlı değişti; sayfayı yenileyin")
+    await _close_guest_task(current_user.tenant_id, offer_id)
     return {"message": f"Teklif {'kabul edildi' if action == 'accepted' else 'reddedildi'}", "offer_id": offer_id, "status": action}
 
 
@@ -746,7 +844,7 @@ async def get_revenue_insights(current_user: User = Depends(get_current_user)):
 
     best_type = max(type_breakdown.items(), key=lambda x: x[1]["revenue"] or 0, default=None) if len(posted["revenue_by_currency"]) == 1 else None
     if best_type and (best_type[1]["revenue"] or 0) > 0:
-        type_labels = {"room_upgrade": "Oda Yükseltme", "early_checkin": "Erken Check-in", "late_checkout": "Geç Check-out", "airport_transfer": "Transfer"}
+        type_labels = {"room_upgrade": "Oda Yükseltme", "early_checkin": "Erken Check-in", "late_checkout": "Geç Check-out", "airport_transfer": "Transfer", "guest_request": "Misafir isteği"}
         insights.append(
             {
                 "type": "success",
