@@ -28,7 +28,8 @@ def service(monkeypatch):
         "room_id": "r", "total_amount": 0, "check_in": "2026-10-01", "check_out": "2026-10-03"}),
         kbs_cloud_configs=collection(),
         rooms=collection({"id": "r", "status": "available", "room_number": "101"}), folios=collection(),
-        folio_charges=collection(), payments=collection(), extra_charges=collection(), housekeeping_tasks=collection())
+        folio_charges=collection(), payments=collection(), extra_charges=collection(), housekeeping_tasks=collection(),
+        room_night_locks=SimpleNamespace(delete_many=AsyncMock()))
     return instance
 
 

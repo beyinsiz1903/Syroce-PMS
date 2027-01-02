@@ -1,5 +1,6 @@
 """Auto-split from reports.py — backward-compatible sub-router."""
 
+import asyncio
 import logging
 import uuid
 from datetime import UTC, datetime
@@ -523,13 +524,27 @@ async def handle_no_shows(
     current_user = await get_current_user(credentials)
     logging_service = get_logging_service(db)
 
-    no_show_fee = 50.0
     processed_count = 0
     total_charges = 0.0
     no_show_details = []
+    failed = []
 
     # Find bookings that should have checked in but didn't
-    no_show_bookings = await db.bookings.find({"tenant_id": current_user.tenant_id, "check_in": audit_date, "status": "confirmed"}).to_list(1000)
+    try:
+        audit_day = datetime.strptime(audit_date, "%Y-%m-%d").date().isoformat()
+    except ValueError as exc:
+        raise HTTPException(422, "Geçersiz tarih (YYYY-AA-GG)") from exc
+    from core.business_date_service import ensure_business_date_initialized
+
+    business_date = (await ensure_business_date_initialized(db, current_user.tenant_id))["business_date"]
+    if audit_day > str(business_date)[:10]:
+        raise HTTPException(409, "Henüz gelmemiş bir günün rezervasyonları gelmedi olarak işlenemez")
+    no_show_bookings = await db.bookings.find({
+        "tenant_id": current_user.tenant_id,
+        # Stored as a date or as a timestamp at the start of the day.
+        "check_in": {"$regex": f"^{audit_day}"},
+        "status": {"$in": ["confirmed", "guaranteed"]},
+    }, {"_id": 0}).to_list(1000)
 
     for booking in no_show_bookings:
         booking_id = booking.get("id")
@@ -542,29 +557,35 @@ async def handle_no_shows(
         folio_number = None
 
         try:
-            from modules.reservations.repository import ReservationsRepository
-            from modules.reservations.services.update_reservation_service import UpdateReservationService
-            from shared_kernel.tenancy_context import PropertyContext, TenantContext
+            from domains.channel_manager.availability_auto_sync import sync_availability_after_booking
+            from modules.pms_core.reservation_state_machine import ReservationStateMachine
 
-            repo = ReservationsRepository(db)
-            service = UpdateReservationService(repo)
+            # Same path as the single no-show button: releases the room nights
+            # and tells the agency and the sales channels.
+            marked = await ReservationStateMachine().handle_no_show(current_user.tenant_id, booking, current_user.id)
+            if not marked["success"]:
+                raise ValueError(marked["error"])
+            processed_count += 1
+            try:
+                from core.agency_notify import on_pms_status_change
 
-            tenant_ctx = TenantContext(tenant_id=current_user.tenant_id, role=current_user.role)
-            property_ctx = PropertyContext(property_id=None)
+                await on_pms_status_change(current_user.tenant_id, booking, "no_show")
+                # Its own task: the sync clears the tenant context when it ends,
+                # which would stop the remaining bookings from being saved.
+                await asyncio.create_task(sync_availability_after_booking(
+                    tenant_id=current_user.tenant_id, room_id=booking.get("room_id") or "",
+                    check_in=booking.get("check_in", ""), check_out=booking.get("check_out", ""),
+                ))
+            except Exception:
+                logger.exception("No-show was saved but partners were not notified: booking=%s", booking_id)
 
-            # This handles audit_log, inventory release, af_sadakat/capx events, etc.
-            await service.update_reservation(
-                booking_id=booking_id,
-                update_data={"status": "no_show", "no_show_date": audit_date},
-                tenant_context=tenant_ctx,
-                property_context=property_ctx,
-                current_user=current_user,
-                correlation_id=str(uuid.uuid4()),
-            )
+            # The fee is the one agreed in the booking's own policy.
+            policy = booking.get("cancellation_policy")
+            no_show_fee = float(policy.get("no_show_fee") or 0) if isinstance(policy, dict) else 0.0
 
             # Post no-show fee if configured
-            if charge_no_show_fee:
-                folio = await db.folios.find_one({"booking_id": booking_id, "folio_type": "guest"})
+            if charge_no_show_fee and no_show_fee > 0:
+                folio = await db.folios.find_one({"tenant_id": current_user.tenant_id, "booking_id": booking_id, "folio_type": "guest"})
 
                 if folio:
                     from core.audit import log_audit_event
@@ -608,10 +629,9 @@ async def handle_no_shows(
                     total_charges += no_show_fee
                     fee_posted = True
         except Exception as e:
-            logger.error(f"Failed to process no_show for booking {booking_id}: {e}")
+            logger.exception("Failed to process no_show for booking %s", booking_id)
+            failed.append({"booking_id": booking_id, "error": str(e)})
             continue
-
-        processed_count += 1
 
         no_show_details.append(
             {
@@ -635,7 +655,7 @@ async def handle_no_shows(
         user_name=current_user.name,
         status="completed",
         rooms_processed=processed_count,
-        charges_posted=processed_count if charge_no_show_fee else 0,
+        charges_posted=sum(1 for row in no_show_details if row["fee_posted"]),
         total_amount=total_charges,
         duration_seconds=None,
         metadata={
@@ -646,7 +666,8 @@ async def handle_no_shows(
         },
     )
 
-    return {"success": True, "audit_date": audit_date, "no_shows_processed": processed_count, "total_no_show_charges": round(total_charges, 2), "fee_per_booking": no_show_fee}
+    return {"success": not failed, "audit_date": audit_date, "no_shows_processed": processed_count,
+            "total_no_show_charges": round(total_charges, 2), "failed": failed}
 
 
 @sub_router.get("/night-audit/legacy-status")

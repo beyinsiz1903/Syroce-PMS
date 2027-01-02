@@ -54,6 +54,7 @@ function translateReason(message) {
     };
     return statusMessages[http[1]] || `İstek tamamlanamadı (HTTP ${http[1]}).`;
   }
+  if (/^Insufficient permissions for operation: /.test(message) || message === 'PAGE_ACCESS_DENIED') return 'Bu işlem için yetkiniz yok.';
   const limit = message.match(/^Input should be (greater than or equal to|less than or equal to) (-?\d+(?:\.\d+)?)$/);
   if (limit) return `Değer en ${limit[1].startsWith('greater') ? 'az' : 'fazla'} ${limit[2]} olmalıdır.`;
   const checkout = message.match(/^Cannot check out before scheduled check-out date: business_date=([\d-]+), check_out=([\d-]+)$/);

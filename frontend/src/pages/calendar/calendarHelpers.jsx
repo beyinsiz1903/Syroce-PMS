@@ -308,10 +308,27 @@ export const calculateBlockSpan = (block, startDate, daysToShow) => {
   return Math.max(1, Math.min(days, daysToShow));
 };
 
+// The day a stay stops holding the room. After an early departure the booked
+// check-out stays on the record, but the room is free from the day the guest left.
+export const roomReleaseDate = (booking) => {
+  const booked = toDateStringUTC(booking?.check_out);
+  if (String(booking?.status || '').toLowerCase() !== 'checked_out') return booked;
+  const left = booking.checked_out_business_date || booking.checked_out_at;
+  const departed = left ? toDateStringUTC(left) : '';
+  if (!departed || departed >= booked) return booked;
+  const arrived = toDateStringUTC(booking.check_in);
+  return departed < arrived ? arrived : departed;
+};
+
+// Arrived and left the same day: no night was used, the card takes half a cell.
+export const leftOnArrivalDay = (booking) =>
+  String(booking?.status || '').toLowerCase() === 'checked_out'
+  && roomReleaseDate(booking) === toDateStringUTC(booking.check_in);
+
 // Calculate booking span width (visible days)
 export const calculateBookingSpan = (booking, startDate, daysToShow) => {
   const checkIn = toDateStringUTC(booking.check_in);
-  const checkOut = toDateStringUTC(booking.check_out);
+  const checkOut = roomReleaseDate(booking);
   const rangeStart = toDateStringUTC(startDate);
   const rangeEndDate = new Date(startDate);
   rangeEndDate.setDate(rangeEndDate.getDate() + daysToShow);
@@ -574,6 +591,10 @@ export const computeUnassignedLanes = (unassignedBookings) => {
     const bOut = toDateStringUTC(b.check_out);
     return aOut < bOut ? -1 : 1;
   });
+  // A same-day departure still draws a card on that day; stack the next guest below it.
+  const laneEnd = (booking) => (leftOnArrivalDay(booking)
+    ? checkoutAfterCalendarNight(booking.check_in)
+    : roomReleaseDate(booking));
   const lanes = {};
   const laneEnds = [];
   let maxLane = 0;
@@ -583,7 +604,7 @@ export const computeUnassignedLanes = (unassignedBookings) => {
     for (let i = 0; i < laneEnds.length; i++) {
       if (checkIn >= laneEnds[i]) {
         lanes[booking.id] = i;
-        laneEnds[i] = toDateStringUTC(booking.check_out);
+        laneEnds[i] = laneEnd(booking);
         placed = true;
         break;
       }
@@ -591,7 +612,7 @@ export const computeUnassignedLanes = (unassignedBookings) => {
     if (!placed) {
       const lane = laneEnds.length;
       lanes[booking.id] = lane;
-      laneEnds.push(toDateStringUTC(booking.check_out));
+      laneEnds.push(laneEnd(booking));
       if (lane > maxLane) maxLane = lane;
     }
   }

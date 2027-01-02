@@ -129,6 +129,13 @@ class UpdateReservationService:
                 existing_booking,
             )
 
+            from modules.reservations.services.price_authority import authorize_plain_edit, authorize_stay_rates
+
+            if normalized_payload.get("stay_rates") is not None:
+                await authorize_stay_rates(db, current_user, existing_booking, normalized_payload, normalized_payload["stay_rates"])
+            else:
+                authorize_plain_edit(current_user, existing_booking, normalized_payload)
+
             await self._validate_date_changes(
                 tenant_id=tenant_context.tenant_id,
                 existing_booking=existing_booking,
