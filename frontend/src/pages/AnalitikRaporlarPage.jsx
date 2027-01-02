@@ -23,7 +23,7 @@ function TabLoading() {
   );
 }
 
-export default function AnalitikRaporlarPage() {
+export default function AnalitikRaporlarPage({ user }) {
   const { t, i18n } = useTranslation();
   const [searchParams, setSearchParams] = useSearchParams();
   const initial = VALID_TABS.includes(searchParams.get('tab')) ? searchParams.get('tab') : DEFAULT_TAB;
@@ -79,7 +79,7 @@ export default function AnalitikRaporlarPage() {
 
         <TabsContent value="ml-scheduler">
           <Suspense fallback={<TabLoading />}>
-            <MLSchedulerDashboard />
+            <MLSchedulerDashboard user={user} />
           </Suspense>
         </TabsContent>
       </Tabs>

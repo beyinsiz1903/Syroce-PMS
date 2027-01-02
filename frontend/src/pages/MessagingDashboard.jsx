@@ -1,3 +1,4 @@
+import { lacksPermission } from '@/utils/moduleAccess';
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import axios from 'axios';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -1652,7 +1653,8 @@ function ActivityTab() {
 // ════════════════════════════════════════════════
 // Main Dashboard
 // ════════════════════════════════════════════════
-export default function MessagingDashboard() {
+export default function MessagingDashboard({ user }) {
+  const canConfigure = !lacksPermission(user, 'system_settings');
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -1707,9 +1709,9 @@ export default function MessagingDashboard() {
           <TabsTrigger data-testid="tab-metrics" value="metrics" className="flex items-center gap-1.5">
             <BarChart3 className="h-3.5 w-3.5" /> Gönderim özeti
           </TabsTrigger>
-          <TabsTrigger data-testid="tab-settings" value="settings" className="flex items-center gap-1.5">
+          {canConfigure && <TabsTrigger data-testid="tab-settings" value="settings" className="flex items-center gap-1.5">
             <Settings className="h-3.5 w-3.5" /> Ayarlar
-          </TabsTrigger>
+          </TabsTrigger>}
         </TabsList>
         <TabsContent value="send"><SendTab key={`${guestId}:${offer}`} guestId={guestId} offer={offer} /></TabsContent>
         <TabsContent value="templates"><TemplatesTab /></TabsContent>
@@ -1718,7 +1720,7 @@ export default function MessagingDashboard() {
         <TabsContent value="activity"><ActivityTab /></TabsContent>
         <TabsContent value="logs"><DeliveryLogsTab /></TabsContent>
         <TabsContent value="metrics"><MetricsTab /></TabsContent>
-        <TabsContent value="settings"><SettingsTab onChanged={refresh} /></TabsContent>
+        {canConfigure && <TabsContent value="settings"><SettingsTab onChanged={refresh} /></TabsContent>}
       </Tabs>
     </div>
   );

@@ -400,6 +400,14 @@ export function hasEffectivePermission(user, permission) {
   return hasSuperAdminRole(user) || user?.effective_permissions?.includes(permission) === true;
 }
 
+/**
+ * For hiding a button or tab whose server call this user may not make. Before
+ * /auth/me delivers the permission list nothing is hidden.
+ */
+export function lacksPermission(user, permission) {
+  return Array.isArray(user?.effective_permissions) && !hasEffectivePermission(user, permission);
+}
+
 export function hasHousekeepingWorkRole(user) {
   return hasSuperAdminRole(user) || ['admin', 'supervisor', 'housekeeping'].includes(roleValue(user));
 }
@@ -558,6 +566,8 @@ export function canAccessNavItem(user, item) {
 }
 
 export function canAccessPmsTab(user, tab) {
+  // Consent records and retention rules answer to the administrator alone.
+  if (tab === 'kvkk' && lacksPermission(user, 'system_settings')) return false;
   const page = accessPageForPath(`/pms?tab=${tab}`);
   return page ? canAccessPage(user, page) : hasAnyModuleAccess(user, moduleScopesForPmsTab(tab));
 }

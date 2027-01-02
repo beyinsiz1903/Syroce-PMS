@@ -129,3 +129,45 @@ def test_hr_grant_opens_records_without_payroll():
     service = RolePermissionService()
     assert service.check_permission("staff", "view_hr", ["view_hr"])
     assert not service.check_permission("staff", "view_hr_payroll", ["view_hr"])
+
+
+def test_revenue_manager_reaches_the_rates_it_manages():
+    for path in ("/api/channel-manager/unified-rate-manager/grid", "/api/pms/rooms", "/api/folio/reports/revenue-by-category"):
+        assert allowed("revenue_manager", path), path
+    # Connections, mappings and guest folios stay closed.
+    for path in ("/api/channel-manager/connections", "/api/folio/booking/b1", "/api/pms/guests"):
+        assert not allowed("revenue_manager", path), path
+    for role in ("front_desk", "sales", "housekeeping", "waiter"):
+        assert not allowed(role, "/api/channel-manager/unified-rate-manager/bulk-grid-update", "POST"), role
+
+
+def test_reception_prices_bookings_by_the_hotels_occupancy_rules():
+    path = "/api/channel-manager/unified-rate-manager/pricing-settings"
+    for role in ("front_desk", "night_auditor", "supervisor", "revenue_manager"):
+        assert allowed(role, path), role
+    assert not allowed("front_desk", path, "PUT")
+    for role in ("housekeeping", "waiter", "sales"):
+        assert not allowed(role, path), role
+
+
+async def test_occupancy_rules_pass_the_channel_module_for_reception_only():
+    path = "/api/channel-manager/unified-rate-manager/pricing-settings"
+    assert await scope_ok("front_desk", "channel_manager", path)
+    assert not await scope_ok("front_desk", "channel_manager", path, "PUT")
+    assert not await scope_ok("front_desk", "channel_manager", "/api/channel-manager/unified-rate-manager/grid")
+    assert not await scope_ok("housekeeping", "channel_manager", path)
+
+
+async def test_revenue_report_opens_with_reporting_but_folios_do_not():
+    assert await scope_ok("revenue_manager", "cashier", "/api/folio/reports/revenue-by-category")
+    assert not await scope_ok("revenue_manager", "cashier", "/api/folio/reports/revenue-by-category", "POST")
+    assert not await scope_ok("revenue_manager", "cashier", "/api/folio/booking/b1")
+    assert not await scope_ok("housekeeping", "cashier", "/api/folio/reports/revenue-by-category")
+
+
+def test_reception_sees_channel_bookings_waiting_for_a_room():
+    for role in ("front_desk", "night_auditor", "supervisor"):
+        assert allowed(role, "/api/channel-manager/conflict-queue"), role
+        assert not allowed(role, "/api/channel-manager/connections"), role
+    for role in ("waiter", "housekeeping", "spa_staff"):
+        assert not allowed(role, "/api/channel-manager/conflict-queue"), role
