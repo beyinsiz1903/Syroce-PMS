@@ -14,6 +14,8 @@ const HOTEL_MANAGERS = ['supervisor'];
 const MAINTENANCE_TEAM = ['supervisor', 'maintenance_technician'];
 const RECEPTION = ['supervisor', 'front_desk', 'night_auditor'];
 export const NAV_DATA_ACCESS = Object.freeze({
+  ai_zeka: 'view_financial_reports',
+  analitik_raporlar: 'view_financial_reports',
   agency_pending: HOTEL_MANAGERS,
   agency_readiness: HOTEL_MANAGERS,
   agency_requests: HOTEL_MANAGERS,
@@ -21,6 +23,7 @@ export const NAV_DATA_ACCESS = Object.freeze({
   b2b_analytics: 'system_settings',
   block_management: 'create_booking',
   deposit_tracking: 'view_folio',
+  early_late_pricing: 'override_rate',
   hurdle_rates: 'override_rate',
   fnb_costing: HOTEL_MANAGERS,
   hotel_network: ['supervisor', 'front_desk', 'night_auditor', 'sales', 'finance', 'revenue_manager'],
@@ -33,6 +36,7 @@ export const NAV_DATA_ACCESS = Object.freeze({
   maintenance_work_orders: MAINTENANCE_TEAM,
   integration_hub: 'system_settings',
   mevzuat_raporlari: 'system_settings',
+  module_store: 'system_settings',
   multi_property: 'system_settings',
   onboarding_wizard: 'system_settings',
   operational_events: ['supervisor', 'front_desk', 'night_auditor', 'housekeeping'],
@@ -41,6 +45,7 @@ export const NAV_DATA_ACCESS = Object.freeze({
   report_scheduler: 'system_settings',
   room_map: 'checkin',
   room_mapping_wizard: 'system_settings',
+  security_hub: 'view_financial_reports',
   stock_rehber: 'view_procurement',
   urgent_message_report: 'view_audit_log',
   urgent_permission_admin: 'system_settings',

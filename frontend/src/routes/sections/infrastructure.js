@@ -8,9 +8,9 @@ import {
 export function infrastructureRoutes({ p, pa }) {
   const adminRoute = pa || p;
   return [
-    { path: "/data-pipeline", ...p(DataPipelineDashboard) },
-    { path: "/event-bus", ...p(EventBusDashboard) },
-    { path: "/system-health", ...p(SystemHealthDashboard), wrapLayout: true, layoutModule: "system_health" },
+    { path: "/data-pipeline", ...pa(DataPipelineDashboard) },
+    { path: "/event-bus", ...pa(EventBusDashboard) },
+    { path: "/system-health", ...pa(SystemHealthDashboard), wrapLayout: true, layoutModule: "system_health" },
     { path: "/observability", ...adminRoute(ObservabilityDashboard), wrapLayout: true, layoutModule: "observability" },
     { path: "/integration-observability", ...adminRoute(IntegrationObservabilityDashboard), wrapLayout: true },
     // Compatibility alias: the catalog-based, super-admin-protected screen is
@@ -20,11 +20,11 @@ export function infrastructureRoutes({ p, pa }) {
     { path: "/security-hardening", type: "redirect", to: "/security?tab=hardening" },
     { path: "/security", ...p(SecurityHub), wrapLayout: true, layoutModule: "security" },
     { path: "/app/security", ...p(SecurityHub), wrapLayout: true, layoutModule: "security" },
-    { path: "/runtime-infrastructure", ...p(RuntimeInfrastructureDashboard) },
+    { path: "/runtime-infrastructure", ...pa(RuntimeInfrastructureDashboard) },
     { path: "/infra-hardening", ...adminRoute(InfraHardeningDashboard), wrapLayout: true },
     { path: "/production-golive", ...adminRoute(ProductionGoLiveDashboard), wrapLayout: true },
-    { path: "/platform-scaling", ...p(PlatformScalingDashboard), wrapLayout: true },
+    { path: "/platform-scaling", ...pa(PlatformScalingDashboard), wrapLayout: true },
     { path: "/enterprise-live", type: "redirect", to: "/executive" },
-    { path: "/pii-strict-mode", ...p(PIIStrictModeDashboard) },
+    { path: "/pii-strict-mode", ...pa(PIIStrictModeDashboard) },
   ];
 }

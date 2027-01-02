@@ -6,6 +6,7 @@ import { operaParityRoutes } from '../operaParity';
 
 const helpers = {
   p: (component) => ({ component }),
+  pa: (component) => ({ component }),
   pm: (component, moduleKey) => ({ component, moduleKey }),
 };
 

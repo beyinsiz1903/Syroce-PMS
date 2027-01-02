@@ -589,7 +589,10 @@ const PMSModule = ({ user, tenant, onLogout }) => {
           : Promise.resolve({ data: [] })
       ]);
       if (requestId !== dataRequestRef.current) return;
-      const [roomsRes, bookingsRes] = criticalResults.map((r) => (r.status === 'fulfilled' ? r.value : null));
+      // The same holds for the rooms list: a waiter or therapist opens this page
+      // for its tasks tab and must not see a data warning that never clears.
+      const [roomsRes, bookingsRes] = criticalResults.map((r) => (r.status === 'fulfilled' ? r.value
+        : r.reason?.response?.status === 403 ? { data: [] } : null));
       criticalResults.forEach((r, idx) => { if (r.status === 'rejected') console.warn('PMS critical data partial failure:', idx, r.reason); });
       if (!roomsRes && !bookingsRes) {
         setLoadError('PMS verileri zamanında alınamadı. Bağlantıyı kontrol edip yeniden deneyin.');

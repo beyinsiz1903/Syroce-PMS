@@ -7,7 +7,7 @@ import {
   CorporateContractsMobile, MobileLogViewer,
 } from "./lazyPages";
 
-export function mobileRoutes({ p, pm }) {
+export function mobileRoutes({ p, pa, pm }) {
   return [
     // ── Multi Property ─────────────────────────────────
     { path: "/multi-property-dashboard", ...p(MultiPropertyDashboard) },
@@ -20,7 +20,7 @@ export function mobileRoutes({ p, pm }) {
     { path: "/mobile/fnb", ...p(MobileFnB) },
     { path: "/mobile/maintenance", ...p(MobileMaintenance) },
     { path: "/mobile/finance", ...p(MobileFinance) },
-    { path: "/mobile/security", ...p(MobileSecurity) },
+    { path: "/mobile/security", ...pa(MobileSecurity) },
     { path: "/mobile/gm", ...p(MobileGM), wrapLayout: true, layoutModule: "pms_mobile" },
     { path: "/mobile/maintenance/priority-visual", ...p(MaintenancePriorityVisual) },
     { path: "/mobile/order-tracking", ...p(MobileOrderTracking) },
@@ -31,6 +31,6 @@ export function mobileRoutes({ p, pm }) {
     { path: "/mobile/revenue", ...pm(RevenueMobile, "mobile_revenue") },
     { path: "/mobile/channels", ...p(ChannelManagerMobile) },
     { path: "/mobile/corporate", ...p(CorporateContractsMobile) },
-    { path: "/mobile/logs", ...p(MobileLogViewer) },
+    { path: "/mobile/logs", ...pa(MobileLogViewer) },
   ];
 }
