@@ -17,7 +17,7 @@ import { KpiCard } from '@/components/ui/kpi-card';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { formatCurrency } from '@/lib/currency';
 import { confirmDialog } from '@/lib/dialogs';
-import { deptLabel, formatLeaveDays, leaveDayNote, positionLabel } from '@/lib/hrLabels';
+import { deptLabel, employmentTypeLabel, formatLeaveDays, leaveDayNote, positionLabel } from '@/lib/hrLabels';
 import PaginationBar from '@/components/PaginationBar';
 import SkeletonRow from '@/components/SkeletonRow';
 import { useHRPagination } from '@/hooks/useHRPagination';
@@ -674,12 +674,12 @@ const StaffProfile = ({ user }) => {
           <div className="flex items-center gap-2 text-sm text-slate-700"><FileText className="w-4 h-4 text-slate-400" /> T.C. Kimlik: {s.national_id || '—'}</div>
           <div className="flex items-center gap-2 text-sm text-slate-700"><DollarSign className="w-4 h-4 text-slate-400" /> IBAN: {s.iban || '—'}</div>
           <div className="flex items-center gap-2 text-sm text-slate-700"><Building2 className="w-4 h-4 text-slate-400" /> {deptLabel(s.department)}</div>
-          <div className="flex items-center gap-2 text-sm text-slate-700"><Briefcase className="w-4 h-4 text-slate-400" /> {s.employment_type || '—'}</div>
-          <div className="flex items-center gap-2 text-sm text-slate-700"><Calendar className="w-4 h-4 text-slate-400" />{t("cm.pages_StaffProfile.i_\u015Fe_giri\u015F")}{s.hire_date || '—'}</div>
+          <div className="flex items-center gap-2 text-sm text-slate-700"><Briefcase className="w-4 h-4 text-slate-400" /> {s.employment_type ? employmentTypeLabel(s.employment_type) : '—'}</div>
+          <div className="flex items-center gap-2 text-sm text-slate-700"><Calendar className="w-4 h-4 text-slate-400" />{t("cm.pages_StaffProfile.i_\u015Fe_giri\u015F")} {s.hire_date || '—'}</div>
           <div className="flex items-center gap-2 text-sm text-slate-700"><DollarSign className="w-4 h-4 text-slate-400" />{s.salary_agreement
             ? `${s.salary_agreement.unit === 'monthly' ? 'Aylık' : 'Saatlik'} ${s.salary_agreement.basis === 'net' ? 'net' : 'brüt'}: ${formatCurrency(s.salary_agreement.amount, 'TRY')}`
             : `${t('cm.pages_StaffProfile.saatlik')}${s.hourly_rate ? `${s.hourly_rate} TRY` : 'tanımsız (eski yaklaşık model)'}`}</div>
-          <div className="flex items-center gap-2 text-sm text-slate-700"><Clock className="w-4 h-4 text-slate-400" />{t("cm.pages_StaffProfile.ayl\u0131k_saat")}{s.monthly_hours || '195 (default)'}</div>
+          <div className="flex items-center gap-2 text-sm text-slate-700"><Clock className="w-4 h-4 text-slate-400" />{t("cm.pages_StaffProfile.ayl\u0131k_saat")}{s.monthly_hours || '195 (varsayılan)'}</div>
           <div className="flex items-center gap-2 text-sm">
             {s.active === false ? <StatusBadge intent="danger">{t("cm.pages_StaffProfile.pasif")}</StatusBadge> : s.derived_from === 'users' ? <StatusBadge intent="neutral">{t("cm.pages_StaffProfile.kullan\u0131c\u0131dan_t\xFCretildi")}</StatusBadge> : <StatusBadge intent="info">{t("cm.pages_StaffProfile.hr_y\xF6netimli")}</StatusBadge>}
           </div>

@@ -181,3 +181,48 @@ def test_in_house_hotel_comes_first():
     assert portal.preferred_hotel(stays[:2], "2027-02-02") == "soon"
     assert portal.preferred_hotel(stays[:1], "2027-02-02") == "past"
     assert portal.preferred_hotel([]) is None
+
+
+async def test_loyalty_shows_only_what_the_hotel_defined(db):
+    viewer = guest_user(tenant_id="a")
+    empty = await guest_app.get_guest_loyalty(viewer)
+    assert empty["loyalty_programs"] == empty["upcoming_rewards"] == [] and empty["global_tier"] is None
+
+    await db.loyalty_members.insert_one({"id": "m", "tenant_id": "a", "guest_id": "ga", "tier_id": "t1", "tier_name": "Gümüş",
+        "points_balance": 300, "points_lifetime": 900})
+    await db.loyalty_tiers.insert_many([
+        {"id": "t1", "tenant_id": "a", "name": "Gümüş", "min_points": 500, "benefits": ["Geç çıkış"]},
+        {"id": "t2", "tenant_id": "a", "name": "Altın", "min_points": 1500, "benefits": []},
+    ])
+    await db.loyalty_rewards.insert_many([
+        {"id": "r1", "tenant_id": "a", "name": "Spa indirimi", "points_cost": 500, "active": True, "stock": None},
+        {"id": "r2", "tenant_id": "a", "name": "Tükendi", "points_cost": 100, "active": True, "stock": 0},
+        {"id": "r3", "tenant_id": "b", "name": "Başka otel", "points_cost": 100, "active": True},
+    ])
+    data = await guest_app.get_guest_loyalty(viewer)
+    program = data["loyalty_programs"][0]
+    assert (data["total_points"], program["tier"], program["next_tier"], program["points_to_next_tier"]) == (300, "Gümüş", "Altın", 600)
+    assert program["tier_benefits"] == ["Geç çıkış"]
+    assert data["upcoming_rewards"] == [{"name": "Spa indirimi", "points_required": 500, "points_remaining": 200}]
+
+
+async def test_late_checkout_is_priced_by_the_hotel_and_reaches_reception(db, monkeypatch):
+    from fastapi import HTTPException
+
+    from routers import early_late_pricing
+
+    monkeypatch.setattr(early_late_pricing, "db", db)
+    viewer = guest_user(tenant_id="a")
+    stay = await db.bookings.find_one({"tenant_id": "a", "guest_id": "ga"})
+    await db.bookings.update_one({"id": stay["id"]}, {"$set": {"status": "checked_in", "total_amount": 1000, "currency": "TRY",
+        "check_in": "2026-11-12", "check_out": "2026-11-14"}})
+    await db.staff_tasks.delete_many({})
+    ask = guest_app.EarlyLateRequest
+    quote = await guest_app.guest_early_late(stay["id"], ask(direction="late_checkout", hour=23), viewer)
+    assert quote["amount"] >= 0 and await db.staff_tasks.count_documents({}) == 0
+    sent = await guest_app.guest_early_late(stay["id"], ask(direction="late_checkout", hour=23, submit=True), viewer)
+    task = await db.staff_tasks.find_one({})
+    assert sent["success"] and task["department"] == "frontdesk" and "23:00" in task["description"]
+    with pytest.raises(HTTPException) as arrived:
+        await guest_app.guest_early_late(stay["id"], ask(direction="early_checkin", hour=8), viewer)
+    assert arrived.value.status_code == 409

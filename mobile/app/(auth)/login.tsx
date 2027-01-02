@@ -162,6 +162,13 @@ export default function LoginScreen() {
                 onPress={() => router.push('/(auth)/reset-password')}
                 fullWidth
               />
+              <Button
+                title="Otel misafiriyim, kaydol"
+                variant="secondary"
+                onPress={() => router.push('/(auth)/guest-signup')}
+                testID="login-guest-signup"
+                fullWidth
+              />
             </Card>
             )}
             {!demoPreview && !pendingTwoFactorToken ? (

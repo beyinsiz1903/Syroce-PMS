@@ -92,6 +92,7 @@ async def test_new_pending_expense_does_not_create_a_cash_movement(monkeypatch):
     monkeypatch.setattr(accounting, "db", SimpleNamespace(expenses=expenses, cash_flow=cash_flow))
     monkeypatch.setattr(accounting, "get_tenant_currency", AsyncMock(return_value=("TRY", "₺")))
     monkeypatch.setattr(accounting, "_invalidate_accounting_caches", lambda *_args: None)
+    monkeypatch.setattr(accounting, "next_document_number", AsyncMock(return_value=1))
 
     expense = await accounting.create_expense(
         ExpenseCreateRequest(
@@ -134,6 +135,7 @@ async def test_new_pending_invoice_does_not_create_a_cash_movement(monkeypatch):
     monkeypatch.setattr(accounting, "db", SimpleNamespace(accounting_invoices=invoices, cash_flow=cash_flow))
     monkeypatch.setattr(accounting, "get_tenant_currency", AsyncMock(return_value=("TRY", "₺")))
     monkeypatch.setattr(accounting, "_invalidate_accounting_caches", lambda *_args: None)
+    monkeypatch.setattr(accounting, "next_document_number", AsyncMock(return_value=1))
 
     invoice = await accounting.create_accounting_invoice(
         AccountingInvoiceCreateRequest(
@@ -153,8 +155,6 @@ async def test_new_pending_invoice_does_not_create_a_cash_movement(monkeypatch):
 @pytest.mark.asyncio
 async def test_invoice_line_amounts_are_recalculated_server_side(monkeypatch):
     class Invoices:
-        async def count_documents(self, _query):
-            return 0
 
         async def insert_one(self, _row):
             return None
@@ -170,6 +170,7 @@ async def test_invoice_line_amounts_are_recalculated_server_side(monkeypatch):
     )
     monkeypatch.setattr(accounting, "get_tenant_currency", AsyncMock(return_value=("TRY", "₺")))
     monkeypatch.setattr(accounting, "_invalidate_accounting_caches", lambda *_args: None)
+    monkeypatch.setattr(accounting, "next_document_number", AsyncMock(return_value=1))
 
     invoice = await accounting.create_accounting_invoice(
         AccountingInvoiceCreateRequest(

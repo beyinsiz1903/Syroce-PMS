@@ -6,6 +6,7 @@ from typing import Any
 from fastapi import APIRouter, Body, Depends, HTTPException
 
 from core.database import db
+from core.document_numbers import next_document_number
 from core.security import get_current_user
 from models.schemas import User
 from modules.pms_core.role_permission_service import require_any_op, require_op  # v94 DW
@@ -116,8 +117,8 @@ async def create_expense(
 ):
     from accounting_models import Expense
 
-    count = await db.expenses.count_documents({"tenant_id": current_user.tenant_id})
-    expense_number = f"EXP-{count + 1:05d}"
+    number = await next_document_number(db, current_user.tenant_id, "expenses", "expense_number")
+    expense_number = f"EXP-{number:05d}"
 
     vat_amount = amount * (vat_rate / 100)
     total_amount = amount + vat_amount
@@ -567,8 +568,8 @@ async def create_accounting_invoice(
 ):
     from accounting_models import AccountingInvoice, AccountingInvoiceItem
 
-    count = await db.accounting_invoices.count_documents({"tenant_id": current_user.tenant_id})
-    invoice_number = f"INV-{datetime.now().year}-{count + 1:05d}"
+    number = await next_document_number(db, current_user.tenant_id, "accounting_invoices", "invoice_number")
+    invoice_number = f"INV-{datetime.now().year}-{number:05d}"
 
     invoice_items = []
     subtotal = 0.0

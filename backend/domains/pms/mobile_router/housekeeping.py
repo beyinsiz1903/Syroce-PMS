@@ -18,6 +18,7 @@ from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel
 
 from core.database import db
+from core.document_numbers import next_document_number
 from core.security import _is_super_admin, get_current_user, security
 from modules.pms_core.role_permission_service import (
     require_any_module,
@@ -525,8 +526,8 @@ async def create_lost_found_item(
     current_user = await get_current_user(credentials)
 
     # Generate item number
-    count = await db.lost_found_items.count_documents({"tenant_id": current_user.tenant_id})
-    item_number = f"LF-{count + 1:05d}"
+    number = await next_document_number(db, current_user.tenant_id, "lost_found_items", "item_number")
+    item_number = f"LF-{number:05d}"
 
     item_id = str(uuid.uuid4())
     item = {

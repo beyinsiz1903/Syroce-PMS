@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import { apiRequest, api } from './client';
 
 export type OnlineCheckinPayload = {
@@ -42,6 +43,14 @@ export async function uploadOnlineCheckinIdPhoto(
   mimeType = 'image/jpeg',
 ): Promise<IdPhotoUploadResult> {
   const form = new FormData();
+  if (Platform.OS === 'web') {
+    // Browsers need the real bytes; only React Native understands {uri, name}.
+    form.append('photo', await (await fetch(fileUri)).blob(), `id_photo_${Date.now()}.jpg`);
+    return apiRequest<IdPhotoUploadResult>(
+      `/api/checkin/online/${encodeURIComponent(bookingId)}/id-photo`,
+      { method: 'POST', body: form },
+    );
+  }
   // React Native FormData accepts {uri, name, type} — TS type from RN is loose,
   // so we cast through unknown to satisfy the DOM lib's File contract.
   form.append('photo', {

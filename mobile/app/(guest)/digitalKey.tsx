@@ -8,7 +8,7 @@ import QRCode from 'react-native-qrcode-svg';
 import { Body, Card, EmptyState, H1, H2, Muted, webCenter } from '../../src/components/ui';
 import { spacing, useTheme } from '../../src/theme';
 import { tr } from '../../src/i18n/tr';
-import { getGuestBookings, GuestBooking } from '../../src/api/guestBookings';
+import { getDigitalKey, getGuestBookings, GuestBooking } from '../../src/api/guestBookings';
 import { formatDate, formatTime } from '../../src/utils/format';
 
 /**
@@ -20,13 +20,9 @@ import { formatDate, formatTime } from '../../src/utils/format';
  *   2. oda kapısı erişimi — odada okuyucuda.
  *
  * Implementation notes:
- *   - The backend delivers a single time-based token (`booking.qr_code_data`,
- *     produced by `core.security.generate_time_based_qr_token`, 72 saat
- *     geçerli). We bind it to two distinct scopes by appending `scope`:
- *     "reception" | "room". The kapı tarayıcısı, payload'daki `scope`
- *     alanını okur ve uygun açma akışını (resepsiyon vs oda) tetikler.
- *     Backend tarafı tek tokenı her iki scope için de kabul eder; hangi
- *     fiziksel kapıyı açacağına `scope` karar verir.
+ *   - Resepsiyon QR'i rezervasyon belirtecini taşır. Oda kapısı QR'i ise
+ *     `/guest/digital-key` uç noktasından gelir: otel, anahtarı yalnız
+ *     resepsiyon girişinden sonra verir, çıkışta iptal eder.
  *   - Ekran ön plandayken parlaklık %100'e çıkar. Bunun amacı QR'in kapı
  *     tarayıcısı tarafından temiz okunabilmesi. Çıkışta orijinal parlaklığa
  *     dönülür.
@@ -50,6 +46,15 @@ export default function GuestDigitalKey() {
     if (id) return all.find((b) => b.id === id) || null;
     return q.data?.active_bookings?.[0] || null;
   }, [q.data, id]);
+
+  // The hotel issues the door key only after check-in and retires it at
+  // check-out; the app never makes one up from the booking.
+  const keyQuery = useQuery({
+    queryKey: ['guest-digital-key', booking?.id],
+    queryFn: () => getDigitalKey(booking!.id),
+    enabled: !!booking,
+    retry: false,
+  });
 
   useEffect(() => {
     let cancelled = false;
@@ -82,11 +87,11 @@ export default function GuestDigitalKey() {
   // When the backend has issued a signed token we embed it as `token`;
   // legacy bookings without a token fall back to the booking id +
   // confirmation pair (the kiosk still validates server-side).
-  function buildPayload(scope: 'reception' | 'room'): string {
+  function buildReceptionPayload(): string {
     if (!booking) return '';
     const base: Record<string, unknown> = {
       v: 1,
-      scope,
+      scope: 'reception',
       booking_id: booking.id,
       confirmation: booking.confirmation_number,
     };
@@ -95,8 +100,8 @@ export default function GuestDigitalKey() {
     return JSON.stringify(base);
   }
 
-  const receptionPayload = useMemo(() => buildPayload('reception'), [booking]);
-  const roomPayload = useMemo(() => buildPayload('room'), [booking]);
+  const receptionPayload = useMemo(() => buildReceptionPayload(), [booking]);
+  const roomPayload = keyQuery.isSuccess && keyQuery.data ? JSON.stringify(keyQuery.data) : '';
 
   if (q.isLoading) {
     return (
@@ -124,11 +129,6 @@ export default function GuestDigitalKey() {
       </View>
     );
   }
-
-  // The room QR is only meaningful once a physical room has been
-  // assigned. Before assignment we still show the reception QR so the
-  // guest can complete check-in at the lobby kiosk.
-  const hasRoom = !!booking.room?.room_number;
 
   return (
     <ScrollView
@@ -177,7 +177,7 @@ export default function GuestDigitalKey() {
         </Body>
       </Card>
 
-      {/* Room QR — only meaningful once a room has been assigned. */}
+      {/* Room QR — exists only between check-in and check-out. */}
       <Card
         style={{
           alignItems: 'center',
@@ -188,7 +188,7 @@ export default function GuestDigitalKey() {
       >
         <H2>{tr.guest.digitalKeyRoomTitle}</H2>
         <Muted style={{ textAlign: 'center' }}>{tr.guest.digitalKeyRoomHint}</Muted>
-        {hasRoom && roomPayload ? (
+        {roomPayload ? (
           <View style={{ backgroundColor: '#ffffff', padding: spacing.lg, borderRadius: 12 }}>
             <QRCode
               value={roomPayload}
@@ -199,7 +199,7 @@ export default function GuestDigitalKey() {
             />
           </View>
         ) : (
-          <Muted>{tr.guest.digitalKeyUnavailable}</Muted>
+          <Muted>{keyQuery.isLoading ? tr.app.loading : tr.guest.digitalKeyUnavailable}</Muted>
         )}
         <Body style={{ textAlign: 'center' }}>
           {booking.hotel?.property_name || ''} · Oda {booking.room?.room_number || 'TBA'}

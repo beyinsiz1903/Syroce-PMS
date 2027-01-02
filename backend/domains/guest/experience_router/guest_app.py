@@ -276,82 +276,50 @@ async def get_guest_loyalty(current_user: User = Depends(get_current_user)):
     async for guest in db.guests.find({"tenant_id": current_user.tenant_id, **build_guest_pii_query("email", current_user.email)}):
         guest_records.append(guest)
 
-    if not guest_records:
-        return {"total_points": 0, "loyalty_programs": [], "upcoming_rewards": [], "global_tier": "bronze"}
+    guest_ids = [row["id"] for row in guest_records if row.get("id")]
+    members = await db.loyalty_members.find(
+        {"tenant_id": current_user.tenant_id, "guest_id": {"$in": guest_ids}}, {"_id": 0}
+    ).to_list(50)
+    if not members:
+        # The hotel enrols its guests; no tier or reward is promised before that.
+        return {"total_points": sum(int(row.get("loyalty_points") or 0) for row in guest_records), "loyalty_programs": [], "upcoming_rewards": [], "global_tier": None}
 
-    # Build loyalty programs array - one per hotel — N+1 fix: bulk fetch
-    loyalty_programs = []
-    total_points_all_hotels = 0
+    tenant = await db.tenants.find_one({"id": current_user.tenant_id}, {"_id": 0, "property_name": 1}) or {}
+    tiers = await db.loyalty_tiers.find({"tenant_id": current_user.tenant_id}, {"_id": 0}).sort("min_points", 1).to_list(50)
+    rewards = await db.loyalty_rewards.find(
+        {"tenant_id": current_user.tenant_id, "active": True}, {"_id": 0}
+    ).sort("points_cost", 1).to_list(20)
 
-    g_tenant_ids = list({g.get("tenant_id") for g in guest_records if g.get("tenant_id")})
-    l_tenants_map: dict = {}
-    benefits_map: dict = {}
-    if g_tenant_ids:
-        async for t in db.tenants.find({"id": {"$in": g_tenant_ids}}, {"_id": 0}):
-            l_tenants_map[t["id"]] = t
-        async for b in db.loyalty_benefits.find({"tenant_id": current_user.tenant_id}, {"_id": 0}):
-            benefits_map[(b.get("tenant_id"), b.get("tier"))] = b
+    programs = []
+    for member in members:
+        # Tiers follow lifetime points; the balance is what can be spent.
+        lifetime = int(member.get("points_lifetime") or 0)
+        tier = next((row for row in tiers if row.get("id") == member.get("tier_id")), None)
+        upcoming = next((row for row in tiers if int(row.get("min_points") or 0) > lifetime), None)
+        transactions = await db.loyalty_transactions.find(
+            {"tenant_id": current_user.tenant_id, "guest_id": member["guest_id"]}, {"_id": 0}
+        ).sort("created_at", -1).limit(5).to_list(5)
+        programs.append({
+            "id": member.get("id") or member["guest_id"],
+            "hotel_id": current_user.tenant_id,
+            "hotel_name": tenant.get("property_name") or "Hotel",
+            "tier": member.get("tier_name") or (tier or {}).get("name"),
+            "points": int(member.get("points_balance") or 0),
+            "next_tier": upcoming["name"] if upcoming else None,
+            "points_to_next_tier": int(upcoming["min_points"]) - lifetime if upcoming else 0,
+            "tier_benefits": (tier or {}).get("benefits") or [],
+            "recent_transactions": transactions,
+        })
 
-    for guest in guest_records:
-        tenant = l_tenants_map.get(guest.get("tenant_id"))
-        loyalty_points = guest.get("loyalty_points", 0)
-        loyalty_tier = guest.get("loyalty_tier", "bronze")
-        total_points_all_hotels += loyalty_points
-
-        benefits = benefits_map.get((guest.get("tenant_id"), loyalty_tier))
-
-        # Calculate points to next tier
-
-        next_tier = None
-        points_to_next = 0
-
-        if loyalty_tier == "bronze":
-            next_tier = "silver"
-            points_to_next = 1000 - loyalty_points
-        elif loyalty_tier == "silver":
-            next_tier = "gold"
-            points_to_next = 5000 - loyalty_points
-        elif loyalty_tier == "gold":
-            next_tier = "platinum"
-            points_to_next = 10000 - loyalty_points
-
-        # Get recent point transactions for this hotel
-        transactions = []
-        async for txn in db.loyalty_transactions.find({"tenant_id": guest.get("tenant_id"), "guest_id": guest.get("id")}, {"_id": 0}).sort("created_at", -1).limit(5):
-            transactions.append(txn)
-
-        loyalty_programs.append(
-            {
-                "id": guest.get("id"),
-                "hotel_id": guest.get("tenant_id"),
-                "hotel_name": tenant.get("property_name", "Hotel") if tenant else "Hotel",
-                "tier": loyalty_tier,
-                "points": loyalty_points,
-                "next_tier": next_tier,
-                "points_to_next_tier": max(0, points_to_next) if next_tier else 0,
-                "tier_benefits": benefits.get("benefits", []) if benefits else [],
-                "recent_transactions": transactions,
-            }
-        )
-
-    # Calculate global tier based on total points across all hotels
-    if total_points_all_hotels >= 10000:
-        global_tier = "platinum"
-    elif total_points_all_hotels >= 5000:
-        global_tier = "gold"
-    elif total_points_all_hotels >= 1000:
-        global_tier = "silver"
-    else:
-        global_tier = "bronze"
-
+    best = max(programs, key=lambda row: row["points"])
     return {
-        "total_points": total_points_all_hotels,
-        "global_tier": global_tier,
-        "loyalty_programs": loyalty_programs,
+        "total_points": sum(row["points"] for row in programs),
+        "global_tier": best["tier"],
+        "loyalty_programs": programs,
+        # Only rewards the hotel really offers.
         "upcoming_rewards": [
-            {"name": "Free Night Stay", "points_required": 5000, "points_remaining": max(0, 5000 - total_points_all_hotels)},
-            {"name": "Room Upgrade", "points_required": 2000, "points_remaining": max(0, 2000 - total_points_all_hotels)},
-            {"name": "Late Checkout", "points_required": 500, "points_remaining": max(0, 500 - total_points_all_hotels)},
+            {"name": row["name"], "points_required": int(row["points_cost"]), "points_remaining": max(0, int(row["points_cost"]) - best["points"])}
+            for row in rewards if row.get("stock") is None or int(row["stock"]) > 0
         ],
     }
 
@@ -920,6 +888,42 @@ _REQUEST_DEPARTMENTS = {"housekeeping": "housekeeping", "maintenance": "engineer
 _REQUEST_TITLES = {"housekeeping": "Kat hizmeti", "maintenance": "Arıza", "concierge": "Concierge", "other": "Diğer"}
 
 
+async def _open_guest_request(booking: dict, request_type: str, description: str, priority: str, *, title: str, department: str) -> dict:
+    """Keep the guest's request and put it on the department's task list."""
+    room = await db.rooms.find_one({"id": booking.get("room_id"), "tenant_id": booking["tenant_id"]}, {"_id": 0, "room_number": 1}) or {}
+    now = datetime.now(UTC).isoformat()
+    request = {
+        "id": str(uuid.uuid4()),
+        "tenant_id": booking["tenant_id"],
+        "booking_id": booking["id"],
+        "room_id": booking.get("room_id"),
+        "room_number": room.get("room_number"),
+        "guest_id": booking.get("guest_id"),
+        "request_type": request_type,
+        "description": description,
+        "priority": priority,
+        "status": "pending",
+        "created_at": now,
+        "resolved_at": None,
+    }
+    await db.guest_requests.insert_one(dict(request))
+    await db.staff_tasks.insert_one({
+        "id": str(uuid.uuid4()),
+        "tenant_id": booking["tenant_id"],
+        "title": title,
+        "description": description,
+        "task_type": "guest_request",
+        "department": department,
+        "priority": priority,
+        "status": "pending",
+        "room_id": booking.get("room_id"),
+        "room_number": room.get("room_number"),
+        "related_request_id": request["id"],
+        "created_at": now,
+    })
+    return {"success": True, "request_id": request["id"], "message": "Talebiniz otele iletildi"}
+
+
 # ── POST /guest/request ──
 @router.post("/guest/request")
 async def create_guest_request(
@@ -935,38 +939,37 @@ async def create_guest_request(
         raise HTTPException(status_code=409, detail="Otele girişiniz yapıldıktan sonra talep gönderebilirsiniz")
     await _assert_guest_owns_booking(booking, current_user)
 
-    room = await db.rooms.find_one({"id": booking.get("room_id"), "tenant_id": current_user.tenant_id}, {"_id": 0, "room_number": 1}) or {}
-    now = datetime.now(UTC).isoformat()
-    request = {
-        "id": str(uuid.uuid4()),
-        "tenant_id": current_user.tenant_id,
-        "booking_id": booking_id,
-        "room_id": booking.get("room_id"),
-        "room_number": room.get("room_number"),
-        "guest_id": booking.get("guest_id"),
-        "request_type": request_type,
-        "description": description,
-        "priority": priority,
-        "status": "pending",
-        "created_at": now,
-        "resolved_at": None,
-    }
-    await db.guest_requests.insert_one(dict(request))
-    await db.staff_tasks.insert_one({
-        "id": str(uuid.uuid4()),
-        "tenant_id": current_user.tenant_id,
-        "title": f"Misafir talebi: {_REQUEST_TITLES[request_type]}",
-        "description": description,
-        "task_type": "guest_request",
-        "department": _REQUEST_DEPARTMENTS[request_type],
-        "priority": priority,
-        "status": "pending",
-        "room_id": booking.get("room_id"),
-        "room_number": room.get("room_number"),
-        "related_request_id": request["id"],
-        "created_at": now,
-    })
-    return {"success": True, "request_id": request["id"], "message": "Talebiniz otele iletildi"}
+    return await _open_guest_request(booking, request_type, description, priority,
+        title=f"Misafir talebi: {_REQUEST_TITLES[request_type]}", department=_REQUEST_DEPARTMENTS[request_type])
+
+
+class EarlyLateRequest(BaseModel):
+    direction: Literal["early_checkin", "late_checkout"]
+    hour: int = Field(ge=0, le=23)
+    submit: bool = False
+
+
+@router.post("/guest/early-late/{booking_id}")
+async def guest_early_late(booking_id: str, data: EarlyLateRequest, current_user: User = Depends(get_current_user)):
+    """Price of an early arrival or a late departure; with ``submit`` it reaches
+    reception as a request. Nothing is charged before reception approves it."""
+    booking = await db.bookings.find_one({"id": booking_id, "tenant_id": current_user.tenant_id})
+    if not booking:
+        raise HTTPException(status_code=404, detail="Rezervasyon bulunamadı")
+    await _assert_guest_owns_booking(booking, current_user)
+    open_states = {"confirmed", "guaranteed", "pending"} | ({"checked_in"} if data.direction == "late_checkout" else set())
+    if booking.get("status") not in open_states:
+        raise HTTPException(status_code=409, detail="Bu konaklama için erken giriş veya geç çıkış istenemez")
+
+    from routers.early_late_pricing import CalcRequest, calculate
+
+    quote = await calculate(CalcRequest(booking_id=booking_id, direction=data.direction, actual_hour=data.hour), current_user)
+    answer = {key: quote.get(key) for key in ("applicable", "amount", "currency", "reason")}
+    if not data.submit:
+        return answer
+    label = "Erken giriş" if data.direction == "early_checkin" else "Geç çıkış"
+    text = f"{label} isteği, saat {data.hour:02d}:00. Hesaplanan ücret: {quote['amount']:.2f} {quote['currency']}. Uygunsa onaylayıp folyoya işleyin."
+    return answer | await _open_guest_request(booking, "concierge", text, "normal", title=f"Misafir talebi: {label}", department="frontdesk")
 
 
 # ── GET /guest/requests/{booking_id} ──

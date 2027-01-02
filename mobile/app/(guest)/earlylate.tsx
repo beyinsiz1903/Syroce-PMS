@@ -78,8 +78,6 @@ export default function EarlyLateScreen() {
         booking.id,
         direction,
         parseInt(hour, 10),
-        calc.amount || 0,
-        calc.currency || 'TRY',
       );
       haptic.success();
       setDone(true);

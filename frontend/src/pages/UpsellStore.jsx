@@ -1,5 +1,6 @@
 import { errorMessage as displayErrorMessage } from '@/utils/errorMessage';
 import React, { useState, useEffect } from 'react';
+import { useParams } from 'react-router-dom';
 import axios from 'axios';
 import { toast } from 'sonner';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -8,19 +9,17 @@ import { Badge } from '@/components/ui/badge';
 import { TrendingUp, Star, Clock, Utensils, Dumbbell, Wifi } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { cachedTenantCurrency, formatCurrency } from '@/lib/currency';
-const UpsellStore = ({
-  bookingId
-}) => {
-  const {
-    t
-  } = useTranslation();
+const UpsellStore = ({ bookingId: givenBookingId }) => {
+  const { i18n } = useTranslation();
+  const params = useParams();
+  const bookingId = givenBookingId || params.bookingId;
+  const g = (tr, en) => (/^tr/i.test(i18n.language || 'tr') ? tr : en);
   const [offers, setOffers] = useState([]);
   const [purchasedItems, setPurchasedItems] = useState([]);
   const [loading, setLoading] = useState(true);
   useEffect(() => {
     loadOffers();
     loadPurchasedItems();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- mevcut davranış korunuyor; toplu temizlik turunda eklendi, niyet inceleme bekliyor
   }, [bookingId]);
   const loadOffers = async () => {
     try {
@@ -72,11 +71,11 @@ const UpsellStore = ({
         amount: offer.price,
         offer_name: offer.title,
       });
-      toast.success(`${offer.title} added to your booking!`);
+      toast.success(g(`${offer.title}: isteğiniz otele iletildi.`, `${offer.title}: your request was sent to the hotel.`));
       loadOffers();
       loadPurchasedItems();
     } catch (error) {
-      toast.error(displayErrorMessage(error.response?.data?.detail || 'Purchase failed'));
+      toast.error(displayErrorMessage(error.response?.data?.detail || g('İstek gönderilemedi.', 'The request could not be sent.')));
     }
   };
   const getOfferIcon = type => {
@@ -110,15 +109,15 @@ const UpsellStore = ({
       <div>
         <h2 className="text-2xl font-bold flex items-center gap-2">
           <TrendingUp className="w-6 h-6" />
-          Enhance Your Stay
+          {g('Ek hizmetler', 'Enhance your stay')}
         </h2>
-        <p className="text-gray-600 mt-1">Exclusive offers just for you</p>
+        <p className="text-gray-600 mt-1">{g('Konaklamanıza ekleyebileceğiniz hizmetler', 'Extras you can add to your stay')}</p>
       </div>
 
       {/* Purchased Items */}
       {purchasedItems.length > 0 && <Card>
           <CardHeader>
-            <CardTitle>Your Purchases</CardTitle>
+            <CardTitle>{g('İstekleriniz', 'Your requests')}</CardTitle>
           </CardHeader>
           <CardContent>
             <div className="space-y-2">
@@ -126,11 +125,11 @@ const UpsellStore = ({
                   <div className="flex items-center gap-3">
                     {getOfferIcon(item.type)}
                     <div>
-                      <div className="font-semibold">{item.title}</div>
+                      <div className="font-semibold">{item.title || item.offer_name}</div>
                       <div className="text-sm text-gray-600">{item.description}</div>
                     </div>
                   </div>
-                  <Badge className="bg-green-100 text-green-700 hover:bg-green-100">Purchased</Badge>
+                  <Badge className="bg-green-100 text-green-700 hover:bg-green-100">{g('İstendi', 'Requested')}</Badge>
                 </div>)}
             </div>
           </CardContent>
@@ -148,10 +147,10 @@ const UpsellStore = ({
                     <div>
                       <h3 className="font-bold text-lg">{offer.title}</h3>
                       {(offer.ai_recommended || offer.ai_score) && <Badge className="mt-1 bg-indigo-100 text-indigo-700 hover:bg-indigo-100">
-                          AI Score: {offer.ai_score ? `${(offer.ai_score * 100).toFixed(0)}%` : 'Recommended'}
+                          {g('Size önerilen', 'Recommended for you')}
                         </Badge>}
                       {offer.popular && <Badge className="mt-1 ml-1 bg-amber-100 text-amber-700 hover:bg-amber-100">
-                          Popular
+                          {g('Çok tercih edilen', 'Popular')}
                         </Badge>}
                     </div>
                   </div>
@@ -171,16 +170,12 @@ const UpsellStore = ({
                   </ul>}
 
                 {offer.limited_availability && <div className="bg-amber-50 text-amber-700 text-xs p-2 rounded mb-4">
-                    Limited availability - Only {offer.available_count} left!
+                    {g(`Son ${offer.available_count} adet`, `Only ${offer.available_count} left`)}
                   </div>}
 
                 <Button onClick={() => handlePurchase(offer)} disabled={purchased} className="w-full">
-                  {purchased ? 'Already Purchased' : 'Add to Booking'}
+                  {purchased ? g('İstendi', 'Requested') : g('Otelden iste', 'Request from the hotel')}
                 </Button>
-
-                {offer.confidence && <div className="text-xs text-gray-500 text-center mt-2">
-                    {(offer.confidence * 100).toFixed(0)}% match based on your preferences
-                  </div>}
               </CardContent>
             </Card>;
       })}
@@ -189,7 +184,7 @@ const UpsellStore = ({
       {offers.length === 0 && <Card>
           <CardContent className="text-center py-12">
             <TrendingUp className="w-16 h-16 mx-auto text-gray-400 mb-4" />
-            <p className="text-gray-600">No offers available at this time</p>
+            <p className="text-gray-600">{g('Şu anda sunulan ek hizmet yok.', 'No extras are available right now.')}</p>
           </CardContent>
         </Card>}
     </div>;

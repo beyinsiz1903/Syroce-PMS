@@ -23,6 +23,7 @@ from pymongo.write_concern import WriteConcern
 
 from core.business_date_transition_guard import enforce_business_date_transition
 from core.database import client, db
+from core.document_numbers import next_document_number
 from core.tenant_db import tenant_context
 from modules.pms_core.report_money import currency_code
 from modules.pms_core.room_occupancy import vacate_room
@@ -143,8 +144,8 @@ async def check_in_booking_atomic(
         )
         if not folio:
             folio_id = str(uuid.uuid4())
-            folio_count = await db.folios.count_documents({"tenant_id": tenant_id}, session=session)
-            folio_number = f"F-{now.year}-{(folio_count + 1):05d}"
+            # Reserved outside the transaction: parallel check-ins must not block each other.
+            folio_number = f"F-{now.year}-{await next_document_number(db, tenant_id, 'folios', 'folio_number'):05d}"
             folio_doc = {
                 "id": folio_id,
                 "tenant_id": tenant_id,

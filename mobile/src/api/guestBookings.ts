@@ -38,9 +38,26 @@ export type GuestBookingsResponse = {
 };
 
 export async function getGuestBookings(): Promise<GuestBookingsResponse> {
-  try {
-    return await api.get<GuestBookingsResponse>('/api/guest/bookings');
-  } catch {
-    return { active_bookings: [], past_bookings: [] };
-  }
+  // Let failures surface: an empty answer would tell the guest the stay is gone.
+  return api.get<GuestBookingsResponse>('/api/guest/bookings');
+}
+
+export type DigitalKey = {
+  key_id: string;
+  room_number?: string;
+  guest_id?: string;
+  token?: string;
+  expires_at?: string;
+};
+
+/** Door key issued by the hotel; 404 until reception has checked the guest in. */
+export async function getDigitalKey(bookingId: string): Promise<DigitalKey> {
+  const key = await api.get<DigitalKey>(`/api/guest/digital-key/${bookingId}`);
+  return {
+    key_id: key.key_id,
+    room_number: key.room_number,
+    guest_id: key.guest_id,
+    token: key.token,
+    expires_at: key.expires_at,
+  };
 }
