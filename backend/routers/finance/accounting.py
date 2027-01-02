@@ -21,6 +21,7 @@ except ImportError:
     Workbook = None
 
 from core.database import db
+from core.document_numbers import next_document_number
 from core.sanitize import sanitize_plaintext
 from core.security import get_current_user
 from core.tenant_currency import get_tenant_currency
@@ -607,8 +608,8 @@ async def create_expense(
 ):
     tenant_currency, _ = await get_tenant_currency(current_user.tenant_id)
     currency = _accounting_currency(payload.currency, tenant_currency)
-    count = await db.expenses.count_documents({"tenant_id": current_user.tenant_id})
-    expense_number = f"EXP-{count + 1:05d}"
+    number = await next_document_number(db, current_user.tenant_id, "expenses", "expense_number")
+    expense_number = f"EXP-{number:05d}"
 
     vat_amount = payload.amount * (payload.vat_rate / 100)
     total_amount = payload.amount + vat_amount
@@ -1677,8 +1678,8 @@ async def create_accounting_invoice(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
-    count = await db.accounting_invoices.count_documents({"tenant_id": current_user.tenant_id})
-    invoice_number = f"INV-{datetime.now().year}-{count + 1:05d}"
+    number = await next_document_number(db, current_user.tenant_id, "accounting_invoices", "invoice_number")
+    invoice_number = f"INV-{datetime.now().year}-{number:05d}"
 
     invoice_items = []
     subtotal = 0.0

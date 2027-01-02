@@ -13,6 +13,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from core.database import db
+from core.document_numbers import next_document_number
 
 # ── Folio Helpers ──
 
@@ -20,8 +21,8 @@ from core.database import db
 async def generate_folio_number(tenant_id: str) -> str:
     """Generate unique folio number"""
     year = datetime.now(UTC).year
-    count = await db.folios.count_documents({"tenant_id": tenant_id}) + 1
-    return f"F-{year}-{count:05d}"
+    number = await next_document_number(db, tenant_id, "folios", "folio_number")
+    return f"F-{year}-{number:05d}"
 
 
 async def calculate_folio_balance(folio_id: str, tenant_id: str, *, database=None) -> float:

@@ -14,6 +14,7 @@ except ImportError:
     Workbook = None
 
 from core.database import db
+from core.document_numbers import next_document_number
 from core.helpers import require_module
 from core.sanitize import sanitize_plaintext
 from core.security import get_current_user
@@ -51,8 +52,8 @@ async def create_invoice(
     current_user: User = Depends(get_current_user),
     _: None = Depends(require_module("invoices")),
 ):
-    count = await db.invoices.count_documents({"tenant_id": current_user.tenant_id})
-    invoice_number = f"INV-{count + 1:05d}"
+    number = await next_document_number(db, current_user.tenant_id, "invoices", "invoice_number")
+    invoice_number = f"INV-{number:05d}"
     due_date_dt = datetime.fromisoformat(invoice_data.due_date.replace("Z", "+00:00"))
     # v95.5 — validate customer_name (anti-XML/HTML, min length) on this path too
     payload = {k: v for k, v in invoice_data.model_dump().items() if k != "due_date"}

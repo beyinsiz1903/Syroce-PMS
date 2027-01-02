@@ -27,33 +27,16 @@ export type EarlyLateCalcResponse = {
 export async function calculateEarlyLate(
   bookingId: string,
   direction: EarlyLateDirection,
-  actualHour: number,
+  hour: number,
 ): Promise<EarlyLateCalcResponse> {
-  return api.post<EarlyLateCalcResponse>('/api/pms/early-late/calculate', {
-    booking_id: bookingId,
-    direction,
-    actual_hour: actualHour,
-  });
+  return api.post<EarlyLateCalcResponse>(`/api/guest/early-late/${encodeURIComponent(bookingId)}`, { direction, hour });
 }
 
-/**
- * Submits the early-checkin / late-checkout request as a concierge ticket.
- * Uses /api/guest-journey/guest-request which does NOT require the booking
- * to be `checked_in` — so guests can request early check-in pre-arrival.
- */
+/** The server prices the request again; reception approves and charges it. */
 export async function submitEarlyLateRequest(
   bookingId: string,
   direction: EarlyLateDirection,
-  actualHour: number,
-  amount: number,
-  currency = 'TRY',
-): Promise<{ success: boolean; request_id?: string; status?: string }> {
-  const dirLabel = direction === 'early_checkin' ? 'Erken giriş' : 'Geç çıkış';
-  const description = `${dirLabel} talebi — saat ${String(actualHour).padStart(2, '0')}:00 — tahmini ücret: ${amount.toFixed(2)} ${currency}`;
-  return api.post('/api/guest-journey/guest-request', {
-    booking_id: bookingId,
-    request_type: 'concierge',
-    description,
-    priority: 'normal',
-  });
+  hour: number,
+): Promise<{ success: boolean; request_id?: string }> {
+  return api.post(`/api/guest/early-late/${encodeURIComponent(bookingId)}`, { direction, hour, submit: true });
 }

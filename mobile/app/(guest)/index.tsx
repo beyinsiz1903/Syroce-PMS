@@ -6,6 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import {
   Badge,
   Body,
+  Button,
   Card,
   EmptyState,
   FadeInView,
@@ -206,7 +207,8 @@ export default function GuestConciergeScreen() {
   const checkinOpen = !!focus?.can_checkin && !isCheckedIn;
   const nights = focus ? nightsBetween(focus.check_in, focus.check_out) : null;
 
-  const noBookings = !q.isLoading && active.length === 0 && past.length === 0;
+  const failed = q.isError && !q.data;
+  const noBookings = !q.isLoading && !failed && active.length === 0 && past.length === 0;
 
   // Concierge servis kutulari — sadece gorsel/etkilesim; her biri mevcut akisa
   // yonlendirir. Dijital anahtar yalnizca konaklarken aktif (mevcut kural).
@@ -318,6 +320,11 @@ export default function GuestConciergeScreen() {
 
       {q.isLoading ? (
         <SkeletonCard />
+      ) : failed ? (
+        <Card style={{ gap: spacing.md }}>
+          <Body accessibilityLiveRegion="polite">Rezervasyonlarınız yüklenemedi.</Body>
+          <Button title="Yeniden dene" onPress={onRefresh} loading={refreshing} fullWidth />
+        </Card>
       ) : noBookings ? (
         <Card padded={false}>
           <EmptyState

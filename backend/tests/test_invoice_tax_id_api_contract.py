@@ -13,6 +13,7 @@ auth/module/permission, matching the ``test_inventory_transfer_unit_guard.py``
 pattern. No running backend or live DB required.
 """
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 from fastapi import FastAPI
@@ -72,6 +73,7 @@ def _override_gate_deps(app, path, names):
 def invoices_client(monkeypatch):
     fake_db = _FakeDB()
     monkeypatch.setattr(invoices_mod, "db", fake_db)
+    monkeypatch.setattr(invoices_mod, "next_document_number", AsyncMock(return_value=1))
     monkeypatch.setattr(accounting_mod, "db", fake_db)
     app = FastAPI()
     app.include_router(invoices_router, prefix="/api")
@@ -84,6 +86,7 @@ def accounting_client(monkeypatch):
     fake_db = _FakeDB()
     monkeypatch.setattr(accounting_mod, "db", fake_db)
     monkeypatch.setattr(accounting_mod, "cache", None)
+    monkeypatch.setattr(accounting_mod, "next_document_number", AsyncMock(return_value=1))
     app = FastAPI()
     app.include_router(accounting_router, prefix="/api")
     _override_gate_deps(app, "/api/accounting/invoices", {"_perm"})

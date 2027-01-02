@@ -2051,6 +2051,14 @@ async def repair_automatic_accommodation_tax(
     )
 
 
+async def _add_booking_paid_amount(tenant_id: str, booking_id: str, amount: float) -> None:
+    """Add in the database: a value read earlier loses a payment taken meanwhile."""
+    await db.bookings.update_one(
+        {"id": booking_id, "tenant_id": tenant_id},
+        [{"$set": {"paid_amount": {"$round": [{"$add": [{"$ifNull": ["$paid_amount", 0]}, float(amount)]}, 2]}}}],
+    )
+
+
 @router.post("/reservations/{booking_id}/record-payment")
 async def record_payment(
     booking_id: str,
@@ -2241,11 +2249,7 @@ async def record_payment(
         raise
 
     # Update booking paid_amount
-    new_paid = (booking.get("paid_amount", 0) or 0) + data.amount
-    await db.bookings.update_one(
-        {"id": booking_id, "tenant_id": tid},
-        {"$set": {"paid_amount": round(new_paid, 2)}},
-    )
+    await _add_booking_paid_amount(tid, booking_id, data.amount)
     await _refresh_cached_folio_balance(tid, folio["id"])
 
     await _log_activity(
@@ -2692,11 +2696,7 @@ async def record_agency_payment(
     await stamp_open_business_date(db, tid, payment)
     await db.payments.insert_one({**payment})
 
-    new_paid = (booking.get("paid_amount", 0) or 0) + data.amount
-    await db.bookings.update_one(
-        {"id": booking_id, "tenant_id": tid},
-        {"$set": {"paid_amount": round(new_paid, 2)}},
-    )
+    await _add_booking_paid_amount(tid, booking_id, data.amount)
     await _refresh_cached_folio_balance(tid, folio["id"])
 
     await _log_activity(

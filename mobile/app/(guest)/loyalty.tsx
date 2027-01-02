@@ -21,7 +21,6 @@ import { spacing, useTheme } from '../../src/theme';
 import { tr } from '../../src/i18n/tr';
 import { getGuestLoyalty } from '../../src/api/guestLoyalty';
 import { useAuthStore } from '../../src/state/authStore';
-import { getApiUrl } from '../../src/api/client';
 
 const TIER_TONE: Record<string, 'default' | 'info' | 'warning' | 'vip' | 'success'> = {
   bronze: 'warning',
@@ -62,12 +61,14 @@ export default function LoyaltyScreen() {
         <Card accent={c.primary}>
           <Muted>{tr.guest.totalPoints}</Muted>
           <H1 style={{ fontSize: 36 }}>{q.data?.total_points || 0}</H1>
-          <View style={{ marginTop: spacing.sm }}>
-            <Badge
-              label={`${tr.guest.globalTier}: ${q.data?.global_tier || 'bronze'}`}
-              tone={TIER_TONE[q.data?.global_tier || 'bronze'] || 'default'}
-            />
-          </View>
+          {q.data?.global_tier ? (
+            <View style={{ marginTop: spacing.sm }}>
+              <Badge
+                label={`${tr.guest.globalTier}: ${q.data.global_tier}`}
+                tone={TIER_TONE[q.data.global_tier.toLowerCase()] || 'default'}
+              />
+            </View>
+          ) : null}
         </Card>
       )}
 
@@ -130,7 +131,6 @@ export default function LoyaltyScreen() {
       <Card>
         <DetailRow label="Ad" value={user?.name || user?.email || '—'} />
         <DetailRow label="E-posta" value={user?.email || '—'} />
-        <DetailRow label="API" value={getApiUrl()} />
       </Card>
 
       {confirmingLogout ? (

@@ -30,7 +30,7 @@ export type UpcomingReward = {
 
 export type GuestLoyaltyResponse = {
   total_points: number;
-  global_tier: string;
+  global_tier: string | null;
   loyalty_programs: LoyaltyProgram[];
   upcoming_rewards: UpcomingReward[];
 };

@@ -408,7 +408,15 @@ export async function apiRequest<T = unknown>(path: string, opts: RequestOptions
       const obj = data as { detail?: unknown; message?: unknown };
       if (typeof obj.detail === 'string') detail = obj.detail;
       else if (typeof obj.message === 'string') detail = obj.message;
-      else if (obj.detail !== undefined) detail = JSON.stringify(obj.detail);
+      else if (obj.detail !== undefined) {
+        // Validation answers are lists of technical objects: show their reasons only.
+        const reasons = (Array.isArray(obj.detail) ? obj.detail : [obj.detail])
+          .map((item) => (item as { msg?: unknown; message?: unknown } | null))
+          .map((item) => item?.msg ?? item?.message)
+          .filter((item): item is string => typeof item === 'string')
+          .map((item) => item.replace(/^Value error, /, ''));
+        detail = reasons.join(' · ') || 'request_failed';
+      }
     }
     throw new ApiError(res.status, detail, data);
   }

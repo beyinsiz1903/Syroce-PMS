@@ -27,6 +27,23 @@ export async function requestPasswordReset(email: string): Promise<{ message?: s
   return api.post('/api/auth/forgot-password', { email });
 }
 
+export type GuestSignUp = { name: string; email: string; phone: string; password: string };
+
+/** The code goes to the e-mail address, which is what ties a guest to a stay. */
+export async function requestGuestSignUp(data: GuestSignUp): Promise<void> {
+  await api.post('/api/auth/request-verification', {
+    name: data.name.trim(),
+    email: data.email.trim().toLowerCase(),
+    phone: data.phone.trim() || null,
+    password: data.password,
+    user_type: 'guest',
+  });
+}
+
+export async function confirmGuestSignUp(email: string, code: string): Promise<void> {
+  await api.post('/api/auth/verify-email', { email: email.trim().toLowerCase(), code: code.trim() });
+}
+
 export async function resetPasswordWithToken(token: string, newPassword: string): Promise<{ message?: string }> {
   return api.post('/api/auth/reset-password-by-token', { token, new_password: newPassword });
 }
